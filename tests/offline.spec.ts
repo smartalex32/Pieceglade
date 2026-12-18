@@ -1,0 +1,262 @@
+import { chromium, expect, test, type Page } from "@playwright/test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const openHelp = async (page: Page) => {
+  await page
+    .getByRole("button", { name: "Home Screen & storage help" })
+    .click();
+  return page.getByRole("dialog", { name: "Add to your Home Screen" });
+};
+
+test("a cached first visit can start, close and resume a Guest table offline", async ({
+  context,
+  page,
+  baseURL,
+}, info) => {
+  const requests: { url: string; method: string; hasBody: boolean }[] = [];
+  context.on("request", (request) => {
+    requests.push({
+      url: request.url(),
+      method: request.method(),
+      hasBody: request.postData() !== null,
+    });
+  });
+
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "No Guest table saved in this browser" }),
+  ).toBeVisible();
+  await expect(page.getByText(/If you’ve played here before/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("empty.png"), fullPage: true });
+  const help = await openHelp(page);
+  await expect(help.getByText(/ready to play offline/)).toBeVisible();
+  await expect(help.getByText(/even for an installed app/)).toBeVisible();
+  await expect(
+    help.getByText(/Backup import and export are unavailable/),
+  ).toBeVisible();
+  await expect(help.getByRole("button")).toHaveCount(1);
+  await expect(help).toHaveJSProperty("scrollTop", 0);
+  await page.screenshot({ path: info.outputPath("home-screen-help.png") });
+  await help.getByRole("button", { name: "Done" }).click();
+  await expect(help).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Home Screen & storage help" }),
+  ).toBeFocused();
+
+  await context.setOffline(true);
+  await page.close();
+  const offline = await context.newPage();
+  await offline.goto("/");
+  await expect(offline.getByRole("img", { name: "Dino Valley" })).toBeVisible();
+  expect(
+    await offline
+      .getByRole("img", { name: "Dino Valley" })
+      .evaluate((image: HTMLImageElement) =>
+        image.decode().then(() => image.naturalWidth),
+      ),
+  ).toBeGreaterThan(0);
+  expect(
+    await offline.evaluate(async () =>
+      (await document.fonts.load("900 24px Nunito")).some(
+        (font) => font.status === "loaded",
+      ),
+    ),
+  ).toBe(true);
+  await offline.getByRole("button", { name: "Just play" }).click();
+  await offline.getByRole("button", { name: "Top left piece" }).click();
+  await offline.getByRole("button", { name: "Top left space" }).click();
+  await expect(offline.getByText("Guest table saved.")).toBeVisible();
+  await offline.close();
+
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await reopened.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(
+    reopened.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+  await reopened.getByRole("button", { name: "Home" }).click();
+  await reopened.getByRole("button", { name: "Clear Guest table" }).click();
+  await reopened.getByRole("button", { name: "Clear table" }).click();
+  await expect(
+    reopened.getByRole("heading", {
+      name: "No Guest table saved in this browser",
+    }),
+  ).toBeVisible();
+  await expect(
+    reopened.getByRole("button", { name: "Just play" }),
+  ).toBeEnabled();
+
+  await writeFile(
+    info.outputPath("journey-requests.json"),
+    JSON.stringify(requests, null, 2),
+  );
+  const origin = new URL(baseURL!).origin;
+  for (const request of requests) {
+    const url = new URL(request.url);
+    expect(url.origin).toBe(origin);
+    expect(url.search).toBe("");
+    expect(url.pathname).toMatch(
+      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$)/,
+    );
+    expect(request.method).toBe("GET");
+    expect(request.hasBody).toBe(false);
+  }
+});
+
+test("production has a standalone manifest, local icons and a restrictive content policy", async ({
+  page,
+  context,
+  browserName,
+  baseURL,
+}) => {
+  await page.goto("/");
+  const path = await page.locator('link[rel="manifest"]').getAttribute("href");
+  const response = await context.request.get(path!);
+  expect(response.ok()).toBe(true);
+  const manifest = await response.json();
+  expect(manifest).toMatchObject({
+    name: "Pieceglade",
+    display: "standalone",
+    start_url: "/",
+    scope: "/",
+  });
+  const touchIcon = await page
+    .locator('link[rel="apple-touch-icon"]')
+    .getAttribute("href");
+  for (const [url, size] of [
+    [touchIcon, 180],
+    ...manifest.icons.map(({ src, sizes }: { src: string; sizes: string }) => [
+      src,
+      parseInt(sizes, 10),
+    ]),
+  ]) {
+    const iconURL = new URL(url, baseURL);
+    expect(iconURL.origin).toBe(new URL(baseURL!).origin);
+    const image = await context.request.get(iconURL.href);
+    expect(image.headers()["content-type"]).toContain("image/png");
+    const bytes = await image.body();
+    expect(bytes.readUInt32BE(16)).toBe(size);
+    expect(bytes.readUInt32BE(20)).toBe(size);
+  }
+
+  if (browserName === "chromium") {
+    const cdp = await context.newCDPSession(page);
+    expect(await cdp.send("Page.getInstallabilityErrors")).toEqual({
+      installabilityErrors: [],
+    });
+  }
+
+  const policy = await page
+    .locator('meta[http-equiv="Content-Security-Policy"]')
+    .getAttribute("content");
+  for (const directive of [
+    "default-src 'none'",
+    "connect-src 'self'",
+    "img-src 'self'",
+    "form-action 'none'",
+  ])
+    expect(policy!.split("; ")).toContain(directive);
+
+  const sent: string[] = [];
+  const blockedOrigin = "http://localhost:4173";
+  context.on("request", (request) => {
+    if (request.url().startsWith(blockedOrigin)) sent.push(request.url());
+  });
+  const blocked = await page.evaluate(
+    (otherOrigin) =>
+      new Promise<string>((resolve, reject) => {
+        document.addEventListener(
+          "securitypolicyviolation",
+          (event) => {
+            resolve(event.effectiveDirective);
+          },
+          { once: true },
+        );
+        void fetch(otherOrigin).then(
+          () => reject(new Error("Unexpected off-origin response")),
+          () => {},
+        );
+      }),
+    blockedOrigin,
+  );
+  expect(blocked).toBe("connect-src");
+  expect(sent).toEqual([]);
+});
+
+test("a closed browser can relaunch and resume its Guest table offline", async ({
+  baseURL,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "One persistent Chromium profile is sufficient for the browser relaunch check.",
+  );
+  const profile = await mkdtemp(join(tmpdir(), "pieceglade-offline-"));
+  try {
+    const online = await chromium.launchPersistentContext(profile);
+    try {
+      const page = online.pages()[0];
+      await page.goto(baseURL!);
+      await expect(
+        (await openHelp(page)).getByText(/ready to play offline/),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.getByRole("button", { name: "Just play" }).click();
+      await page.getByRole("button", { name: "Top left piece" }).click();
+      await page.getByRole("button", { name: "Top left space" }).click();
+      await expect(
+        page.getByRole("status", { name: "Puzzle progress" }),
+      ).toHaveText("1 of 4 pieces placed");
+    } finally {
+      await online.close();
+    }
+
+    const offline = await chromium.launchPersistentContext(profile, {
+      offline: true,
+    });
+    try {
+      const page = offline.pages()[0];
+      await page.goto(baseURL!);
+      expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+      await page.getByRole("button", { name: "Continue Guest table" }).click();
+      await expect(
+        page.getByRole("status", { name: "Puzzle progress" }),
+      ).toHaveText("1 of 4 pieces placed");
+    } finally {
+      await offline.close();
+    }
+  } finally {
+    await rm(profile, { recursive: true, force: true });
+  }
+});
+
+test("an online visit restores a cleared offline app cache", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.goto(baseURL!);
+  const help = page.getByRole("dialog", { name: "Add to your Home Screen" });
+  const openHelp = page.getByRole("button", {
+    name: "Home Screen & storage help",
+  });
+  await openHelp.click();
+  await expect(help.getByText(/ready to play offline/)).toBeVisible();
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith("pieceglade-shell-")) await caches.delete(name);
+    }
+  });
+  await context.setOffline(true);
+  await help.getByRole("button", { name: "Done" }).click();
+  await openHelp.click();
+  await expect(help.getByText(/Offline setup did not finish/)).toBeVisible();
+  await context.setOffline(false);
+  await page.reload();
+  await openHelp.click();
+  await expect(help.getByText(/ready to play offline/)).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+});

@@ -2,6 +2,7 @@ import "@fontsource/nunito/latin-400.css";
 import "@fontsource/nunito/latin-700.css";
 import "@fontsource/nunito/latin-900.css";
 import "./style.css";
+import { addOfflineHelp } from "./offline-help";
 import artwork from "./dino-valley.svg?url";
 import {
   GuestConflict,
@@ -159,6 +160,10 @@ function welcome() {
         : ""
     }
   </section>`;
+  addOfflineHelp(
+    app.querySelector<HTMLElement>(".welcome-copy")!,
+    revision !== undefined && !guestAttempt && !needsClear,
+  );
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
