@@ -9,7 +9,7 @@ export const appearances = {
     saved: "Saved for later.",
     finish: "You did it!",
     replay: "Again",
-    reward: "Dino Valley sticker",
+    reward: "sticker",
   },
   adventure: {
     name: "Adventure",
@@ -21,7 +21,7 @@ export const appearances = {
     saved: "Progress saved.",
     finish: "Puzzle conquered.",
     replay: "Play again",
-    reward: "Dino Valley badge",
+    reward: "badge",
   },
   classic: {
     name: "Classic",
@@ -31,9 +31,9 @@ export const appearances = {
     rewards: false,
     placed: "Placed.",
     saved: "Saved on this device.",
-    finish: "Dino Valley",
+    finish: "Complete",
     replay: "Replay",
-    reward: "Dino Valley badge",
+    reward: "badge",
   },
 } as const;
 

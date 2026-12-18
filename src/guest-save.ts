@@ -1,21 +1,21 @@
 import { defaultLook, type Look } from "./appearance";
+import { findArtwork } from "./catalogue";
 import { checkPinRevision, pinKey } from "./household-pin";
 import { engineVersion, pieces } from "./puzzle";
 
 const schemaVersion = 1;
 const guestKey = "table";
 const playersKey = "players";
-const artwork = "dino-valley-1";
 const grid = "2x2";
 
 export type TableAttempt = {
   id: string;
+  artwork: string;
   placed: number[];
   order: number[];
 };
 
 type Snapshot = TableAttempt & {
-  artwork: typeof artwork;
   grid: typeof grid;
   engineVersion: number;
   checksum: string;
@@ -119,7 +119,8 @@ function validSnapshot(value: unknown): value is Snapshot {
   return (
     typeof snapshot.id === "string" &&
     snapshot.id.length > 0 &&
-    snapshot.artwork === artwork &&
+    typeof snapshot.artwork === "string" &&
+    findArtwork(snapshot.artwork) !== undefined &&
     snapshot.grid === grid &&
     snapshot.engineVersion === engineVersion &&
     validPieces(snapshot.placed) &&
@@ -250,7 +251,6 @@ export function writeTable(
     const revision = expectedRevision + 1;
     const payload: Omit<Snapshot, "checksum"> | null = next && {
       ...next,
-      artwork,
       grid,
       engineVersion,
     };
