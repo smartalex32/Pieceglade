@@ -67,6 +67,9 @@ p {
   letter-spacing: -0.045em;
   margin-bottom: 36px;
 }
+.wordmark-end {
+  font-weight: 700;
+}
 .brand svg {
   width: 1.3em;
   height: 1.3em;
@@ -141,6 +144,10 @@ p {
   font-size: clamp(1.25rem, 3vw, 2.25rem);
   text-align: center;
 }
+.finish-progress {
+  margin-block: -12px 24px;
+  width: max-content;
+}
 .progress {
   justify-self: end;
 }
@@ -202,6 +209,7 @@ p {
 }
 .space:disabled {
   cursor: default;
+  pointer-events: none;
 }
 .shelf {
   display: grid;
@@ -256,7 +264,7 @@ p {
   white-space: nowrap;
 }
 
-@media (max-width: 680px), (orientation: portrait) {
+@media (orientation: portrait) {
   .welcome,
   .finish {
     grid-template-columns: 1fr;
@@ -284,7 +292,10 @@ p {
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
+  .table {
+    gap: 12px;
+  }
   .play-area {
-    width: min(100%, 600px);
+    width: min(100%, calc((100svh - 125px) * 2.6));
   }
 }

@@ -3,10 +3,13 @@ import { expect, test } from "@playwright/test";
 test("a guest solves a puzzle by drag and tap, then plays again", async ({
   page,
   isMobile,
-}) => {
+  browserName,
+}, info) => {
   await page.goto("/");
   await expect(page.getByText("Pieceglade", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("welcome.png") });
   await page.getByRole("button", { name: "Just play" }).click();
+  await page.screenshot({ path: info.outputPath("table.png") });
 
   const progress = page.getByRole("status");
   const board = page.getByRole("group", { name: "Puzzle board" });
@@ -24,11 +27,75 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
 
   await tap(piece("Top left"));
   await tap(space("Top right"));
+  await tap(piece("Top right"));
+  const tab = {
+    x: boardBox.x + boardBox.width * (630 / 1200),
+    y: boardBox.y + boardBox.height * (225 / 900),
+  };
+  if (isMobile) await page.touchscreen.tap(tab.x, tab.y);
+  else await page.mouse.click(tab.x, tab.y);
   await expect(progress).toHaveText("0 of 4 pieces placed");
 
-  await piece("Top left").dragTo(space("Bottom left"));
-  await expect(progress).toHaveText("0 of 4 pieces placed");
-  await piece("Top left").dragTo(space("Top left"));
+  const touch =
+    isMobile && browserName === "chromium"
+      ? await page.context().newCDPSession(page)
+      : undefined;
+  const source = piece("Top left");
+  if (touch) {
+    const box = (await source.boundingBox())!;
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const destination = (await space("Top left").boundingBox())!;
+    const end = {
+      x: destination.x + destination.width / 2,
+      y: destination.y + destination.height / 2 + 24,
+    };
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [start],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [end],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchCancel",
+      touchPoints: [],
+    });
+    await expect(progress).toHaveText("0 of 4 pieces placed");
+
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [start],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: boardBox.x + 4, y: boardBox.y + 28 }],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(progress).toHaveText("0 of 4 pieces placed");
+
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [start],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [end],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  } else {
+    await source.dragTo(space("Bottom left"));
+    await expect(progress).toHaveText("0 of 4 pieces placed");
+    await source.dragTo(space("Top left"), { targetPosition: { x: 4, y: 4 } });
+    await expect(progress).toHaveText("0 of 4 pieces placed");
+    await source.dragTo(space("Top left"));
+  }
   await expect(progress).toHaveText("1 of 4 pieces placed");
   await expect(piece("Top left")).toHaveCount(0);
 
@@ -40,10 +107,33 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
   await expect(
     page.getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
+  await expect(progress).toHaveText("4 of 4 pieces placed");
   await expect(page.getByRole("img", { name: "Dino Valley" })).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("finish.png") });
   await page.getByRole("button", { name: "Again" }).click();
   await expect(progress).toHaveText("0 of 4 pieces placed");
   await expect(
     page.getByRole("group", { name: "Loose pieces" }).getByRole("button"),
   ).toHaveCount(4);
+  if (touch) {
+    const box = (await piece("Top left").boundingBox())!;
+    const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [start],
+    });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: start.x - 32, y: start.y }],
+    });
+    const heldArtwork = page.locator(".held-piece");
+    await expect(heldArtwork).toBeVisible();
+    await page.getByRole("button", { name: "Home" }).press("Enter");
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+    await expect(heldArtwork).toHaveCount(0);
+  }
 });

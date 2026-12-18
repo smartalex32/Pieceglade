@@ -12,20 +12,50 @@ import {
   piecePath,
   pieceWidth,
   place,
-  slotAt,
+  fitsDrop,
 } from "./puzzle";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const mark = `<svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="9" r="4.1" fill="#f47b3b" stroke="#1e2440" stroke-width="2.5"/><rect x="5" y="15" width="38" height="28" rx="8" fill="#1e2440"/><path fill="#6cbca5" d="M5 33q11-10 23-3 8 5 15 0v5a8 8 0 0 1-8 8H13a8 8 0 0 1-8-8Z"/><path fill="#157669" d="M5 38q11-8 23-3 8 4 15 1a8 8 0 0 1-8 7H13a8 8 0 0 1-8-5Z"/></svg>`;
-const brand = `<div class="brand">${mark}<span>Pieceglade</span></div>`;
+const brand = `<div class="brand">${mark}<span>Piece<span class="wordmark-end">glade</span></span></div>`;
 const picture = (className: string) =>
   `<img class="${className}" src="${artwork}" alt="Dino Valley" width="1200" height="900" draggable="false" />`;
 
 let placed: ReadonlySet<number>;
 let selected: number | undefined;
 let order = [2, 0, 3, 1];
+let gesture:
+  { id: number; x: number; y: number; proxy?: HTMLElement } | undefined;
+
+const status = document.createElement("div");
+status.className = "visually-hidden";
+status.setAttribute("role", "status");
+app.before(status);
+
+function progressDots() {
+  return `<div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>`;
+}
+
+function clearGesture() {
+  gesture?.proxy?.remove();
+  gesture = undefined;
+}
+
+function boardPoint(event: MouseEvent, offset = 0) {
+  const transform = app
+    .querySelector<SVGSVGElement>(".board-image")
+    ?.getScreenCTM();
+  return (
+    transform &&
+    new DOMPoint(event.clientX, event.clientY - offset).matrixTransform(
+      transform.inverse(),
+    )
+  );
+}
 
 function welcome() {
+  clearGesture();
+  status.textContent = "";
   app.innerHTML = `<section class="welcome">
     <div class="welcome-copy">${brand}
       <h1>Jigsaw puzzles for everyone at home.</h1>
@@ -60,18 +90,18 @@ function pieceImage(piece: number, id: string) {
 }
 
 function renderTable() {
+  clearGesture();
+  status.textContent = `${placed.size} of ${pieces.length} pieces placed`;
   app.innerHTML = `<section class="table">
     <header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">Dino Valley</h1>
-      <div class="progress"><div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>
-        <span class="visually-hidden" role="status">${placed.size} of ${pieces.length} pieces placed</span>
-      </div>
+      <div class="progress">${progressDots()}</div>
     </header>
     <div class="play-area">
       <div class="board" role="group" aria-label="Puzzle board">
         <svg class="board-image" aria-hidden="true" viewBox="0 0 ${boardWidth} ${boardHeight}">
           <g class="ghost">${artworkLayer()}</g>
-          ${pieces.map((_, piece) => (placed.has(piece) ? clippedPiece(piece, `placed-${piece}`) : `<path class="guide" d="${piecePath(piece)}"/>`)).join("")}
+          ${pieces.map((_, piece) => (placed.has(piece) ? clippedPiece(piece, `placed-${piece}`) : `<path class="guide" data-shape="${piece}" d="${piecePath(piece)}"/>`)).join("")}
         </svg>
         ${pieces.map((name, piece) => `<button class="space" type="button" data-slot="${piece}" aria-label="${name} space" ${placed.has(piece) ? "disabled" : ""}></button>`).join("")}
       </div>
@@ -82,10 +112,19 @@ function renderTable() {
     <p class="instruction">Drag a piece, or tap it and then tap its space.</p>
   </section>`;
   app.querySelector(".home")!.addEventListener("click", welcome);
-  app.querySelectorAll<HTMLButtonElement>("[data-slot]").forEach((space) => {
-    space.addEventListener("click", () => {
-      if (selected !== undefined) attempt(selected, Number(space.dataset.slot));
-    });
+  app.querySelector(".board")!.addEventListener("click", (event) => {
+    if (selected === undefined || !(event instanceof MouseEvent)) return;
+    if (event.detail === 0) {
+      if (event.target instanceof HTMLButtonElement) {
+        attempt(selected, Number(event.target.dataset.slot));
+      }
+      return;
+    }
+    const point = boardPoint(event);
+    const shape = app.querySelector<SVGPathElement>(
+      `[data-shape="${selected}"]`,
+    );
+    if (point && shape?.isPointInFill(point)) attempt(selected, selected);
   });
   app.querySelectorAll<HTMLButtonElement>("[data-piece]").forEach(bindPiece);
 }
@@ -105,8 +144,6 @@ function attempt(piece: number, slot: number) {
 
 function bindPiece(button: HTMLButtonElement) {
   const piece = Number(button.dataset.piece);
-  let gesture:
-    { id: number; x: number; y: number; proxy?: HTMLElement } | undefined;
   let wasDrag = false;
 
   button.addEventListener("click", (event) => {
@@ -121,7 +158,7 @@ function bindPiece(button: HTMLButtonElement) {
   });
 
   button.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !event.isPrimary) return;
+    if (event.button !== 0 || !event.isPrimary || gesture) return;
     wasDrag = false;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
     button.setPointerCapture(event.pointerId);
@@ -153,22 +190,15 @@ function bindPiece(button: HTMLButtonElement) {
     const dragged = Boolean(gesture.proxy);
     clearGesture();
     if (!dragged) return;
-    const board = app.querySelector<SVGSVGElement>(".board-image")!;
-    const transform = board.getScreenCTM();
-    if (!transform) return;
-    const point = new DOMPoint(
-      event.clientX,
-      event.clientY - lift(event),
-    ).matrixTransform(transform.inverse());
-    attempt(piece, slotAt(point.x, point.y));
+    const point = boardPoint(event, lift(event));
+    if (point && fitsDrop(piece, point.x, point.y)) attempt(piece, piece);
   });
 
-  function clearGesture() {
-    gesture?.proxy?.remove();
-    gesture = undefined;
+  for (const type of ["pointercancel", "lostpointercapture"] as const) {
+    button.addEventListener(type, (event) => {
+      if (gesture?.id === event.pointerId) clearGesture();
+    });
   }
-  button.addEventListener("pointercancel", clearGesture);
-  button.addEventListener("lostpointercapture", clearGesture);
 }
 
 function lift(event: PointerEvent) {
@@ -176,9 +206,12 @@ function lift(event: PointerEvent) {
 }
 
 function finish() {
+  clearGesture();
+  status.textContent = `${placed.size} of ${pieces.length} pieces placed`;
   app.innerHTML = `<section class="finish">
     <div class="preview">${picture("picture")}</div>
     <div class="finish-copy"><h1 tabindex="-1">You did it!</h1><p>Dino Valley · all ${pieces.length} pieces</p>
+      <div class="finish-progress">${progressDots()}</div>
       <button class="primary again" type="button">Again</button>
       <button class="secondary home" type="button">Home</button>
     </div>

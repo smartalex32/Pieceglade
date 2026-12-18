@@ -33,9 +33,13 @@ export function piecePath(piece: number) {
   ].join(" ");
 }
 
-export function slotAt(x: number, y: number) {
-  if (x < 0 || x >= boardWidth || y < 0 || y >= boardHeight) return -1;
-  return Math.floor(y / pieceHeight) * 2 + Math.floor(x / pieceWidth);
+export function fitsDrop(piece: number, x: number, y: number) {
+  const target = home(piece);
+  const gentleTolerance = 0.4;
+  return (
+    Math.abs(x - (target.x + pieceWidth / 2)) <= pieceWidth * gentleTolerance &&
+    Math.abs(y - (target.y + pieceHeight / 2)) <= pieceHeight * gentleTolerance
+  );
 }
 
 export function place(

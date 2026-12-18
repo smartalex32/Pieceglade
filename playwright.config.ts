@@ -8,8 +8,16 @@ export default defineConfig({
     url: "http://127.0.0.1:4173",
   },
   projects: [
+    {
+      name: "compact-touch",
+      use: {
+        ...devices["Pixel 7 landscape"],
+        viewport: { width: 568, height: 320 },
+      },
+    },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "tablet", use: { ...devices["iPad (gen 7) landscape"] } },
+    { name: "tablet-portrait", use: { ...devices["iPad (gen 7)"] } },
     { name: "phone", use: { ...devices["iPhone 13"] } },
   ],
 });
