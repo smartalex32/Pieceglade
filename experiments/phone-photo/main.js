@@ -18,7 +18,6 @@ const mib = 1024 * 1024;
 
 let active;
 let generated;
-let lowerResolution = false;
 
 function showElapsed(ms) {
   elapsed.value = `${Math.round(ms)} ms`;
@@ -32,7 +31,6 @@ function resetResult() {
 
 photo.onchange = () => {
   resetResult();
-  lowerResolution = false;
   start.disabled = !photo.files.length;
   start.textContent = "Generate";
   fallback.hidden = true;
@@ -62,7 +60,11 @@ function finish(run, message, details = {}) {
       wallMs,
       frameSamples: run.frameSamples,
       maxFrameGapMs: run.frameSamples ? Math.round(run.maxFrameGap) : null,
-      lowerResolution,
+      lowerResolution: run.lowerResolution,
+      crop:
+        details.width && details.height
+          ? { width: details.width, height: details.height }
+          : undefined,
       lastProgress: progress.value,
       sourceBytes: photo.files[0].size,
       estimatedBytes: details.estimatedBytes,
@@ -75,7 +77,7 @@ function finish(run, message, details = {}) {
   );
 }
 
-function generate() {
+function generate(lowerResolution) {
   const file = photo.files[0];
   if (!file || active) return;
 
@@ -88,7 +90,12 @@ function generate() {
   fallback.hidden = true;
   cancel.hidden = false;
 
-  const run = { started: performance.now(), frameSamples: 0, maxFrameGap: 0 };
+  const run = {
+    started: performance.now(),
+    frameSamples: 0,
+    maxFrameGap: 0,
+    lowerResolution,
+  };
   active = run;
   try {
     run.worker = new Worker("./photo-worker.js", { type: "module" });
@@ -163,8 +170,9 @@ function generate() {
   });
 }
 
-start.onclick = generate;
+start.onclick = () => generate(false);
 cancel.onclick = () => {
+  const { lowerResolution } = active;
   finish(active, "Cancelled. The photo and settings are ready to retry.");
   fallback.hidden = lowerResolution;
   start.focus();
@@ -174,7 +182,4 @@ resume.onclick = () => {
   active.worker.postMessage("continue");
   cancel.focus();
 };
-fallback.onclick = () => {
-  lowerResolution = true;
-  generate();
-};
+fallback.onclick = () => generate(true);

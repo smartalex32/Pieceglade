@@ -123,6 +123,11 @@ test("simulated budget rejects the full crop and keeps the file for a smaller cr
   await expect(page.locator("#stats")).toContainText(
     "4000 × 3000 source · 2000 × 1500 crop · 4000 pieces",
   );
+  await page.getByRole("checkbox", { name: /72 MiB/ }).uncheck();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.locator("#stats")).toContainText(
+    "4000 × 3000 source · 4000 × 3000 crop · 4000 pieces",
+  );
 });
 
 test("an unreadable photo offers a retry and selecting a valid file recovers", async ({
