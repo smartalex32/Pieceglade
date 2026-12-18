@@ -1,5 +1,5 @@
 import { autoDetectRenderer, Container, Sprite, Texture } from 'pixi.js';
-import { ATLAS_BYTES, BOARD, makeAtlas, PIECE, TILE_COUNT, TILE_SIZE } from './atlas.js';
+import { ATLAS_BYTES, BOARD, makeAtlas, PIECE, PIXELS_PER_UNIT, TILE_COUNT, TILE_SIZE } from './atlas.js';
 import { createTrace, saveFile } from './trace.js';
 
 const table = document.querySelector('#table');
@@ -75,8 +75,8 @@ async function start() {
     simplified = next;
     for (const [sprite, piece] of bySprite) {
       sprite.texture = next ? Texture.WHITE : piece.texture;
-      sprite.scale.set(next ? PIECE.width : 0.25, next ? PIECE.height : 0.25);
-      sprite.pivot.set(next ? 0 : insetX * 4, next ? 0 : insetY * 4);
+      sprite.scale.set(next ? PIECE.width : 1 / PIXELS_PER_UNIT, next ? PIECE.height : 1 / PIXELS_PER_UNIT);
+      sprite.pivot.set(next ? 0 : insetX * PIXELS_PER_UNIT, next ? 0 : insetY * PIXELS_PER_UNIT);
       sprite.tint = next ? piece.tint : 0xffffff;
     }
   }
@@ -108,9 +108,13 @@ async function start() {
   function zoom(from, to, factor) {
     const scale = Math.max(fitScale * 0.65, Math.min(8, camera.scale.x * factor));
     const relative = scale / camera.scale.x;
-    camera.position.set(to.x - (from.x - camera.x) * relative, to.y - (from.y - camera.y) * relative);
+    const x = to.x - (from.x - camera.x) * relative;
+    const y = to.y - (from.y - camera.y) * relative;
+    if (x === camera.x && y === camera.y && scale === camera.scale.x) return false;
+    camera.position.set(x, y);
     camera.scale.set(scale);
     updateDetail();
+    return true;
   }
 
   function local(event) {
@@ -133,7 +137,7 @@ async function start() {
 
   const pointers = new Map();
   let gesture;
-  let wheelAt = -Infinity;
+  let frameMotion = 'idle';
   const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -155,10 +159,13 @@ async function start() {
     if (!previous || failed) return;
     const point = local(event);
     pointers.set(event.pointerId, point);
+    if (point.x === previous.x && point.y === previous.y) return;
     if (gesture.kind === 'pinch') {
       const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
-      if (other) zoom(midpoint(previous, other), midpoint(point, other),
-        Math.max(1, distance(point, other)) / Math.max(1, distance(previous, other)));
+      if (other && zoom(midpoint(previous, other), midpoint(point, other),
+        Math.max(1, distance(point, other)) / Math.max(1, distance(previous, other)))) {
+        frameMotion = 'pinch';
+      }
       return;
     }
     if (gesture.kind === 'pending') {
@@ -168,6 +175,7 @@ async function start() {
       gesture.offsetX = (gesture.origin.x - camera.x) / camera.scale.x - gesture.sprite.x;
       gesture.offsetY = (gesture.origin.y - camera.y) / camera.scale.y - gesture.sprite.y;
     }
+    frameMotion = gesture.kind;
     if (gesture.kind === 'piece') {
       const lift = event.pointerType === 'touch' ? 24 : 0;
       gesture.sprite.position.set((point.x - camera.x) / camera.scale.x - gesture.offsetX,
@@ -188,8 +196,7 @@ async function start() {
     if (gesture || failed) return;
     const point = local(event);
     const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewHeight : 1;
-    zoom(point, point, Math.exp(-event.deltaY * units * 0.0015));
-    wheelAt = performance.now();
+    if (zoom(point, point, Math.exp(-event.deltaY * units * 0.0015))) frameMotion = 'wheel';
   }, { passive: false });
 
   function stopTrace(reason) {
@@ -249,9 +256,8 @@ async function start() {
     if (failed) return;
     const before = performance.now();
     renderer.render(camera);
-    const motion = gesture?.kind === 'pending' ? 'idle' : gesture?.kind
-      ?? (before - wheelAt < 120 ? 'wheel' : 'idle');
-    trace.frame(timestamp, performance.now() - before, Number(simplified), motion);
+    trace.frame(timestamp, performance.now() - before, Number(simplified), frameMotion);
+    frameMotion = 'idle';
     windowFrames++;
     if (timestamp - windowStart >= 1000) {
       const fps = windowFrames * 1000 / (timestamp - windowStart);

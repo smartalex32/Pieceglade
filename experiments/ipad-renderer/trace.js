@@ -79,6 +79,11 @@ export function createTrace() {
         byMotion: Object.fromEntries(MOTION.map((name, motion) => [
           name, stats(samples.filter((_, index) => states[index] >> 1 === motion)),
         ])),
+        byDetailAndMotion: Object.fromEntries(DETAIL.map((detail, mode) => [
+          detail, Object.fromEntries(MOTION.map((motion, kind) => [
+            motion, stats(samples.filter((_, index) => states[index] === mode + kind * 2)),
+          ])),
+        ])),
       };
     },
   };

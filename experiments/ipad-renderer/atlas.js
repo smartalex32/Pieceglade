@@ -9,7 +9,7 @@ export const ATLAS_BYTES = TILE_COUNT * TILE_SIZE ** 2 * 4;
 const PER_TILE = 250;
 const SLOT_WIDTH = 100;
 const SLOT_HEIGHT = 112;
-const PIXELS_PER_UNIT = 4;
+export const PIXELS_PER_UNIT = 4;
 const insetX = (SLOT_WIDTH / PIXELS_PER_UNIT - PIECE.width) / 2;
 const insetY = (SLOT_HEIGHT / PIXELS_PER_UNIT - PIECE.height) / 2;
 
