@@ -238,7 +238,8 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
       : null;
   }
 
-  // The selected member must fit the requested row-major board cell.
+  // Pass the row-major cell resolved from the player's board action.
+  // Explicit cell placement does not use the group's current position.
   // At rotation zero every other member then fits its own cell by construction.
   function placeAtCell(group: PieceGroup, member: number, cell: number) {
     return canPlace(group) && member === cell && group.members.includes(member)

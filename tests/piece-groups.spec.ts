@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { expect, test } from "@playwright/test";
 import {
   createGroupOperations,
@@ -18,12 +19,12 @@ const strengths = [
   ["Precise", 12],
 ] as const;
 
-function cutFor(grid: GridPreset) {
+function cutFor(grid: GridPreset, seed = 7315) {
   return createCut(grid, {
     grid: grid.id,
     artworkVersion: "dino-valley-1",
     engineVersion: 2,
-    seed: 7315,
+    seed,
   });
 }
 
@@ -43,19 +44,14 @@ test("every preset uses exact cut offsets and inclusive snap thresholds", () => 
     const cut = cutFor(grid);
     const ops = createGroupOperations(cut, true);
     // Test a horizontal and vertical seam from both ends of the grid.
-    for (const [moving, stationary, nonNeighbour] of [
-      [1, 0, grid.columns + 1],
-      [grid.columns, 0, grid.columns + 1],
-      [grid.count - 2, grid.count - 1, grid.count - 2 - grid.columns],
-      [
-        grid.count - 1 - grid.columns,
-        grid.count - 1,
-        grid.count - 2 - grid.columns,
-      ],
+    for (const [moving, stationary] of [
+      [1, 0],
+      [grid.columns, 0],
+      [grid.count - 2, grid.count - 1],
+      [grid.count - 1 - grid.columns, grid.count - 1],
     ]) {
       const from = cell(cut, moving);
       const to = cell(cut, stationary);
-      const wrong = ops.singleton(nonNeighbour, from.center)!;
       const pivot = ops.singleton(stationary, to.center)!;
       let rotatedPivot = pivot;
       let rotatedFrom = ops.singleton(moving, from.center)!;
@@ -103,10 +99,6 @@ test("every preset uses exact cut offsets and inclusive snap thresholds", () => 
             label,
           ).toBeNull();
           expect(
-            ops.join(wrong, nonNeighbour, pivot, stationary, snap),
-            label,
-          ).toBeNull();
-          expect(
             ops.join(
               atBoundary,
               moving,
@@ -149,6 +141,95 @@ test("every preset uses exact cut offsets and inclusive snap thresholds", () => 
       }
     }
     expect(ops.neighbours(grid.columns - 1)).not.toContain(grid.columns);
+  }
+});
+
+test("generated joins agree with an independent adjacency and distance check", () => {
+  let seed = 7315;
+  function sample(limit: number) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor((seed / 2 ** 32) * limit);
+  }
+
+  for (const grid of gridPresets) {
+    const cut = cutFor(grid, sample(2 ** 32));
+    const ops = createGroupOperations(cut, true);
+    const pairs = [
+      [grid.columns + 1, 0], // Diagonal.
+      [grid.columns - 1, grid.columns], // Consecutive IDs across rows.
+    ];
+    if (grid.columns > 2) pairs.push([2, 0]);
+    for (let index = 0; index < 12; index++) {
+      const stationary = sample(grid.count);
+      const neighbour =
+        stationary % grid.columns === 0 ? stationary + 1 : stationary - 1;
+      pairs.push([neighbour, stationary], [sample(grid.count), stationary]);
+    }
+
+    for (const [moving, stationary] of pairs) {
+      const rowDelta =
+        Math.floor(moving / grid.columns) -
+        Math.floor(stationary / grid.columns);
+      const columnDelta = (moving % grid.columns) - (stationary % grid.columns);
+      const adjacent = Math.abs(rowDelta) + Math.abs(columnDelta) === 1;
+      const from = cell(cut, moving);
+      const to = cell(cut, stationary);
+      const size = Math.min(from.size, to.size);
+      let mover = ops.singleton(moving, from.center)!;
+      let pivot = ops.singleton(stationary, to.center)!;
+      let dx = from.center[0] - to.center[0];
+      let dy = from.center[1] - to.center[1];
+
+      for (let rotation = 0; rotation < 4; rotation++) {
+        for (const [snap, percent] of strengths) {
+          const radius = (size * percent) / 100;
+          const r = Math.floor(radius);
+          const offsets = [
+            [0, 0],
+            [-r, 0],
+            [0, r],
+            [0, -r],
+            [-r - 1, 0],
+            [0, r + 1],
+            [0, -r - 1],
+            [Math.floor(radius * 0.8), -Math.floor(radius * 0.5)],
+            [sample(2 * r + 3) - r - 1, sample(2 * r + 3) - r - 1],
+          ];
+          for (const [x, y] of offsets) {
+            const movingGroup = ops.move(mover, moving, [
+              to.center[0] + dx + x,
+              to.center[1] + dy + y,
+            ])!;
+            const withinRadius = Math.hypot(x, y) <= radius;
+            const label = `${grid.id} ${moving}→${stationary}, ${rotation}, ${snap}, ${x},${y}`;
+            assert.equal(
+              ops.join(movingGroup, moving, pivot, stationary, snap) !== null,
+              adjacent && withinRadius,
+              label,
+            );
+          }
+          const aligned = ops.move(mover, moving, [
+            to.center[0] + dx,
+            to.center[1] + dy,
+          ])!;
+          for (const steps of [1, 2, -1] as const) {
+            assert.equal(
+              ops.join(
+                ops.turn(aligned, moving, steps)!,
+                moving,
+                pivot,
+                stationary,
+                snap,
+              ),
+              null,
+            );
+          }
+        }
+        mover = ops.turn(mover, moving, 1)!;
+        pivot = ops.turn(pivot, stationary, 1)!;
+        [dx, dy] = [-dy, dx];
+      }
+    }
   }
 });
 
