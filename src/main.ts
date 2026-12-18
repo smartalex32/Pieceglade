@@ -81,6 +81,7 @@ import {
 import { defaultGrid, findGrid, gridPresets } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
+import { mixLooseOrder, mixUpButton } from "./loose-pieces";
 import { seededTable } from "./seeded-table";
 
 const app = document.querySelector<HTMLElement>("#app")!;
@@ -1128,6 +1129,20 @@ function pieceImage(piece: number, id: string) {
   return `<svg aria-hidden="true" viewBox="${x - 75} ${y - 75} ${pieceWidth + 150} ${pieceHeight + 150}">${clippedPiece(piece, id)}</svg>`;
 }
 
+async function mixUp(event: MouseEvent) {
+  if (saving || !currentAttempt) return;
+  const order = mixLooseOrder(currentAttempt.order, placed);
+  if (!order) return;
+  // Save the permutation with the same attempt and placement snapshot.
+  const next = { ...currentAttempt, order };
+  hasUnsavedChanges = !(await persist(next));
+  currentAttempt = next;
+  selected = undefined;
+  renderTable();
+  if (event.detail === 0)
+    app.querySelector<HTMLButtonElement>(".mix-up")!.focus();
+}
+
 function renderTable(justPlaced = false) {
   app.classList.remove("appearance-shell");
   clearGesture();
@@ -1150,6 +1165,9 @@ function renderTable(justPlaced = false) {
     bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", welcome);
     table.bind(app, attempt);
+    app
+      .querySelector<HTMLButtonElement>(".mix-up")
+      ?.addEventListener("click", mixUp);
     return;
   }
   app.innerHTML = `<section class="table">
@@ -1169,13 +1187,16 @@ function renderTable(justPlaced = false) {
         ${currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div><p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
+    <div class="starter-table-tools">${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
       ${saveStatus()}
       ${pictureCredit(artOf(currentAttempt))}
     </div>
   </section>`;
   bindPlayerButton();
   app.querySelector(".home")!.addEventListener("click", welcome);
+  app
+    .querySelector<HTMLButtonElement>(".mix-up")!
+    .addEventListener("click", mixUp);
   app.querySelector(".board")!.addEventListener("click", (event) => {
     if (selected === undefined || !(event instanceof MouseEvent)) return;
     if (event.detail === 0) {
