@@ -5,11 +5,18 @@ import "./style.css";
 import { addOfflineHelp } from "./offline-help";
 import artwork from "./dino-valley.svg?url";
 import {
-  GuestConflict,
-  loadGuest,
-  writeGuest,
-  type GuestAttempt,
+  TableConflict,
+  ProfileError,
+  createProfile,
+  loadPlayers,
+  loadTable,
+  newId,
+  selectPlayer,
+  writeTable,
+  type Profile,
+  type TableAttempt,
 } from "./guest-save";
+import { playerPicker } from "./player-picker";
 import {
   boardHeight,
   boardWidth,
@@ -28,11 +35,14 @@ const brand = `<div class="brand">${mark}<span>Piece<span class="wordmark-end">g
 const picture = (className: string) =>
   `<img class="${className}" src="${artwork}" alt="Dino Valley" width="1200" height="900" draggable="false" />`;
 
+let profiles: Profile[] = [];
+let activePlayer: Profile | null = null;
+const tableLabel = () => (activePlayer ? "puzzle" : "Guest table");
 let placed: ReadonlySet<number>;
 let selected: number | undefined;
 const starterOrder = [2, 0, 3, 1];
-let guestAttempt: GuestAttempt | null = null;
-let earlierAttempt: GuestAttempt | null = null;
+let currentAttempt: TableAttempt | null = null;
+let earlierAttempt: TableAttempt | null = null;
 let revision: number | undefined;
 let saving = false;
 let notice = "";
@@ -75,13 +85,22 @@ function boardPoint(event: MouseEvent, offset = 0) {
 function saveStatus() {
   if (saveAnnouncements.textContent !== notice)
     saveAnnouncements.textContent = notice;
-  return `<p class="save-note">${notice || (guestAttempt && !hasUnsavedChanges ? "Guest table saved." : "")}</p>`;
+  return `<p class="save-note">${saveMessage()}</p>`;
 }
 
-async function persist(next: GuestAttempt | null) {
+function saveMessage() {
+  return (
+    notice ||
+    (currentAttempt && !hasUnsavedChanges
+      ? `${activePlayer ? "Puzzle" : "Guest table"} saved.`
+      : "")
+  );
+}
+
+async function persist(next: TableAttempt | null) {
   if (revision === undefined) return false;
   saving = true;
-  const openDialog = app.querySelector("dialog[open]");
+  const openDialog = document.querySelector("dialog[open]");
   if (!openDialog) app.setAttribute("aria-busy", "true");
   const controls = app.querySelectorAll<HTMLButtonElement>(
     "button:not(:disabled)",
@@ -89,14 +108,16 @@ async function persist(next: GuestAttempt | null) {
   controls.forEach((button) => {
     button.disabled = true;
   });
-  const pendingMessage = next ? "Saving Guest table…" : "Clearing Guest table…";
+  const pendingMessage = next
+    ? `Saving ${tableLabel()}…`
+    : `Clearing ${tableLabel()}…`;
   const saveNote =
     openDialog?.querySelector(".dialog-pending") ??
     app.querySelector(".save-note");
   if (saveNote) saveNote.textContent = pendingMessage;
   saveAnnouncements.textContent = pendingMessage;
   try {
-    const saved = await writeGuest(revision, next);
+    const saved = await writeTable(activePlayer?.id ?? null, revision, next);
     revision = saved.revision;
     earlierAttempt = saved.earlier;
     notice = "";
@@ -104,14 +125,13 @@ async function persist(next: GuestAttempt | null) {
     needsClear = false;
     return true;
   } catch (error) {
-    if (error instanceof GuestConflict) {
+    if (error instanceof TableConflict) {
       revision = undefined;
-      notice =
-        "The Guest table changed in another tab. Reload to reopen the saved table.";
+      notice = `The ${tableLabel()} changed in another tab. Reload to reopen the saved table.`;
     } else {
       notice = next
-        ? "The latest Guest table changes are only in this tab. Keep it open to continue."
-        : "The Guest table could not be cleared. Your saved progress is still available.";
+        ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
+        : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
     }
     return false;
   } finally {
@@ -127,20 +147,26 @@ function welcome() {
   if (saving) return;
   clearGesture();
   status.textContent = "";
+  const settingUp = !activePlayer && profiles.length === 0 && !currentAttempt;
   app.innerHTML = `<section class="welcome">
     <div class="welcome-copy">${brand}
+      ${settingUp ? "" : playerButton()}
       <h1>Jigsaw puzzles for everyone at home.</h1>
-      <p>${guestAttempt ? "Your Guest table is ready to continue." : "A little puzzle with a big picture. Start a guest table and see what fits."}</p>
-      <button class="primary welcome-play" type="button" ${needsClear ? "disabled" : ""}>${guestAttempt ? "Continue Guest table" : "Just play"}</button>
-      ${revision !== undefined && (guestAttempt || needsClear) ? '<button class="clear-table" type="button">Clear Guest table</button>' : ""}
-      ${earlierAttempt && revision !== undefined ? '<button class="earlier-table" type="button">Use earlier Guest save</button>' : ""}
+      <p>${currentAttempt ? `Your ${tableLabel()} is ready to continue.` : activePlayer ? "Start Dino Valley and see what fits." : "A little puzzle with a big picture. Start a guest table and see what fits."}</p>
+      <div class="welcome-actions">
+        ${settingUp ? playerButton(true) : ""}
+        <button class="${settingUp ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${currentAttempt ? `Continue ${tableLabel()}` : activePlayer ? "Play Dino Valley" : "Just play"}</button>
+      </div>
+      ${!activePlayer && currentAttempt ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>' : ""}
+      ${revision !== undefined && (needsClear || (!activePlayer && currentAttempt)) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
+      ${earlierAttempt && revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
       ${saveStatus()}
     </div>
     <div class="preview">${picture("picture")}</div>
     <dialog class="clear-dialog" aria-labelledby="clear-title">
       <form method="dialog">
-        <h2 id="clear-title">Clear Guest table?</h2>
-        <p>This removes the saved Guest table and its earlier recovery copy.</p>
+        <h2 id="clear-title">Clear ${tableLabel()}?</h2>
+        <p>This removes the saved ${tableLabel()} and its earlier recovery copy.</p>
         <button class="secondary" type="submit" autofocus>Keep playing</button>
         <button class="primary confirm-clear" type="button">Clear table</button>
         <p class="dialog-pending" role="status"></p>
@@ -150,7 +176,7 @@ function welcome() {
       earlierAttempt
         ? `<dialog class="earlier-dialog" aria-labelledby="earlier-title">
       <form method="dialog">
-        <h2 id="earlier-title">Use the earlier Guest save?</h2>
+        <h2 id="earlier-title">Use the earlier ${activePlayer ? "puzzle" : "Guest"} save?</h2>
         <p>The earlier table has ${earlierAttempt.placed.length} of ${pieces.length} pieces placed. Your current saved board stays available as the earlier copy.</p>
         <button class="secondary" type="submit" autofocus>Keep current table</button>
         <button class="primary confirm-earlier" type="button">Use earlier save</button>
@@ -162,13 +188,17 @@ function welcome() {
   </section>`;
   addOfflineHelp(
     app.querySelector<HTMLElement>(".welcome-copy")!,
-    revision !== undefined && !guestAttempt && !needsClear,
+    revision !== undefined && !activePlayer && !currentAttempt && !needsClear,
   );
+  bindPlayerButton();
+  app
+    .querySelector(".keep-guest")
+    ?.addEventListener("click", () => void openPlayers(true));
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
       if (saving || needsClear) return;
-      if (guestAttempt) showAttempt(guestAttempt, event.detail === 0);
+      if (currentAttempt) showAttempt(currentAttempt, event.detail === 0);
       else void start(event);
     });
 
@@ -187,7 +217,7 @@ function welcome() {
     .addEventListener("click", async () => {
       if (saving) return;
       if (await persist(null)) {
-        guestAttempt = null;
+        currentAttempt = null;
         notice = "";
       }
       welcome();
@@ -204,9 +234,8 @@ function welcome() {
       const chosen = earlierAttempt;
       const wasUnsaved = hasUnsavedChanges;
       if (await persist(chosen)) {
-        guestAttempt = chosen;
-        notice =
-          "Earlier Guest save opened. More recent moves may be missing from this board.";
+        currentAttempt = chosen;
+        notice = `Earlier ${activePlayer ? "puzzle" : "Guest"} save opened. More recent moves may be missing from this board.`;
         showAttempt(chosen, true);
       } else {
         if (revision !== undefined) {
@@ -220,7 +249,7 @@ function welcome() {
     });
 }
 
-function showAttempt(attempt: GuestAttempt, fromKeyboard: boolean) {
+function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
   placed = new Set(attempt.placed);
   selected = undefined;
   if (placed.size === pieces.length) {
@@ -234,12 +263,9 @@ function showAttempt(attempt: GuestAttempt, fromKeyboard: boolean) {
 
 async function start(event: MouseEvent, order = starterOrder) {
   if (saving) return;
-  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
-  const next = { id, placed: [], order };
+  const next = { id: newId(), placed: [], order };
   hasUnsavedChanges = !(await persist(next));
-  guestAttempt = next;
+  currentAttempt = next;
   showAttempt(next, event.detail === 0);
 }
 
@@ -264,7 +290,7 @@ function renderTable() {
   app.innerHTML = `<section class="table">
     <header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">Dino Valley</h1>
-      <div class="progress">${progressDots()}</div>
+      <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div></div>
     </header>
     <div class="play-area">
       <div class="board" role="group" aria-label="Puzzle board">
@@ -275,13 +301,14 @@ function renderTable() {
         ${pieces.map((name, piece) => `<button class="space" type="button" data-slot="${piece}" aria-label="${name} space" ${placed.has(piece) ? "disabled" : ""}></button>`).join("")}
       </div>
       <div class="shelf" role="group" aria-label="Loose pieces">
-        ${guestAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
+        ${currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
     <div><p class="instruction">Drag a piece, or tap it and then tap its space.</p>
       ${saveStatus()}
     </div>
   </section>`;
+  bindPlayerButton();
   app.querySelector(".home")!.addEventListener("click", welcome);
   app.querySelector(".board")!.addEventListener("click", (event) => {
     if (selected === undefined || !(event instanceof MouseEvent)) return;
@@ -301,12 +328,12 @@ function renderTable() {
 }
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
-  if (saving || !guestAttempt) return;
+  if (saving || !currentAttempt) return;
   const next = place(placed, piece, slot);
   if (next === placed) return;
-  const attempt = { ...guestAttempt, placed: [...next] };
+  const attempt = { ...currentAttempt, placed: [...next] };
   hasUnsavedChanges = !(await persist(attempt));
-  guestAttempt = attempt;
+  currentAttempt = attempt;
   placed = next;
   selected = undefined;
   if (placed.size === pieces.length) {
@@ -400,40 +427,145 @@ function finish(fromKeyboard: boolean) {
       <div class="finish-progress">${progressDots()}</div>
       <button class="primary again" type="button">Again</button>
       <button class="secondary home" type="button">Home</button>
+      ${playerButton()}
       ${saveStatus()}
     </div>
   </section>`;
   app
     .querySelector<HTMLButtonElement>(".again")!
     .addEventListener("click", (event) => {
-      const order = guestAttempt!.order;
+      const order = currentAttempt!.order;
       void start(event, [...order.slice(1), order[0]]);
     });
+  bindPlayerButton();
   app.querySelector(".home")!.addEventListener("click", welcome);
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
 }
 
-async function reopenGuest() {
-  app.textContent = "Checking the Guest table…";
+function playerButton(setup = false) {
+  return setup
+    ? '<button class="primary player-switch" type="button">Set up players</button>'
+    : '<button class="player-switch current-player" type="button"></button>';
+}
+
+function bindPlayerButton() {
+  const button = app.querySelector<HTMLButtonElement>(".player-switch")!;
+  if (button.classList.contains("current-player")) {
+    button.textContent = `${activePlayer?.name ?? "Guest"} ▾`;
+    button.setAttribute(
+      "aria-label",
+      `Switch player, current player ${activePlayer?.name ?? "Guest"}`,
+    );
+  }
+  button.addEventListener("click", () => void openPlayers());
+}
+
+function applyTable(loaded: Awaited<ReturnType<typeof loadTable>>) {
+  currentAttempt = loaded.attempt;
+  earlierAttempt = loaded.earlier;
+  revision = loaded.revision;
+  needsClear = loaded.damaged && !loaded.attempt;
+  hasUnsavedChanges = false;
+  saveAnnouncements.setAttribute(
+    "aria-label",
+    activePlayer ? "Puzzle save status" : "Guest save status",
+  );
+  notice = loaded.attempt
+    ? "Continue from your last saved move. A piece you were moving returns to the shelf."
+    : "";
+  if (loaded.damaged) {
+    notice = loaded.attempt
+      ? "The latest save could not be read. The earlier save is ready. Your last move may be missing."
+      : `The ${activePlayer ? "puzzle" : "Guest"} save could not be read. Clear the table before starting a new saved puzzle.`;
+  }
+}
+
+async function openPlayers(keepGuest = false) {
+  if (saving) return;
+  const opener = app.querySelector(
+    keepGuest ? ".keep-guest" : ".player-switch",
+  );
+  clearGesture();
   try {
-    const loaded = await loadGuest();
-    guestAttempt = loaded.attempt;
-    earlierAttempt = loaded.earlier;
-    revision = loaded.revision;
-    if (loaded.attempt)
-      notice =
-        "Continue from your last saved move. A piece you were moving returns to the shelf.";
-    if (loaded.damaged) {
-      needsClear = !loaded.attempt;
-      notice = loaded.attempt
-        ? "The latest save could not be read. The earlier save is ready. Your last move may be missing."
-        : "The Guest save could not be read. Clear the table before starting a new saved puzzle.";
-    }
+    ({ profiles } = await loadPlayers());
   } catch {
-    notice =
-      "Pieceglade could not open the saved Guest table. You can play in this tab, but changes may not be saved.";
+    // The picker can still show known players and report failed writes.
+  }
+  if (saving || !opener?.isConnected || document.querySelector("dialog[open]"))
+    return;
+  playerPicker(
+    profiles,
+    activePlayer?.id ?? null,
+    {
+      async select(id) {
+        await saveBeforeSwitch();
+        const result = await changePlayer(() => selectPlayer(id));
+        profiles = result.profiles;
+        activePlayer = profiles.find((profile) => profile.id === id) ?? null;
+        applyTable(result.state);
+        returnHomeAfterSwitch();
+      },
+      async create(details, converting) {
+        await saveBeforeSwitch();
+        if (converting && revision === undefined) {
+          throw new Error(
+            "Reload to open the saved Guest table before keeping it.",
+          );
+        }
+        const result = await changePlayer(() =>
+          createProfile(details, converting ? revision : undefined),
+        );
+        profiles = result.profiles;
+        activePlayer = result.profile;
+        applyTable(result.state);
+        returnHomeAfterSwitch();
+      },
+    },
+    keepGuest,
+  );
+}
+
+async function saveBeforeSwitch() {
+  if (!hasUnsavedChanges) return;
+  const saved = await persist(currentAttempt);
+  saveAnnouncements.textContent = notice;
+  app.querySelector(".save-note")!.textContent = saveMessage();
+  if (!saved)
+    throw new Error(`Save this ${tableLabel()} before switching. ${notice}`);
+}
+
+async function changePlayer<T>(action: () => Promise<T>) {
+  try {
+    return await action();
+  } catch (error) {
+    if (error instanceof ProfileError) throw error;
+    if (error instanceof TableConflict) {
+      throw new Error(
+        "The Guest table changed in another tab. Reload before keeping it.",
+      );
+    }
+    throw new Error("Pieceglade couldn’t save the player change. Try again.");
+  }
+}
+
+function returnHomeAfterSwitch() {
+  document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();
+  welcome();
+  app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
+}
+
+async function reopen() {
+  app.textContent = "Checking saved tables…";
+  try {
+    const players = await loadPlayers().catch(() => null);
+    profiles = players?.profiles ?? [];
+    activePlayer =
+      profiles.find((profile) => profile.id === players?.active) ?? null;
+    applyTable(await loadTable(activePlayer?.id ?? null));
+  } catch {
+    notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
   }
   welcome();
 }
 
-void reopenGuest();
+void reopen();

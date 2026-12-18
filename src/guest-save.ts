@@ -1,31 +1,73 @@
 import { engineVersion, pieces } from "./puzzle";
 
 const schemaVersion = 1;
-const key = "table";
+const guestKey = "table";
+const playersKey = "players";
 const artwork = "dino-valley-1";
 const grid = "2x2";
 
-export type GuestAttempt = {
+export type TableAttempt = {
   id: string;
   placed: number[];
   order: number[];
 };
 
-type Snapshot = GuestAttempt & {
+type Snapshot = TableAttempt & {
   artwork: typeof artwork;
   grid: typeof grid;
   engineVersion: number;
   checksum: string;
 };
 
-type GuestRecord = {
+type TableRecord = {
   schema: number;
   revision: number;
   current: Snapshot | null;
   previous: Snapshot | null;
 };
 
-export class GuestConflict extends Error {}
+export class TableConflict extends Error {}
+
+export const avatars = [
+  "Dinosaur",
+  "Rocket",
+  "Rabbit",
+  "Fox",
+  "Turtle",
+  "Butterfly",
+] as const;
+export const ageBands = [
+  "2–3",
+  "4",
+  "5",
+  "6–7",
+  "8–12",
+  "Teen",
+  "Grown-up",
+] as const;
+export const profileLimit = 8;
+
+export type Profile = {
+  id: string;
+  name: string;
+  avatar: (typeof avatars)[number];
+  age?: (typeof ageBands)[number];
+};
+
+type Players = {
+  profiles: Profile[];
+  active: string | null;
+};
+
+export function newId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+function tableKey(player: string | null) {
+  return player === null ? guestKey : `table:${player}`;
+}
 
 function checksum(snapshot: Omit<Snapshot, "checksum">) {
   const payload = JSON.stringify([
@@ -69,26 +111,26 @@ function validSnapshot(value: unknown): value is Snapshot {
   );
 }
 
-function decodeRecord(value: unknown): GuestRecord | undefined {
+function decodeRecord(value: unknown): TableRecord | undefined {
   if (value === undefined) return undefined;
-  const record = value as Partial<GuestRecord> | null;
+  const record = value as Partial<TableRecord> | null;
   if (!record || record.schema !== schemaVersion) {
-    throw new Error("This Guest table uses an unreadable save version.");
+    throw new Error("This table uses an unreadable save version.");
   }
   if (!Number.isSafeInteger(record.revision) || record.revision! < 1) {
-    throw new Error("The Guest save revision could not be read.");
+    throw new Error("The save revision could not be read.");
   }
-  return record as GuestRecord;
+  return record as TableRecord;
 }
 
-function latestValid(record: GuestRecord | undefined) {
+function latestValid(record: TableRecord | undefined) {
   if (!record) return null;
   if (validSnapshot(record.current)) return record.current;
   if (validSnapshot(record.previous)) return record.previous;
   return null;
 }
 
-function openGuestDatabase() {
+function openDatabase() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open("pieceglade", schemaVersion);
     request.onupgradeneeded = () => request.result.createObjectStore("guest");
@@ -99,58 +141,73 @@ function openGuestDatabase() {
 
 async function readOrWrite<T>(
   mode: IDBTransactionMode,
-  apply: (result: unknown, store: IDBObjectStore) => T,
+  keys: string[],
+  apply: (values: unknown[], store: IDBObjectStore) => T,
 ): Promise<T> {
-  const database = await openGuestDatabase();
+  const database = await openDatabase();
   try {
     return await new Promise<T>((resolve, reject) => {
       const transaction = database.transaction("guest", mode);
       const store = transaction.objectStore("guest");
-      const request = store.get(key);
+      const requests = keys.map((key) => store.get(key));
       let result: T;
       let error: unknown;
-      request.onsuccess = () => {
+      requests.at(-1)!.onsuccess = () => {
         try {
-          result = apply(request.result, store);
+          result = apply(
+            requests.map((request) => request.result),
+            store,
+          );
         } catch (cause) {
           error = cause;
           transaction.abort();
         }
       };
       transaction.oncomplete = () => resolve(result);
-      transaction.onabort = () =>
-        reject(error ?? transaction.error ?? request.error);
+      transaction.onabort = () => reject(error ?? transaction.error);
     });
   } finally {
     database.close();
   }
 }
 
-export function loadGuest() {
-  return readOrWrite("readonly", (value) => {
-    const record = decodeRecord(value);
-    const attempt = latestValid(record);
-    return {
-      revision: record?.revision ?? 0,
-      attempt,
-      earlier:
-        record?.current === attempt && validSnapshot(record?.previous)
-          ? record.previous
-          : null,
-      damaged: Boolean(record && record.current !== attempt),
-    };
-  });
+function tableState(value: unknown) {
+  const record = decodeRecord(value);
+  const attempt = latestValid(record);
+  return {
+    revision: record?.revision ?? 0,
+    attempt,
+    earlier:
+      record?.current === attempt && validSnapshot(record?.previous)
+        ? record.previous
+        : null,
+    damaged: Boolean(record && record.current !== attempt),
+  };
 }
 
-export function writeGuest(
+export function loadTable(player: string | null) {
+  return readOrWrite("readonly", [tableKey(player)], ([value]) =>
+    tableState(value),
+  );
+}
+
+function checkRevision(record: TableRecord | undefined, expected: number) {
+  if ((record?.revision ?? 0) !== expected) throw new TableConflict();
+}
+
+function emptyTable(revision: number): TableRecord {
+  return { schema: schemaVersion, revision, current: null, previous: null };
+}
+
+export function writeTable(
+  player: string | null,
   expectedRevision: number,
-  next: GuestAttempt | null,
+  next: TableAttempt | null,
 ) {
-  return readOrWrite("readwrite", (value, store) => {
+  const key = tableKey(player);
+  return readOrWrite("readwrite", [key], ([value], store) => {
     const record = decodeRecord(value);
-    if ((record?.revision ?? 0) !== expectedRevision) {
-      throw new GuestConflict("The Guest table changed in another tab.");
-    }
+    checkRevision(record, expectedRevision);
     const revision = expectedRevision + 1;
     const payload: Omit<Snapshot, "checksum"> | null = next && {
       ...next,
@@ -161,13 +218,90 @@ export function writeGuest(
     const earlier = next ? latestValid(record) : null;
     store.put(
       {
-        schema: schemaVersion,
-        revision,
+        ...emptyTable(revision),
         current: payload && { ...payload, checksum: checksum(payload) },
         previous: earlier,
       },
       key,
     );
     return { revision, earlier };
+  });
+}
+
+function decodePlayers(value: unknown): Players {
+  if (value === undefined) return { profiles: [], active: null };
+  const saved = value as { schema: number } & Players;
+  if (saved?.schema !== schemaVersion || !Array.isArray(saved.profiles)) {
+    throw new Error("Player profiles use an unreadable save version.");
+  }
+  return saved;
+}
+
+export function loadPlayers() {
+  return readOrWrite("readonly", [playersKey], ([value]) =>
+    decodePlayers(value),
+  );
+}
+
+export function selectPlayer(id: string | null) {
+  return readOrWrite(
+    "readwrite",
+    [playersKey, tableKey(id)],
+    ([value, table], store) => {
+      const { profiles } = decodePlayers(value);
+      if (id !== null && !profiles.some((profile) => profile.id === id)) {
+        throw new ProfileError("This player is unavailable.");
+      }
+      const state = tableState(table);
+      store.put({ schema: schemaVersion, profiles, active: id }, playersKey);
+      return { profiles, state };
+    },
+  );
+}
+
+export class ProfileError extends Error {}
+
+function nameKey(name: string) {
+  return name.normalize("NFKC").trim().toLowerCase();
+}
+
+export function createProfile(
+  details: Omit<Profile, "id">,
+  guestRevision?: number,
+) {
+  const profile = { ...details, name: details.name.trim(), id: newId() };
+  const keys =
+    guestRevision === undefined ? [playersKey] : [playersKey, guestKey];
+  return readOrWrite("readwrite", keys, ([value, guestTable], store) => {
+    const { profiles } = decodePlayers(value);
+    if (profiles.length >= profileLimit) {
+      throw new ProfileError("All eight player profiles are in use.");
+    }
+    const name = nameKey(profile.name);
+    if (!name) throw new ProfileError("Enter a name for this player.");
+    if (
+      name === "guest" ||
+      profiles.some((player) => nameKey(player.name) === name)
+    ) {
+      throw new ProfileError("That name is already in use.");
+    }
+
+    let state = tableState(undefined);
+    if (guestRevision !== undefined) {
+      const record = decodeRecord(guestTable);
+      checkRevision(record, guestRevision);
+      state = tableState(record);
+      if (!record || !state.attempt) {
+        throw new ProfileError("There is no saved Guest table to keep.");
+      }
+      store.put(record, tableKey(profile.id));
+      store.put(emptyTable(record.revision + 1), guestKey);
+    }
+    const updated = [...profiles, profile];
+    store.put(
+      { schema: schemaVersion, profiles: updated, active: profile.id },
+      playersKey,
+    );
+    return { profile, profiles: updated, state };
   });
 }
