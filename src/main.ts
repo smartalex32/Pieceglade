@@ -17,6 +17,8 @@ import {
   type Profile,
   type TableAttempt,
 } from "./guest-save";
+import { grownUpGate } from "./grown-up-gate";
+import { PinChanged } from "./household-pin";
 import { playerPicker } from "./player-picker";
 import {
   boardHeight,
@@ -98,7 +100,7 @@ function saveMessage() {
   );
 }
 
-async function persist(next: TableAttempt | null) {
+async function persist(next: TableAttempt | null, pinRevision?: number) {
   if (revision === undefined) return false;
   saving = true;
   const openDialog = document.querySelector("dialog[open]");
@@ -118,7 +120,12 @@ async function persist(next: TableAttempt | null) {
   if (saveNote) saveNote.textContent = pendingMessage;
   saveAnnouncements.textContent = pendingMessage;
   try {
-    const saved = await writeTable(activePlayer?.id ?? null, revision, next);
+    const saved = await writeTable(
+      activePlayer?.id ?? null,
+      revision,
+      next,
+      pinRevision,
+    );
     revision = saved.revision;
     earlierAttempt = saved.earlier;
     notice = "";
@@ -129,6 +136,8 @@ async function persist(next: TableAttempt | null) {
     if (error instanceof TableConflict) {
       revision = undefined;
       notice = `The ${tableLabel()} changed in another tab. Reload to reopen the saved table.`;
+    } else if (error instanceof PinChanged) {
+      notice = error.message;
     } else {
       notice = next
         ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
@@ -216,14 +225,16 @@ function welcome() {
   });
 
   const dialog = app.querySelector<HTMLDialogElement>(".clear-dialog")!;
-  app
-    .querySelector(".clear-table")
-    ?.addEventListener("click", () => dialog.showModal());
+  let clearPinRevision: number | undefined;
+  app.querySelector(".clear-table")?.addEventListener("click", async () => {
+    clearPinRevision = await grownUpGate("clear");
+    if (clearPinRevision !== undefined) dialog.showModal();
+  });
   app
     .querySelector<HTMLButtonElement>(".confirm-clear")!
     .addEventListener("click", async () => {
-      if (saving) return;
-      if (await persist(null)) {
+      if (saving || clearPinRevision === undefined) return;
+      if (await persist(null, clearPinRevision)) {
         currentAttempt = null;
         notice = "";
       }
@@ -518,15 +529,19 @@ async function openPlayers(keepGuest = false) {
         applyTable(result.state);
         returnHomeAfterSwitch();
       },
-      async create(details, converting) {
+      async create(details, converting, pinRevision) {
         if (converting && revision === undefined) {
           throw new Error(
             "Reload to open the saved Guest table before keeping it.",
           );
         }
-        await saveBeforeSwitch(converting);
+        await saveBeforeSwitch(converting, pinRevision);
         const result = await changePlayer(() =>
-          createProfile(details, converting ? revision : undefined),
+          createProfile(
+            details,
+            converting ? revision : undefined,
+            pinRevision,
+          ),
         );
         profiles = result.profiles;
         activePlayer = result.profile;
@@ -538,9 +553,9 @@ async function openPlayers(keepGuest = false) {
   );
 }
 
-async function saveBeforeSwitch(keepingGuest = false) {
+async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
   if (!hasUnsavedChanges) return;
-  const saved = await persist(currentAttempt);
+  const saved = await persist(currentAttempt, pinRevision);
   saveAnnouncements.textContent = notice;
   app.querySelector(".save-note")!.textContent = saveMessage();
   if (saved) return;
@@ -562,7 +577,8 @@ async function changePlayer<T>(action: () => Promise<T>) {
   try {
     return await action();
   } catch (error) {
-    if (error instanceof ProfileError) throw error;
+    if (error instanceof ProfileError || error instanceof PinChanged)
+      throw error;
     if (error instanceof TableConflict) {
       throw new Error(
         "The Guest table changed in another tab. Reload before keeping it.",

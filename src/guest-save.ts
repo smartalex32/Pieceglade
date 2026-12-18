@@ -1,3 +1,4 @@
+import { checkPinRevision, pinKey } from "./household-pin";
 import { engineVersion, pieces } from "./puzzle";
 
 const schemaVersion = 1;
@@ -139,7 +140,7 @@ function openDatabase() {
   });
 }
 
-async function readOrWrite<T>(
+export async function readOrWrite<T>(
   mode: IDBTransactionMode,
   keys: string[],
   apply: (values: unknown[], store: IDBObjectStore) => T,
@@ -221,9 +222,12 @@ export function writeTable(
   player: string | null,
   expectedRevision: number,
   next: TableAttempt | null,
+  pinRevision?: number,
 ) {
   const key = tableKey(player);
-  return readOrWrite("readwrite", [key], ([value], store) => {
+  const keys = pinRevision === undefined ? [key] : [key, pinKey];
+  return readOrWrite("readwrite", keys, ([value, pin], store) => {
+    if (pinRevision !== undefined) checkPinRevision(pin, pinRevision);
     const record = decodeRecord(value);
     checkRevision(record, expectedRevision);
     const revision = expectedRevision + 1;
@@ -303,12 +307,16 @@ function nameKey(name: string) {
 
 export function createProfile(
   details: Omit<Profile, "id">,
-  guestRevision?: number,
+  guestRevision: number | undefined,
+  pinRevision: number,
 ) {
   const profile = { ...details, name: details.name.trim(), id: newId() };
   const keys =
-    guestRevision === undefined ? [playersKey] : [playersKey, guestKey];
-  return readOrWrite("readwrite", keys, ([value, guestTable], store) => {
+    guestRevision === undefined
+      ? [playersKey, pinKey]
+      : [playersKey, pinKey, guestKey];
+  return readOrWrite("readwrite", keys, ([value, pin, guestTable], store) => {
+    checkPinRevision(pin, pinRevision);
     const { profiles } = decodePlayers(value);
     if (profiles.length >= profileLimit) {
       throw new ProfileError("All eight player profiles are in use.");

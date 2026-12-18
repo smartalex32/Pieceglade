@@ -1,3 +1,4 @@
+import { grownUpGate, profilePrivacy } from "./grown-up-gate";
 import { ageBands, avatars, profileLimit, type Profile } from "./guest-save";
 
 const avatarIcons = ["🦕", "🚀", "🐰", "🦊", "🐢", "🦋"];
@@ -12,7 +13,11 @@ export function playerPicker(
   active: string | null,
   actions: {
     select: (id: string | null) => Promise<void>;
-    create: (profile: Omit<Profile, "id">, keepGuest: boolean) => Promise<void>;
+    create: (
+      profile: Omit<Profile, "id">,
+      keepGuest: boolean,
+      pinRevision: number,
+    ) => Promise<void>;
   },
   keepGuest: boolean,
 ) {
@@ -60,11 +65,12 @@ export function playerPicker(
       <div class="player-list"></div>
       <div class="player-actions">
         <button class="secondary add-player" ${profiles.length >= profileLimit ? "disabled" : ""}>Add a player</button>
+        <button class="secondary grown-ups-entry">Grown-ups</button>
         <button class="secondary close-players">Close</button>
       </div>
       ${profiles.length >= profileLimit ? '<p class="player-limit">All eight player profiles are in use.</p>' : ""}
       <p class="player-feedback" role="status"></p>
-      <p class="player-privacy">Profiles organise puzzles and progress. Anyone using this device can open any profile. Profiles have no lock.</p>`;
+      <p class="player-privacy">${profilePrivacy}</p>`;
     const cards = dialog.querySelector(".player-list")!;
     for (const player of [...profiles, null]) {
       const isCurrent = (player?.id ?? null) === active;
@@ -86,7 +92,10 @@ export function playerPicker(
     }
     dialog
       .querySelector(".add-player")!
-      .addEventListener("click", () => form(false));
+      .addEventListener("click", () => void openForm(false));
+    dialog
+      .querySelector(".grown-ups-entry")!
+      .addEventListener("click", () => void grownUpGate("settings"));
     dialog
       .querySelector(".close-players")!
       .addEventListener("click", () => dialog.close());
@@ -95,7 +104,14 @@ export function playerPicker(
       .focus({ preventScroll: true });
   }
 
-  function form(converting: boolean) {
+  async function openForm(converting: boolean) {
+    const pinRevision = await grownUpGate("add");
+    if (!dialog.open) return;
+    if (pinRevision !== undefined) form(converting, pinRevision);
+    else if (converting) dialog.close();
+  }
+
+  function form(converting: boolean, pinRevision: number) {
     dialog.innerHTML = `
       <h2 id="player-dialog-title">${converting ? "Keep Guest as a profile" : "New player"}</h2>
       ${converting ? "<p>Your Guest table and its recovery copy will move to this player.</p>" : ""}
@@ -128,13 +144,16 @@ export function playerPicker(
         avatar: fields.get("avatar") as Profile["avatar"],
         age: (fields.get("age") || undefined) as Profile["age"],
       };
-      void run(() => actions.create(profile, converting), "Saving player…");
+      void run(
+        () => actions.create(profile, converting, pinRevision),
+        "Saving player…",
+      );
     });
     nameInput.focus();
   }
 
   document.body.append(dialog);
   dialog.showModal();
-  if (keepGuest && profiles.length < profileLimit) form(true);
-  else list();
+  list();
+  if (keepGuest && profiles.length < profileLimit) void openForm(true);
 }
