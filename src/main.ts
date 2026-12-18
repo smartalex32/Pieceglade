@@ -524,6 +524,7 @@ function bindLibrary() {
           .focus({ preventScroll: true });
       else search.focus();
     } else if (button.dataset.picture) {
+      button.focus({ preventScroll: true });
       void openPicture(
         findArtwork(button.dataset.picture)!,
         event.detail === 0,
@@ -531,12 +532,14 @@ function bindLibrary() {
       );
     } else if (button.classList.contains("surprise")) {
       const choices = availablePictures(collection);
-      if (choices.length)
+      if (choices.length) {
+        button.focus({ preventScroll: true });
         void openPicture(
           choices[Math.floor(Math.random() * choices.length)],
           event.detail === 0,
           "library",
         );
+      }
     }
   });
 }
@@ -695,6 +698,7 @@ function openHistory(
   const source =
     rows.find(({ attempt }) => attempt.id === currentAttempt?.id)?.attempt ??
     rows.at(-1)?.attempt;
+  const opener = document.activeElement;
   let selected: string | undefined;
   dialog.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
@@ -715,6 +719,8 @@ function openHistory(
         void openPicture(art, fromKeyboard, "shuffle", source);
       else if (selected !== undefined)
         void openSavedBoard(rows[Number(selected)], fromKeyboard);
+      else if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
     },
     { once: true },
   );
@@ -996,6 +1002,8 @@ function welcome() {
   app
     .querySelector<HTMLButtonElement>(".home-history")
     ?.addEventListener("click", (event) => {
+      if (event.currentTarget instanceof HTMLElement)
+        event.currentTarget.focus({ preventScroll: true });
       void openPicture(art, event.detail === 0, "library");
     });
   app

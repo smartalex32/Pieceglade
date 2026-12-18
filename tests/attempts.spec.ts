@@ -25,6 +25,18 @@ const legacy = {
 const v1Current = { ...legacy, placed: [0], checksum: "c4db1b0a" };
 const v1Previous = { ...legacy, placed: [], checksum: "55610586" };
 
+const v2 = {
+  ...legacy,
+  id: "frozen-v2",
+  engineVersion: 2,
+  grid: "3x2",
+  artworkVersion: legacy.artwork,
+  seed: 0xffffffff,
+  order: [5, 1, 2, 0, 4, 3],
+  placed: [2],
+  checksum: "4226f537",
+};
+
 async function storage(page: Page, params: { key: string; value?: unknown }) {
   return page.evaluate(async ({ key, value }) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -108,9 +120,12 @@ async function capture(
     scale: "css",
   });
   if (name === "history") {
-    const change = dialog(page).getByRole("button", { name: "Change size" });
-    await change.scrollIntoViewIfNeeded();
-    await expect(change).toBeInViewport();
+    for (const action of ["New shuffle", "Change size"]) {
+      const button = dialog(page).getByRole("button", { name: action });
+      await button.focus();
+      await expect(button).toBeFocused();
+      await expect(button).toBeInViewport();
+    }
     await page.screenshot({
       path: path("history-actions-200.png"),
       scale: "css",
@@ -188,6 +203,10 @@ test("exact 90 days, Home previews, attempt history and resume after reload", as
     dialog(page).getByText("1 of 6 pieces placed · 3 × 2 · Playroom"),
   ).toBeVisible();
   await capture(page, "history", (name) => info.outputPath(name));
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(details(page)).toBeFocused();
+  await details(page).click();
   await resume(page, 2).click();
   await expect(
     page.getByRole("button", { name: "Puzzle board" }),
@@ -323,6 +342,17 @@ test("stale swaps fail and unknown or damaged archives leave active progress wri
   expect(await storage(page, { key: "table" })).toMatchObject({
     current: { placed: [0, 1, 2] },
   });
+  const unreadable = await storage(page, { key: "attempts:table" });
+  await page.getByRole("button", { name: "Clear Guest table" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Clear table", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Just play" }).click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  expect(await storage(page, { key: "table" })).toMatchObject({
+    current: { placed: [] },
+  });
+  expect(await storage(page, { key: "attempts:table" })).toEqual(unreadable);
 });
 
 test("a frozen v2 save can switch with its legacy v1 recovery copy", async ({
@@ -330,17 +360,6 @@ test("a frozen v2 save can switch with its legacy v1 recovery copy", async ({
 }, info) => {
   test.skip(info.project.name !== "desktop", "Released snapshot fixtures");
   await fixture(page);
-  const v2 = {
-    ...legacy,
-    id: "frozen-v2",
-    engineVersion: 2,
-    grid: "3x2",
-    artworkVersion: legacy.artwork,
-    seed: 0xffffffff,
-    order: [5, 1, 2, 0, 4, 3],
-    placed: [2],
-    checksum: "4226f537",
-  };
   await storage(page, {
     key: "table",
     value: { schema: 1, revision: 11, current: v2, previous: v1Current },
@@ -376,4 +395,60 @@ test("a frozen v2 save can switch with its legacy v1 recovery copy", async ({
   expect(await storage(page, { key: "attempts:table" })).toMatchObject({
     pairs: [{ current: v1Current, previous: null }],
   });
+});
+
+test("the first placement archives a different-board legacy recovery copy", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Released snapshot fixtures");
+  await fixture(page);
+  await storage(page, {
+    key: "table",
+    value: { schema: 1, revision: 11, current: v2, previous: v1Current },
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await placeSeeded(page, 3, 3, 2);
+  await expect(progress(page)).toHaveText("2 of 6 pieces placed");
+  expect(await storage(page, { key: "table" })).toMatchObject({
+    current: { id: v2.id, placed: [2, 3] },
+    previous: v2,
+  });
+  expect(await storage(page, { key: "attempts:table" })).toMatchObject({
+    pairs: [{ current: v1Current, previous: null }],
+  });
+});
+
+test("Home, Paused and attempt history retain their appearance at large text", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Appearance comparison captures");
+  await page.setViewportSize({ width: 390, height: 720 });
+  for (const appearance of ["Playful", "Adventure", "Classic"]) {
+    await fixture(page, openedAt - 90 * day);
+    await page.getByRole("button", { name: "Player preferences" }).click();
+    await dialog(page).getByText(appearance, { exact: true }).click();
+    await dialog(page)
+      .getByRole("button", { name: "Save preferences" })
+      .click();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-appearance",
+      appearance.toLowerCase(),
+    );
+    const shot = (name: string) =>
+      info.outputPath(`${appearance.toLowerCase()}-${name}`);
+    await page.getByRole("button", { name: "Paused (1)" }).click();
+    await capture(page, "paused", shot);
+    await page.getByRole("button", { name: /Dino Valley.*Resume/ }).click();
+    await home(page).click();
+    await capture(page, "home", shot);
+    await details(page).click();
+    await capture(page, "history", shot);
+    await page.keyboard.press("Escape");
+    await expect(details(page)).toBeFocused();
+    await storage(page, {
+      key: "table",
+      value: { schema: 1, revision: 20, current: null, previous: null },
+    });
+  }
 });

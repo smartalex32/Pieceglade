@@ -372,7 +372,9 @@ function updateTable(
   const keys = pinRevision === undefined ? [key] : [key, pinKey];
   const incomingId = resumeId ?? next?.id;
   const switchesAttempt = (active: Snapshot | null) =>
-    incomingId !== undefined && incomingId !== active?.id;
+    incomingId !== undefined &&
+    incomingId !== active?.id &&
+    (active !== null || resumeId !== undefined);
   const legacyRecovery = (
     record: TableRecord | undefined,
     active: Snapshot | null,
@@ -428,12 +430,29 @@ function updateTable(
       } else if (resumeId) {
         updated = { ...record!, touched };
       } else if (next) {
+        let previous = active;
+        if (legacy) {
+          try {
+            const pairs = decodeArchive(values[keys.length]);
+            if (pairs.some(({ current }) => current.id === active?.id))
+              throw new ArchiveError();
+            if (!pairs.some(({ current }) => current.id === legacy.id)) {
+              pairs.push({ current: legacy, previous: null });
+              store.put({ schema: schemaVersion, pairs }, archive);
+            }
+            archived = savedAttempts(pairs);
+          } catch (error) {
+            if (!(error instanceof ArchiveError)) throw error;
+            // Keep the older board recoverable while the archive is unreadable.
+            previous = legacy;
+          }
+        }
         updated = {
           ...updated,
           current: { ...next, checksum: checksum(next) },
-          previous: active,
+          previous,
           touched,
-          created: record?.created,
+          created: active ? record?.created : touched,
         };
       }
       store.put(updated, key);
@@ -444,7 +463,7 @@ function updateTable(
       checkRevision(record, expectedRevision);
       const active = latestValid(record);
       return switchesAttempt(active) ||
-        (!incomingId && legacyRecovery(record, active))
+        (!resumeId && legacyRecovery(record, active))
         ? [archive]
         : [];
     },
