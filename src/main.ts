@@ -41,6 +41,8 @@ import {
   loadActiveTable,
   profileLimit,
   newId,
+  pieceCount,
+  type TableCut,
   selectPlayer,
   savePlayerPreferences,
   writeTable,
@@ -54,6 +56,7 @@ import { playerPicker } from "./player-picker";
 import {
   boardHeight,
   boardWidth,
+  engineVersion,
   home,
   pieceHeight,
   pieces,
@@ -62,6 +65,11 @@ import {
   place,
   fitsDrop,
 } from "./puzzle";
+
+import { defaultGrid, findGrid, gridPresets } from "./puzzle-grids";
+import { chooseCut, gridLabel } from "./puzzle-setup";
+import { seededEngineVersion } from "./seeded-cut";
+import { seededTable } from "./seeded-table";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const mark = `<svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="9" r="4.1" fill="#f47b3b" stroke="#1e2440" stroke-width="2.5"/><rect x="5" y="15" width="38" height="28" rx="8" fill="#1e2440"/><path fill="#6cbca5" d="M5 33q11-10 23-3 8 5 15 0v5a8 8 0 0 1-8 8H13a8 8 0 0 1-8-8Z"/><path fill="#157669" d="M5 38q11-8 23-3 8 4 15 1a8 8 0 0 1-8 7H13a8 8 0 0 1-8-5Z"/></svg>`;
@@ -95,6 +103,17 @@ const tableLabel = () => (activePlayer ? "puzzle" : "Guest table");
 let placed: ReadonlySet<number>;
 let selected: number | undefined;
 const starterOrder = [2, 0, 3, 1];
+const fixedCut = { engineVersion, grid: "2x2" } as const;
+
+function openingOrder(count: number) {
+  const random = crypto.getRandomValues(new Uint32Array(count));
+  const order = Array.from({ length: count }, (_, piece) => piece);
+  for (let index = count - 1; index > 0; index--) {
+    const swap = random[index] % (index + 1);
+    [order[index], order[swap]] = [order[swap], order[index]];
+  }
+  return order;
+}
 let currentAttempt: TableAttempt | null = null;
 const artOf = (attempt: TableAttempt | null) =>
   attempt ? findArtwork(attempt.artwork)! : starter;
@@ -265,25 +284,31 @@ function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
 }
 
+function replacementDialog(art: Artwork) {
+  return `<dialog class="replace-dialog" aria-labelledby="replace-title">
+          <form method="dialog">
+            <h2 id="replace-title">Start a different picture?</h2>
+            <p>There is one table for this player. Starting <strong class="replacement-picture"></strong> replaces your ${art.title} table. Continuing on the new table can permanently remove the previous picture’s saved progress.</p>
+            <button type="submit" class="secondary" autofocus>Keep current table</button>
+            <button type="submit" class="primary" value="replace">Start new picture</button>
+          </form>
+        </dialog>`;
+}
+
 function renderDestination(manageOffline = false) {
   clearGesture();
   status.textContent = "";
   const style = voice();
   const art = artOf(currentAttempt);
-  const finished = currentAttempt?.placed.length === pieces.length;
+  const finished =
+    currentAttempt &&
+    currentAttempt.placed.length === pieceCount(currentAttempt);
   const profile = destination === 3;
   const content = manageOffline
     ? offlineCollections()
     : destination === 1
       ? `${library(collection, filters)}
-        <dialog class="replace-dialog" aria-labelledby="replace-title">
-          <form method="dialog">
-            <h2 id="replace-title">Start a different picture?</h2>
-            <p>There is one table for this player. Starting <strong class="replacement-picture"></strong> replaces ${art.title}. Continuing on the new table can permanently remove the previous picture’s saved progress.</p>
-            <button type="submit" class="secondary" autofocus>Keep current table</button>
-            <button type="submit" class="primary" value="replace">Start new picture</button>
-          </form>
-        </dialog>`
+        ${replacementDialog(art)}`
       : destination === 2
         ? '<section class="destination-panel"><h2>Photo puzzles</h2><p>Making a puzzle from your photos is unavailable in this build.</p><button type="button" class="secondary browse-puzzles">Browse puzzles</button></section>'
         : `<section class="destination-panel">
@@ -476,6 +501,7 @@ function bindLibrary() {
       void openPicture(
         findArtwork(button.dataset.picture)!,
         event.detail === 0,
+        "library",
       );
     } else if (button.classList.contains("surprise")) {
       const choices = availablePictures(collection);
@@ -483,6 +509,7 @@ function bindLibrary() {
         void openPicture(
           choices[Math.floor(Math.random() * choices.length)],
           event.detail === 0,
+          "library",
         );
     }
   });
@@ -629,54 +656,77 @@ async function loadPicture(art: Artwork, request: number) {
   }
 }
 
-async function openPicture(art: Artwork, fromKeyboard: boolean) {
+async function openPicture(
+  art: Artwork,
+  fromKeyboard: boolean,
+  entry: "continue" | "library" | "change-size" = "continue",
+) {
   if (saving || needsClear || document.querySelector("dialog[open]")) return;
   const page = app.firstElementChild;
   const previous = currentAttempt;
   const request = ++pictureRequest;
+  const isCurrent = () =>
+    request === pictureRequest &&
+    page === app.firstElementChild &&
+    previous === currentAttempt &&
+    !saving;
   if (
     !(await loadPicture(art, request)) ||
-    request !== pictureRequest ||
-    saving ||
-    page !== app.firstElementChild ||
-    previous !== currentAttempt ||
+    !isCurrent() ||
     document.querySelector("dialog[open]")
   )
     return;
-  if (previous?.artwork === art.id) {
+  if (previous?.artwork === art.id && entry !== "change-size") {
     showAttempt(previous, fromKeyboard);
     return;
   }
+  let cut: TableCut = fixedCut;
+  if (entry !== "continue") {
+    const last = previous ? findGrid(previous.grid) : undefined;
+    const suggested = gridPresets.find(
+      (grid) => grid.count === activePlayer?.help?.pieces,
+    );
+    const choice = await chooseCut(art, last ?? suggested ?? defaultGrid, last);
+    if (!choice || !isCurrent()) return;
+    if (!navigator.onLine && !(await loadPicture(art, request))) return;
+    if (!isCurrent()) return;
+    cut = choice;
+  }
+  const order =
+    cut.engineVersion === seededEngineVersion
+      ? openingOrder(findGrid(cut.grid)!.count)
+      : starterOrder;
   if (previous) {
     const dialog = app.querySelector<HTMLDialogElement>(".replace-dialog")!;
     dialog.returnValue = "";
     dialog.querySelector(".replacement-picture")!.textContent = art.title;
+    dialog.querySelector("#replace-title")!.textContent =
+      previous.artwork === art.id
+        ? "Start a different size?"
+        : "Start a different picture?";
     dialog.addEventListener(
       "close",
       async () => {
         if (
           dialog.returnValue !== "replace" ||
           !dialog.isConnected ||
-          request !== pictureRequest
+          !isCurrent()
         )
           return;
         const pinRevision = await grownUpGate("clear");
         if (
           pinRevision !== undefined &&
-          dialog.isConnected &&
-          request === pictureRequest &&
-          previous === currentAttempt &&
+          isCurrent() &&
           (navigator.onLine || (await loadPicture(art, request))) &&
-          request === pictureRequest &&
-          previous === currentAttempt
+          isCurrent()
         )
-          await start(art, fromKeyboard, starterOrder, pinRevision);
+          await start(art, fromKeyboard, cut, order, pinRevision);
       },
       { once: true },
     );
     dialog.showModal();
   } else {
-    await start(art, fromKeyboard);
+    await start(art, fromKeyboard, cut, order);
   }
 }
 
@@ -694,10 +744,11 @@ function welcome() {
       ${settingUp ? "" : playerButton()}
       <h1 tabindex="-1">${settingUp ? "Jigsaw puzzles for everyone at home." : look().appearance === "adventure" ? "Ready to explore?" : look().appearance === "classic" ? "Your puzzles" : "Let’s puzzle!"}</h1>
       <p>${currentAttempt ? `${art.title} · ${progressText(currentAttempt)}` : activePlayer ? "Start Dino Valley and see what fits." : "A little puzzle with a big picture. Start a guest table and see what fits."}</p>
-      ${currentAttempt ? `<progress class="home-progress" aria-label="${art.title} progress" value="${currentAttempt.placed.length}" max="${pieces.length}"></progress>` : ""}
+      ${currentAttempt ? `<progress class="home-progress" aria-label="${art.title} progress" value="${currentAttempt.placed.length}" max="${pieceCount(currentAttempt)}"></progress>` : ""}
       <div class="welcome-actions">
         ${settingUp ? playerButton(true) : ""}
         <button class="${settingUp ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${currentAttempt ? `Continue ${tableLabel()}` : activePlayer ? "Play Dino Valley" : "Just play"}</button>
+        ${currentAttempt ? '<button class="secondary change-size" type="button">Choose a puzzle size</button>' : ""}
       </div>
       ${
         !activePlayer && currentAttempt
@@ -725,6 +776,7 @@ function welcome() {
           : ""
       }
     </section>
+    ${replacementDialog(art)}
     <dialog class="clear-dialog" aria-labelledby="clear-title">
       <form method="dialog">
         <h2 id="clear-title">Clear ${tableLabel()}?</h2>
@@ -770,6 +822,9 @@ function welcome() {
       void openPicture(art, event.detail === 0);
     });
 
+  app.querySelector(".change-size")?.addEventListener("click", (event) => {
+    void openPicture(art, (event as MouseEvent).detail === 0, "change-size");
+  });
   app.querySelectorAll<HTMLDialogElement>("dialog").forEach((dialog) => {
     dialog.addEventListener("cancel", (event) => {
       if (saving) event.preventDefault();
@@ -836,7 +891,7 @@ function welcome() {
 function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
   placed = new Set(attempt.placed);
   selected = undefined;
-  if (placed.size === pieces.length) {
+  if (placed.size === pieceCount(attempt)) {
     finish(fromKeyboard);
     return;
   }
@@ -848,15 +903,17 @@ function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
 async function start(
   art: Artwork,
   fromKeyboard: boolean,
-  order = starterOrder,
+  cut: TableCut,
+  order: number[],
   pinRevision?: number,
 ) {
   if (saving) return;
-  const next = { id: newId(), artwork: art.id, placed: [], order };
+  const next = { ...cut, id: newId(), artwork: art.id, placed: [], order };
   const saved = await persist(next, pinRevision);
-  if (!saved && currentAttempt && currentAttempt.artwork !== art.id) {
+  if (!saved && currentAttempt && pinRevision !== undefined) {
     notice = `Couldn’t save the new picture. Your current table was kept. ${notice}`;
-    renderDestination();
+    if (destination === 0) welcome();
+    else renderDestination();
     app.querySelector("h1")?.focus();
     return;
   }
@@ -883,7 +940,27 @@ function pieceImage(piece: number, id: string) {
 function renderTable(justPlaced = false) {
   app.classList.remove("appearance-shell");
   clearGesture();
-  status.textContent = `${placed.size} of ${pieces.length} pieces placed`;
+  const current = currentAttempt!;
+  const total = pieceCount(current);
+  status.textContent = `${placed.size} of ${total} pieces placed`;
+  if (current.engineVersion === seededEngineVersion) {
+    const header = `<header class="table-header"><button type="button" class="secondary home">Home</button>
+      <h1 tabindex="-1">${artOf(current).title}</h1>
+      <div class="table-player">${playerButton()}<p>${status.textContent}</p></div>
+    </header>`;
+    const table = seededTable(
+      current,
+      artOf(current),
+      placed,
+      header,
+      saveStatus(),
+    );
+    app.innerHTML = table.markup;
+    bindPlayerButton();
+    app.querySelector(".home")!.addEventListener("click", welcome);
+    table.bind(app, attempt);
+    return;
+  }
   app.innerHTML = `<section class="table">
     <header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">${artOf(currentAttempt).title}</h1>
@@ -927,18 +1004,24 @@ function renderTable(justPlaced = false) {
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
   if (saving || !currentAttempt) return;
-  const next = place(placed, piece, slot);
+  const next =
+    currentAttempt.engineVersion === seededEngineVersion
+      ? piece === slot && !placed.has(piece)
+        ? new Set([...placed, piece])
+        : placed
+      : place(placed, piece, slot);
   if (next === placed) return;
   const attempt = { ...currentAttempt, placed: [...next] };
   hasUnsavedChanges = !(await persist(attempt));
   currentAttempt = attempt;
   placed = next;
   selected = undefined;
-  if (placed.size === pieces.length) {
+  if (placed.size === pieceCount(attempt)) {
     finish(fromKeyboard, true);
   } else {
     renderTable(true);
-    if (fromKeyboard) app.querySelector<HTMLButtonElement>(".piece")!.focus();
+    if (fromKeyboard)
+      app.querySelector<HTMLButtonElement>("[data-piece]")!.focus();
   }
 }
 
@@ -1021,7 +1104,9 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   const style = voice();
   const classic = look().appearance === "classic";
   const art = artOf(currentAttempt);
-  status.textContent = `${placed.size} of ${pieces.length} pieces placed`;
+  const current = currentAttempt!;
+  const grid = findGrid(current.grid)!;
+  status.textContent = `${placed.size} of ${grid.count} pieces placed`;
   shell(
     `<section class="finish ${style.rewards ? "with-reward" : ""} ${justFinished ? "just-finished" : ""}">
     <div class="preview">${pictureImage(art, "picture")}${pictureCredit(art)}</div>
@@ -1029,8 +1114,8 @@ function finish(fromKeyboard: boolean, justFinished = false) {
       ${style.nubbin ? nubbin : ""}
       ${classic ? '<p class="finish-kicker">Complete</p>' : ""}
       <h1 tabindex="-1">${classic ? art.title : style.finish}</h1>
-      <p>${classic ? "4 pieces · 2 × 2" : `${art.title} · all ${pieces.length} pieces`}</p>
-      ${classic ? "" : `<div class="finish-progress">${progressDots()}</div>`}
+      <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
+      ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
       ${style.rewards ? rewardStamp() : ""}
       <div class="finish-actions">
         <button class="primary again" type="button">${style.replay}</button>
@@ -1047,8 +1132,17 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   app
     .querySelector<HTMLButtonElement>(".again")!
     .addEventListener("click", (event) => {
-      const order = currentAttempt!.order;
-      void start(art, event.detail === 0, [...order.slice(1), order[0]]);
+      const order = current.order;
+      const cut =
+        current.engineVersion === seededEngineVersion
+          ? {
+              engineVersion: current.engineVersion,
+              grid: current.grid,
+              artworkVersion: current.artworkVersion,
+              seed: current.seed,
+            }
+          : fixedCut;
+      void start(art, event.detail === 0, cut, [...order.slice(1), order[0]]);
     });
   app
     .querySelector(".finish-browse")!

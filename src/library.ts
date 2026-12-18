@@ -6,16 +6,17 @@ import {
   type Artwork,
   type Collection,
 } from "./catalogue";
-import type { TableAttempt } from "./guest-save";
-import { pieces } from "./puzzle";
+import { pieceCount, type TableAttempt } from "./guest-save";
+import { gridPresets } from "./puzzle-grids";
 import { favouriteButton } from "./favourites";
 import { isDownloaded } from "./offline-collections";
 import { pictureMetadata } from "./picture-metadata";
 
 export function progressText(attempt: TableAttempt) {
-  return attempt.placed.length === pieces.length
-    ? "Done · 4 of 4 pieces"
-    : `${attempt.placed.length} of 4 pieces placed`;
+  const count = pieceCount(attempt);
+  return attempt.placed.length === count
+    ? `Done · ${count} of ${count} pieces`
+    : `${attempt.placed.length} of ${count} pieces placed`;
 }
 
 export function collectionButton(collection: Collection, selected?: boolean) {
@@ -61,7 +62,7 @@ export function library(collection: Collection, filters: LibraryFilters) {
       <div class="library-filters">
         <label><span id="library-category-label">Category</span> <select aria-labelledby="library-category-label" data-library-filter="category"><option value="">All categories</option>${collections.map((world) => `<option value="${world.id}">${world.title}</option>`).join("")}</select></label>
         <label><span id="library-status-label">Status</span> <select aria-labelledby="library-status-label" data-library-filter="status"><option value="">Any status</option><option value="started">In progress</option><option value="done">Done</option><option value="other">No current table</option></select></label>
-        <label><span id="library-size-label">Size</span> <select aria-labelledby="library-size-label" data-library-filter="size"><option value="">Any size</option><option value="${pieces.length}">${pieces.length} pieces</option></select></label>
+        <label><span id="library-size-label">Size</span> <select aria-labelledby="library-size-label" data-library-filter="size"><option value="">Any size</option>${gridPresets.map(({ count }) => `<option value="${count}">${count.toLocaleString("en-US")} pieces</option>`).join("")}</select></label>
         <label><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
         <label class="favourites-filter"><input type="checkbox" data-library-filter="favourites"> Favourites</label>
         <label class="favourites-filter"><input type="checkbox" data-library-filter="downloaded"> Downloaded</label>
@@ -96,11 +97,15 @@ function search(
         const status =
           attempt?.artwork !== art.id
             ? "other"
-            : attempt.placed.length === pieces.length
+            : attempt.placed.length === pieceCount(attempt)
               ? "done"
               : "started";
         if (filters.status && filters.status !== status) return false;
-        if (filters.size && filters.size !== String(pieces.length))
+        if (
+          filters.size &&
+          attempt?.artwork === art.id &&
+          filters.size !== String(pieceCount(attempt))
+        )
           return false;
         if (filters.downloaded && !isDownloaded(art)) return false;
         if (filters.favourites && !favourites.has(art.id)) return false;
@@ -169,7 +174,7 @@ export function libraryResults(
   return `<header class="collection-heading" data-tint="${collection.tint}">
         <h2 id="collection-title" tabindex="-1">${collection.title}</h2>
         <p>${collection.description}</p>
-        ${current && attempt ? `<p>${attempt.placed.length === pieces.length ? "1 done" : "1 started"}</p>` : ""}
+        ${current && attempt ? `<p>${attempt.placed.length === pieceCount(attempt) ? "1 done" : "1 started"}</p>` : ""}
       </header>
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
       ${!navigator.onLine && available.length ? "<p>You’re offline. Reconnect for pictures you haven’t downloaded.</p>" : ""}
@@ -225,7 +230,7 @@ function card(
   const available = navigator.onLine || isDownloaded(art);
   const { description, artist, place } = pictureMetadata[art.id] ?? {};
   const progress = attempt?.artwork === art.id ? attempt : null;
-  const done = progress?.placed.length === pieces.length;
+  const done = progress && progress.placed.length === pieceCount(progress);
   const thumbnail =
     world && navigator.onLine && art.id !== starter.id
       ? `<img class="library-image" data-search-thumbnail="${art.id}" alt="${art.title}" width="1200" height="900" draggable="false">`
@@ -239,8 +244,8 @@ function card(
         ${done ? '<span class="done-mark" aria-hidden="true">✓</span>' : ""}
       </span>
       <strong>${art.title}</strong>
-      <span class="card-status" id="picture-status-${art.id}">${progress ? progressText(progress) : art.id === starter.id ? "4 pieces · Offline starter" : isDownloaded(art) ? "4 pieces · On this device" : "4 pieces"}</span>
-      ${progress ? `<progress aria-hidden="true" value="${progress.placed.length}" max="${pieces.length}"></progress>` : ""}
+      <span class="card-status" id="picture-status-${art.id}">${progress ? progressText(progress) : art.id === starter.id ? "4 pieces · Offline starter" : isDownloaded(art) ? "On this device" : ""}</span>
+      ${progress ? `<progress aria-hidden="true" value="${progress.placed.length}" max="${pieceCount(progress)}"></progress>` : ""}
     </button>
     ${favouriteButton(art.title, art.id, favourite)}
     ${world ? `<p class="search-detail"><strong>${world.title}</strong>${description ? ` · ${description}` : ""}${artist ? ` · ${artist}` : ""}${place ? ` · ${place}` : ""}</p>` : ""}

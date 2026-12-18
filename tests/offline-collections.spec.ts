@@ -1,3 +1,4 @@
+import { placeSeeded, playSetup } from "./seeded-helpers";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { expect as baseExpect, test, type Page } from "@playwright/test";
@@ -96,11 +97,11 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
     page.getByRole("button", { name: "Favourite Cosmic Cliffs", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await art.click();
+  await playSetup(page);
   await expect(
     page.getByRole("heading", { name: "Cosmic Cliffs" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Top left piece" }).click();
-  await page.getByRole("button", { name: "Top left space" }).click();
+  await placeSeeded(page, 0);
   await expect(page.getByText("Guest table saved.")).toBeVisible();
   await page.reload();
   const resume = page.getByRole("button", { name: "Continue Guest table" });
@@ -273,6 +274,7 @@ test("closing a replacement prompt reconciles a collection removed in another ta
   await page.getByRole("button", { name: "Back to pictures" }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
+  await playSetup(page);
   const dialog = page.getByRole("dialog", {
     name: "Start a different picture?",
   });

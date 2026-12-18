@@ -72,6 +72,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     path: info.outputPath("playful-pictures.png"),
     fullPage: true,
   });
+  await nav(page).getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
   await expect(page.getByRole("img", { name: "Nubbin" })).toHaveCount(0);
   await place(page, "Top left", 1);
