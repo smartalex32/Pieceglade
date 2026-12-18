@@ -11,7 +11,7 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
   await page.getByRole("button", { name: "Just play" }).click();
   await page.screenshot({ path: info.outputPath("table.png") });
 
-  const progress = page.getByRole("status");
+  const progress = page.getByRole("status", { name: "Puzzle progress" });
   const board = page.getByRole("group", { name: "Puzzle board" });
   const boardBox = (await board.boundingBox())!;
   expect(boardBox.width / boardBox.height).toBeCloseTo(4 / 3, 1);
@@ -139,7 +139,9 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
       type: "touchEnd",
       touchPoints: [],
     });
-    await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Continue Guest table" }),
+    ).toBeVisible();
     await expect(heldArtwork).toHaveCount(0);
   }
 });

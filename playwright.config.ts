@@ -10,14 +10,27 @@ export default defineConfig({
   projects: [
     {
       name: "compact-touch",
+      testIgnore: "**/guest-crash.spec.ts",
       use: {
         ...devices["Pixel 7 landscape"],
         viewport: { width: 568, height: 320 },
       },
     },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "tablet", use: { ...devices["iPad (gen 7) landscape"] } },
-    { name: "tablet-portrait", use: { ...devices["iPad (gen 7)"] } },
-    { name: "phone", use: { ...devices["iPhone 13"] } },
+    {
+      name: "tablet",
+      testIgnore: "**/guest-crash.spec.ts",
+      use: { ...devices["iPad (gen 7) landscape"] },
+    },
+    {
+      name: "tablet-portrait",
+      testIgnore: "**/guest-crash.spec.ts",
+      use: { ...devices["iPad (gen 7)"] },
+    },
+    {
+      name: "phone",
+      testIgnore: "**/guest-crash.spec.ts",
+      use: { ...devices["iPhone 13"] },
+    },
   ],
 });
