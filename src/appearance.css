@@ -137,11 +137,6 @@
   box-shadow: 0 10px 24px #29201c24;
 }
 
-[data-appearance="classic"] .welcome:not(.first-launch) .preview {
-  grid-column: 1;
-  grid-row: 1;
-}
-
 [data-appearance="classic"] :is(.primary, .secondary),
 [data-appearance="classic"] .current-player {
   border-radius: 8px;

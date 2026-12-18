@@ -1,0 +1,379 @@
+import { expect, test, type Page } from "@playwright/test";
+import { placeSeeded, playSetup } from "./seeded-helpers";
+
+const day = 86_400_000;
+const openedAt = Date.parse("2026-12-18T18:00:00Z");
+const home = (page: Page) =>
+  page.getByRole("button", { name: "Home", exact: true });
+const progress = (page: Page) =>
+  page.getByRole("status", { name: "Puzzle progress" });
+const dialog = (page: Page) => page.getByRole("dialog");
+const details = (page: Page) =>
+  page.getByRole("button", { name: "Puzzle details" });
+const resume = (page: Page, index: number) =>
+  dialog(page).getByRole("button", { name: `Resume attempt ${index}` });
+const switchPlayer = (page: Page) =>
+  page.getByRole("button", { name: /^Switch player/ });
+
+const legacy = {
+  id: "release-build-attempt",
+  artwork: "dino-valley-1",
+  engineVersion: 1,
+  grid: "2x2",
+  order: [2, 0, 3, 1],
+};
+const v1Current = { ...legacy, placed: [0], checksum: "c4db1b0a" };
+const v1Previous = { ...legacy, placed: [], checksum: "55610586" };
+
+async function storage(page: Page, params: { key: string; value?: unknown }) {
+  return page.evaluate(async ({ key, value }) => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise<unknown>((resolve, reject) => {
+        const tx = database.transaction(
+          "guest",
+          value === undefined ? "readonly" : "readwrite",
+        );
+        const store = tx.objectStore("guest");
+        const request =
+          value === undefined ? store.get(key) : store.put(value, key);
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      database.close();
+    }
+  }, params);
+}
+
+async function select(page: Page, name: string) {
+  await switchPlayer(page).click();
+  await dialog(page)
+    .getByRole("button", { name: new RegExp(`^${name}\\b`) })
+    .click();
+  await expect(switchPlayer(page)).toHaveAccessibleName(
+    `Switch player, current player ${name}`,
+  );
+}
+
+async function fixture(page: Page, touched?: number) {
+  await page.clock.setFixedTime(openedAt);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  await storage(page, {
+    key: "table",
+    value: {
+      schema: 1,
+      revision: 10,
+      current: v1Current,
+      previous: v1Previous,
+      touched,
+    },
+  });
+  await page.reload();
+}
+
+async function capture(
+  page: Page,
+  name: string,
+  path: (name: string) => string,
+) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: path(`${name}.png`),
+    fullPage: name !== "history",
+    scale: "css",
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const width = await page.evaluate(() => {
+    const modal = document.querySelector("dialog[open]");
+    return {
+      page: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+      modal: modal?.scrollWidth ?? 0,
+      dialog: modal?.clientWidth ?? 0,
+    };
+  });
+  expect(width.page).toBeLessThanOrEqual(width.viewport);
+  expect(width.modal).toBeLessThanOrEqual(width.dialog);
+  await page.screenshot({
+    path: path(`${name}-200.png`),
+    fullPage: name !== "history",
+    scale: "css",
+  });
+  if (name === "history") {
+    const change = dialog(page).getByRole("button", { name: "Change size" });
+    await change.scrollIntoViewIfNeeded();
+    await expect(change).toBeInViewport();
+    await page.screenshot({
+      path: path("history-actions-200.png"),
+      scale: "css",
+    });
+  }
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+}
+
+test("exact 90 days, Home previews, attempt history and resume after reload", async ({
+  page,
+}, info) => {
+  const touched = openedAt - 90 * day + 1;
+  await fixture(page, touched);
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  const untouched = await storage(page, { key: "table" });
+  expect(untouched).toMatchObject({
+    revision: 10,
+    touched,
+    current: v1Current,
+    previous: v1Previous,
+  });
+  expect(await storage(page, { key: "attempts:table" })).toBeUndefined();
+
+  await details(page).click();
+  await dialog(page).getByRole("button", { name: "Change size" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
+    .click();
+  await playSetup(page);
+  await expect(progress(page)).toHaveText("0 of 6 pieces placed");
+  await placeSeeded(page, 3, 3, 2);
+  await expect(progress(page)).toHaveText("1 of 6 pieces placed");
+  const cut = await page
+    .getByRole("button", { name: "Puzzle board" })
+    .getAttribute("data-cut");
+  const shelf = await page
+    .locator("[data-piece]")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("data-piece")),
+    );
+  await home(page).click();
+  await expect(
+    page.getByRole("button", { name: /Dino Valley.*Resume/ }),
+  ).toBeVisible();
+  await expect(page.locator(".preview canvas")).toHaveClass("painted");
+  await capture(page, "home", (name) => info.outputPath(name));
+
+  await page.clock.setFixedTime(openedAt + 1);
+  await page.reload();
+  await page.getByRole("button", { name: "Paused (1)" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Paused", exact: true }),
+  ).toBeVisible();
+  await capture(page, "paused", (name) => info.outputPath(name));
+  await page.getByRole("button", { name: /Dino Valley.*Resume/ }).click();
+  await expect(
+    page.getByRole("button", { name: "Top left space" }),
+  ).toBeDisabled();
+  const restored = await storage(page, { key: "table" });
+  expect(restored).toMatchObject({
+    current: v1Current,
+    previous: v1Previous,
+    touched: openedAt + 1,
+  });
+  await home(page).click();
+  await expect(
+    page.getByRole("button", { name: "Paused", exact: true }),
+  ).toBeVisible();
+  await details(page).click();
+  await expect(
+    dialog(page).getByText("1 of 6 pieces placed · 3 × 2 · Playroom"),
+  ).toBeVisible();
+  await capture(page, "history", (name) => info.outputPath(name));
+  await resume(page, 2).click();
+  await expect(
+    page.getByRole("button", { name: "Puzzle board" }),
+  ).toHaveAttribute("data-cut", cut!);
+  expect(
+    await page
+      .locator("[data-piece]")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("data-piece")),
+      ),
+  ).toEqual(shelf);
+});
+
+test("Keep Guest moves both attempt pairs atomically and profiles retain separate history", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Multiple local profiles");
+  await fixture(page);
+  await details(page).click();
+  await dialog(page).getByRole("button", { name: "New shuffle" }).click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  const shuffled = await storage(page, { key: "table" });
+  expect(shuffled).toMatchObject({
+    current: { engineVersion: 1, order: [0, 3, 1, 2] },
+    previous: null,
+  });
+  await home(page).click();
+
+  const stale = await context.newPage();
+  await stale.goto("/");
+  await details(stale).click();
+  await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
+  await dialog(page).getByRole("textbox", { name: "Name" }).fill("Mia");
+  await dialog(page).getByRole("button", { name: "Keep Guest table" }).click();
+  await expect(switchPlayer(page)).toHaveAccessibleName(
+    "Switch player, current player Mia",
+  );
+  await resume(stale, 1).click();
+  await expect(
+    stale.getByRole("status", { name: "Guest save status" }),
+  ).toContainText("changed in another tab");
+  expect(await storage(page, { key: "attempts:table" })).toBeUndefined();
+
+  await switchPlayer(page).click();
+  await dialog(page).getByRole("button", { name: "Add a player" }).click();
+  await dialog(page).getByRole("textbox", { name: "Name" }).fill("Robin");
+  await dialog(page).getByRole("button", { name: "Create player" }).click();
+  await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  await home(page).click();
+  await details(page).click();
+  await expect(resume(page, 2)).toHaveCount(0);
+  await dialog(page).getByRole("button", { name: "Back", exact: true }).click();
+  await select(page, "Mia");
+  await details(page).click();
+  await resume(page, 1).click();
+  await expect(
+    page.getByRole("button", { name: "Top left space" }),
+  ).toBeDisabled();
+  await home(page).click();
+  await page.getByRole("button", { name: "Use earlier puzzle save" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Use earlier save", exact: true })
+    .click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+});
+
+test("stale swaps fail and unknown or damaged archives leave active progress writable", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "IndexedDB fixtures and stale tabs",
+  );
+  await fixture(page, openedAt + day);
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  await details(page).click();
+  await dialog(page).getByRole("button", { name: "New shuffle" }).click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  await home(page).click();
+
+  const stale = await context.newPage();
+  await stale.goto("/");
+  await details(stale).click();
+  await details(page).click();
+  await resume(page, 1).click();
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  const active = await storage(page, { key: "table" });
+  await resume(stale, 1).click();
+  await expect(
+    stale.getByRole("status", { name: "Guest save status" }),
+  ).toContainText("changed in another tab");
+  expect(await storage(page, { key: "table" })).toEqual(active);
+
+  for (const archive of [
+    { schema: 2, pairs: [] },
+    {
+      schema: 1,
+      pairs: [
+        { current: { ...v1Current, checksum: "damaged" }, previous: null },
+      ],
+    },
+  ]) {
+    await storage(page, { key: "attempts:table", value: archive });
+    await page.reload();
+    await expect(
+      page.getByText("Saved attempts could not be opened.", { exact: false }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Continue Guest table" }).click();
+    await expect(
+      page.getByRole("button", { name: "Top left space" }),
+    ).toBeDisabled();
+    const piece = archive.schema === 2 ? "Top right" : "Bottom left";
+    await page.getByRole("button", { name: `${piece} piece` }).click();
+    await page.getByRole("button", { name: `${piece} space` }).click();
+    await expect(
+      page.getByRole("button", { name: `${piece} space` }),
+    ).toBeDisabled();
+    await home(page).click();
+    const saved = await storage(page, { key: "table" });
+    await details(page).click();
+    await dialog(page).getByRole("button", { name: "New shuffle" }).click();
+    await expect(
+      page.getByRole("status", { name: "Guest save status" }),
+    ).toContainText("The saved attempt archive could not be read.");
+    expect(await storage(page, { key: "table" })).toEqual(saved);
+    expect(await storage(page, { key: "attempts:table" })).toEqual(archive);
+  }
+  expect(await storage(page, { key: "table" })).toMatchObject({
+    current: { placed: [0, 1, 2] },
+  });
+});
+
+test("a frozen v2 save can switch with its legacy v1 recovery copy", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Released snapshot fixtures");
+  await fixture(page);
+  const v2 = {
+    ...legacy,
+    id: "frozen-v2",
+    engineVersion: 2,
+    grid: "3x2",
+    artworkVersion: legacy.artwork,
+    seed: 0xffffffff,
+    order: [5, 1, 2, 0, 4, 3],
+    placed: [2],
+    checksum: "4226f537",
+  };
+  await storage(page, {
+    key: "table",
+    value: { schema: 1, revision: 11, current: v2, previous: v1Current },
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(progress(page)).toHaveText("1 of 6 pieces placed");
+  const cut = await page
+    .getByRole("button", { name: "Puzzle board" })
+    .getAttribute("data-cut");
+  await home(page).click();
+  await page.getByRole("button", { name: "Use earlier Guest save" }).click();
+  await dialog(page)
+    .getByRole("button", { name: "Use earlier save", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Top left space" }),
+  ).toBeDisabled();
+  await home(page).click();
+  await details(page).click();
+  await dialog(page)
+    .getByRole("listitem")
+    .filter({ hasText: "1 of 6 pieces placed" })
+    .getByRole("button")
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Puzzle board" }),
+  ).toHaveAttribute("data-cut", cut!);
+  expect(await storage(page, { key: "table" })).toMatchObject({
+    current: v2,
+    previous: null,
+  });
+  expect(await storage(page, { key: "attempts:table" })).toMatchObject({
+    pairs: [{ current: v1Current, previous: null }],
+  });
+});
