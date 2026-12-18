@@ -139,7 +139,9 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
       type: "touchEnd",
       touchPoints: [],
     });
-    await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Continue Guest table" }),
+    ).toBeVisible();
     await expect(heldArtwork).toHaveCount(0);
   }
 });

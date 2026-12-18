@@ -4,6 +4,12 @@ import "@fontsource/nunito/latin-900.css";
 import "./style.css";
 import artwork from "./dino-valley.svg?url";
 import {
+  GuestConflict,
+  loadGuest,
+  writeGuest,
+  type GuestAttempt,
+} from "./guest-save";
+import {
   boardHeight,
   boardWidth,
   home,
@@ -23,13 +29,20 @@ const picture = (className: string) =>
 
 let placed: ReadonlySet<number>;
 let selected: number | undefined;
-let order = [2, 0, 3, 1];
+const starterOrder = [2, 0, 3, 1];
+let guestAttempt: GuestAttempt | null = null;
+let revision: number | undefined;
+let saving = false;
+let notice = "";
+let writeFailed = false;
+let readFailed = false;
 let gesture:
   { id: number; x: number; y: number; proxy?: HTMLElement } | undefined;
 
 const status = document.createElement("div");
 status.className = "visually-hidden";
 status.setAttribute("role", "status");
+status.setAttribute("aria-label", "Puzzle progress");
 app.before(status);
 
 function progressDots() {
@@ -53,28 +66,106 @@ function boardPoint(event: MouseEvent, offset = 0) {
   );
 }
 
+function saveStatus() {
+  return `<p class="save-note" ${writeFailed || readFailed ? 'role="alert"' : ""}>${notice || (guestAttempt && !writeFailed ? "Guest table saved." : "")}</p>`;
+}
+
+async function persist(next: GuestAttempt | null) {
+  if (revision === undefined) return false;
+  saving = true;
+  try {
+    revision = await writeGuest(revision, next);
+    if (writeFailed) notice = "";
+    writeFailed = false;
+    return true;
+  } catch (error) {
+    writeFailed = true;
+    if (error instanceof GuestConflict) {
+      revision = undefined;
+      notice =
+        "The Guest table changed in another tab. Reload to reopen the saved table.";
+    } else {
+      notice = next
+        ? "The latest Guest table changes are only in this tab. Keep it open to continue."
+        : "The Guest table could not be cleared. Your saved progress is still available.";
+    }
+    return false;
+  } finally {
+    saving = false;
+  }
+}
+
 function welcome() {
+  if (saving) return;
   clearGesture();
   status.textContent = "";
   app.innerHTML = `<section class="welcome">
     <div class="welcome-copy">${brand}
       <h1>Jigsaw puzzles for everyone at home.</h1>
-      <p>A little puzzle with a big picture. Start a guest table and see what fits.</p>
-      <button class="primary" type="button">Just play</button>
+      <p>${guestAttempt ? "Your Guest table is ready to continue." : "A little puzzle with a big picture. Start a guest table and see what fits."}</p>
+      <button class="primary welcome-play" type="button" ${writeFailed && !guestAttempt && revision !== undefined ? "disabled" : ""}>${guestAttempt ? "Continue Guest table" : "Just play"}</button>
+      ${revision !== undefined && (guestAttempt || writeFailed) ? '<button class="clear-table" type="button">Clear Guest table</button>' : ""}
+      ${saveStatus()}
     </div>
     <div class="preview">${picture("picture")}</div>
+    <dialog aria-labelledby="clear-title">
+      <form method="dialog">
+        <h2 id="clear-title">Clear Guest table?</h2>
+        <p>This removes the saved Guest table and its earlier recovery copy.</p>
+        <button class="secondary" type="submit" autofocus>Keep playing</button>
+        <button class="primary confirm-clear" type="button">Clear table</button>
+      </form>
+    </dialog>
   </section>`;
-  app.querySelector("button")!.addEventListener("click", start);
+  app
+    .querySelector<HTMLButtonElement>(".welcome-play")!
+    .addEventListener("click", (event) => {
+      if (saving || (writeFailed && !guestAttempt && revision !== undefined))
+        return;
+      if (guestAttempt) showAttempt(guestAttempt, event.detail === 0);
+      else void start(event);
+    });
+
+  const dialog = app.querySelector("dialog")!;
+  app
+    .querySelector(".clear-table")
+    ?.addEventListener("click", () => dialog.showModal());
+  app
+    .querySelector<HTMLButtonElement>(".confirm-clear")!
+    .addEventListener("click", async (event) => {
+      if (saving) return;
+      const button = event.currentTarget as HTMLButtonElement;
+      button.disabled = true;
+      if (await persist(null)) {
+        guestAttempt = null;
+        notice = "";
+      }
+      welcome();
+      app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
+    });
 }
 
-function start(event: MouseEvent) {
-  placed = new Set();
+function showAttempt(attempt: GuestAttempt, fromKeyboard: boolean) {
+  placed = new Set(attempt.placed);
   selected = undefined;
+  if (placed.size === pieces.length) {
+    finish(fromKeyboard);
+    return;
+  }
   renderTable();
   app.scrollIntoView({ block: "start" });
-  app
-    .querySelector<HTMLElement>("h1")!
-    .focus({ preventScroll: event.detail !== 0 });
+  app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
+}
+
+async function start(event: MouseEvent, order = starterOrder) {
+  if (saving) return;
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const next = { id, placed: [], order };
+  await persist(next);
+  guestAttempt = next;
+  showAttempt(next, event.detail === 0);
 }
 
 function artworkLayer() {
@@ -109,10 +200,12 @@ function renderTable() {
         ${pieces.map((name, piece) => `<button class="space" type="button" data-slot="${piece}" aria-label="${name} space" ${placed.has(piece) ? "disabled" : ""}></button>`).join("")}
       </div>
       <div class="shelf" role="group" aria-label="Loose pieces">
-        ${order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
+        ${guestAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <p class="instruction">Drag a piece, or tap it and then tap its space.</p>
+    <div><p class="instruction">Drag a piece, or tap it and then tap its space.</p>
+      ${saveStatus()}
+    </div>
   </section>`;
   app.querySelector(".home")!.addEventListener("click", welcome);
   app.querySelector(".board")!.addEventListener("click", (event) => {
@@ -132,9 +225,13 @@ function renderTable() {
   app.querySelectorAll<HTMLButtonElement>("[data-piece]").forEach(bindPiece);
 }
 
-function attempt(piece: number, slot: number, fromKeyboard = false) {
+async function attempt(piece: number, slot: number, fromKeyboard = false) {
+  if (saving || !guestAttempt) return;
   const next = place(placed, piece, slot);
   if (next === placed) return;
+  const attempt = { ...guestAttempt, placed: [...next] };
+  await persist(attempt);
+  guestAttempt = attempt;
   placed = next;
   selected = undefined;
   if (placed.size === pieces.length) {
@@ -163,7 +260,7 @@ function bindPiece(button: HTMLButtonElement) {
   });
 
   button.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !event.isPrimary || gesture) return;
+    if (event.button !== 0 || !event.isPrimary || gesture || saving) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
     button.setPointerCapture(event.pointerId);
   });
@@ -228,16 +325,38 @@ function finish(fromKeyboard: boolean) {
       <div class="finish-progress">${progressDots()}</div>
       <button class="primary again" type="button">Again</button>
       <button class="secondary home" type="button">Home</button>
+      ${saveStatus()}
     </div>
   </section>`;
   app
     .querySelector<HTMLButtonElement>(".again")!
     .addEventListener("click", (event) => {
-      order = [...order.slice(1), order[0]];
-      start(event);
+      const order = guestAttempt!.order;
+      void start(event, [...order.slice(1), order[0]]);
     });
   app.querySelector(".home")!.addEventListener("click", welcome);
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
 }
 
-welcome();
+async function reopenGuest() {
+  app.textContent = "Checking the Guest table…";
+  try {
+    const loaded = await loadGuest();
+    guestAttempt = loaded.attempt;
+    revision = loaded.revision;
+    if (loaded.damaged) {
+      writeFailed = !loaded.attempt;
+      notice = loaded.attempt
+        ? "The latest save could not be read. The earlier save is ready. Your last move may be missing."
+        : "The Guest save could not be read. Clear the table before starting a new saved puzzle.";
+    }
+  } catch {
+    readFailed = true;
+    writeFailed = true;
+    notice =
+      "Pieceglade could not open the saved Guest table. You can play in this tab, but changes may not be saved.";
+  }
+  welcome();
+}
+
+void reopenGuest();
