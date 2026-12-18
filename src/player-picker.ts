@@ -1,5 +1,7 @@
+import { appearances, defaultLook } from "./appearance";
+import { bindPreferences, preferencesFields } from "./appearance-form";
 import { grownUpGate, profilePrivacy } from "./grown-up-gate";
-import { ageBands, avatars, profileLimit, type Profile } from "./guest-save";
+import { avatars, profileLimit, type Profile } from "./guest-save";
 
 const avatarIcons = ["🦕", "🚀", "🐰", "🦊", "🐢", "🦋"];
 
@@ -20,6 +22,7 @@ export function playerPicker(
     ) => Promise<void>;
   },
   keepGuest: boolean,
+  guestLook = defaultLook,
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "player-dialog";
@@ -35,9 +38,9 @@ export function playerPicker(
     pending = true;
     const activeControl = document.activeElement;
     const controls = Array.from(
-      dialog.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
-        "button:enabled, input:enabled",
-      ),
+      dialog.querySelectorAll<
+        HTMLInputElement | HTMLButtonElement | HTMLSelectElement
+      >("button:enabled, input:enabled, select:enabled"),
     );
     controls.forEach((control) => (control.disabled = true));
     const feedback = dialog.querySelector<HTMLElement>(".player-feedback")!;
@@ -78,7 +81,7 @@ export function playerPicker(
       button.className = player ? "player-card" : "player-card guest-card";
       if (isCurrent) button.setAttribute("aria-current", "true");
       button.innerHTML = `${player ? avatar(player.avatar) : '<span class="player-avatar" aria-hidden="true">▷</span>'}
-        <strong></strong><small>${isCurrent ? "Current player" : player ? "" : "Play without a profile"}</small>`;
+        <strong></strong><small>${player ? appearances[player.look?.appearance ?? defaultLook.appearance].name : "Play without a profile"}${isCurrent ? " · Current player" : ""}</small>`;
       button.querySelector("strong")!.textContent = player?.name ?? "Guest";
       button.addEventListener("click", () => {
         if (isCurrent) dialog.close();
@@ -112,18 +115,19 @@ export function playerPicker(
   }
 
   function form(converting: boolean, pinRevision: number) {
+    const initial = { look: converting ? guestLook : defaultLook };
     dialog.innerHTML = `
       <h2 id="player-dialog-title">${converting ? "Keep Guest as a profile" : "New player"}</h2>
       ${converting ? "<p>Your Guest table and its recovery copy will move to this player.</p>" : ""}
-      <form class="player-form">
+      <form class="player-form new-player-form">
+        <div class="player-identity">
         <label for="player-name">Name</label>
         <input id="player-name" name="name" maxlength="40" required autocomplete="off" />
         <fieldset><legend>Picture</legend><div class="avatar-options">
           ${avatars.map((name, index) => `<label><input type="radio" name="avatar" value="${name}" aria-label="${name}" ${index === 0 ? "checked" : ""} />${avatar(name)}</label>`).join("")}
         </div></fieldset>
-        <fieldset><legend>How old? <span>Optional</span></legend><div class="age-options">
-          ${[...ageBands, "Skip"].map((age) => `<label><input type="radio" name="age" value="${age === "Skip" ? "" : age}" ${age === "Skip" ? "checked" : ""} /><span>${age}</span></label>`).join("")}
-        </div></fieldset>
+        </div>
+        ${preferencesFields(initial, true)}
         <p class="player-feedback" id="player-form-status" role="status"></p>
         <div class="player-actions">
           <button type="button" class="secondary cancel-player">Cancel</button>
@@ -136,13 +140,15 @@ export function playerPicker(
       if (converting) dialog.close();
       else list();
     });
-    dialog.querySelector("form")!.addEventListener("submit", (event) => {
+    const playerForm = dialog.querySelector("form")!;
+    const readPreferences = bindPreferences(playerForm, initial, true);
+    playerForm.addEventListener("submit", (event) => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget as HTMLFormElement);
       const profile = {
         name: nameInput.value,
         avatar: fields.get("avatar") as Profile["avatar"],
-        age: (fields.get("age") || undefined) as Profile["age"],
+        ...readPreferences(),
       };
       void run(
         () => actions.create(profile, converting, pinRevision),

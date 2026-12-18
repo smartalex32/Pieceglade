@@ -1,3 +1,4 @@
+import type { Look } from "./appearance";
 import { checkPinRevision, pinKey } from "./household-pin";
 import { engineVersion, pieces } from "./puzzle";
 
@@ -48,16 +49,32 @@ export const ageBands = [
 ] as const;
 export const profileLimit = 8;
 
+export type HelpDefaults = {
+  snap: "Gentle" | "Normal" | "Precise";
+  ghost: "Off" | "Faint" | "Clear";
+  turning: boolean;
+  pieces: number;
+};
+
+export type PlayerPreferences = {
+  age?: (typeof ageBands)[number];
+  look: Look;
+  help?: HelpDefaults;
+};
+
 export type Profile = {
   id: string;
   name: string;
   avatar: (typeof avatars)[number];
   age?: (typeof ageBands)[number];
+  look?: Look;
+  help?: HelpDefaults;
 };
 
 type Players = {
   profiles: Profile[];
   active: string | null;
+  guestLook?: Look;
 };
 
 export function newId() {
@@ -268,11 +285,11 @@ export function loadPlayers() {
 export function loadActiveTable() {
   function roster(value: unknown) {
     try {
-      const { profiles, active } = decodePlayers(value);
+      const { profiles, active, guestLook } = decodePlayers(value);
       const player = profiles.find((profile) => profile.id === active) ?? null;
-      return { profiles, player };
+      return { profiles, player, guestLook };
     } catch {
-      return { profiles: [], player: null };
+      return { profiles: [], player: null, guestLook: undefined };
     }
   }
   return readOrWrite(
@@ -288,13 +305,14 @@ export function selectPlayer(id: string | null) {
     "readwrite",
     [playersKey, tableKey(id)],
     ([value, table], store) => {
-      const { profiles } = decodePlayers(value);
+      const roster = decodePlayers(value);
+      const { profiles } = roster;
       if (id !== null && !profiles.some((profile) => profile.id === id)) {
         throw new ProfileError("This player is unavailable.");
       }
       const state = readTable(table);
-      store.put({ schema: schemaVersion, profiles, active: id }, playersKey);
-      return { profiles, state };
+      store.put({ ...roster, schema: schemaVersion, active: id }, playersKey);
+      return { profiles, state, guestLook: roster.guestLook };
     },
   );
 }
@@ -317,7 +335,8 @@ export function createProfile(
       : [playersKey, pinKey, guestKey];
   return readOrWrite("readwrite", keys, ([value, pin, guestTable], store) => {
     checkPinRevision(pin, pinRevision);
-    const { profiles } = decodePlayers(value);
+    const roster = decodePlayers(value);
+    const { profiles } = roster;
     if (profiles.length >= profileLimit) {
       throw new ProfileError("All eight player profiles are in use.");
     }
@@ -343,9 +362,36 @@ export function createProfile(
     }
     const updated = [...profiles, profile];
     store.put(
-      { schema: schemaVersion, profiles: updated, active: profile.id },
+      {
+        ...roster,
+        schema: schemaVersion,
+        profiles: updated,
+        active: profile.id,
+      },
       playersKey,
     );
     return { profile, profiles: updated, state };
+  });
+}
+
+export function savePlayerPreferences(
+  id: string | null,
+  preferences: PlayerPreferences,
+) {
+  return readOrWrite("readwrite", [playersKey], ([value], store) => {
+    const roster = decodePlayers(value);
+    const profile = roster.profiles.find((player) => player.id === id);
+    if (id !== null && !profile)
+      throw new ProfileError("This player is unavailable.");
+    const player = profile ? { ...profile, ...preferences } : null;
+    const profiles = player
+      ? roster.profiles.map((entry) => (entry.id === id ? player : entry))
+      : roster.profiles;
+    const guestLook = player ? roster.guestLook : preferences.look;
+    store.put(
+      { ...roster, schema: schemaVersion, profiles, guestLook },
+      playersKey,
+    );
+    return { player, profiles, guestLook };
   });
 }

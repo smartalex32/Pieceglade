@@ -2,6 +2,10 @@ import "@fontsource/nunito/latin-400.css";
 import "@fontsource/nunito/latin-700.css";
 import "@fontsource/nunito/latin-900.css";
 import "./style.css";
+import "./appearance.css";
+import { defaultLook, nubbin, resolveLook } from "./appearance";
+import { navigation, type Destination } from "./appearance-shell";
+import { appearanceSettings } from "./appearance-settings";
 import { addOfflineHelp } from "./offline-help";
 import artwork from "./dino-valley.svg?url";
 import {
@@ -13,6 +17,7 @@ import {
   profileLimit,
   newId,
   selectPlayer,
+  savePlayerPreferences,
   writeTable,
   type Profile,
   type TableAttempt,
@@ -40,6 +45,11 @@ const picture = (className: string) =>
 
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
+let guestLook = defaultLook;
+let destination: Destination = 0;
+const look = () =>
+  activePlayer ? (activePlayer.look ?? defaultLook) : guestLook;
+const voice = () => resolveLook(look());
 const tableLabel = () => (activePlayer ? "puzzle" : "Guest table");
 let placed: ReadonlySet<number>;
 let selected: number | undefined;
@@ -95,7 +105,7 @@ function saveMessage() {
   return (
     notice ||
     (currentAttempt && !hasUnsavedChanges
-      ? `${activePlayer ? "Puzzle" : "Guest table"} saved.`
+      ? `${activePlayer || look().appearance !== "playful" ? voice().saved : "Guest table saved."}`
       : "")
   );
 }
@@ -153,16 +163,130 @@ async function persist(next: TableAttempt | null, pinRevision?: number) {
   }
 }
 
+function openDestination(next: Destination) {
+  if (saving) return;
+  destination = next;
+  if (next === 0) welcome();
+  else renderDestination();
+  app.querySelector("h1")?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+function shell(content: string, active: Destination | null) {
+  app.classList.add("appearance-shell");
+  app.innerHTML = `${navigation(look(), active)}<div class="appearance-page">${content}</div>`;
+  app
+    .querySelectorAll<HTMLButtonElement>("[data-destination]")
+    .forEach((button) => {
+      button.addEventListener("click", () =>
+        openDestination(Number(button.dataset.destination) as Destination),
+      );
+    });
+}
+
+function preferencesButton() {
+  return '<button type="button" class="secondary preferences-button">Player preferences</button>';
+}
+
+function bindPreferencesButton() {
+  const button = app.querySelector<HTMLButtonElement>(".preferences-button")!;
+  button.addEventListener("click", () => {
+    if (saving || document.querySelector("dialog[open]")) return;
+    appearanceSettings(
+      { age: activePlayer?.age, look: look(), help: activePlayer?.help },
+      Boolean(activePlayer),
+      async (preferences) => {
+        const result = await changePlayer(() =>
+          savePlayerPreferences(activePlayer?.id ?? null, preferences),
+        );
+        activePlayer = result.player;
+        profiles = result.profiles;
+        guestLook = result.guestLook ?? defaultLook;
+        applyAppearance();
+        openDestination(destination);
+        app.querySelector<HTMLButtonElement>(".preferences-button")?.focus();
+      },
+    );
+  });
+}
+
+function applyAppearance() {
+  document.documentElement.dataset.appearance = look().appearance;
+}
+
+function renderDestination() {
+  clearGesture();
+  status.textContent = "";
+  const style = voice();
+  const count = currentAttempt?.placed.length ?? 0;
+  const finished = count === pieces.length;
+  const progress = finished
+    ? "Done · 4 of 4 pieces"
+    : currentAttempt
+      ? `${count} of 4 pieces placed`
+      : "4 pieces · Ready offline";
+  const profile = destination === 3;
+  const content =
+    destination === 1
+      ? `<section class="picture-collection" aria-label="Dinosaurs">
+        <h2>Dinosaurs</h2>
+        <article class="catalog-card">${picture("picture")}
+          <div class="catalog-copy"><h3>Dino Valley</h3><p>${progress}</p>
+          <button type="button" class="primary catalog-play" ${needsClear ? "disabled" : ""}>${finished ? "See finished puzzle" : currentAttempt ? "Continue Dino Valley" : "Play Dino Valley"}</button>
+          ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}</div>
+        </article></section>`
+      : destination === 2
+        ? '<section class="destination-panel"><h2>Photo puzzles</h2><p>Making a puzzle from your photos is unavailable in this build.</p><button type="button" class="secondary browse-puzzles">Browse puzzles</button></section>'
+        : `<section class="destination-panel">
+          <h2>${look().appearance === "classic" ? "Current table" : style.rewards ? "Dino Valley" : "Rewards are off"}</h2>
+          <p>${look().appearance === "classic" ? (currentAttempt ? progress : "No puzzle started.") : style.rewards ? (finished ? "Your current table is complete." : "Finish Dino Valley to see its reward.") : "You can turn rewards on in Player preferences."}</p>
+          ${finished && style.rewards ? rewardStamp() : ""}
+          ${finished ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>' : ""}
+        </section>`;
+  shell(
+    `<section class="destination">
+    <header class="destination-header"><h1 tabindex="-1">${style.destinations[destination]}</h1>${playerButton()}</header>
+    ${profile ? `<p class="profile-name"></p>${preferencesButton()}` : ""}
+    ${content}
+    ${saveStatus()}
+  </section>`,
+    destination,
+  );
+  bindPlayerButton();
+  if (profile) {
+    app.querySelector(".profile-name")!.textContent =
+      activePlayer?.name ?? "Guest";
+    bindPreferencesButton();
+  }
+  app
+    .querySelector(".browse-puzzles")
+    ?.addEventListener("click", () => openDestination(1));
+  app
+    .querySelector<HTMLButtonElement>(".catalog-play")
+    ?.addEventListener("click", (event) => {
+      if (saving || needsClear) return;
+      if (currentAttempt) showAttempt(currentAttempt, event.detail === 0);
+      else void start(event);
+    });
+}
+
+function rewardStamp() {
+  return `<p class="reward-stamp"><span aria-hidden="true">★</span> ${voice().reward}</p>`;
+}
+
 function welcome() {
   if (saving) return;
   clearGesture();
   status.textContent = "";
+  destination = 0;
+  applyAppearance();
   const settingUp = !activePlayer && profiles.length === 0 && !currentAttempt;
-  app.innerHTML = `<section class="welcome">
+  shell(
+    `<section class="welcome ${settingUp ? "first-launch" : ""}">
     <div class="welcome-copy">${brand}
       ${settingUp ? "" : playerButton()}
-      <h1>Jigsaw puzzles for everyone at home.</h1>
-      <p>${currentAttempt ? `Your ${tableLabel()} is ready to continue.` : activePlayer ? "Start Dino Valley and see what fits." : "A little puzzle with a big picture. Start a guest table and see what fits."}</p>
+      <h1 tabindex="-1">${settingUp ? "Jigsaw puzzles for everyone at home." : look().appearance === "adventure" ? "Ready to explore?" : look().appearance === "classic" ? "Your puzzles" : "Let’s puzzle!"}</h1>
+      <p>${currentAttempt ? `Dino Valley · ${currentAttempt.placed.length} of ${pieces.length} pieces placed` : activePlayer ? "Start Dino Valley and see what fits." : "A little puzzle with a big picture. Start a guest table and see what fits."}</p>
       <div class="welcome-actions">
         ${settingUp ? playerButton(true) : ""}
         <button class="${settingUp ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${currentAttempt ? `Continue ${tableLabel()}` : activePlayer ? "Play Dino Valley" : "Just play"}</button>
@@ -177,6 +301,7 @@ function welcome() {
       ${revision !== undefined && (needsClear || (!activePlayer && currentAttempt)) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
       ${earlierAttempt && revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
       ${saveStatus()}
+      ${preferencesButton()}
     </div>
     <div class="preview">${picture("picture")}</div>
     <dialog class="clear-dialog" aria-labelledby="clear-title">
@@ -201,7 +326,10 @@ function welcome() {
     </dialog>`
         : ""
     }
-  </section>`;
+  </section>`,
+    0,
+  );
+  bindPreferencesButton();
   addOfflineHelp(
     app.querySelector<HTMLElement>(".welcome-copy")!,
     revision !== undefined && !activePlayer && !currentAttempt && !needsClear,
@@ -302,7 +430,8 @@ function pieceImage(piece: number, id: string) {
   return `<svg aria-hidden="true" viewBox="${x - 75} ${y - 75} ${pieceWidth + 150} ${pieceHeight + 150}">${clippedPiece(piece, id)}</svg>`;
 }
 
-function renderTable() {
+function renderTable(justPlaced = false) {
+  app.classList.remove("appearance-shell");
   clearGesture();
   status.textContent = `${placed.size} of ${pieces.length} pieces placed`;
   app.innerHTML = `<section class="table">
@@ -322,7 +451,7 @@ function renderTable() {
         ${currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div><p class="instruction">Drag a piece, or tap it and then tap its space.</p>
+    <div><p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
       ${saveStatus()}
     </div>
   </section>`;
@@ -355,9 +484,9 @@ async function attempt(piece: number, slot: number, fromKeyboard = false) {
   placed = next;
   selected = undefined;
   if (placed.size === pieces.length) {
-    finish(fromKeyboard);
+    finish(fromKeyboard, true);
   } else {
-    renderTable();
+    renderTable(true);
     if (fromKeyboard) app.querySelector<HTMLButtonElement>(".piece")!.focus();
   }
 }
@@ -436,27 +565,42 @@ function lift(event: PointerEvent) {
   return event.pointerType === "touch" ? 24 : 0;
 }
 
-function finish(fromKeyboard: boolean) {
+function finish(fromKeyboard: boolean, justFinished = false) {
   clearGesture();
+  const style = voice();
+  const classic = look().appearance === "classic";
   status.textContent = `${placed.size} of ${pieces.length} pieces placed`;
-  app.innerHTML = `<section class="finish">
+  shell(
+    `<section class="finish ${style.rewards ? "with-reward" : ""} ${justFinished ? "just-finished" : ""}">
     <div class="preview">${picture("picture")}</div>
-    <div class="finish-copy"><h1 tabindex="-1">You did it!</h1><p>Dino Valley · all ${pieces.length} pieces</p>
-      <div class="finish-progress">${progressDots()}</div>
-      <button class="primary again" type="button">Again</button>
-      <button class="secondary home" type="button">Home</button>
+    <div class="finish-copy">
+      ${style.nubbin ? nubbin : ""}
+      ${classic ? '<p class="finish-kicker">Complete</p>' : ""}
+      <h1 tabindex="-1">${style.finish}</h1>
+      <p>${classic ? "4 pieces · 2 × 2" : `Dino Valley · all ${pieces.length} pieces`}</p>
+      ${classic ? "" : `<div class="finish-progress">${progressDots()}</div>`}
+      ${style.rewards ? rewardStamp() : ""}
+      <div class="finish-actions">
+        <button class="primary again" type="button">${style.replay}</button>
+        <button class="secondary finish-browse" type="button">${classic ? "Browse library" : look().appearance === "playful" ? "Another picture" : "Explore pictures"}</button>
+        <a class="save-picture" href="${artwork}" download="dino-valley.svg">${classic ? "Save image" : "Save as a picture"}</a>
+      </div>
       ${playerButton()}
       ${saveStatus()}
     </div>
-  </section>`;
+  </section>`,
+    null,
+  );
   app
     .querySelector<HTMLButtonElement>(".again")!
     .addEventListener("click", (event) => {
       const order = currentAttempt!.order;
       void start(event, [...order.slice(1), order[0]]);
     });
+  app
+    .querySelector(".finish-browse")!
+    .addEventListener("click", () => openDestination(1));
   bindPlayerButton();
-  app.querySelector(".home")!.addEventListener("click", welcome);
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
 }
 
@@ -525,6 +669,7 @@ async function openPlayers(keepGuest = false) {
         await saveBeforeSwitch();
         const result = await changePlayer(() => selectPlayer(id));
         profiles = result.profiles;
+        guestLook = result.guestLook ?? defaultLook;
         activePlayer = profiles.find((profile) => profile.id === id) ?? null;
         applyTable(result.state);
         returnHomeAfterSwitch();
@@ -550,6 +695,7 @@ async function openPlayers(keepGuest = false) {
       },
     },
     keepGuest,
+    guestLook,
   );
 }
 
@@ -600,6 +746,7 @@ async function reopen() {
     const loaded = await loadActiveTable();
     profiles = loaded.profiles;
     activePlayer = loaded.player;
+    guestLook = loaded.guestLook ?? defaultLook;
     applyTable(loaded.state);
   } catch {
     notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
