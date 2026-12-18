@@ -212,7 +212,13 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
   for (const digit of ["7", "1", "4", "8"]) {
     await gate(page).getByRole("button", { name: digit, exact: true }).click();
   }
+  await expect(gate(page).getByRole("status")).toHaveText(
+    "4 of 4 digits entered.",
+  );
   await gate(page).getByRole("button", { name: "Delete last digit" }).click();
+  await expect(gate(page).getByRole("status")).toHaveText(
+    "3 of 4 digits entered.",
+  );
   await gate(page).getByRole("button", { name: "9", exact: true }).click();
   await gate(page)
     .getByRole("button", { name: "Continue", exact: true })
@@ -296,6 +302,24 @@ test("a PIN change invalidates an already open player form and stale settings", 
 
   const third = await context.newPage();
   await third.goto("/");
+  await third.getByRole("button", { name: "Just play" }).click();
+  const firstPiece = third.getByRole("button", { name: "Top left piece" });
+  await expect(firstPiece).toBeVisible();
+  await third.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "table") {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("Test storage failure", "QuotaExceededError");
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await firstPiece.click();
+  await third.getByRole("button", { name: "Top left space" }).click();
+  await expect(
+    third.getByRole("status", { name: "Guest save status" }),
+  ).toContainText("only in this tab");
   await switcher(third).click();
   await picker(third).getByRole("button", { name: "Add a player" }).click();
   await expect(
@@ -360,4 +384,29 @@ test("a cancelled touch hold must start again", async ({
   await readCheck(page);
   await expect(gate(page).getByText("Parent PIN is off.")).toBeVisible();
   await session.detach();
+});
+
+test("click-only activation waits two seconds before the reading check", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "Click-only accessibility activation.",
+  );
+  await page.goto("/");
+  await settings(page);
+  await page.clock.install();
+  const wait = gate(page).getByRole("button", {
+    name: "Start two-second wait",
+  });
+  await wait.evaluate((button: HTMLButtonElement) => button.click());
+  await wait.evaluate((button: HTMLButtonElement) => button.click());
+  await expect(gate(page)).toHaveAccessibleName("Grown-ups");
+  await page.clock.fastForward(2100);
+  await gate(page)
+    .getByRole("button", { name: "Continue to reading check" })
+    .evaluate((button: HTMLButtonElement) => button.click());
+  await expect(gate(page)).toHaveAccessibleName("Reading check");
+  await readCheck(page);
+  await expect(gate(page).getByText("Parent PIN is off.")).toBeVisible();
 });

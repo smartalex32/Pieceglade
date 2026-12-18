@@ -1,4 +1,4 @@
-const holdDuration = 2000;
+export const holdDuration = 2000;
 
 export function bindHold(button: HTMLButtonElement, onHeld: () => void) {
   const listeners = new AbortController();

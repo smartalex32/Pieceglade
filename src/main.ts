@@ -535,7 +535,7 @@ async function openPlayers(keepGuest = false) {
             "Reload to open the saved Guest table before keeping it.",
           );
         }
-        await saveBeforeSwitch(converting);
+        await saveBeforeSwitch(converting, pinRevision);
         const result = await changePlayer(() =>
           createProfile(
             details,
@@ -553,9 +553,9 @@ async function openPlayers(keepGuest = false) {
   );
 }
 
-async function saveBeforeSwitch(keepingGuest = false) {
+async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
   if (!hasUnsavedChanges) return;
-  const saved = await persist(currentAttempt);
+  const saved = await persist(currentAttempt, pinRevision);
   saveAnnouncements.textContent = notice;
   app.querySelector(".save-note")!.textContent = saveMessage();
   if (saved) return;

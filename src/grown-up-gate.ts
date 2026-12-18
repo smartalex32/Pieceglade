@@ -1,6 +1,6 @@
 import "./grown-up-gate.css";
 import { readOrWrite } from "./guest-save";
-import { bindHold } from "./grown-up-hold";
+import { bindHold, holdDuration } from "./grown-up-hold";
 import {
   checkPinRevision,
   hashPin,
@@ -57,10 +57,33 @@ export function grownUpGate(purpose: "settings" | "add" | "clear") {
       reset ? "Reset Parent PIN" : "Grown-ups",
       `
       <p>Hold for two seconds, release, then answer a reading question.</p>
-      <button type="button" class="secondary gate-hold">Hold for two seconds</button>`,
+      <button type="button" class="secondary gate-hold">Hold for two seconds</button>
+      <p>Or start a two-second wait if holding is difficult.</p>
+      <button type="button" class="secondary gate-wait">Start two-second wait</button>`,
     );
     const control = button(".gate-hold");
-    stopHold = bindHold(control, () => reading(reset));
+    const stopHolding = bindHold(control, () => reading(reset));
+    const wait = button(".gate-wait");
+    let waitStarted: number | undefined;
+    let timer: number | undefined;
+    wait.addEventListener("click", () => {
+      if (waitStarted === undefined) {
+        waitStarted = performance.now();
+        wait.setAttribute("aria-disabled", "true");
+        feedback("Wait two seconds before continuing.");
+        timer = window.setTimeout(() => {
+          wait.removeAttribute("aria-disabled");
+          wait.textContent = "Continue to reading check";
+          feedback("The reading check is ready.");
+        }, holdDuration);
+      } else if (performance.now() - waitStarted >= holdDuration) {
+        reading(reset);
+      }
+    });
+    stopHold = () => {
+      stopHolding();
+      window.clearTimeout(timer);
+    };
     control.focus();
     feedback(message);
   }
@@ -248,6 +271,7 @@ export function grownUpGate(purpose: "settings" | "add" | "clear") {
             key.value === "erase"
               ? field.value.slice(0, -1)
               : (field.value + key.value).slice(0, 4);
+          feedback(`${field.value.length} of 4 digits entered.`);
         });
       });
     form.addEventListener("submit", async (event) => {
@@ -260,14 +284,22 @@ export function grownUpGate(purpose: "settings" | "add" | "clear") {
         const correct = await matchesPin(entered, pin.hash!);
         if (!dialog.open || !form.isConnected) return;
         if (correct) {
+          await readOrWrite("readonly", [pinKey], ([value]) =>
+            checkPinRevision(value, pin.revision),
+          );
+          if (!dialog.open || !form.isConnected) return;
           if (purpose === "settings") settings();
           else close(pin.revision);
           return;
         }
         feedback("That PIN didn’t match. Try again.");
-      } catch {
+      } catch (error) {
         if (!dialog.open || !form.isConnected) return;
-        feedback("The PIN could not be checked. Try again.");
+        feedback(
+          error instanceof PinChanged
+            ? error.message
+            : "The PIN could not be checked. Try again.",
+        );
       }
       controls.forEach((control) => (control.disabled = false));
       field.focus();
