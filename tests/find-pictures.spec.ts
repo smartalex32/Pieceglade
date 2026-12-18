@@ -362,3 +362,28 @@ test("a failed favourite write leaves the heart unchanged and shows an error", a
   ).toBeVisible();
   await expect(heart(page)).toHaveAttribute("aria-pressed", "false");
 });
+
+test("a failed search thumbnail retries when the library reconnects", async ({
+  page,
+  context,
+}) => {
+  const thumbnail = "**/pictures/cotopaxi-1-thumb.webp";
+  await context.route(thumbnail, (route) => route.abort());
+  await page.goto("/");
+  await pictures(page).click();
+  await query(page).fill("cotopaxi");
+  const photo = page.locator('[data-search-thumbnail="cotopaxi-1"]');
+  await expect(
+    page.locator(".preview-unavailable").filter({ has: photo }),
+  ).toBeVisible();
+
+  await context.unroute(thumbnail);
+  await context.setOffline(true);
+  await expect(page.locator(".library")).toHaveAttribute(
+    "data-online",
+    "false",
+  );
+  await context.setOffline(false);
+  await expect(query(page)).toHaveValue("cotopaxi");
+  await expect(photo).toHaveClass(/image-ready/);
+});

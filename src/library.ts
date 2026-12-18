@@ -180,22 +180,33 @@ export function libraryResults(
   `;
 }
 
-let thumbnailBatch: Map<string, Promise<string | null>> | undefined;
+const thumbnailBatch = new Map<string, Promise<string | null>>();
+const failedThumbnails = new Set<string>();
+
+window.addEventListener("online", () => {
+  for (const id of failedThumbnails) thumbnailBatch.delete(id);
+  failedThumbnails.clear();
+});
 
 function allSearchThumbnails() {
-  // A search or saved favourite must never determine which assets are fetched.
-  return (thumbnailBatch ??= new Map(
-    collections
-      .flatMap((world) => world.pictures)
-      .filter((art) => art.id !== starter.id)
-      .map((art) => [
-        art.id,
-        fetch(art.thumb)
-          .then((response) => (response.ok ? response.blob() : null))
-          .then((blob) => (blob ? URL.createObjectURL(blob) : null))
-          .catch(() => null),
-      ]),
-  ));
+  // Search terms and the favourites list never determine which assets we fetch.
+  for (const art of collections.flatMap((world) => world.pictures)) {
+    if (art.id === starter.id || thumbnailBatch.has(art.id)) continue;
+    thumbnailBatch.set(
+      art.id,
+      fetch(art.thumb)
+        .then((response) => {
+          if (!response.ok) throw new Error("Thumbnail unavailable");
+          return response.blob();
+        })
+        .then((blob) => URL.createObjectURL(blob))
+        .catch(() => {
+          failedThumbnails.add(art.id);
+          return null;
+        }),
+    );
+  }
+  return thumbnailBatch;
 }
 
 function card(
