@@ -14,11 +14,19 @@
   margin: 0;
 }
 .app-update button {
+  min-height: 44px;
   max-inline-size: 100%;
   white-space: normal;
+}
+.app-update button[hidden] {
+  display: none;
 }
 .update-recovery {
   max-inline-size: 36rem;
   padding: 1.5rem;
   margin: 2rem auto;
+  inline-size: calc(100% - 2rem);
+  border: 1px solid currentColor;
+  border-radius: var(--surface-radius);
+  background: #fffdf9;
 }

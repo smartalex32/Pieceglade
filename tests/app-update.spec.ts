@@ -160,7 +160,7 @@ test("waits for play and pending writes across tabs, then preserves the exact ta
   context,
 }, info) => {
   test.skip(info.project.name !== "desktop", "Cross-tab lifecycle in Chromium");
-  const original = await seed(page);
+  await seed(page);
   await page.getByRole("button", { name: "Pictures", exact: true }).click();
   await page
     .getByRole("button", { name: "Offline collections", exact: true })
@@ -224,26 +224,35 @@ test("waits for play and pending writes across tabs, then preserves the exact ta
     window.dispatchEvent(new Event("release-test-write")),
   );
 
+  const { [updateJournalKey]: _firstJournal, ...beforeUpdate } =
+    await records(page);
   await other.getByRole("button", { name: "Update now" }).click();
   await expect(releaseMarker(other)).toHaveAttribute("content", "2");
   await expect(releaseMarker(page)).toHaveAttribute("content", "2");
+  expect(await records(page)).toEqual({
+    ...beforeUpdate,
+    [updateJournalKey]: {
+      migration: 1,
+      snapshot: expect.arrayContaining(Object.entries(beforeUpdate)),
+    },
+  });
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(board).toHaveAttribute("data-cut", cut!);
   expect(await shelf()).toEqual(order);
-  const updated = await records(page);
-  expect(updated).toEqual({
-    ...original,
-    [updateJournalKey]: {
-      migration: 1,
-      snapshot: expect.arrayContaining(Object.entries(original)),
-    },
-  });
 
   await page.getByRole("button", { name: "Home", exact: true }).click();
+  const { [updateJournalKey]: _secondJournal, ...beforeRepeatedUpdate } =
+    await records(page);
   await deploy(page);
   await page.getByRole("button", { name: "Update now" }).click();
   await expect(releaseMarker(page)).toHaveAttribute("content", "3");
-  expect(await records(page)).toEqual(updated);
+  expect(await records(page)).toEqual({
+    ...beforeRepeatedUpdate,
+    [updateJournalKey]: {
+      migration: 1,
+      snapshot: expect.arrayContaining(Object.entries(beforeRepeatedUpdate)),
+    },
+  });
   await context.setOffline(true);
   await page.reload();
   await page.getByRole("button", { name: "Pictures", exact: true }).click();
@@ -253,6 +262,37 @@ test("waits for play and pending writes across tabs, then preserves the exact ta
   await expect(page.locator('[data-pack="space"]')).toContainText(
     "On this device",
   );
+});
+
+test("a failed new attempt releases its play lock on Home", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Cross-tab lifecycle in Chromium");
+  await seed(page);
+  const other = await context.newPage();
+  await other.goto(origin);
+  await control(other);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "table")
+        throw new DOMException("Injected save fault", "QuotaExceededError");
+      return put.call(this, value, key);
+    };
+  });
+  await page.getByRole("button", { name: "Puzzle details" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "New shuffle" })
+    .click();
+  await expect(
+    page.getByText(/Couldn’t start the new attempt/).first(),
+  ).toBeVisible();
+  await deploy(other);
+  await other.getByRole("button", { name: "Update now" }).click();
+  await expect(releaseMarker(other)).toHaveAttribute("content", "2");
+  await expect(releaseMarker(page)).toHaveAttribute("content", "2");
 });
 
 test("a failed checkpoint leaves the worker waiting and newer data intact", async ({
@@ -278,6 +318,7 @@ test("a failed checkpoint leaves the worker waiting and newer data intact", asyn
     "couldn’t prepare",
   );
   await expect(releaseMarker(page)).toHaveAttribute("content", "1");
+  await expect(page.getByRole("button", { name: "Update now" })).toBeFocused();
   await capture(page, "desktop-snapshot-failed");
   expect(await records(page)).toEqual(before);
   await page.reload();
@@ -320,7 +361,7 @@ test("retry resumes an interrupted migration without replacing post-checkpoint s
     ...journal,
     migration: 0,
   });
-  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: "Reload and try again" }).click();
   await expect(
     page.getByRole("button", { name: "Continue Guest table" }),
   ).toBeVisible();

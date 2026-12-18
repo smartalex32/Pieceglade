@@ -1089,7 +1089,16 @@ function welcome() {
 
 async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
   const page = app.firstElementChild;
-  if (!(await holdPlayLock()) || page !== app.firstElementChild) return;
+  if (!(await holdPlayLock())) {
+    showPictureError(
+      "Pieceglade is preparing an update. Try again in a moment.",
+    );
+    return;
+  }
+  if (page !== app.firstElementChild) {
+    releaseIdlePlayLock();
+    return;
+  }
   placed = new Set(attempt.placed);
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
@@ -1101,6 +1110,15 @@ async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
 }
 
+function releaseIdlePlayLock() {
+  if (
+    app.classList.contains("appearance-shell") &&
+    !app.querySelector(".finish") &&
+    !hasUnsavedChanges
+  )
+    void releasePlayLock();
+}
+
 async function start(
   art: Artwork,
   fromKeyboard: boolean,
@@ -1109,8 +1127,16 @@ async function start(
 ) {
   if (saving) return;
   const page = app.firstElementChild;
-  if (!(await holdPlayLock()) || page !== app.firstElementChild || saving)
+  if (!(await holdPlayLock())) {
+    showPictureError(
+      "Pieceglade is preparing an update. Try again in a moment.",
+    );
     return;
+  }
+  if (page !== app.firstElementChild || saving) {
+    if (!saving) releaseIdlePlayLock();
+    return;
+  }
   const next = { ...cut, id: newId(), artwork: art.id, placed: [], order };
   const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
   const writable = revision !== undefined;
@@ -1122,6 +1148,7 @@ async function start(
     showPictureError(
       `Couldn’t start the new attempt. ${notice || "Reload to reopen your saved puzzles."}`,
     );
+    releaseIdlePlayLock();
     return;
   }
   viewingPaused = false;
@@ -1627,8 +1654,8 @@ async function reopen() {
     if (error instanceof SaveUpdateError) {
       app.innerHTML = `<section class="update-recovery" aria-labelledby="update-recovery-title">
         <h1 id="update-recovery-title" tabindex="-1">Saved puzzles couldn’t be opened</h1>
-        <p>Pieceglade couldn’t finish checking your saves. Your saved puzzles are still on this device. Try opening them again.</p>
-        <button type="button" class="primary">Try again</button>
+        <p>Pieceglade couldn’t finish checking your saves. Your saved puzzles are still on this device.</p>
+        <button type="button" class="primary">Reload and try again</button>
       </section>`;
       app.querySelector("h1")!.focus();
       app

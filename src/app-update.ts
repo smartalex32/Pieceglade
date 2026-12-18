@@ -55,7 +55,11 @@ function render() {
   }
   const button = banner.querySelector("button")!;
   button.hidden = !navigator.locks;
-  button.disabled = applying;
+  button.setAttribute("aria-disabled", String(applying));
+  if (!existing) {
+    requestAnimationFrame(render);
+    return;
+  }
   banner.querySelector("p")!.textContent =
     message ||
     (navigator.locks
@@ -68,6 +72,9 @@ async function apply() {
   const candidate = waiting;
   if (applying || !current?.home.isConnected || !candidate || !navigator.locks)
     return;
+  const focusedButton = current.home.querySelector<HTMLButtonElement>(
+    ".app-update button:focus",
+  );
   let safetyCopyReady = false;
   applying = true;
   message = "Saving before the update…";
@@ -111,6 +118,8 @@ async function apply() {
   } finally {
     applying = false;
     render();
+    if (focusedButton?.isConnected && document.activeElement === document.body)
+      focusedButton.focus();
   }
 }
 
@@ -168,7 +177,9 @@ if (workers) {
       source !== registration?.waiting ||
       !navigator.locks ||
       !workers.controller ||
-      document.querySelector("dialog[open]")
+      !view?.home.isConnected ||
+      !view.safe() ||
+      hasPlayLock()
     ) {
       ports[0].postMessage(false);
       return;
