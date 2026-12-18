@@ -71,7 +71,7 @@ function start() {
   placed = new Set();
   selected = undefined;
   renderTable();
-  app.querySelector<HTMLElement>("h1")!.focus();
+  app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: true });
 }
 
 function artworkLayer() {
@@ -138,7 +138,9 @@ function attempt(piece: number, slot: number) {
     finish();
   } else {
     renderTable();
-    app.querySelector<HTMLButtonElement>(".piece")!.focus();
+    app
+      .querySelector<HTMLButtonElement>(".piece")!
+      .focus({ preventScroll: true });
   }
 }
 
@@ -221,7 +223,7 @@ function finish() {
     start();
   });
   app.querySelector(".home")!.addEventListener("click", welcome);
-  app.querySelector<HTMLElement>("h1")!.focus();
+  app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: true });
 }
 
 welcome();
