@@ -303,6 +303,18 @@ test("closing a replacement prompt reconciles a collection removed in another ta
   await expect(
     page.getByRole("button", { name: "Continue Dino Valley" }),
   ).toBeVisible();
+
+  await page.getByRole("checkbox", { name: "Downloaded" }).uncheck();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Space/ })
+    .click();
+  const card = page.getByRole("button", { name: "Play Cosmic Cliffs" });
+  await expect(card).not.toContainText("On this device");
+  await download(second).click();
+  await expect(card).toContainText("On this device");
+  await remove(second).click();
+  await expect(card).not.toContainText("On this device");
 });
 
 test("a shell upgrade retains downloaded art and detects an evicted entry", async ({

@@ -1241,10 +1241,7 @@ function refreshDownloadedPictures() {
   )
     return;
   downloadedPicturesChanged = false;
-  if (
-    app.querySelector(".library") &&
-    (!navigator.onLine || filters.downloaded)
-  ) {
+  if (app.querySelector(".library")) {
     const focused = document.activeElement;
     const results = app.querySelector(".library-results");
     const replacement =
