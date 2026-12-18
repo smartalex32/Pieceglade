@@ -519,12 +519,12 @@ async function openPlayers(keepGuest = false) {
         returnHomeAfterSwitch();
       },
       async create(details, converting) {
-        await saveBeforeSwitch();
         if (converting && revision === undefined) {
           throw new Error(
             "Reload to open the saved Guest table before keeping it.",
           );
         }
+        await saveBeforeSwitch();
         const result = await changePlayer(() =>
           createProfile(details, converting ? revision : undefined),
         );
@@ -543,8 +543,19 @@ async function saveBeforeSwitch() {
   const saved = await persist(currentAttempt);
   saveAnnouncements.textContent = notice;
   app.querySelector(".save-note")!.textContent = saveMessage();
-  if (!saved)
-    throw new Error(`Save this ${tableLabel()} before switching. ${notice}`);
+  if (saved) return;
+  if (revision === undefined) {
+    if (
+      window.confirm(
+        "This table could not be saved. Leave this player and discard changes made in this tab?",
+      )
+    )
+      return;
+    throw new Error(
+      "Player change cancelled. Your current table is still open.",
+    );
+  }
+  throw new Error(`Save this ${tableLabel()} before switching. ${notice}`);
 }
 
 async function changePlayer<T>(action: () => Promise<T>) {

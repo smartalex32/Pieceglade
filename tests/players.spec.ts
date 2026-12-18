@@ -302,4 +302,22 @@ test("a player can reopen even when their table record cannot be read", async ({
   await expect(
     page.getByRole("status", { name: "Puzzle save status" }),
   ).toContainText("could not open the saved puzzle");
+
+  await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await place(page, "Bottom left", 1);
+  await switchButton(page).click();
+  const guest = picker(page).getByRole("button", { name: /^Guest\b/ });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await guest.click();
+  await expect(picker(page).getByRole("status")).toContainText(
+    "Player change cancelled",
+  );
+  await picker(page).getByRole("button", { name: "Close" }).click();
+  await progress(page, 1);
+  await switchButton(page).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await guest.click();
+  await expect(switchButton(page)).toHaveAccessibleName(
+    "Switch player, current player Guest",
+  );
 });
