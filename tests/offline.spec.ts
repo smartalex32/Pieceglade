@@ -154,7 +154,7 @@ test("production has a standalone manifest, local icons and a restrictive conten
   for (const directive of [
     "default-src 'none'",
     "connect-src 'self'",
-    "img-src 'self'",
+    "img-src 'self' blob:",
     "form-action 'none'",
   ])
     expect(policy!.split("; ")).toContain(directive);
@@ -183,6 +183,26 @@ test("production has a standalone manifest, local icons and a restrictive conten
   );
   expect(blocked).toBe("connect-src");
   expect(sent).toEqual([]);
+
+  const received: string[] = [];
+  context.on("response", (response) => {
+    if (response.url().startsWith(blockedOrigin)) received.push(response.url());
+  });
+  const blockedImage = await page.evaluate(
+    (otherOrigin) =>
+      new Promise<string>((resolve) => {
+        document.addEventListener(
+          "securitypolicyviolation",
+          (event) => resolve(event.effectiveDirective),
+          { once: true },
+        );
+        const img = new Image();
+        img.src = `${otherOrigin}/other-origin.png`;
+      }),
+    blockedOrigin,
+  );
+  expect(blockedImage).toBe("img-src");
+  expect(received).toEqual([]);
 });
 
 test("a closed browser can relaunch and resume its Guest table offline", async ({

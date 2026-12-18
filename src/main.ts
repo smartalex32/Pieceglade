@@ -20,6 +20,9 @@ import {
   availablePictures,
   collectionButton,
   library,
+  defaultFilters,
+  hasFilters,
+  libraryResults,
   progressText,
   watchThumbnails,
 } from "./library";
@@ -37,6 +40,7 @@ import {
   type Profile,
   type TableAttempt,
 } from "./guest-save";
+import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
 import { PinChanged } from "./household-pin";
 import { playerPicker } from "./player-picker";
@@ -60,6 +64,22 @@ let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
 let destination: Destination = 0;
 let collection = collections[0];
+let filters = { ...defaultFilters };
+let favourites = new Set<string>();
+let favouriteRead = 0;
+const favouriteChannel = new BroadcastChannel("pieceglade-favourites");
+const favouriteWrites = new Set<string>();
+const playerId = () => activePlayer?.id ?? null;
+
+const favouriteMessage = document.createElement("p");
+favouriteMessage.className = "visually-hidden";
+favouriteMessage.setAttribute("role", "status");
+favouriteMessage.setAttribute("aria-label", "Favourites status");
+function announceFavourite(message: string, visible = false) {
+  favouriteMessage.classList.toggle("visually-hidden", !visible);
+  favouriteMessage.classList.toggle("favourites-error", visible);
+  favouriteMessage.textContent = message;
+}
 let pictureRequest = 0;
 const look = () =>
   activePlayer ? (activePlayer.look ?? defaultLook) : guestLook;
@@ -88,7 +108,7 @@ const saveAnnouncements = document.createElement("div");
 saveAnnouncements.className = "visually-hidden";
 saveAnnouncements.setAttribute("role", "status");
 saveAnnouncements.setAttribute("aria-label", "Guest save status");
-app.before(status, saveAnnouncements);
+app.before(status, saveAnnouncements, favouriteMessage);
 
 function progressDots() {
   return `<div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>`;
@@ -246,7 +266,7 @@ function renderDestination() {
   const profile = destination === 3;
   const content =
     destination === 1
-      ? `${library(collection, currentAttempt, needsClear)}
+      ? `${library(collection, filters)}
         <dialog class="replace-dialog" aria-labelledby="replace-title">
           <form method="dialog">
             <h2 id="replace-title">Start a different picture?</h2>
@@ -290,29 +310,129 @@ function renderDestination() {
   if (destination === 1) bindLibrary();
 }
 
-function bindLibrary() {
-  watchThumbnails(app.querySelector(".collection-content")!);
-  bindCollectionButtons();
+function renderLibraryResults() {
+  const results = app.querySelector<HTMLElement>(".library-results")!;
+  results
+    .closest(".library")!
+    .toggleAttribute("data-filtering", hasFilters(filters));
+  const html = document.createElement("div");
+  html.innerHTML = libraryResults(
+    collection,
+    filters,
+    currentAttempt,
+    needsClear,
+    favourites,
+    voice().nubbin ? nubbin : "",
+  );
+  results.replaceChildren(html);
+  const query = results.querySelector(".no-match-query");
+  if (query && filters.query.trim())
+    query.textContent = ` “${filters.query.trim()}”`;
+  const liveCount = app.querySelector<HTMLElement>(".library-count")!;
+  const count = results.querySelector(".results-count")?.textContent ?? "";
+  if (liveCount.textContent !== count) liveCount.textContent = count;
+  const feedback = app.querySelector<HTMLElement>(".picture-feedback")!;
+  watchThumbnails(html, feedback, hasFilters(filters));
   app
-    .querySelectorAll<HTMLButtonElement>("[data-picture]")
+    .querySelectorAll<HTMLButtonElement>(".collection-picker [data-collection]")
     .forEach((button) => {
-      button.addEventListener("click", (event) => {
-        void openPicture(
-          findArtwork(button.dataset.picture!)!,
-          event.detail === 0,
-        );
-      });
+      button.setAttribute(
+        "aria-pressed",
+        String(
+          !hasFilters(filters) && button.dataset.collection === collection.id,
+        ),
+      );
     });
-  app
-    .querySelector<HTMLButtonElement>(".surprise")
-    ?.addEventListener("click", (event) => {
+}
+
+function bindLibrary() {
+  const section = app.querySelector<HTMLElement>(".library")!;
+  const search = section.querySelector<HTMLInputElement>(
+    'input[type="search"]',
+  )!;
+  const category = section.querySelector<HTMLSelectElement>(
+    '[data-library-filter="category"]',
+  )!;
+  const statusFilter = section.querySelector<HTMLSelectElement>(
+    '[data-library-filter="status"]',
+  )!;
+  const size = section.querySelector<HTMLSelectElement>(
+    '[data-library-filter="size"]',
+  )!;
+  const order = section.querySelector<HTMLSelectElement>(
+    '[data-library-filter="order"]',
+  )!;
+  const onlyFavourites = section.querySelector<HTMLInputElement>(
+    '[data-library-filter="favourites"]',
+  )!;
+
+  function syncControls() {
+    search.value = filters.query;
+    category.value = filters.category;
+    statusFilter.value = filters.status;
+    size.value = filters.size;
+    order.value = filters.order;
+    onlyFavourites.checked = filters.favourites;
+  }
+
+  function applyFilters() {
+    pictureRequest++;
+    section.querySelector(".picture-feedback")!.textContent = "";
+    renderLibraryResults();
+  }
+
+  syncControls();
+  renderLibraryResults();
+  void refreshFavourites();
+  section.addEventListener("input", (event) => {
+    if (
+      !(event.target instanceof HTMLElement) ||
+      !event.target.matches("[data-library-filter]")
+    )
+      return;
+    filters = {
+      query: search.value,
+      category: category.value,
+      status: statusFilter.value,
+      size: size.value,
+      order: order.value,
+      favourites: onlyFavourites.checked,
+    };
+    applyFilters();
+  });
+  section.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element) || saving) return;
+    const button = event.target.closest<HTMLButtonElement>("button");
+    if (!button || button.disabled) return;
+    if (
+      button.dataset.collection ||
+      button.hasAttribute("data-clear-filters")
+    ) {
+      const next = button.dataset.collection;
+      if (next) collection = collections.find((world) => world.id === next)!;
+      else if (!navigator.onLine) collection = collections[0];
+      filters = { ...defaultFilters };
+      syncControls();
+      applyFilters();
+      if (next)
+        section
+          .querySelector<HTMLElement>("#collection-title")!
+          .focus({ preventScroll: true });
+      else search.focus();
+    } else if (button.dataset.picture) {
+      void openPicture(
+        findArtwork(button.dataset.picture)!,
+        event.detail === 0,
+      );
+    } else if (button.classList.contains("surprise")) {
       const choices = availablePictures(collection);
       if (choices.length)
         void openPicture(
           choices[Math.floor(Math.random() * choices.length)],
           event.detail === 0,
         );
-    });
+    }
+  });
 }
 
 function bindCollectionButtons() {
@@ -324,21 +444,94 @@ function bindCollectionButtons() {
         collection = collections.find(
           (world) => world.id === button.dataset.collection,
         )!;
-        if (destination === 0) openDestination(1);
-        else {
-          const { scrollTop, scrollLeft } =
-            app.querySelector<HTMLElement>(".collection-picker")!;
-          renderDestination();
-          app
-            .querySelector<HTMLElement>(".collection-picker")!
-            .scrollTo(scrollLeft, scrollTop);
-          app
-            .querySelector<HTMLElement>("#collection-title")!
-            .focus({ preventScroll: true });
-        }
+        filters = { ...defaultFilters };
+        openDestination(1);
       });
     });
 }
+
+async function refreshFavourites() {
+  const id = playerId();
+  const read = ++favouriteRead;
+  try {
+    const next = await loadFavourites(id);
+    if (id !== playerId() || read !== favouriteRead) return;
+    const changed =
+      next.size !== favourites.size ||
+      [...next].some((art) => !favourites.has(art));
+    favourites = next;
+    if (
+      changed &&
+      filters.favourites &&
+      app.querySelector(".library-results")
+    ) {
+      const active = document.activeElement;
+      const focused = active?.closest(".library-card");
+      const control = active?.getAttribute("data-picture")
+        ? "data-picture"
+        : "data-favourite";
+      const artwork = active?.getAttribute(control);
+      renderLibraryResults();
+      if (focused) {
+        const replacement =
+          artwork &&
+          app.querySelector<HTMLElement>(
+            `[${control}="${artwork}"]:not(:disabled)`,
+          );
+        (
+          replacement || app.querySelector<HTMLElement>("#collection-title")
+        )?.focus({ preventScroll: true });
+      }
+    }
+    for (const button of app.querySelectorAll<HTMLButtonElement>(
+      "[data-favourite]",
+    )) {
+      button.setAttribute(
+        "aria-pressed",
+        String(favourites.has(button.dataset.favourite!)),
+      );
+    }
+  } catch {
+    if (id === playerId() && read === favouriteRead)
+      announceFavourite("Couldn’t open saved favourites. Try again.", true);
+  }
+}
+
+favouriteChannel.addEventListener("message", ({ data }) => {
+  if (data === playerId()) void refreshFavourites();
+});
+window.addEventListener("focus", () => void refreshFavourites());
+app.addEventListener("click", async (event) => {
+  if (!(event.target instanceof Element) || saving) return;
+  const button = event.target.closest<HTMLButtonElement>("[data-favourite]");
+  if (!button) return;
+  const art = findArtwork(button.dataset.favourite!)!;
+  const id = playerId();
+  const key = JSON.stringify([id, art.id]);
+  if (favouriteWrites.has(key)) return;
+  favouriteWrites.add(key);
+  button.setAttribute("aria-disabled", "true");
+  announceFavourite("");
+  const pressed = button.getAttribute("aria-pressed") !== "true";
+  try {
+    await saveFavourite(id, art.id, pressed);
+    favouriteChannel.postMessage(id);
+    if (id === playerId()) {
+      announceFavourite(
+        pressed
+          ? `${art.title} added to favourites.`
+          : `${art.title} removed from favourites.`,
+      );
+      await refreshFavourites();
+    }
+  } catch {
+    if (id === playerId())
+      announceFavourite("Couldn’t save this favourite. Try again.", true);
+  } finally {
+    favouriteWrites.delete(key);
+    button.removeAttribute("aria-disabled");
+  }
+});
 
 function rewardStamp() {
   return `<p class="reward-stamp"><span aria-hidden="true">★</span> ${artOf(currentAttempt).title} ${voice().reward}</p>`;
@@ -771,6 +964,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
       <div class="finish-actions">
         <button class="primary again" type="button">${style.replay}</button>
         <button class="secondary finish-browse" type="button">${classic ? "Browse library" : look().appearance === "playful" ? "Another picture" : "Explore pictures"}</button>
+        ${favouriteButton(art.title, art.id, favourites.has(art.id), true)}
         <a class="save-picture" href="${art.src}" download="${art.filename}">${classic ? "Save image" : "Save as a picture"}</a>
       </div>
       ${playerButton()}
@@ -789,6 +983,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
     .querySelector(".finish-browse")!
     .addEventListener("click", () => openDestination(1));
   bindPlayerButton();
+  void refreshFavourites();
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
 }
 
@@ -928,6 +1123,10 @@ async function changePlayer<T>(action: () => Promise<T>) {
 function returnHomeAfterSwitch() {
   document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();
   collection = collections[0];
+  filters = { ...defaultFilters };
+  favourites = new Set();
+  announceFavourite("");
+  void refreshFavourites();
   welcome();
   app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
 }
@@ -963,6 +1162,7 @@ async function reopen() {
   } catch {
     notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
   }
+  await refreshFavourites();
   welcome();
 }
 
