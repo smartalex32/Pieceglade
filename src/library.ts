@@ -9,6 +9,7 @@ import {
 import type { TableAttempt } from "./guest-save";
 import { pieces } from "./puzzle";
 import { favouriteButton } from "./favourites";
+import { isDownloaded } from "./offline-collections";
 import { pictureMetadata } from "./picture-metadata";
 
 export function progressText(attempt: TableAttempt) {
@@ -19,7 +20,7 @@ export function progressText(attempt: TableAttempt) {
 
 export function collectionButton(collection: Collection, selected?: boolean) {
   const cover = collection.pictures[0];
-  const showCover = navigator.onLine || cover.id === starter.id;
+  const showCover = navigator.onLine || isDownloaded(cover);
   return `<div class="collection-tile"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}" ${selected === undefined ? "" : `aria-pressed="${selected}"`}>
     ${showCover ? pictureImage(cover, "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
     <span><strong>${collection.title}</strong><small>${collection.pictures.length} pictures</small></span>
@@ -30,7 +31,7 @@ export function collectionButton(collection: Collection, selected?: boolean) {
 export function availablePictures(collection: Collection) {
   return navigator.onLine
     ? collection.pictures
-    : collection.pictures.filter(({ id }) => id === starter.id);
+    : collection.pictures.filter(isDownloaded);
 }
 
 export const defaultFilters = {
@@ -39,6 +40,7 @@ export const defaultFilters = {
   status: "",
   size: "",
   favourites: false,
+  downloaded: false,
   order: "",
 };
 
@@ -62,7 +64,9 @@ export function library(collection: Collection, filters: LibraryFilters) {
         <label><span id="library-size-label">Size</span> <select aria-labelledby="library-size-label" data-library-filter="size"><option value="">Any size</option><option value="${pieces.length}">${pieces.length} pieces</option></select></label>
         <label><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
         <label class="favourites-filter"><input type="checkbox" data-library-filter="favourites"> Favourites</label>
+        <label class="favourites-filter"><input type="checkbox" data-library-filter="downloaded"> Downloaded</label>
       </div>
+      <button type="button" class="secondary" data-manage-offline>Offline collections</button>
     </div>
     <nav class="collection-picker" aria-label="Collections">
       ${collections.map((world) => collectionButton(world, !hasFilters(filters) && world === collection)).join("")}
@@ -98,6 +102,7 @@ function search(
         if (filters.status && filters.status !== status) return false;
         if (filters.size && filters.size !== String(pieces.length))
           return false;
+        if (filters.downloaded && !isDownloaded(art)) return false;
         if (filters.favourites && !favourites.has(art.id)) return false;
         const { description, artist, place } = pictureMetadata[art.id] ?? {};
         const indexed = searchKey(
@@ -147,7 +152,7 @@ export function libraryResults(
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
       ${
         matches.length
-          ? `${!navigator.onLine ? "<p>You’re offline. Dino Valley is available to play.</p>" : ""}
+          ? `${!navigator.onLine ? "<p>You’re offline. Downloaded pictures and Dino Valley are available to play.</p>" : ""}
         <div class="library-grid">${matches.map(({ art, world }) => card(art, attempt, needsClear, favourites.has(art.id), world)).join("")}</div>`
           : `<div class="destination-panel library-empty">
           ${emptyFavourites ? showNubbin : ""}
@@ -167,14 +172,15 @@ export function libraryResults(
         ${current && attempt ? `<p>${attempt.placed.length === pieces.length ? "1 done" : "1 started"}</p>` : ""}
       </header>
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
-      ${!navigator.onLine && available.length ? "<p>Dino Valley is your offline starter. Go online for more pictures.</p>" : ""}
+      ${!navigator.onLine && available.length ? "<p>You’re offline. Reconnect for pictures you haven’t downloaded.</p>" : ""}
       ${
         available.length
           ? `<div class="library-grid">${available.map((art) => card(art, attempt, needsClear, favourites.has(art.id))).join("")}
           ${surprise(needsClear)}</div>`
           : `<div class="destination-panel"><h3>No pictures available here offline</h3>
-          <p>Go online for ${collection.title}, or pick the picture you can play offline.</p>
+          <p>Reconnect to download ${collection.title}, or choose a picture already on this device.</p>
           <button type="button" class="secondary" data-collection="dinosaurs">Find Dino Valley</button>
+          <button type="button" class="secondary" data-show-downloaded>See downloaded pictures</button>
         </div>`
       }
   `;
@@ -216,12 +222,12 @@ function card(
   favourite: boolean,
   world?: Collection,
 ) {
-  const available = navigator.onLine || art.id === starter.id;
+  const available = navigator.onLine || isDownloaded(art);
   const { description, artist, place } = pictureMetadata[art.id] ?? {};
   const progress = attempt?.artwork === art.id ? attempt : null;
   const done = progress?.placed.length === pieces.length;
   const thumbnail =
-    world && art.id !== starter.id
+    world && navigator.onLine && art.id !== starter.id
       ? `<img class="library-image" data-search-thumbnail="${art.id}" alt="${art.title}" width="1200" height="900" draggable="false">`
       : pictureImage(art, "library-image", true);
   const label = done
@@ -233,7 +239,7 @@ function card(
         ${done ? '<span class="done-mark" aria-hidden="true">✓</span>' : ""}
       </span>
       <strong>${art.title}</strong>
-      <span class="card-status" id="picture-status-${art.id}">${progress ? progressText(progress) : art.id === starter.id ? "4 pieces · Offline starter" : "4 pieces"}</span>
+      <span class="card-status" id="picture-status-${art.id}">${progress ? progressText(progress) : art.id === starter.id ? "4 pieces · Offline starter" : isDownloaded(art) ? "4 pieces · On this device" : "4 pieces"}</span>
       ${progress ? `<progress aria-hidden="true" value="${progress.placed.length}" max="${pieces.length}"></progress>` : ""}
     </button>
     ${favouriteButton(art.title, art.id, favourite)}

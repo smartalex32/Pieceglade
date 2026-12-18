@@ -1,0 +1,77 @@
+.offline-collections {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.offline-collections > button {
+  justify-self: start;
+}
+
+.collection-banner {
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.75rem;
+  background: #fff0c9;
+  color: #513800;
+  font-weight: 700;
+}
+
+.collection-banner:empty {
+  display: none;
+}
+
+.offline-collection-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.offline-collection-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid currentColor;
+  border-bottom-color: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.offline-collection-description {
+  display: grid;
+  gap: 0.15rem;
+  overflow-wrap: anywhere;
+}
+
+.offline-collection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+
+.offline-collection-actions progress {
+  inline-size: min(8rem, 100%);
+  accent-color: var(--teal, #157669);
+}
+
+.picture-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+
+.library-controls [data-manage-offline] {
+  justify-self: start;
+}
+
+.offline-collection-actions [data-download-action="remove"] {
+  background: var(--rail);
+  color: var(--rail-ink);
+}
+
+.destination:has(.offline-collections) h1 {
+  overflow-wrap: anywhere;
+}

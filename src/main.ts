@@ -7,6 +7,13 @@ import "./library.css";
 import { defaultLook, nubbin, resolveLook } from "./appearance";
 import { navigation, type Destination } from "./appearance-shell";
 import { appearanceSettings } from "./appearance-settings";
+import {
+  changeDownload,
+  isDownloaded,
+  offlineCollections,
+  refreshCollections,
+  renderDownloads,
+} from "./offline-collections";
 import { addOfflineHelp } from "./offline-help";
 import {
   collections,
@@ -196,6 +203,7 @@ async function persist(next: TableAttempt | null, pinRevision?: number) {
     controls.forEach((button) => {
       button.disabled = false;
     });
+    window.setTimeout(reconcileLibraryAvailability, 0);
   }
 }
 
@@ -257,15 +265,16 @@ function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
 }
 
-function renderDestination() {
+function renderDestination(manageOffline = false) {
   clearGesture();
   status.textContent = "";
   const style = voice();
   const art = artOf(currentAttempt);
   const finished = currentAttempt?.placed.length === pieces.length;
   const profile = destination === 3;
-  const content =
-    destination === 1
+  const content = manageOffline
+    ? offlineCollections()
+    : destination === 1
       ? `${library(collection, filters)}
         <dialog class="replace-dialog" aria-labelledby="replace-title">
           <form method="dialog">
@@ -286,7 +295,7 @@ function renderDestination() {
         </section>`;
   shell(
     `<section class="destination">
-    <header class="destination-header"><h1 tabindex="-1">${style.destinations[destination]}</h1>${playerButton()}</header>
+    <header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${playerButton()}</header>
     ${profile ? `<p class="profile-name"></p>${preferencesButton()}` : ""}
     ${content}
     ${saveStatus()}
@@ -307,7 +316,36 @@ function renderDestination() {
     ?.addEventListener("click", (event) => {
       void openPicture(art, event.detail === 0);
     });
-  if (destination === 1) bindLibrary();
+  if (manageOffline) {
+    const panel = app.querySelector<HTMLElement>(".offline-collections")!;
+    renderDownloads(panel);
+    void refreshCollections();
+    panel
+      .querySelector("[data-back-to-library]")!
+      .addEventListener("click", () => {
+        renderDestination();
+        app.querySelector<HTMLButtonElement>("[data-manage-offline]")?.focus();
+      });
+    panel.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest<HTMLButtonElement>(
+        "[data-download-action]",
+      );
+      const id = button?.closest<HTMLElement>("[data-pack]")?.dataset.pack;
+      if (id)
+        void changeDownload(
+          id,
+          button?.dataset.downloadAction === "download" ? "download" : "remove",
+        );
+    });
+  } else if (destination === 1) bindLibrary();
+}
+
+function showOfflineCollections() {
+  destination = 1;
+  renderDestination(true);
+  app.querySelector("h1")?.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 
 function renderLibraryResults() {
@@ -366,6 +404,13 @@ function bindLibrary() {
     '[data-library-filter="favourites"]',
   )!;
 
+  const onlyDownloaded = section.querySelector<HTMLInputElement>(
+    '[data-library-filter="downloaded"]',
+  )!;
+  section
+    .querySelector("[data-manage-offline]")!
+    .addEventListener("click", showOfflineCollections);
+
   function syncControls() {
     search.value = filters.query;
     category.value = filters.category;
@@ -373,6 +418,7 @@ function bindLibrary() {
     size.value = filters.size;
     order.value = filters.order;
     onlyFavourites.checked = filters.favourites;
+    onlyDownloaded.checked = filters.downloaded;
   }
 
   function applyFilters() {
@@ -384,6 +430,7 @@ function bindLibrary() {
   syncControls();
   renderLibraryResults();
   void refreshFavourites();
+  void refreshCollections();
   section.addEventListener("input", (event) => {
     if (
       !(event.target instanceof HTMLElement) ||
@@ -397,6 +444,7 @@ function bindLibrary() {
       size: size.value,
       order: order.value,
       favourites: onlyFavourites.checked,
+      downloaded: onlyDownloaded.checked,
     };
     applyFilters();
   });
@@ -404,7 +452,12 @@ function bindLibrary() {
     if (!(event.target instanceof Element) || saving) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
-    if (
+    if (button.hasAttribute("data-show-downloaded")) {
+      filters = { ...defaultFilters, downloaded: true };
+      syncControls();
+      applyFilters();
+      section.querySelector<HTMLElement>("#collection-title")?.focus();
+    } else if (
       button.dataset.collection ||
       button.hasAttribute("data-clear-filters")
     ) {
@@ -540,21 +593,36 @@ function rewardStamp() {
 async function loadPicture(art: Artwork, request: number) {
   const feedback = app.querySelector<HTMLElement>(".picture-feedback");
   if (feedback) feedback.textContent = "";
+  feedback?.parentElement?.querySelector(".picture-recovery")?.remove();
   if (art.id === starter.id) return true;
   const isCurrent = () => request === pictureRequest && feedback?.isConnected;
   const image = new Image();
-  image.src = art.src;
   const timer = window.setTimeout(() => {
     if (feedback && isCurrent())
       feedback.textContent = `Loading ${art.title}. It will open when the picture is ready.`;
   }, 400);
   try {
+    if (!navigator.onLine) {
+      await refreshCollections();
+      if (!isDownloaded(art)) throw new Error("Picture unavailable offline");
+    }
+    image.src = art.src;
     await image.decode();
     if (feedback && isCurrent()) feedback.textContent = "";
     return Boolean(isCurrent());
   } catch {
-    if (feedback && isCurrent())
-      feedback.textContent = `Couldn’t open ${art.title}. Check your connection and try again, or choose Dino Valley.`;
+    if (feedback && isCurrent()) {
+      feedback.textContent = `Couldn’t open ${art.title}. Reconnect and try again.${currentAttempt ? " Your saved table is still here." : ""}`;
+      const recovery = document.createElement("div");
+      recovery.className = "picture-recovery";
+      const manage = document.createElement("button");
+      manage.type = "button";
+      manage.className = "secondary";
+      manage.textContent = "Manage offline collections";
+      manage.addEventListener("click", showOfflineCollections);
+      recovery.append(manage);
+      feedback.after(recovery);
+    }
     return false;
   } finally {
     window.clearTimeout(timer);
@@ -596,6 +664,9 @@ async function openPicture(art: Artwork, fromKeyboard: boolean) {
         if (
           pinRevision !== undefined &&
           dialog.isConnected &&
+          request === pictureRequest &&
+          previous === currentAttempt &&
+          (navigator.onLine || (await loadPicture(art, request))) &&
           request === pictureRequest &&
           previous === currentAttempt
         )
@@ -1143,11 +1214,73 @@ function refreshLibraryAvailability() {
     renderDestination();
 }
 
-window.addEventListener("online", refreshLibraryAvailability);
-window.addEventListener("offline", refreshLibraryAvailability);
+function refreshDownloadsUI() {
+  const panel = app.querySelector<HTMLElement>(".offline-collections");
+  if (panel) renderDownloads(panel);
+  reconcileLibraryAvailability();
+}
+
+function reconcileLibraryAvailability() {
+  refreshLibraryAvailability();
+  refreshDownloadedPictures();
+}
+
+window.addEventListener("online", refreshDownloadsUI);
+window.addEventListener("offline", refreshDownloadsUI);
+window.addEventListener("offline-collections-change", () => {
+  const panel = app.querySelector<HTMLElement>(".offline-collections");
+  if (panel) renderDownloads(panel);
+});
+let downloadedPicturesChanged = false;
+
+function refreshDownloadedPictures() {
+  if (
+    !downloadedPicturesChanged ||
+    saving ||
+    document.querySelector("dialog[open]")
+  )
+    return;
+  downloadedPicturesChanged = false;
+  if (app.querySelector(".library")) {
+    const focused = document.activeElement;
+    const results = app.querySelector(".library-results");
+    const replacement =
+      focused instanceof HTMLElement && results?.contains(focused)
+        ? focused.getAttribute("aria-label")
+        : null;
+    if (!navigator.onLine) {
+      const picker = app.querySelector(".collection-picker")!;
+      const selected = (focused as HTMLElement | null)?.dataset.collection;
+      picker.innerHTML = collections
+        .map((world) => collectionButton(world))
+        .join("");
+      if (selected)
+        picker
+          .querySelector<HTMLButtonElement>(`[data-collection="${selected}"]`)
+          ?.focus({ preventScroll: true });
+    }
+    renderLibraryResults();
+    if (replacement) {
+      const next = [
+        ...app.querySelectorAll<HTMLButtonElement>(".library-results button"),
+      ].find(
+        (button) =>
+          button.getAttribute("aria-label") === replacement && !button.disabled,
+      );
+      (next ?? app.querySelector<HTMLElement>("#collection-title"))?.focus({
+        preventScroll: true,
+      });
+    }
+  }
+}
+
+window.addEventListener("offline-pictures-change", () => {
+  downloadedPicturesChanged = true;
+  refreshDownloadedPictures();
+});
 document.addEventListener(
   "close",
-  () => window.setTimeout(refreshLibraryAvailability, 0),
+  () => window.setTimeout(reconcileLibraryAvailability, 0),
   true,
 );
 
