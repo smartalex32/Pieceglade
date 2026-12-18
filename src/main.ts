@@ -196,12 +196,19 @@ function welcome() {
     ?.addEventListener("click", async () => {
       if (!earlierAttempt || saving) return;
       const chosen = earlierAttempt;
+      const wasUnsaved = writeFailed;
       if (await persist(chosen)) {
         guestAttempt = chosen;
         notice =
           "Earlier Guest save opened. More recent moves may be missing from this board.";
         showAttempt(chosen, true);
       } else {
+        if (revision !== undefined) {
+          writeFailed = wasUnsaved;
+          notice = wasUnsaved
+            ? "Could not open the earlier save. Your recent moves are still only in this tab."
+            : "Could not open the earlier save. Your current saved table is still available.";
+        }
         welcome();
         app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
       }
