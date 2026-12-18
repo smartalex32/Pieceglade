@@ -11,3 +11,5 @@ For this four-piece path, verify an actual Chromium process kill during a held p
 ## Local profiles
 
 Issue #8 keeps the existing Guest key and save format. Named players own independent table records keyed by a stable profile ID. The roster and last selected player share the same IndexedDB store, so profile limits and unique names are checked inside the write transaction. Keeping Guest moves the whole record, including the earlier copy, and advances the revision of the empty Guest record in that transaction. Older tabs cannot write progress back into the emptied Guest slot. Selection is local to each open tab, and the last successful choice is used on reopen.
+
+Issue #9 stores appearance preferences on the profile and Guest appearance in the roster. Appearance supplies the mascot and reward defaults. Explicit choices persist across appearance changes. Optional age suggests a starting appearance and help preferences. Editing these fields updates only the roster, and the existing four-piece table still uses its fixed rules.
