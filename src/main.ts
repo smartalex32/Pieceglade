@@ -67,11 +67,14 @@ function welcome() {
   app.querySelector("button")!.addEventListener("click", start);
 }
 
-function start() {
+function start(event: MouseEvent) {
   placed = new Set();
   selected = undefined;
   renderTable();
-  app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: true });
+  app.scrollIntoView({ block: "start" });
+  app
+    .querySelector<HTMLElement>("h1")!
+    .focus({ preventScroll: event.detail !== 0 });
 }
 
 function artworkLayer() {
@@ -116,7 +119,7 @@ function renderTable() {
     if (selected === undefined || !(event instanceof MouseEvent)) return;
     if (event.detail === 0) {
       if (event.target instanceof HTMLButtonElement) {
-        attempt(selected, Number(event.target.dataset.slot));
+        attempt(selected, Number(event.target.dataset.slot), true);
       }
       return;
     }
@@ -129,18 +132,16 @@ function renderTable() {
   app.querySelectorAll<HTMLButtonElement>("[data-piece]").forEach(bindPiece);
 }
 
-function attempt(piece: number, slot: number) {
+function attempt(piece: number, slot: number, fromKeyboard = false) {
   const next = place(placed, piece, slot);
   if (next === placed) return;
   placed = next;
   selected = undefined;
   if (placed.size === pieces.length) {
-    finish();
+    finish(fromKeyboard);
   } else {
     renderTable();
-    app
-      .querySelector<HTMLButtonElement>(".piece")!
-      .focus({ preventScroll: true });
+    if (fromKeyboard) app.querySelector<HTMLButtonElement>(".piece")!.focus();
   }
 }
 
@@ -207,7 +208,7 @@ function lift(event: PointerEvent) {
   return event.pointerType === "touch" ? 24 : 0;
 }
 
-function finish() {
+function finish(fromKeyboard: boolean) {
   clearGesture();
   status.textContent = `${placed.size} of ${pieces.length} pieces placed`;
   app.innerHTML = `<section class="finish">
@@ -218,12 +219,14 @@ function finish() {
       <button class="secondary home" type="button">Home</button>
     </div>
   </section>`;
-  app.querySelector(".again")!.addEventListener("click", () => {
-    order = [...order.slice(1), order[0]];
-    start();
-  });
+  app
+    .querySelector<HTMLButtonElement>(".again")!
+    .addEventListener("click", (event) => {
+      order = [...order.slice(1), order[0]];
+      start(event);
+    });
   app.querySelector(".home")!.addEventListener("click", welcome);
-  app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: true });
+  app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
 }
 
 welcome();

@@ -26,4 +26,4 @@ jobs:
         if: always()
         with:
           name: guest-journey-screenshots
-          path: test-results/**/*.png
+          path: test-results/

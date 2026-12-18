@@ -99,9 +99,15 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
   await expect(progress).toHaveText("1 of 4 pieces placed");
   await expect(piece("Top left")).toHaveCount(0);
 
-  for (const name of ["Top right", "Bottom left", "Bottom right"]) {
+  for (const [index, name] of [
+    "Top right",
+    "Bottom left",
+    "Bottom right",
+  ].entries()) {
     await tap(piece(name));
+    await expect(piece(name)).toHaveAttribute("aria-pressed", "true");
     await tap(space(name));
+    await expect(progress).toHaveText(`${index + 2} of 4 pieces placed`);
   }
 
   await expect(
