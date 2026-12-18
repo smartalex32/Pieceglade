@@ -121,6 +121,32 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  const layout = await page.locator(".seeded-table").evaluate((table) => {
+    const bounds = (selector: string) =>
+      table.querySelector(selector)!.getBoundingClientRect();
+    const home = bounds(".home");
+    const title = bounds("h1");
+    const player = bounds(".table-player");
+    const board = bounds(".seeded-board-frame");
+    const shelf = bounds(".seeded-shelf");
+    const button = table.querySelector(".current-player")!;
+    const overlaps = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top;
+    const available = table.querySelector(".seeded-play-area")!.clientWidth;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return {
+      headerOverlaps: overlaps(home, title) || overlaps(player, title),
+      playerClipped: button.scrollWidth > button.clientWidth,
+      narrow: available <= 40 * rem,
+      shelfBelowBoard: shelf.top >= board.bottom,
+    };
+  });
+  expect(layout.headerOverlaps).toBe(false);
+  expect(layout.playerClipped).toBe(false);
+  if (layout.narrow) expect(layout.shelfBelowBoard).toBe(true);
   await page.screenshot({
     path: info.outputPath("workshop-200.png"),
     fullPage: true,
