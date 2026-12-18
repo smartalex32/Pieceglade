@@ -316,3 +316,223 @@
     width: min(100%, 360px);
   }
 }
+
+.library-controls {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.library-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: min(100%, 32rem);
+  font-weight: 700;
+}
+
+.library-controls input[type="search"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.library-controls input[type="search"],
+.library-controls select,
+.favourites-filter {
+  min-height: var(--library-target);
+  max-width: 100%;
+  border: 1px solid #b7ad9c;
+  border-radius: 10px;
+  background: #fffdf9;
+  color: #202640;
+  padding: 8px 12px;
+  font: inherit;
+}
+
+.library-controls :is(input, select):focus-visible,
+.favourites-filter:has(:focus-visible) {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+
+.library-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin-block: 4px 12px;
+}
+
+.library-filters label:not(.favourites-filter) {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.library-filters select {
+  appearance: none;
+  height: max(var(--library-target), 1.8em);
+  padding-inline-end: 30px;
+}
+
+.library-filters label:has(select)::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 12px;
+  inset-block-end: calc(max(var(--library-target), 1.8em) / 2);
+  width: 7px;
+  height: 7px;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.favourites-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.favourites-filter input {
+  inline-size: 1.15em;
+  block-size: 1.15em;
+  accent-color: #982c21;
+}
+
+.library-card {
+  position: relative;
+}
+
+button.favourite-button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--library-target);
+  min-height: var(--library-target);
+  width: auto;
+  padding: 8px;
+  border: 1px solid #b7ad9c;
+  border-radius: 999px;
+  background: #fffdf9;
+  color: #202640;
+  font-weight: 700;
+}
+
+.library-card .favourite-button {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+}
+
+.favourite-button[aria-pressed="true"] {
+  color: #982c21;
+}
+
+.favourite-button[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+
+.favourite-button[aria-disabled="true"] {
+  cursor: progress;
+}
+
+:root {
+  --library-target: 56px;
+}
+
+[data-appearance="playful"] {
+  --library-target: 72px;
+}
+
+.done-mark {
+  top: auto;
+  right: auto;
+  bottom: 6px;
+  left: 6px;
+}
+
+.offline-art {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: 8px;
+  text-align: center;
+  color: #202640;
+}
+
+.library-card button[data-picture]:disabled {
+  opacity: 1;
+}
+
+.search-detail {
+  margin: 4px 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.search-detail strong {
+  font: inherit;
+  font-weight: 700;
+}
+
+.library-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding-block: clamp(24px, 6vw, 72px);
+  overflow-wrap: anywhere;
+}
+
+.library-empty :is(h3, p) {
+  max-width: 100%;
+}
+
+.library[data-filtering] .collection-picker {
+  display: none;
+}
+
+.library[data-filtering] .collection-content {
+  grid-column: 1 / -1;
+}
+
+.library[data-filtering] .library-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+}
+
+@media (min-width: 881px) {
+  .library-controls {
+    margin-block-end: -12px;
+  }
+
+  .library[data-filtering] .library-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  }
+}
+
+@media (max-width: 540px) {
+  .library[data-filtering] .library-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+  }
+
+  .library-card .favourite-button {
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+  }
+}
+
+@media (max-width: 640px) {
+  .appearance-shell:has(.library) .appearance-nav {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(100%, max(24%, 4.5rem)), 1fr)
+    );
+  }
+}
