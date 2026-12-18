@@ -147,10 +147,8 @@ function attempt(piece: number, slot: number, fromKeyboard = false) {
 
 function bindPiece(button: HTMLButtonElement) {
   const piece = Number(button.dataset.piece);
-  let wasDrag = false;
 
-  button.addEventListener("click", (event) => {
-    if (wasDrag && event.detail !== 0) return;
+  function selectPiece() {
     selected = selected === piece ? undefined : piece;
     app.querySelectorAll<HTMLButtonElement>("[data-piece]").forEach((item) => {
       item.setAttribute(
@@ -158,11 +156,14 @@ function bindPiece(button: HTMLButtonElement) {
         String(Number(item.dataset.piece) === selected),
       );
     });
+  }
+
+  button.addEventListener("click", (event) => {
+    if (event.detail === 0) selectPiece();
   });
 
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !event.isPrimary || gesture) return;
-    wasDrag = false;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
     button.setPointerCapture(event.pointerId);
   });
@@ -182,7 +183,6 @@ function bindPiece(button: HTMLButtonElement) {
       proxy.innerHTML = pieceImage(piece, `held-${piece}`);
       document.body.append(proxy);
       gesture.proxy = proxy;
-      wasDrag = true;
     }
     gesture.proxy.style.left = `${event.clientX}px`;
     gesture.proxy.style.top = `${event.clientY - lift(event)}px`;
@@ -192,7 +192,18 @@ function bindPiece(button: HTMLButtonElement) {
     if (!gesture || event.pointerId !== gesture.id) return;
     const dragged = Boolean(gesture.proxy);
     clearGesture();
-    if (!dragged) return;
+    if (!dragged) {
+      const box = button.getBoundingClientRect();
+      if (
+        event.clientX >= box.left &&
+        event.clientX <= box.right &&
+        event.clientY >= box.top &&
+        event.clientY <= box.bottom
+      ) {
+        selectPiece();
+      }
+      return;
+    }
     const point = boardPoint(event, lift(event));
     if (point && fitsDrop(piece, point.x, point.y)) attempt(piece, piece);
   });
