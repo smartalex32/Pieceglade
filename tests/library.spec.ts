@@ -263,3 +263,144 @@ test("the offline library offers a useful empty state and only promises the star
     page.getByRole("button", { name: "Play Fern Creek" }),
   ).toHaveCount(0);
 });
+
+test.describe("when picture selections overlap", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("only the latest choice can replace the table", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/");
+    await picturesNav(page).click();
+    await page.getByRole("button", { name: "Play Cliff Flight" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Cliff Flight" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await picturesNav(page).click();
+
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await context.route(`**${fern}`, async (route) => {
+      await blocked;
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "Play Fern Creek" }).click();
+    await expect(page.getByText(/Loading Fern Creek/)).toBeVisible();
+    const finished = page.waitForEvent("requestfinished", (request) =>
+      request.url().endsWith(fern),
+    );
+    try {
+      await page.getByRole("button", { name: "Play Dino Valley" }).click();
+      const confirm = page.getByRole("dialog", {
+        name: "Start a different picture?",
+      });
+      await expect(confirm).toContainText("Starting Dino Valley");
+      await confirm.getByRole("button", { name: "Keep current table" }).click();
+      release();
+      await finished;
+      await expect(confirm).toBeHidden();
+      await page.getByRole("button", { name: "Play Dino Valley" }).click();
+      await confirm.getByRole("button", { name: "Start new picture" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Dino Valley" }),
+      ).toBeVisible();
+    } finally {
+      release();
+    }
+  });
+});
+
+test("the library reconciles connectivity once a prompt closes", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await picturesNav(page).click();
+  await collection(page, /^Space/).click();
+  await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
+  const confirm = page.getByRole("dialog", {
+    name: "Start a different picture?",
+  });
+  await expect(confirm).toBeVisible();
+  await context.setOffline(true);
+  await confirm.getByRole("button", { name: "Keep current table" }).click();
+  await expect(
+    page.getByRole("heading", { name: "No pictures available here offline" }),
+  ).toBeVisible();
+  await context.setOffline(false);
+  await expect(
+    page.getByRole("button", { name: "Play Cosmic Cliffs" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .locator(".collection-picker .collection-tile")
+      .filter({ hasText: "Space" })
+      .getByRole("link", { name: "NASA, ESA, CSA, and STScI" }),
+  ).toHaveAttribute("href", "https://esawebb.org/images/weic2205a/");
+});
+
+test("replacing a saved picture requires the configured Parent PIN", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "Desktop keyboard hold and replacement gate.",
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await page.getByRole("button", { name: "Top left piece" }).press("Enter");
+  await page.getByRole("button", { name: "Top left space" }).press("Enter");
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: /^Switch player/ }).click();
+  await page
+    .locator(".player-dialog")
+    .getByRole("button", { name: "Grown-ups" })
+    .click();
+  const gate = page.locator(".grown-up-dialog");
+  await gate
+    .getByRole("button", { name: "Hold for two seconds" })
+    .press("Space", { delay: 2100 });
+  const words = { two: "2", four: "4", seven: "7", nine: "9" };
+  const word = (await gate
+    .locator("#gate-question strong")
+    .textContent()) as keyof typeof words;
+  await gate.getByRole("button", { name: words[word], exact: true }).click();
+  await gate.getByRole("button", { name: "Set PIN", exact: true }).click();
+  await gate.getByLabel("New four-digit PIN").fill("4926");
+  await gate.getByLabel("Repeat PIN").fill("4926");
+  await gate.getByRole("button", { name: "Save PIN" }).click();
+  await expect(gate.getByRole("status")).toHaveText("Parent PIN saved.");
+  await gate.getByRole("button", { name: "Lock and go back" }).click();
+  await page
+    .locator(".player-dialog")
+    .getByRole("button", { name: "Close" })
+    .click();
+
+  await picturesNav(page).click();
+  const chooseFern = page.getByRole("button", { name: "Play Fern Creek" });
+  const start = page.getByRole("button", { name: "Start new picture" });
+  await chooseFern.click();
+  await start.click();
+  await gate.getByLabel("Four-digit PIN").fill("9999");
+  await gate.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(gate.getByRole("status")).toContainText("didn’t match");
+  await gate.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    page.getByRole("button", { name: "Continue Dino Valley" }),
+  ).toContainText("1 of 4 pieces placed");
+
+  await chooseFern.click();
+  await start.click();
+  await gate.getByLabel("Four-digit PIN").fill("4926");
+  await gate.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Fern Creek" })).toBeVisible();
+});

@@ -20,7 +20,7 @@ The source records and reuse terms below were checked on 18 December 2026. Piece
 
 Credit appears with the corresponding artwork in the app. The NASA policy permits reuse of agency imagery under its published conditions. The additional policies and image-specific credits are linked where applicable. [NASA images and media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/)
 
-- **Cosmic Cliffs** — NASA, ESA, CSA, and STScI. [ESA/Webb image weic2205a](https://esawebb.org/images/weic2205a/) · [ESA/Webb reuse terms](https://esawebb.org/copyright/)
+- **Cosmic Cliffs** — NASA, ESA, CSA, and STScI. [ESA/Webb image weic2205a](https://esawebb.org/images/weic2205a/) · [ESA/Webb reuse terms](https://esawebb.org/copyright/) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - **Star Pillars** — NASA, ESA, and the Hubble Heritage Team (STScI/AURA). [Hubble archive GSFC_20171208_Archive_e000842](https://images.nasa.gov/details/GSFC_20171208_Archive_e000842)
 - **Saturn’s Rings** — NASA/JPL/Space Science Institute. [Cassini image PIA11657](https://science.nasa.gov/photojournal/across-resplendent-rings/) · [JPL image use policy](https://www.jpl.nasa.gov/jpl-image-use-policy/)
 - **Earthrise** — NASA/Goddard/Arizona State University. [Lunar Reconnaissance Orbiter image and credit](https://science.nasa.gov/resource/nasa-releases-new-high-resolution-earthrise-image/)

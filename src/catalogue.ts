@@ -95,3 +95,11 @@ export function pictureImage(
 ) {
   return `<img class="${className}" src="${thumb ? art.thumb : art.src}" alt="${alt}" width="1200" height="900" draggable="false" />`;
 }
+
+export function pictureCredit(art: Artwork) {
+  if (!art.credit) return "";
+  if (art.id === "cosmic-cliffs-1") {
+    return `<small class="image-credit"><a href="https://esawebb.org/images/weic2205a/" target="_blank" rel="noreferrer">${art.credit}</a> · Cropped · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></small>`;
+  }
+  return `<small class="image-credit">${art.credit}</small>`;
+}

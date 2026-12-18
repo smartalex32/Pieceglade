@@ -1,6 +1,7 @@
 import {
   collections,
   pictureImage,
+  pictureCredit,
   starter,
   type Artwork,
   type Collection,
@@ -16,10 +17,12 @@ export function progressText(attempt: TableAttempt) {
 
 export function collectionButton(collection: Collection, selected?: boolean) {
   const cover = collection.pictures[0];
-  return `<button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}" ${selected === undefined ? "" : `aria-pressed="${selected}"`}>
-    ${navigator.onLine || cover.id === starter.id ? pictureImage(cover, "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
+  const showCover = navigator.onLine || cover.id === starter.id;
+  return `<div class="collection-tile"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}" ${selected === undefined ? "" : `aria-pressed="${selected}"`}>
+    ${showCover ? pictureImage(cover, "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
     <span><strong>${collection.title}</strong><small>${collection.pictures.length} pictures</small></span>
-  </button>`;
+  </button>
+  ${showCover ? pictureCredit(cover) : ""}</div>`;
 }
 
 export function availablePictures(collection: Collection) {
@@ -35,7 +38,7 @@ export function library(
 ) {
   const available = availablePictures(collection);
   const current = available.find(({ id }) => id === attempt?.artwork);
-  return `<div class="library">
+  return `<div class="library" data-online="${navigator.onLine}">
     <nav class="collection-picker" aria-label="Collections">
       ${collections.map((world) => collectionButton(world, world === collection)).join("")}
     </nav>
@@ -80,7 +83,7 @@ function card(art: Artwork, attempt: TableAttempt | null, disabled: boolean) {
       <span class="card-status" id="picture-status-${art.id}">${progress ? progressText(progress) : art.id === starter.id ? "4 pieces · Offline starter" : "Not started"}</span>
       ${progress ? `<progress aria-hidden="true" value="${progress.placed.length}" max="${pieces.length}"></progress>` : ""}
     </button>
-    ${art.credit ? `<small class="image-credit">${art.credit}</small>` : ""}
+    ${pictureCredit(art)}
   </div>`;
 }
 

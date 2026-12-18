@@ -12,6 +12,7 @@ import {
   collections,
   findArtwork,
   pictureImage,
+  pictureCredit,
   starter,
   type Artwork,
 } from "./catalogue";
@@ -59,6 +60,7 @@ let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
 let destination: Destination = 0;
 let collection = collections[0];
+let pictureRequest = 0;
 const look = () =>
   activePlayer ? (activePlayer.look ?? defaultLook) : guestLook;
 const voice = () => resolveLook(look());
@@ -248,7 +250,7 @@ function renderDestination() {
         <dialog class="replace-dialog" aria-labelledby="replace-title">
           <form method="dialog">
             <h2 id="replace-title">Start a different picture?</h2>
-            <p>There is one table for this player. Starting another picture replaces ${art.title} on Home.</p>
+            <p>There is one table for this player. Starting <strong class="replacement-picture"></strong> replaces ${art.title}. Continuing on the new table can permanently remove the previous picture’s saved progress.</p>
             <button type="submit" class="secondary" autofocus>Keep current table</button>
             <button type="submit" class="primary" value="replace">Start new picture</button>
           </form>
@@ -342,27 +344,27 @@ function rewardStamp() {
   return `<p class="reward-stamp"><span aria-hidden="true">★</span> ${artOf(currentAttempt).title} ${voice().reward}</p>`;
 }
 
-async function loadPicture(art: Artwork) {
+async function loadPicture(art: Artwork, request: number) {
+  const feedback = app.querySelector<HTMLElement>(".picture-feedback");
+  if (feedback) feedback.textContent = "";
   if (art.id === starter.id) return true;
-  const feedback = app.querySelector<HTMLElement>(".picture-feedback")!;
-  if (feedback.dataset.opening) return false;
-  feedback.dataset.opening = "true";
-  feedback.textContent = "";
+  const isCurrent = () => request === pictureRequest && feedback?.isConnected;
   const image = new Image();
   image.src = art.src;
   const timer = window.setTimeout(() => {
-    feedback.textContent = `Loading ${art.title}. It will open when the picture is ready.`;
+    if (feedback && isCurrent())
+      feedback.textContent = `Loading ${art.title}. It will open when the picture is ready.`;
   }, 400);
   try {
     await image.decode();
-    feedback.textContent = "";
-    return feedback.isConnected;
+    if (feedback && isCurrent()) feedback.textContent = "";
+    return Boolean(isCurrent());
   } catch {
-    feedback.textContent = `Couldn’t open ${art.title}. Check your connection and try again, or choose Dino Valley.`;
+    if (feedback && isCurrent())
+      feedback.textContent = `Couldn’t open ${art.title}. Check your connection and try again, or choose Dino Valley.`;
     return false;
   } finally {
     window.clearTimeout(timer);
-    delete feedback.dataset.opening;
   }
 }
 
@@ -370,8 +372,10 @@ async function openPicture(art: Artwork, fromKeyboard: boolean) {
   if (saving || needsClear || document.querySelector("dialog[open]")) return;
   const page = app.firstElementChild;
   const previous = currentAttempt;
+  const request = ++pictureRequest;
   if (
-    !(await loadPicture(art)) ||
+    !(await loadPicture(art, request)) ||
+    request !== pictureRequest ||
     saving ||
     page !== app.firstElementChild ||
     previous !== currentAttempt ||
@@ -385,11 +389,24 @@ async function openPicture(art: Artwork, fromKeyboard: boolean) {
   if (previous) {
     const dialog = app.querySelector<HTMLDialogElement>(".replace-dialog")!;
     dialog.returnValue = "";
+    dialog.querySelector(".replacement-picture")!.textContent = art.title;
     dialog.addEventListener(
       "close",
-      () => {
-        if (dialog.returnValue === "replace" && dialog.isConnected)
-          void start(art, fromKeyboard);
+      async () => {
+        if (
+          dialog.returnValue !== "replace" ||
+          !dialog.isConnected ||
+          request !== pictureRequest
+        )
+          return;
+        const pinRevision = await grownUpGate("clear");
+        if (
+          pinRevision !== undefined &&
+          dialog.isConnected &&
+          request === pictureRequest &&
+          previous === currentAttempt
+        )
+          await start(art, fromKeyboard, starterOrder, pinRevision);
       },
       { once: true },
     );
@@ -431,7 +448,7 @@ function welcome() {
       ${saveStatus()}
       ${preferencesButton()}
     </div>
-    <div class="preview">${pictureImage(art, "picture")}${art.credit ? `<small class="image-credit">${art.credit}</small>` : ""}</div>
+    <div class="preview">${pictureImage(art, "picture")}${pictureCredit(art)}</div>
     <section class="home-collections" aria-label="Picture collections">
       <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Picture collections"}</h2>
         <button type="button" class="secondary home-browse">Browse all 12 collections</button></div>
@@ -521,11 +538,13 @@ function welcome() {
     ?.addEventListener("click", async () => {
       if (!earlierAttempt || saving) return;
       const chosen = earlierAttempt;
+      const request = ++pictureRequest;
       if (chosen.artwork !== starter.id) {
         olderDialog!.close();
         const page = app.firstElementChild;
         if (
-          !(await loadPicture(artOf(chosen))) ||
+          !(await loadPicture(artOf(chosen), request)) ||
+          request !== pictureRequest ||
           saving ||
           page !== app.firstElementChild ||
           earlierAttempt !== chosen ||
@@ -566,10 +585,11 @@ async function start(
   art: Artwork,
   fromKeyboard: boolean,
   order = starterOrder,
+  pinRevision?: number,
 ) {
   if (saving) return;
   const next = { id: newId(), artwork: art.id, placed: [], order };
-  const saved = await persist(next);
+  const saved = await persist(next, pinRevision);
   if (!saved && currentAttempt && currentAttempt.artwork !== art.id) {
     notice = `Couldn’t save the new picture. Your current table was kept. ${notice}`;
     renderDestination();
@@ -619,7 +639,7 @@ function renderTable(justPlaced = false) {
     </div>
     <div><p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
       ${saveStatus()}
-      ${artOf(currentAttempt).credit ? `<small class="image-credit">${artOf(currentAttempt).credit}</small>` : ""}
+      ${pictureCredit(artOf(currentAttempt))}
     </div>
   </section>`;
   bindPlayerButton();
@@ -740,7 +760,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   status.textContent = `${placed.size} of ${pieces.length} pieces placed`;
   shell(
     `<section class="finish ${style.rewards ? "with-reward" : ""} ${justFinished ? "just-finished" : ""}">
-    <div class="preview">${pictureImage(art, "picture")}${art.credit ? `<small class="image-credit">${art.credit}</small>` : ""}</div>
+    <div class="preview">${pictureImage(art, "picture")}${pictureCredit(art)}</div>
     <div class="finish-copy">
       ${style.nubbin ? nubbin : ""}
       ${classic ? '<p class="finish-kicker">Complete</p>' : ""}
@@ -913,9 +933,11 @@ function returnHomeAfterSwitch() {
 }
 
 function refreshLibraryAvailability() {
+  const rendered = app.querySelector<HTMLElement>(".library");
   if (
     destination === 1 &&
-    app.querySelector(".library") &&
+    rendered &&
+    rendered.dataset.online !== String(navigator.onLine) &&
     !saving &&
     !document.querySelector("dialog[open]")
   )
@@ -924,6 +946,11 @@ function refreshLibraryAvailability() {
 
 window.addEventListener("online", refreshLibraryAvailability);
 window.addEventListener("offline", refreshLibraryAvailability);
+document.addEventListener(
+  "close",
+  () => window.setTimeout(refreshLibraryAvailability, 0),
+  true,
+);
 
 async function reopen() {
   app.textContent = "Checking saved tables…";

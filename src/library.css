@@ -19,7 +19,12 @@
   margin: -4px;
 }
 
+.collection-tile {
+  min-width: 0;
+}
+
 .collection-choice {
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -232,7 +237,7 @@
   width: 100%;
 }
 
-.home-collection-grid small {
+.home-collection-grid .collection-choice small {
   display: none;
 }
 
@@ -253,8 +258,11 @@
     margin: -6px -6px 12px;
   }
 
-  .collection-picker .collection-choice {
+  .collection-picker .collection-tile {
     flex: 0 0 clamp(96px, 20vw, 140px);
+  }
+
+  .collection-picker .collection-choice {
     display: grid;
     align-content: start;
     justify-items: center;
