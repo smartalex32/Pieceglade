@@ -9,16 +9,30 @@ function showOfflineStatus(message: string) {
   if (status) status.textContent = message;
 }
 
+function checkOfflineShell() {
+  const controller = navigator.serviceWorker?.controller;
+  if (!controller) return;
+  showOfflineStatus("Checking Dino Valley for offline play…");
+  const channel = new MessageChannel();
+  channel.port1.onmessage = ({ data }) => {
+    channel.port1.close();
+    showOfflineStatus(
+      data === true
+        ? "Dino Valley is ready to play offline on this browser."
+        : "Offline setup did not finish. Reopen Pieceglade when you’re online to try again.",
+    );
+  };
+  controller.postMessage("prepare-offline", [channel.port2]);
+}
+
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  const prepared = () =>
-    showOfflineStatus("Dino Valley is ready to play offline on this browser.");
-  if (navigator.serviceWorker.controller) prepared();
-  else {
-    navigator.serviceWorker.addEventListener("controllerchange", prepared, {
-      once: true,
-    });
-    showOfflineStatus("Preparing Dino Valley for offline play…");
-  }
+  navigator.serviceWorker.addEventListener(
+    "controllerchange",
+    checkOfflineShell,
+  );
+  window.addEventListener("online", checkOfflineShell);
+  if (navigator.serviceWorker.controller) checkOfflineShell();
+  else showOfflineStatus("Preparing Dino Valley for offline play…");
   void navigator.serviceWorker
     .register("/sw.js")
     .then((registration) => {
@@ -76,6 +90,7 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
   home.append(help);
   const trigger = help.querySelector("button")!;
   trigger.addEventListener("click", () => {
+    checkOfflineShell();
     trigger.focus();
     help.querySelector("dialog")!.showModal();
   });

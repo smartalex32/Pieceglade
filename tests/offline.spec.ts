@@ -230,3 +230,33 @@ test("a closed browser can relaunch and resume its Guest table offline", async (
     await rm(profile, { recursive: true, force: true });
   }
 });
+
+test("an online visit restores a cleared offline app cache", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await page.goto(baseURL!);
+  const help = page.getByRole("dialog", { name: "Add to your Home Screen" });
+  const openHelp = page.getByRole("button", {
+    name: "Home Screen & storage help",
+  });
+  await openHelp.click();
+  await expect(help.getByText(/ready to play offline/)).toBeVisible();
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith("pieceglade-shell-")) await caches.delete(name);
+    }
+  });
+  await context.setOffline(true);
+  await help.getByRole("button", { name: "Done" }).click();
+  await openHelp.click();
+  await expect(help.getByText(/Offline setup did not finish/)).toBeVisible();
+  await context.setOffline(false);
+  await page.reload();
+  await openHelp.click();
+  await expect(help.getByText(/ready to play offline/)).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+});

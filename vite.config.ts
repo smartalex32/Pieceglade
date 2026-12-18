@@ -40,11 +40,18 @@ export default defineConfig({
         const version = createHash("sha256")
           .update(worker)
           .update(JSON.stringify(files));
-        for (const file of files)
-          version.update(await readFile(join(dir, file)));
+        const integrity = [];
+        for (const file of files) {
+          const bytes = await readFile(join(dir, file));
+          version.update(bytes);
+          integrity.push(
+            "sha256-" + createHash("sha256").update(bytes).digest("base64"),
+          );
+        }
         const settings = JSON.stringify({
           version: version.digest("hex"),
           files,
+          integrity,
         });
         await writeFile(
           join(dir, "sw.js"),

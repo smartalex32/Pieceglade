@@ -2,14 +2,39 @@ const cachePrefix = "pieceglade-shell-";
 const cacheName = cachePrefix + build.version;
 const scope = new URL(self.registration.scope);
 const shell = new URL("index.html", scope).href;
-const assets = new Set(build.files.map((file) => new URL(file, scope).href));
+const assets = new Map(
+  build.files.map((file, index) => [
+    new URL(file, scope).href,
+    build.integrity[index],
+  ]),
+);
+
+async function prepareShell() {
+  const cache = await caches.open(cacheName);
+  const entries = await Promise.all(
+    [...assets.keys()].map((url) => cache.match(url)),
+  );
+  if (entries.every(Boolean)) return;
+  await cache.addAll(
+    [...assets].map(
+      ([url, integrity]) =>
+        new Request(url, { cache: "reload", redirect: "error", integrity }),
+    ),
+  );
+}
 
 self.addEventListener("install", (event) => {
-  const requests = [...assets].map(
-    (url) => new Request(url, { cache: "reload", redirect: "error" }),
-  );
+  event.waitUntil(prepareShell());
+});
+
+self.addEventListener("message", (event) => {
+  const reply = event.ports[0];
+  if (event.data !== "prepare-offline" || !reply) return;
   event.waitUntil(
-    caches.open(cacheName).then((cache) => cache.addAll(requests)),
+    prepareShell().then(
+      () => reply.postMessage(true),
+      () => reply.postMessage(false),
+    ),
   );
 });
 
