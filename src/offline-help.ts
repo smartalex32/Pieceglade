@@ -9,20 +9,35 @@ function showOfflineStatus(message: string) {
   if (status) status.textContent = message;
 }
 
+let activeCheck: { controller: ServiceWorker; cancel: () => void } | undefined;
+
 function checkOfflineShell() {
   const controller = navigator.serviceWorker?.controller;
-  if (!controller) return;
+  if (!controller || activeCheck?.controller === controller) return;
+  activeCheck?.cancel();
   showOfflineStatus("Checking Dino Valley for offline play…");
   const channel = new MessageChannel();
-  channel.port1.onmessage = ({ data }) => {
-    channel.port1.close();
+  const settle = (ready: boolean) => {
+    cancel();
     showOfflineStatus(
-      data === true
+      ready
         ? "Dino Valley is ready to play offline on this browser."
         : "Offline setup did not finish. Reopen Pieceglade when you’re online to try again.",
     );
   };
-  controller.postMessage("prepare-offline", [channel.port2]);
+  const timeout = window.setTimeout(() => settle(false), 10_000);
+  function cancel() {
+    window.clearTimeout(timeout);
+    channel.port1.close();
+    activeCheck = undefined;
+  }
+  activeCheck = { controller, cancel };
+  channel.port1.onmessage = ({ data }) => settle(data === true);
+  try {
+    controller.postMessage("prepare-offline", [channel.port2]);
+  } catch {
+    settle(false);
+  }
 }
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

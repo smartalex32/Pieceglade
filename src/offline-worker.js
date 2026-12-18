@@ -9,7 +9,14 @@ const assets = new Map(
   ]),
 );
 
-async function prepareShell() {
+let shellPreparation;
+function prepareShell() {
+  return (shellPreparation ??= refillShell().finally(() => {
+    shellPreparation = undefined;
+  }));
+}
+
+async function refillShell() {
   const cache = await caches.open(cacheName);
   const entries = await Promise.all(
     [...assets.keys()].map((url) => cache.match(url)),
