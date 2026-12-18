@@ -35,7 +35,8 @@ let earlierAttempt: GuestAttempt | null = null;
 let revision: number | undefined;
 let saving = false;
 let notice = "";
-let writeFailed = false;
+let hasUnsavedChanges = false;
+let needsClear = false;
 let gesture:
   { id: number; x: number; y: number; proxy?: HTMLElement } | undefined;
 
@@ -73,7 +74,7 @@ function boardPoint(event: MouseEvent, offset = 0) {
 function saveStatus() {
   if (saveAnnouncements.textContent !== notice)
     saveAnnouncements.textContent = notice;
-  return `<p class="save-note">${notice || (guestAttempt && !writeFailed ? "Guest table saved." : "")}</p>`;
+  return `<p class="save-note">${notice || (guestAttempt && !hasUnsavedChanges ? "Guest table saved." : "")}</p>`;
 }
 
 async function persist(next: GuestAttempt | null) {
@@ -98,10 +99,10 @@ async function persist(next: GuestAttempt | null) {
     revision = saved.revision;
     earlierAttempt = saved.earlier;
     notice = "";
-    writeFailed = false;
+    hasUnsavedChanges = false;
+    needsClear = false;
     return true;
   } catch (error) {
-    writeFailed = true;
     if (error instanceof GuestConflict) {
       revision = undefined;
       notice =
@@ -129,8 +130,8 @@ function welcome() {
     <div class="welcome-copy">${brand}
       <h1>Jigsaw puzzles for everyone at home.</h1>
       <p>${guestAttempt ? "Your Guest table is ready to continue." : "A little puzzle with a big picture. Start a guest table and see what fits."}</p>
-      <button class="primary welcome-play" type="button" ${writeFailed && !guestAttempt && revision !== undefined ? "disabled" : ""}>${guestAttempt ? "Continue Guest table" : "Just play"}</button>
-      ${revision !== undefined && (guestAttempt || writeFailed) ? '<button class="clear-table" type="button">Clear Guest table</button>' : ""}
+      <button class="primary welcome-play" type="button" ${needsClear ? "disabled" : ""}>${guestAttempt ? "Continue Guest table" : "Just play"}</button>
+      ${revision !== undefined && (guestAttempt || needsClear) ? '<button class="clear-table" type="button">Clear Guest table</button>' : ""}
       ${earlierAttempt && revision !== undefined ? '<button class="earlier-table" type="button">Use earlier Guest save</button>' : ""}
       ${saveStatus()}
     </div>
@@ -161,8 +162,7 @@ function welcome() {
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
-      if (saving || (writeFailed && !guestAttempt && revision !== undefined))
-        return;
+      if (saving || needsClear) return;
       if (guestAttempt) showAttempt(guestAttempt, event.detail === 0);
       else void start(event);
     });
@@ -197,7 +197,7 @@ function welcome() {
     ?.addEventListener("click", async () => {
       if (!earlierAttempt || saving) return;
       const chosen = earlierAttempt;
-      const wasUnsaved = writeFailed;
+      const wasUnsaved = hasUnsavedChanges;
       if (await persist(chosen)) {
         guestAttempt = chosen;
         notice =
@@ -205,7 +205,6 @@ function welcome() {
         showAttempt(chosen, true);
       } else {
         if (revision !== undefined) {
-          writeFailed = wasUnsaved;
           notice = wasUnsaved
             ? "Could not open the earlier save. Your recent moves are still only in this tab."
             : "Could not open the earlier save. Your current saved table is still available.";
@@ -234,7 +233,7 @@ async function start(event: MouseEvent, order = starterOrder) {
     byte.toString(16).padStart(2, "0"),
   ).join("");
   const next = { id, placed: [], order };
-  await persist(next);
+  hasUnsavedChanges = !(await persist(next));
   guestAttempt = next;
   showAttempt(next, event.detail === 0);
 }
@@ -301,7 +300,7 @@ async function attempt(piece: number, slot: number, fromKeyboard = false) {
   const next = place(placed, piece, slot);
   if (next === placed) return;
   const attempt = { ...guestAttempt, placed: [...next] };
-  await persist(attempt);
+  hasUnsavedChanges = !(await persist(attempt));
   guestAttempt = attempt;
   placed = next;
   selected = undefined;
@@ -420,13 +419,12 @@ async function reopenGuest() {
       notice =
         "Continue from your last saved move. A piece you were moving returns to the shelf.";
     if (loaded.damaged) {
-      writeFailed = !loaded.attempt;
+      needsClear = !loaded.attempt;
       notice = loaded.attempt
         ? "The latest save could not be read. The earlier save is ready. Your last move may be missing."
         : "The Guest save could not be read. Clear the table before starting a new saved puzzle.";
     }
   } catch {
-    writeFailed = true;
     notice =
       "Pieceglade could not open the saved Guest table. You can play in this tab, but changes may not be saved.";
   }

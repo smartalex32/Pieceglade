@@ -168,3 +168,46 @@ test("a stale Guest tab cannot overwrite the table saved in another tab", async 
     stale.getByRole("button", { name: "Bottom right piece" }),
   ).toBeVisible();
 });
+
+test("failed clear and restore leave the last saved Guest table available", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await place(page, "Top left", 1);
+  await page.getByRole("button", { name: "Home" }).click();
+
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException(
+        "Test storage write failure",
+        "QuotaExceededError",
+      );
+    };
+  });
+
+  await page.getByRole("button", { name: "Clear Guest table" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Clear table" })
+    .click();
+  const saveStatus = page.getByRole("status", { name: "Guest save status" });
+  await expect(saveStatus).toContainText(
+    "The Guest table could not be cleared.",
+  );
+
+  await page.getByRole("button", { name: "Use earlier Guest save" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Use earlier save" })
+    .click();
+  await expect(saveStatus).toHaveText(
+    "Could not open the earlier save. Your current saved table is still available.",
+  );
+
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+});
