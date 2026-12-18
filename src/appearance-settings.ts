@@ -5,6 +5,7 @@ export function appearanceSettings(
   player: PlayerPreferences,
   named: boolean,
   save: (preferences: PlayerPreferences) => Promise<void>,
+  onSaved: () => void,
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "player-dialog appearance-dialog";
@@ -39,6 +40,7 @@ export function appearanceSettings(
     try {
       await save(readPreferences());
       dialog.close();
+      onSaved();
     } catch (error) {
       pending = false;
       controls.forEach((control) => control.removeAttribute("disabled"));

@@ -20,6 +20,9 @@ async function savePreferences(page: Page) {
     .getByRole("button", { name: "Save preferences" })
     .click();
   await expect(preferences(page)).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Player preferences" }),
+  ).toBeFocused();
 }
 
 async function place(page: Page, name: string, count: number) {
@@ -300,4 +303,107 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     path: info.outputPath("playful-finish.png"),
     fullPage: true,
   });
+});
+
+test("saving a look from a stale tab preserves another tab's help and reward edits", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Set up players" }).click();
+  await page.getByRole("button", { name: "Add a player" }).click();
+  const create = page.getByRole("dialog", { name: "New player" });
+  await create.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await create.getByText("5", { exact: true }).click();
+  await create.getByRole("button", { name: "Create player" }).click();
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.getByRole("button", { name: "Player preferences" }).click();
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await preferences(page).getByText("8–12", { exact: true }).click();
+  await preferences(page)
+    .getByRole("combobox", { name: "Snap" })
+    .selectOption("Precise");
+  await preferences(page)
+    .getByRole("checkbox", { name: "Show stickers" })
+    .uncheck();
+  await savePreferences(page);
+
+  await chooseAppearance(other, "Adventure");
+  await savePreferences(other);
+  await other.reload();
+  await expect(
+    nav(other).getByRole("button", { name: "Explore" }),
+  ).toBeVisible();
+  await other.getByRole("button", { name: "Player preferences" }).click();
+  await expect(
+    preferences(other).getByRole("radio", { name: "8–12" }),
+  ).toBeChecked();
+  await expect(
+    preferences(other).getByRole("combobox", { name: "Snap" }),
+  ).toHaveValue("Precise");
+  await expect(
+    preferences(other).getByRole("checkbox", { name: "Show badges" }),
+  ).not.toBeChecked();
+});
+
+test("the new player form fits a narrow screen at 200 percent text", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "Checks a 320 pixel viewport at 200% text.",
+  );
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.getByRole("button", { name: "Set up players" }).click();
+  await page.getByRole("button", { name: "Add a player" }).click();
+  const form = page.getByRole("dialog", { name: "New player" });
+  await form.getByText("5", { exact: true }).click();
+  expect(
+    await form.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+  await expect(form.getByRole("combobox", { name: "Snap" })).toBeVisible();
+  await expect(
+    form.getByRole("button", { name: "Create player" }),
+  ).toBeVisible();
+});
+
+test("keeping Guest inherits the latest look when age is skipped", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await place(page, "Top left", 1);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(
+    nav(other).getByRole("button", { name: "Pictures" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await chooseAppearance(page, "Classic");
+  await savePreferences(page);
+
+  await other.getByRole("button", { name: "Keep Guest as a profile" }).click();
+  const keep = other.getByRole("dialog", { name: "Keep Guest as a profile" });
+  await expect(keep.getByRole("radio", { name: /^Classic/ })).toBeChecked();
+  await keep.getByText("5", { exact: true }).click();
+  await keep.getByText("Skip", { exact: true }).click();
+  await expect(keep.getByRole("radio", { name: /^Classic/ })).toBeChecked();
+  await keep.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await keep.getByRole("button", { name: "Keep Guest table" }).click();
+  await expect(
+    nav(other).getByRole("button", { name: "Library" }),
+  ).toBeVisible();
+  await other.getByRole("button", { name: "Continue puzzle" }).click();
+  await expect(
+    other.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
 });

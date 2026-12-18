@@ -1,6 +1,5 @@
 import {
   appearances,
-  defaultLook,
   resolveLook,
   type Appearance,
   type Look,
@@ -163,7 +162,7 @@ export function bindPreferences(
       if (creating) {
         const proposal = suggest(currentAge());
         if (!appearanceEdited)
-          look.appearance = proposal?.appearance ?? defaultLook.appearance;
+          look.appearance = proposal?.appearance ?? initial.look.appearance;
         if (!helpEdited) help = proposal?.help;
         showLook();
         showHelp();

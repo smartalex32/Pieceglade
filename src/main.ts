@@ -192,16 +192,23 @@ function bindPreferencesButton() {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button")!;
   button.addEventListener("click", () => {
     if (saving || document.querySelector("dialog[open]")) return;
+    const initial = {
+      age: activePlayer?.age,
+      look: look(),
+      help: activePlayer?.help,
+    };
     appearanceSettings(
-      { age: activePlayer?.age, look: look(), help: activePlayer?.help },
+      initial,
       Boolean(activePlayer),
       async (preferences) => {
         const result = await changePlayer(() =>
-          savePlayerPreferences(activePlayer?.id ?? null, preferences),
+          savePlayerPreferences(activePlayer?.id ?? null, initial, preferences),
         );
         activePlayer = result.player;
         profiles = result.profiles;
         guestLook = result.guestLook ?? defaultLook;
+      },
+      () => {
         applyAppearance();
         openDestination(destination);
         app.querySelector<HTMLButtonElement>(".preferences-button")?.focus();
@@ -654,8 +661,11 @@ async function openPlayers(keepGuest = false) {
     keepGuest ? ".keep-guest" : ".player-switch",
   );
   clearGesture();
+  let inheritedGuestLook = guestLook;
   try {
-    ({ profiles } = await loadPlayers());
+    const roster = await loadPlayers();
+    profiles = roster.profiles;
+    inheritedGuestLook = roster.guestLook ?? defaultLook;
   } catch {
     // The picker can still show known players and report failed writes.
   }
@@ -695,7 +705,7 @@ async function openPlayers(keepGuest = false) {
       },
     },
     keepGuest,
-    guestLook,
+    inheritedGuestLook,
   );
 }
 

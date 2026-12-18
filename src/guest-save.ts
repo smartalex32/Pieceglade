@@ -1,4 +1,4 @@
-import type { Look } from "./appearance";
+import { defaultLook, type Look } from "./appearance";
 import { checkPinRevision, pinKey } from "./household-pin";
 import { engineVersion, pieces } from "./puzzle";
 
@@ -374,8 +374,21 @@ export function createProfile(
   });
 }
 
+function mergePreferenceEdits<T extends object>(
+  stored: T,
+  initial: T,
+  edited: T,
+): T {
+  const result = { ...stored };
+  for (const key of Object.keys(edited) as (keyof T)[]) {
+    if (edited[key] !== initial[key]) result[key] = edited[key];
+  }
+  return result;
+}
+
 export function savePlayerPreferences(
   id: string | null,
+  initial: PlayerPreferences,
   preferences: PlayerPreferences,
 ) {
   return readOrWrite("readwrite", [playersKey], ([value], store) => {
@@ -383,11 +396,26 @@ export function savePlayerPreferences(
     const profile = roster.profiles.find((player) => player.id === id);
     if (id !== null && !profile)
       throw new ProfileError("This player is unavailable.");
-    const player = profile ? { ...profile, ...preferences } : null;
+    const storedLook =
+      (profile ? profile.look : roster.guestLook) ?? defaultLook;
+    const look = mergePreferenceEdits(
+      storedLook,
+      initial.look,
+      preferences.look,
+    );
+    const help =
+      profile?.help && initial.help && preferences.help
+        ? mergePreferenceEdits(profile.help, initial.help, preferences.help)
+        : initial.help === preferences.help
+          ? profile?.help
+          : preferences.help;
+    const age =
+      initial.age === preferences.age ? profile?.age : preferences.age;
+    const player = profile ? { ...profile, age, look, help } : null;
     const profiles = player
       ? roster.profiles.map((entry) => (entry.id === id ? player : entry))
       : roster.profiles;
-    const guestLook = player ? roster.guestLook : preferences.look;
+    const guestLook = player ? roster.guestLook : look;
     store.put(
       { ...roster, schema: schemaVersion, profiles, guestLook },
       playersKey,

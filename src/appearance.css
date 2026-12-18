@@ -491,8 +491,12 @@
   margin-block: 12px 0;
 }
 
+.player-form.new-player-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 @media (min-width: 840px) {
-  .new-player-form {
+  .player-form.new-player-form {
     max-width: none;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: 24px;
@@ -540,4 +544,22 @@
 .player-dialog:has(.look-preferences) .player-actions button {
   min-height: 44px;
   padding-block: 8px;
+}
+
+.player-form :is(.age-preferences, .look-preferences, .appearance-choice) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.help-options label,
+.player-actions button,
+.age-suggestions button {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  white-space: normal;
+}
+
+.help-options select {
+  max-inline-size: 100%;
+  min-inline-size: 0;
 }
