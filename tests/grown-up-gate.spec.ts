@@ -346,6 +346,22 @@ test("a PIN change invalidates an already open player form and stale settings", 
     "changed in another tab",
   );
   expect(await readStorage(third)).toEqual(saved);
+
+  const oldPrompt = await context.newPage();
+  await oldPrompt.goto("/");
+  await settings(oldPrompt);
+  await expect(gate(oldPrompt)).toHaveAccessibleName("Parent PIN");
+  await gate(page)
+    .getByRole("button", { name: "Change PIN", exact: true })
+    .click();
+  await savePin(page, "5821");
+  const changed = await readStorage(page);
+  await enterPin(oldPrompt, "3672");
+  await expect(gate(oldPrompt).getByRole("status")).toContainText(
+    "changed in another tab",
+  );
+  await expect(gate(oldPrompt)).toHaveAccessibleName("Parent PIN");
+  expect(await readStorage(oldPrompt)).toEqual(changed);
 });
 
 test("a cancelled touch hold must start again", async ({
