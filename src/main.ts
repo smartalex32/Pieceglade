@@ -524,7 +524,7 @@ async function openPlayers(keepGuest = false) {
             "Reload to open the saved Guest table before keeping it.",
           );
         }
-        await saveBeforeSwitch();
+        await saveBeforeSwitch(converting);
         const result = await changePlayer(() =>
           createProfile(details, converting ? revision : undefined),
         );
@@ -538,13 +538,13 @@ async function openPlayers(keepGuest = false) {
   );
 }
 
-async function saveBeforeSwitch() {
+async function saveBeforeSwitch(keepingGuest = false) {
   if (!hasUnsavedChanges) return;
   const saved = await persist(currentAttempt);
   saveAnnouncements.textContent = notice;
   app.querySelector(".save-note")!.textContent = saveMessage();
   if (saved) return;
-  if (revision === undefined) {
+  if (revision === undefined && !keepingGuest) {
     if (
       window.confirm(
         "This table could not be saved. Leave this player and discard changes made in this tab?",
