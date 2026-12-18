@@ -304,14 +304,16 @@ p {
 .save-note {
   font-size: 0.875rem;
 }
-.save-note:empty {
+.save-note:empty,
+.dialog-pending:empty {
   display: none;
 }
 .table .save-note {
   margin: 8px 0 0;
   text-align: center;
 }
-.clear-table {
+.clear-table,
+.earlier-table {
   display: block;
   min-height: 44px;
   margin-top: 12px;

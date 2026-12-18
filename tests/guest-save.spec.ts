@@ -41,6 +41,22 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
       ),
   ).toEqual(labels);
 
+  await reopened.getByRole("button", { name: "Home" }).click();
+  await reopened
+    .getByRole("button", { name: "Use earlier Guest save" })
+    .click();
+  const earlier = reopened.getByRole("dialog", {
+    name: "Use the earlier Guest save?",
+  });
+  await earlier.getByRole("button", { name: "Use earlier save" }).click();
+  await expect(
+    reopened.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+  await place(reopened, "Bottom right", 2);
+  await expect(
+    reopened.getByRole("status", { name: "Guest save status" }),
+  ).toBeEmpty();
+
   await reopened.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open("pieceglade");
@@ -64,8 +80,8 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
 
   await reopened.reload();
   await expect(
-    reopened.getByText("Your last move may be missing.", { exact: false }),
-  ).toBeVisible();
+    reopened.getByRole("status", { name: "Guest save status" }),
+  ).toContainText("Your last move may be missing.");
   await reopened.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(
     reopened.getByRole("status", { name: "Puzzle progress" }),
@@ -78,7 +94,41 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   await reopened.getByRole("button", { name: "Home" }).click();
   await reopened.getByRole("button", { name: "Clear Guest table" }).click();
   const dialog = reopened.getByRole("dialog", { name: "Clear Guest table?" });
+  await reopened.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = database.transaction("guest", "readwrite");
+    const store = transaction.objectStore("guest");
+    let held = true;
+    document.addEventListener(
+      "release-guest-transaction",
+      () => {
+        held = false;
+      },
+      { once: true },
+    );
+    transaction.oncomplete = () => database.close();
+    const keepOpen = () => {
+      if (held) store.get("table").onsuccess = keepOpen;
+    };
+    keepOpen();
+  });
   await dialog.getByRole("button", { name: "Clear table" }).click();
+  try {
+    await expect(dialog.getByText("Clearing Guest table…")).toBeVisible();
+    await expect(
+      dialog.getByRole("button", { name: "Keep playing" }),
+    ).toBeDisabled();
+    await reopened.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+  } finally {
+    await reopened.evaluate(() =>
+      document.dispatchEvent(new Event("release-guest-transaction")),
+    );
+  }
   await expect(dialog).not.toBeVisible();
   await reopened.reload();
   await reopened.getByRole("button", { name: "Just play" }).click();
@@ -101,7 +151,9 @@ test("a stale Guest tab cannot overwrite the table saved in another tab", async 
 
   await place(page, "Top left", 1);
   await place(stale, "Bottom right", 1);
-  await expect(stale.getByRole("alert")).toHaveText(
+  await expect(
+    stale.getByRole("status", { name: "Guest save status" }),
+  ).toHaveText(
     "The Guest table changed in another tab. Reload to reopen the saved table.",
   );
 

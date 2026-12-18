@@ -31,11 +31,11 @@ let placed: ReadonlySet<number>;
 let selected: number | undefined;
 const starterOrder = [2, 0, 3, 1];
 let guestAttempt: GuestAttempt | null = null;
+let earlierAttempt: GuestAttempt | null = null;
 let revision: number | undefined;
 let saving = false;
 let notice = "";
 let writeFailed = false;
-let readFailed = false;
 let gesture:
   { id: number; x: number; y: number; proxy?: HTMLElement } | undefined;
 
@@ -43,7 +43,11 @@ const status = document.createElement("div");
 status.className = "visually-hidden";
 status.setAttribute("role", "status");
 status.setAttribute("aria-label", "Puzzle progress");
-app.before(status);
+const saveAnnouncements = document.createElement("div");
+saveAnnouncements.className = "visually-hidden";
+saveAnnouncements.setAttribute("role", "status");
+saveAnnouncements.setAttribute("aria-label", "Guest save status");
+app.before(status, saveAnnouncements);
 
 function progressDots() {
   return `<div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>`;
@@ -67,15 +71,32 @@ function boardPoint(event: MouseEvent, offset = 0) {
 }
 
 function saveStatus() {
-  return `<p class="save-note" ${writeFailed || readFailed ? 'role="alert"' : ""}>${notice || (guestAttempt && !writeFailed ? "Guest table saved." : "")}</p>`;
+  if (saveAnnouncements.textContent !== notice)
+    saveAnnouncements.textContent = notice;
+  return `<p class="save-note">${notice || (guestAttempt && !writeFailed ? "Guest table saved." : "")}</p>`;
 }
 
 async function persist(next: GuestAttempt | null) {
   if (revision === undefined) return false;
   saving = true;
+  app.setAttribute("aria-busy", "true");
+  const controls = app.querySelectorAll<HTMLButtonElement>(
+    "button:not(:disabled)",
+  );
+  controls.forEach((button) => {
+    button.disabled = true;
+  });
+  const pendingMessage = next ? "Saving Guest table…" : "Clearing Guest table…";
+  const saveNote =
+    app.querySelector("dialog[open] .dialog-pending") ??
+    app.querySelector(".save-note");
+  if (saveNote) saveNote.textContent = pendingMessage;
+  saveAnnouncements.textContent = pendingMessage;
   try {
-    revision = await writeGuest(revision, next);
-    if (writeFailed) notice = "";
+    const saved = await writeGuest(revision, next);
+    revision = saved.revision;
+    earlierAttempt = saved.earlier;
+    notice = "";
     writeFailed = false;
     return true;
   } catch (error) {
@@ -92,6 +113,10 @@ async function persist(next: GuestAttempt | null) {
     return false;
   } finally {
     saving = false;
+    app.removeAttribute("aria-busy");
+    controls.forEach((button) => {
+      button.disabled = false;
+    });
   }
 }
 
@@ -105,17 +130,32 @@ function welcome() {
       <p>${guestAttempt ? "Your Guest table is ready to continue." : "A little puzzle with a big picture. Start a guest table and see what fits."}</p>
       <button class="primary welcome-play" type="button" ${writeFailed && !guestAttempt && revision !== undefined ? "disabled" : ""}>${guestAttempt ? "Continue Guest table" : "Just play"}</button>
       ${revision !== undefined && (guestAttempt || writeFailed) ? '<button class="clear-table" type="button">Clear Guest table</button>' : ""}
+      ${earlierAttempt && revision !== undefined ? '<button class="earlier-table" type="button">Use earlier Guest save</button>' : ""}
       ${saveStatus()}
     </div>
     <div class="preview">${picture("picture")}</div>
-    <dialog aria-labelledby="clear-title">
+    <dialog class="clear-dialog" aria-labelledby="clear-title">
       <form method="dialog">
         <h2 id="clear-title">Clear Guest table?</h2>
         <p>This removes the saved Guest table and its earlier recovery copy.</p>
         <button class="secondary" type="submit" autofocus>Keep playing</button>
         <button class="primary confirm-clear" type="button">Clear table</button>
+        <p class="dialog-pending"></p>
       </form>
     </dialog>
+    ${
+      earlierAttempt
+        ? `<dialog class="earlier-dialog" aria-labelledby="earlier-title">
+      <form method="dialog">
+        <h2 id="earlier-title">Use the earlier Guest save?</h2>
+        <p>The earlier table has ${earlierAttempt.placed.length} of ${pieces.length} pieces placed. Your current saved board stays available as the earlier copy.</p>
+        <button class="secondary" type="submit" autofocus>Keep current table</button>
+        <button class="primary confirm-earlier" type="button">Use earlier save</button>
+        <p class="dialog-pending"></p>
+      </form>
+    </dialog>`
+        : ""
+    }
   </section>`;
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
@@ -126,22 +166,45 @@ function welcome() {
       else void start(event);
     });
 
-  const dialog = app.querySelector("dialog")!;
+  app.querySelectorAll<HTMLDialogElement>("dialog").forEach((dialog) => {
+    dialog.addEventListener("cancel", (event) => {
+      if (saving) event.preventDefault();
+    });
+  });
+
+  const dialog = app.querySelector<HTMLDialogElement>(".clear-dialog")!;
   app
     .querySelector(".clear-table")
     ?.addEventListener("click", () => dialog.showModal());
   app
     .querySelector<HTMLButtonElement>(".confirm-clear")!
-    .addEventListener("click", async (event) => {
+    .addEventListener("click", async () => {
       if (saving) return;
-      const button = event.currentTarget as HTMLButtonElement;
-      button.disabled = true;
       if (await persist(null)) {
         guestAttempt = null;
         notice = "";
       }
       welcome();
       app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
+    });
+  const olderDialog = app.querySelector<HTMLDialogElement>(".earlier-dialog");
+  app
+    .querySelector(".earlier-table")
+    ?.addEventListener("click", () => olderDialog?.showModal());
+  app
+    .querySelector<HTMLButtonElement>(".confirm-earlier")
+    ?.addEventListener("click", async () => {
+      if (!earlierAttempt || saving) return;
+      const chosen = earlierAttempt;
+      if (await persist(chosen)) {
+        guestAttempt = chosen;
+        notice =
+          "Earlier Guest save opened. More recent moves may be missing from this board.";
+        showAttempt(chosen, true);
+      } else {
+        welcome();
+        app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
+      }
     });
 }
 
@@ -343,7 +406,11 @@ async function reopenGuest() {
   try {
     const loaded = await loadGuest();
     guestAttempt = loaded.attempt;
+    earlierAttempt = loaded.earlier;
     revision = loaded.revision;
+    if (loaded.attempt)
+      notice =
+        "Continue from your last saved move. A piece you were moving returns to the shelf.";
     if (loaded.damaged) {
       writeFailed = !loaded.attempt;
       notice = loaded.attempt
@@ -351,7 +418,6 @@ async function reopenGuest() {
         : "The Guest save could not be read. Clear the table before starting a new saved puzzle.";
     }
   } catch {
-    readFailed = true;
     writeFailed = true;
     notice =
       "Pieceglade could not open the saved Guest table. You can play in this tab, but changes may not be saved.";

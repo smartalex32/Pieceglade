@@ -133,6 +133,10 @@ export function loadGuest() {
     return {
       revision: record?.revision ?? 0,
       attempt,
+      earlier:
+        record?.current === attempt && validSnapshot(record?.previous)
+          ? record.previous
+          : null,
       damaged: Boolean(record && record.current !== attempt),
     };
   });
@@ -154,15 +158,16 @@ export function writeGuest(
       grid,
       engineVersion,
     };
+    const earlier = next ? latestValid(record) : null;
     store.put(
       {
         schema: schemaVersion,
         revision,
         current: payload && { ...payload, checksum: checksum(payload) },
-        previous: next ? latestValid(record) : null,
+        previous: earlier,
       },
       key,
     );
-    return revision;
+    return { revision, earlier };
   });
 }
