@@ -48,18 +48,35 @@
   padding: 0.75rem;
   background: #f9f4e7;
 }
-.seeded-shelf h2,
-.seeded-shelf p {
-  margin: 0 0 0.5rem;
+.seeded-board-frame p:empty {
+  display: none;
+}
+.seeded-shelf-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+}
+.shelf-count {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.seeded-shelf .mix-up {
+  min-height: 44px;
+  padding: 0.35em 0.75em;
 }
 .seeded-shelf-pieces {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(56px, auto));
+  gap: 12px;
 }
-.seeded-shelf-pieces button {
+.seeded-shelf-pieces > * {
   padding: 0.15rem;
-  min-height: 3.5rem;
+  display: grid;
+  place-items: center;
   border: 2px solid #d4c7ae;
   border-radius: 0.75rem;
   background: #fffaf1;
@@ -71,8 +88,9 @@
 .seeded-shelf-pieces canvas {
   display: block;
   width: 100%;
-  max-height: min(5.5rem, 112px);
+  max-height: 4.25rem;
   object-fit: contain;
+  pointer-events: none;
 }
 @container seeded-table (max-width: 40rem) {
   .seeded-table .table-header {
@@ -84,5 +102,154 @@
   }
   .seeded-play-area {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.seeded-shelf-pieces .scatter-only {
+  display: none;
+}
+.seeded-shelf-pieces .shelf-empty {
+  background: transparent;
+  border-style: dashed;
+}
+.seeded-board:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 5px;
+}
+.seeded-playroom {
+  gap: 12px;
+}
+.seeded-playroom .seeded-play-area {
+  --board-size: min(100cqw, max(200px, calc((100svh - 380px) * 4 / 3)));
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(12px, 3vw, 32px);
+}
+.seeded-playroom .seeded-board-frame {
+  width: var(--board-size);
+  max-width: 100%;
+  justify-self: center;
+}
+.seeded-playroom .seeded-shelf-pieces {
+  grid-template-rows: repeat(2, 72px);
+}
+.seeded-playroom .seeded-shelf-pieces canvas {
+  width: min(100%, calc(var(--board-size) * var(--piece-width)));
+  max-height: 100%;
+  min-width: 0;
+}
+.seeded-playroom .seeded-shelf-pieces button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--teal);
+}
+.starter-table-tools {
+  text-align: center;
+}
+.starter-table-tools .mix-up {
+  margin-block-end: 0.5em;
+}
+.mix-up:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (orientation: landscape) and (min-width: 500px) {
+  .seeded-playroom .seeded-play-area {
+    --board-size: min(
+      calc(100cqw - 290px),
+      max(180px, calc((100svh - 122px) * 4 / 3))
+    );
+    grid-template-columns: minmax(0, var(--board-size)) minmax(0, 1fr);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 500px) and (max-height: 599px) {
+  .seeded-playroom {
+    padding-block: 8px;
+    gap: 8px;
+  }
+  .seeded-playroom .seeded-play-area {
+    gap: 12px;
+  }
+  .seeded-playroom .table-header {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .seeded-playroom .table-header h1 {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .seeded-playroom .seeded-shelf {
+    padding: 8px;
+  }
+}
+@media (max-width: 699px) {
+  .seeded-playroom .seeded-shelf-controls {
+    margin-block-start: 4px;
+  }
+  .seeded-playroom .seeded-shelf {
+    padding: 8px;
+  }
+}
+
+@media (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom .seeded-play-area {
+    --scatter-gaps: calc((var(--scatter-columns) - 1) * 12px);
+    --board-size: min(
+      36rem,
+      calc(
+        (100cqw - var(--scatter-gaps)) /
+          (var(--scatter-columns) * var(--piece-width))
+      ),
+      calc(max(340px, 100svh - 250px) / (0.75 + 4 * var(--piece-height)))
+    );
+  }
+  .seeded-playroom .seeded-shelf {
+    padding: 0;
+    background: transparent;
+    justify-self: center;
+  }
+  .seeded-playroom .seeded-shelf-pieces {
+    grid-template-columns: repeat(
+      var(--scatter-columns),
+      minmax(72px, calc(var(--board-size) * var(--piece-width)))
+    );
+    grid-template-rows: none;
+    grid-auto-rows: minmax(72px, calc(var(--board-size) * var(--piece-height)));
+  }
+  .seeded-playroom .seeded-shelf-pieces > * {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .seeded-playroom .seeded-shelf-pieces .scatter-only {
+    display: grid;
+  }
+  .seeded-playroom .seeded-shelf-pieces .shelf-empty,
+  .seeded-playroom .shelf-count {
+    display: none;
+  }
+  .seeded-playroom .seeded-shelf-pieces canvas {
+    max-height: none;
+    filter: drop-shadow(0 2px 2px #40332240);
+  }
+  .seeded-playroom .seeded-shelf-controls {
+    justify-content: end;
+  }
+}
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom .seeded-play-area {
+    --board-size: min(
+      36rem,
+      calc(
+        min(100cqw, 74rem) - var(--scatter-gaps) - 2rem - 72px *
+          var(--scatter-columns)
+      ),
+      calc(
+        (min(100cqw, 74rem) - var(--scatter-gaps) - 2rem) /
+          (1 + var(--scatter-columns) * var(--piece-width))
+      ),
+      calc(max(320px, 100svh - 250px) / max(0.75, 4 * var(--piece-height)))
+    );
+    grid-template-columns: var(--board-size) minmax(0, max-content);
+    justify-content: center;
+    align-items: center;
   }
 }
