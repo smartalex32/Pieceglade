@@ -79,7 +79,8 @@ function saveStatus() {
 async function persist(next: GuestAttempt | null) {
   if (revision === undefined) return false;
   saving = true;
-  app.setAttribute("aria-busy", "true");
+  const openDialog = app.querySelector("dialog[open]");
+  if (!openDialog) app.setAttribute("aria-busy", "true");
   const controls = app.querySelectorAll<HTMLButtonElement>(
     "button:not(:disabled)",
   );
@@ -88,7 +89,7 @@ async function persist(next: GuestAttempt | null) {
   });
   const pendingMessage = next ? "Saving Guest table…" : "Clearing Guest table…";
   const saveNote =
-    app.querySelector("dialog[open] .dialog-pending") ??
+    openDialog?.querySelector(".dialog-pending") ??
     app.querySelector(".save-note");
   if (saveNote) saveNote.textContent = pendingMessage;
   saveAnnouncements.textContent = pendingMessage;
@@ -140,7 +141,7 @@ function welcome() {
         <p>This removes the saved Guest table and its earlier recovery copy.</p>
         <button class="secondary" type="submit" autofocus>Keep playing</button>
         <button class="primary confirm-clear" type="button">Clear table</button>
-        <p class="dialog-pending"></p>
+        <p class="dialog-pending" role="status"></p>
       </form>
     </dialog>
     ${
@@ -151,7 +152,7 @@ function welcome() {
         <p>The earlier table has ${earlierAttempt.placed.length} of ${pieces.length} pieces placed. Your current saved board stays available as the earlier copy.</p>
         <button class="secondary" type="submit" autofocus>Keep current table</button>
         <button class="primary confirm-earlier" type="button">Use earlier save</button>
-        <p class="dialog-pending"></p>
+        <p class="dialog-pending" role="status"></p>
       </form>
     </dialog>`
         : ""

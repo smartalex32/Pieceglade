@@ -118,7 +118,9 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   });
   await dialog.getByRole("button", { name: "Clear table" }).click();
   try {
-    await expect(dialog.getByText("Clearing Guest table…")).toBeVisible();
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Clearing Guest table…",
+    );
     await expect(
       dialog.getByRole("button", { name: "Keep playing" }),
     ).toBeDisabled();

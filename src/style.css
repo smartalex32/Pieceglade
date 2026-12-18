@@ -304,9 +304,11 @@ p {
 .save-note {
   font-size: 0.875rem;
 }
-.save-note:empty,
-.dialog-pending:empty {
+.save-note:empty {
   display: none;
+}
+.dialog-pending:empty {
+  margin: 0;
 }
 .table .save-note {
   margin: 8px 0 0;
