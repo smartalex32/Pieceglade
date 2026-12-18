@@ -145,15 +145,13 @@ export function paintPiece(
 ) {
   const ctx = canvas.getContext("2d")!;
   const { left, top, right, bottom } = pieceBounds(cut, piece);
-  const width = (right - left) / units;
-  const height = (bottom - top) / units;
-  const scale = Math.min(canvas.width / width, canvas.height / height) * 0.72;
+  ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.scale(scale, scale);
   ctx.translate(-(left + right) / (2 * units), -(top + bottom) / (2 * units));
   const path = pieceOutline(cut, piece);
   fillPiece(ctx, image, path);
-  ctx.lineWidth = 2 / scale;
+  ctx.lineWidth = 3;
   ctx.strokeStyle = "#283048";
   ctx.stroke(path);
+  ctx.restore();
 }

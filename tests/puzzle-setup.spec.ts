@@ -47,6 +47,7 @@ async function tableRecord(page: Page) {
       engineVersion: 2;
       placed: number[];
       order: number[];
+      checksum: string;
     };
   }>;
 }
@@ -310,4 +311,159 @@ test("a changed v2 seed invalidates the latest snapshot and recovers the same cu
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(board(page)).toHaveAttribute("data-cut", cut!);
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+});
+
+test("Playroom scatters, refills and finishes 24 pieces across orientation changes", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
+    .click();
+  await playSetup(page);
+  const originalViewport = page.viewportSize()!;
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
+  const loose = page.locator("[data-piece]:visible");
+  const mix = page.getByRole("button", { name: "Mix up" });
+  const waiting = page.locator(".shelf-count");
+
+  async function checkLayout(screenshot?: string) {
+    const { width, height } = page.viewportSize()!;
+    const scatter = width >= 700 && height >= 600;
+    const totalLoose = 24 - (await tableRecord(page)).current.placed.length;
+    await expect(loose).toHaveCount(
+      scatter ? totalLoose : Math.min(8, totalLoose),
+    );
+    if (scatter) await expect(waiting).toBeHidden();
+    else
+      await expect(waiting).toHaveText(
+        totalLoose > 8
+          ? `${totalLoose - 8} more are waiting`
+          : "No pieces waiting",
+      );
+    const layout = await page.locator(".seeded-play-area").evaluate((area) => {
+      const rect = (selector: string) =>
+        area.querySelector(selector)!.getBoundingClientRect();
+      const board = rect(".seeded-board canvas");
+      const shelf = rect(".seeded-shelf");
+      const canvases = [
+        ...area.querySelectorAll<HTMLCanvasElement>("[data-piece] canvas"),
+      ].filter((canvas) => canvas.getBoundingClientRect().width);
+      return {
+        below: shelf.top >= board.bottom,
+        beside: shelf.left >= board.right,
+        fitsWidth: document.documentElement.scrollWidth <= innerWidth,
+        fitsHeight: Math.max(board.bottom, shelf.bottom) <= innerHeight + 1,
+        metrics: [
+          innerWidth,
+          innerHeight,
+          scrollY,
+          board.top,
+          board.bottom,
+          shelf.top,
+          shelf.bottom,
+        ],
+        fullScale: canvases.every(
+          (canvas) =>
+            Math.abs(
+              canvas.getBoundingClientRect().width -
+                (canvas.width * board.width) / 1200,
+            ) < 1,
+        ),
+      };
+    });
+    expect(layout.fitsWidth).toBe(true);
+    expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
+    if (scatter) {
+      expect(width > height ? layout.beside : layout.below).toBe(true);
+      expect(layout.fullScale).toBe(true);
+    }
+    if (screenshot)
+      await page.screenshot({
+        path: info.outputPath(screenshot),
+        scale: "css",
+      });
+  }
+
+  async function placeFirstLoose() {
+    const first = loose.first();
+    const piece = Number(await first.getAttribute("data-piece"));
+    const { width, height } = (await board(page).boundingBox())!;
+    const position = {
+      x: (((piece % 6) + 0.5) * width) / 6,
+      y: ((Math.floor(piece / 6) + 0.5) * height) / 4,
+    };
+    if (touch) {
+      await first.tap();
+      await board(page).tap({ position });
+    } else {
+      await first.click();
+      await board(page).click({ position });
+    }
+    await expect(page.locator(`[data-piece="${piece}"]`)).toHaveCount(0);
+    return piece;
+  }
+
+  await expect(board(page)).toBeEnabled();
+  await checkLayout("playroom-24.png");
+  const placed = await placeFirstLoose();
+  const before = (await tableRecord(page)).current;
+  await page.setViewportSize({
+    width: originalViewport.height,
+    height: originalViewport.width,
+  });
+  await checkLayout("playroom-rotated.png");
+  expect((await tableRecord(page)).current).toEqual(before);
+
+  await mix.press("Enter");
+  await expect(mix).toBeFocused();
+  const after = (await tableRecord(page)).current;
+  expect(after.order).not.toEqual(before.order);
+  expect(after.order.indexOf(placed)).toBe(before.order.indexOf(placed));
+  expect(after).toEqual({
+    ...before,
+    order: after.order,
+    checksum: after.checksum,
+  });
+  await page.setViewportSize(originalViewport);
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toBeEnabled();
+  expect((await tableRecord(page)).current).toEqual(after);
+  await checkLayout();
+
+  for (let index = 1; index < 24; index++) {
+    await placeFirstLoose();
+    if (index < 23) {
+      await expect(progress(page)).toHaveText(
+        `${index + 1} of 24 pieces placed`,
+      );
+      await checkLayout();
+    }
+  }
+  await expect(page.getByText("Fern Creek · all 24 pieces")).toBeVisible();
+});
+
+test("Playroom keeps the board, shelf and controls reachable at 200% text", async ({
+  page,
+}, info) => {
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(page.getByRole("button", { name: "Mix up" })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.screenshot({
+    path: info.outputPath("playroom-200.png"),
+    fullPage: true,
+    scale: "css",
+  });
 });

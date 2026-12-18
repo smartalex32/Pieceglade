@@ -1,8 +1,9 @@
 import { pictureCredit, type Artwork } from "./catalogue";
 import { paintBoard, paintPiece, pieceOutline } from "./cut-canvas";
+import { mixUpButton, shelfCapacity } from "./loose-pieces";
 import type { TableAttempt } from "./guest-save";
 import { findGrid } from "./puzzle-grids";
-import { countLabel, gridLabel } from "./puzzle-setup";
+import { gridLabel } from "./puzzle-setup";
 import {
   boardHeight,
   boardWidth,
@@ -28,10 +29,21 @@ export function seededTable(
   const grid = findGrid(attempt.grid)!;
   const cut = createCut(grid, attempt);
   const loose = attempt.order.filter((piece) => !placed.has(piece));
-  const shelf = loose.slice(0, 8);
+  const scatter = grid.mode === "Playroom";
+  const shelf = loose.slice(0, shelfCapacity);
+  const waiting = loose.length - shelf.length;
+  // Cut edges extend by at most 24% of the shorter cell dimension.
+  // Leave room on both sides for those tabs and the canvas outline.
+  const padding = Math.ceil(
+    Math.min(boardWidth / grid.columns, boardHeight / grid.rows) * 0.24 + 2,
+  );
+  const pieceWidth = Math.ceil(boardWidth / grid.columns) + 2 * padding;
+  const pieceHeight = Math.ceil(boardHeight / grid.rows) + 2 * padding;
+  const columns = Math.ceil(grid.count / 4);
+  const shelfMembers = new Set(shelf);
   const position = (piece: number) =>
     `Row ${Math.floor(piece / grid.columns) + 1}, column ${(piece % grid.columns) + 1}`;
-  const markup = `<section class="table seeded-table">
+  const markup = `<section class="table seeded-table${scatter ? " seeded-playroom" : ""}">
     ${header}
     <div class="seeded-play-area">
       <div class="seeded-board-frame">
@@ -41,10 +53,19 @@ export function seededTable(
         <p id="board-position" role="status"></p>
       </div>
       <section class="seeded-shelf" aria-label="Loose pieces">
-        <h2>Loose pieces</h2>
-        <p>Showing ${shelf.length} of ${countLabel(loose.length)} loose pieces</p>
         <div class="seeded-shelf-pieces">
-          ${shelf.map((piece) => `<button type="button" data-piece="${piece}" aria-label="${position(piece)} piece" aria-pressed="false"><canvas width="144" height="108" aria-hidden="true"></canvas></button>`).join("")}
+          ${(scatter ? attempt.order : shelf)
+            .map((piece) =>
+              placed.has(piece)
+                ? '<span class="scatter-only" aria-hidden="true"></span>'
+                : `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}" type="button" data-piece="${piece}" aria-label="${position(piece)} piece" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas></button>`,
+            )
+            .join("")}
+          ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(shelfCapacity - shelf.length)}
+        </div>
+        <div class="seeded-shelf-controls">
+          <p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>
+          ${scatter ? mixUpButton(loose.length) : ""}
         </div>
       </section>
     </div>
@@ -58,6 +79,10 @@ export function seededTable(
     root: HTMLElement,
     place: (piece: number, slot: number, keyboard: boolean) => void,
   ) {
+    const area = root.querySelector<HTMLElement>(".seeded-play-area")!;
+    area.style.setProperty("--piece-width", String(pieceWidth / boardWidth));
+    area.style.setProperty("--piece-height", String(pieceHeight / boardWidth));
+    area.style.setProperty("--scatter-columns", String(columns));
     const board = root.querySelector<HTMLButtonElement>(".seeded-board")!;
     const canvas = board.querySelector("canvas")!;
     const ctx = canvas.getContext("2d")!;
