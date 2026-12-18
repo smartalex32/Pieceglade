@@ -607,6 +607,17 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
   await touch("touchEnd");
   await expect(source).toHaveAttribute("aria-pressed", "false");
 
+  const palm = { ...other, radiusX: 22, radiusY: 22 };
+  await touch("touchStart", palm);
+  await touch("touchStart", palm, start);
+  await page.clock.runFor(150);
+  await expect(held).toBeVisible();
+  await touch("touchEnd");
+  await expect(held).toHaveCount(0);
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await expect(progress(page)).toHaveText("0 of 12 pieces placed");
+  await source.press("Escape");
+
   // Put the actual loose button under both sides of the exclusion boundary.
   await source.evaluate((button, left) => {
     button.style.transform = `translateX(${left - button.getBoundingClientRect().left}px)`;

@@ -60,6 +60,7 @@ export function bindTableGesture(
   },
 ) {
   let gesture: Gesture | undefined;
+  const touchContacts = new Set<number>();
 
   function pieceAt(target: Element, at: Point) {
     const direct = target.closest<HTMLButtonElement>("[data-piece]");
@@ -119,28 +120,32 @@ export function bindTableGesture(
 
   table.addEventListener("pointerdown", (event) => {
     const target = event.target as Element;
+    const touch = event.pointerType === "touch";
     if (gesture) {
       if (event.pointerId === gesture.id) return;
-      if (
-        gesture.touch &&
-        event.pointerType === "touch" &&
-        eligibleContact(event) &&
-        !gesture.proxy
-      )
-        cancel();
+      if (gesture.touch && touch && eligibleContact(event)) {
+        touchContacts.add(event.pointerId);
+        if (!gesture.proxy) cancel();
+      }
       // The fixed table has no camera. Additional contacts perform no table action.
       event.preventDefault();
       table.setPointerCapture(event.pointerId);
       return;
     }
-    if (!eligibleContact(event) || !event.isPrimary || board.disabled) return;
+    if (
+      !eligibleContact(event) ||
+      (touch ? touchContacts.size > 0 : !event.isPrimary) ||
+      board.disabled
+    )
+      return;
     const at = point(event);
     const onBoard = board.contains(target);
     const piece = onBoard ? undefined : pieceAt(target, at);
     if (!piece && !onBoard) return;
+    if (touch) touchContacts.add(event.pointerId);
     gesture = {
       id: event.pointerId,
-      touch: event.pointerType === "touch",
+      touch,
       start: at,
       last: at,
       piece,
@@ -167,23 +172,25 @@ export function bindTableGesture(
     if (gesture?.id === event.pointerId) update(gesture, event);
   });
   table.addEventListener("pointerup", (event) => {
+    touchContacts.delete(event.pointerId);
     const current = gesture;
     if (current?.id !== event.pointerId) return;
     update(current, event);
     cancel();
     if (current.piece) {
-      if (current.proxy) actions.drop(current.piece, carriedPoint(current));
-      else if (
+      const releasedOnPiece =
         distanceTo(current.last, current.piece.getBoundingClientRect()) <=
-        hitPadding
-      )
-        actions.select(current.piece);
+        hitPadding;
+      if (!current.moved && releasedOnPiece) actions.select(current.piece);
+      else if (current.proxy)
+        actions.drop(current.piece, carriedPoint(current));
     } else if (!current.moved) {
       actions.tap(current.last);
     }
   });
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
     table.addEventListener(type, (event) => {
+      touchContacts.delete(event.pointerId);
       if (gesture?.id === event.pointerId) cancel();
     });
   }
