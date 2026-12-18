@@ -38,6 +38,7 @@ async function switchTo(page: Page, name: string) {
 test("searches local metadata, combines filters, and recovers from no matches", async ({
   page,
   context,
+  baseURL,
 }, info) => {
   const requests: object[] = [];
   context.on("request", (request) =>
@@ -163,7 +164,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
     requests.every(
       (request) =>
         "url" in request &&
-        new URL(String(request.url)).origin === "http://127.0.0.1:4173",
+        new URL(String(request.url)).origin === new URL(baseURL!).origin,
     ),
   ).toBe(true);
   await info.attach("online-requests", {

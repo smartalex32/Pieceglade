@@ -13,3 +13,9 @@ For this four-piece path, verify an actual Chromium process kill during a held p
 Issue #8 keeps the existing Guest key and save format. Named players own independent table records keyed by a stable profile ID. The roster and last selected player share the same IndexedDB store, so profile limits and unique names are checked inside the write transaction. Keeping Guest moves the whole record, including the earlier copy, and advances the revision of the empty Guest record in that transaction. Older tabs cannot write progress back into the emptied Guest slot. Selection is local to each open tab, and the last successful choice is used on reopen.
 
 Issue #9 stores appearance preferences on the profile and Guest appearance in the roster. Appearance supplies the mascot and reward defaults. Explicit choices persist across appearance changes. Optional age suggests a starting appearance and help preferences. Editing these fields updates only the roster, and the existing four-piece table still uses its fixed rules.
+
+## Multiple attempts per player
+
+[Issue #15](https://github.com/smartalex32/Pieceglade/issues/15) keeps the active table key and adds a sibling archive key for each player in the same schema-1 store. Each archived attempt keeps its current and earlier snapshots. Timestamps belong to the surrounding record, outside the engine-specific checksums. Moves write only the active key. Starting another board or resuming an archived board moves the pairs in one revision-checked transaction. Keeping Guest transfers both keys in the profile transaction. An unreadable archive blocks changes to that archive and leaves valid active progress writable.
+
+Home reads records without migrating them. An unfinished board moves to Paused after 90 full days without activity. Explicit resume updates its last activity even when the player leaves without a placement. Legacy boards with unknown activity remain visible.
