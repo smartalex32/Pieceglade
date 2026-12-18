@@ -180,6 +180,24 @@ export function libraryResults(
   `;
 }
 
+let thumbnailBatch: Map<string, Promise<string | null>> | undefined;
+
+function allSearchThumbnails() {
+  // A search or saved favourite must never determine which assets are fetched.
+  return (thumbnailBatch ??= new Map(
+    collections
+      .flatMap((world) => world.pictures)
+      .filter((art) => art.id !== starter.id)
+      .map((art) => [
+        art.id,
+        fetch(art.thumb)
+          .then((response) => (response.ok ? response.blob() : null))
+          .then((blob) => (blob ? URL.createObjectURL(blob) : null))
+          .catch(() => null),
+      ]),
+  ));
+}
+
 function card(
   art: Artwork,
   attempt: TableAttempt | null,
@@ -191,12 +209,16 @@ function card(
   const { description, artist, place } = pictureMetadata[art.id] ?? {};
   const progress = attempt?.artwork === art.id ? attempt : null;
   const done = progress?.placed.length === pieces.length;
+  const thumbnail =
+    world && art.id !== starter.id
+      ? `<img class="library-image" data-search-thumbnail="${art.id}" alt="${art.title}" width="1200" height="900" draggable="false">`
+      : pictureImage(art, "library-image", true);
   const label = done
     ? `See finished puzzle: ${art.title}`
     : `${progress ? "Continue" : "Play"} ${art.title}`;
   return `<div class="library-card">
     <button type="button" data-picture="${art.id}" aria-label="${label}" aria-describedby="picture-status-${art.id}" ${disabled || !available ? "disabled" : ""}>
-      <span class="card-art">${available ? pictureImage(art, "library-image", true) : '<span class="offline-art">Needs connection</span>'}
+      <span class="card-art">${available ? thumbnail : '<span class="offline-art">Needs connection</span>'}
         ${done ? '<span class="done-mark" aria-hidden="true">✓</span>' : ""}
       </span>
       <strong>${art.title}</strong>
@@ -209,26 +231,37 @@ function card(
   </div>`;
 }
 
-export function watchThumbnails(section: HTMLElement, feedback: HTMLElement) {
+export function watchThumbnails(
+  section: HTMLElement,
+  feedback: HTMLElement,
+  filtering: boolean,
+) {
+  const batch = filtering && navigator.onLine ? allSearchThumbnails() : null;
   const thumbs = Array.from(
     section.querySelectorAll<HTMLImageElement>(".library-image"),
   );
+  const pending = new Set(thumbs);
   const timer = window.setTimeout(() => {
-    if (
-      section.isConnected &&
-      thumbs.some((img) => !img.complete) &&
-      !feedback.textContent
-    )
+    if (section.isConnected && pending.size > 0 && !feedback.textContent)
       feedback.textContent =
         "Still loading pictures. You can choose another collection while you wait.";
   }, 400);
   void Promise.all(
     thumbs.map(async (img) => {
       try {
+        const id = img.dataset.searchThumbnail;
+        if (id) {
+          const src = await batch?.get(id);
+          if (!section.isConnected) return;
+          if (!src) throw new Error("Thumbnail unavailable");
+          img.src = src;
+        }
         await img.decode();
         img.classList.add("image-ready");
       } catch {
-        img.parentElement!.classList.add("preview-unavailable");
+        img.parentElement?.classList.add("preview-unavailable");
+      } finally {
+        pending.delete(img);
       }
     }),
   ).then(() => {

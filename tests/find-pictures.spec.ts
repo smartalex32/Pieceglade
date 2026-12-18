@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import pictureLists from "../src/picture-lists";
 
 const pictures = (page: Page) =>
   page
@@ -53,6 +54,28 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   await page.getByRole("dialog").getByText("Classic", { exact: true }).click();
   await page.getByRole("button", { name: "Save preferences" }).click();
   await pictures(page).click();
+  // Cotopaxi is not a cover. A cold, matching query must load the same
+  // public thumbnail set as any search or Favourites view.
+  await query(page).fill("cotopaxi");
+  const thumbnails = Object.values(pictureLists)
+    .flat()
+    .map(([id]) => id)
+    .filter((id) => id !== "dino-valley-1")
+    .map((id) => `/pictures/${id}-thumb.webp`)
+    .sort();
+  const thumbnailRequests = () =>
+    requests
+      .flatMap((request) =>
+        "url" in request ? [new URL(String(request.url)).pathname] : [],
+      )
+      .filter((path) => path.startsWith("/pictures/"));
+  await expect
+    .poll(() => [...new Set(thumbnailRequests())].sort())
+    .toEqual(thumbnails);
+  await expect(
+    page.locator('[data-search-thumbnail="cotopaxi-1"]'),
+  ).toHaveClass(/image-ready/);
+  const warmThumbnailCount = thumbnailRequests().length;
   for (const [term, title] of [
     ["Cosmic Cliffs", "Cosmic Cliffs"],
     ["fine art", "La Grande Jatte"],
@@ -85,6 +108,10 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   );
   await filter(page).check();
   await expect(titles).toHaveText(["Venetian Palace"]);
+  await expect(
+    page.locator('[data-search-thumbnail="venice-palace-1"]'),
+  ).toHaveClass(/image-ready/);
+  expect(thumbnailRequests()).toHaveLength(warmThumbnailCount);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({
     path: info.outputPath("classic-filtered.png"),
@@ -136,7 +163,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
     requests.every(
       (request) =>
         "url" in request &&
-        String(request.url).startsWith("http://127.0.0.1:4173/"),
+        new URL(String(request.url)).origin === "http://127.0.0.1:4173",
     ),
   ).toBe(true);
   await info.attach("online-requests", {
@@ -283,6 +310,21 @@ test("favouriting on finish updates another tab, with status based on the curren
     fullPage: true,
   });
   await pictures(page).click();
+  const otherPlay = other.getByRole("button", { name: "Continue Dino Valley" });
+  await otherPlay.focus();
+  const beforeUpdate = await otherPlay.elementHandle();
+  await heart(page, "Fern Creek").click();
+  await expect(heart(page, "Fern Creek")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await other.waitForFunction((button) => !button.isConnected, beforeUpdate);
+  await expect(otherPlay).toBeFocused();
+  await heart(page, "Fern Creek").click();
+  await expect(heart(page, "Fern Creek")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   await page.getByLabel("Status", { exact: true }).selectOption("done");
   await filter(page).check();
   await expect(
@@ -295,4 +337,28 @@ test("favouriting on finish updates another tab, with status based on the curren
   await expect(
     other.getByRole("heading", { name: "No favourites yet" }),
   ).toBeVisible();
+});
+
+test("a failed favourite write leaves the heart unchanged and shows an error", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "favourites:guest") {
+        throw new DOMException("Storage full", "QuotaExceededError");
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await page.goto("/");
+  await pictures(page).click();
+  await heart(page).click();
+  await expect(
+    page.getByRole("status", { name: "Favourites status" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Couldn’t save this favourite. Try again."),
+  ).toBeVisible();
+  await expect(heart(page)).toHaveAttribute("aria-pressed", "false");
 });

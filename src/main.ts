@@ -75,6 +75,11 @@ const favouriteMessage = document.createElement("p");
 favouriteMessage.className = "visually-hidden";
 favouriteMessage.setAttribute("role", "status");
 favouriteMessage.setAttribute("aria-label", "Favourites status");
+function announceFavourite(message: string, visible = false) {
+  favouriteMessage.classList.toggle("visually-hidden", !visible);
+  favouriteMessage.classList.toggle("favourites-error", visible);
+  favouriteMessage.textContent = message;
+}
 let pictureRequest = 0;
 const look = () =>
   activePlayer ? (activePlayer.look ?? defaultLook) : guestLook;
@@ -327,7 +332,7 @@ function renderLibraryResults() {
   const count = results.querySelector(".results-count")?.textContent ?? "";
   if (liveCount.textContent !== count) liveCount.textContent = count;
   const feedback = app.querySelector<HTMLElement>(".picture-feedback")!;
-  watchThumbnails(html, feedback);
+  watchThumbnails(html, feedback, hasFilters(filters));
   app
     .querySelectorAll<HTMLButtonElement>(".collection-picker [data-collection]")
     .forEach((button) => {
@@ -460,17 +465,21 @@ async function refreshFavourites() {
       filters.favourites &&
       app.querySelector(".library-results")
     ) {
-      const focused = document.activeElement?.closest(".library-card");
-      const focusedHeart =
-        focused?.querySelector<HTMLButtonElement>("[data-favourite]")?.dataset
-          .favourite;
+      const active = document.activeElement;
+      const focused = active?.closest(".library-card");
+      const control = active?.getAttribute("data-picture")
+        ? "data-picture"
+        : "data-favourite";
+      const artwork = active?.getAttribute(control);
       renderLibraryResults();
       if (focused) {
-        const replacement = app.querySelector<HTMLButtonElement>(
-          `[data-favourite="${focusedHeart}"]`,
-        );
+        const replacement =
+          artwork &&
+          app.querySelector<HTMLElement>(
+            `[${control}="${artwork}"]:not(:disabled)`,
+          );
         (
-          replacement ?? app.querySelector<HTMLElement>("#collection-title")
+          replacement || app.querySelector<HTMLElement>("#collection-title")
         )?.focus({ preventScroll: true });
       }
     }
@@ -484,8 +493,7 @@ async function refreshFavourites() {
     }
   } catch {
     if (id === playerId() && read === favouriteRead)
-      favouriteMessage.textContent =
-        "Couldn’t open saved favourites. Try again.";
+      announceFavourite("Couldn’t open saved favourites. Try again.", true);
   }
 }
 
@@ -503,20 +511,22 @@ app.addEventListener("click", async (event) => {
   if (favouriteWrites.has(key)) return;
   favouriteWrites.add(key);
   button.setAttribute("aria-disabled", "true");
-  favouriteMessage.textContent = "";
+  announceFavourite("");
   const pressed = button.getAttribute("aria-pressed") !== "true";
   try {
     await saveFavourite(id, art.id, pressed);
     favouriteChannel.postMessage(id);
     if (id === playerId()) {
-      favouriteMessage.textContent = pressed
-        ? `${art.title} added to favourites.`
-        : `${art.title} removed from favourites.`;
+      announceFavourite(
+        pressed
+          ? `${art.title} added to favourites.`
+          : `${art.title} removed from favourites.`,
+      );
       await refreshFavourites();
     }
   } catch {
     if (id === playerId())
-      favouriteMessage.textContent = "Couldn’t save this favourite. Try again.";
+      announceFavourite("Couldn’t save this favourite. Try again.", true);
   } finally {
     favouriteWrites.delete(key);
     button.removeAttribute("aria-disabled");
@@ -1115,7 +1125,7 @@ function returnHomeAfterSwitch() {
   collection = collections[0];
   filters = { ...defaultFilters };
   favourites = new Set();
-  favouriteMessage.textContent = "";
+  announceFavourite("");
   void refreshFavourites();
   welcome();
   app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
