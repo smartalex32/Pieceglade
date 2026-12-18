@@ -74,7 +74,10 @@ test.beforeEach(async () => {
 });
 
 test.afterEach(async () => {
-  await new Promise<void>((done) => server.close(() => done()));
+  await new Promise<void>((done) => {
+    server.close(() => done());
+    server.closeAllConnections();
+  });
 });
 
 async function records(page: Page, writes: Record<string, unknown> = {}) {
