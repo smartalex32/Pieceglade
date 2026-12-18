@@ -203,6 +203,7 @@ async function persist(next: TableAttempt | null, pinRevision?: number) {
     controls.forEach((button) => {
       button.disabled = false;
     });
+    window.setTimeout(reconcileLibraryAvailability, 0);
   }
 }
 
@@ -1216,7 +1217,12 @@ function refreshLibraryAvailability() {
 function refreshDownloadsUI() {
   const panel = app.querySelector<HTMLElement>(".offline-collections");
   if (panel) renderDownloads(panel);
+  reconcileLibraryAvailability();
+}
+
+function reconcileLibraryAvailability() {
   refreshLibraryAvailability();
+  refreshDownloadedPictures();
 }
 
 window.addEventListener("online", refreshDownloadsUI);
@@ -1225,12 +1231,19 @@ window.addEventListener("offline-collections-change", () => {
   const panel = app.querySelector<HTMLElement>(".offline-collections");
   if (panel) renderDownloads(panel);
 });
-window.addEventListener("offline-pictures-change", () => {
+let downloadedPicturesChanged = false;
+
+function refreshDownloadedPictures() {
+  if (
+    !downloadedPicturesChanged ||
+    saving ||
+    document.querySelector("dialog[open]")
+  )
+    return;
+  downloadedPicturesChanged = false;
   if (
     app.querySelector(".library") &&
-    (!navigator.onLine || filters.downloaded) &&
-    !saving &&
-    !document.querySelector("dialog[open]")
+    (!navigator.onLine || filters.downloaded)
   ) {
     const focused = document.activeElement;
     const results = app.querySelector(".library-results");
@@ -1262,10 +1275,15 @@ window.addEventListener("offline-pictures-change", () => {
       });
     }
   }
+}
+
+window.addEventListener("offline-pictures-change", () => {
+  downloadedPicturesChanged = true;
+  refreshDownloadedPictures();
 });
 document.addEventListener(
   "close",
-  () => window.setTimeout(refreshLibraryAvailability, 0),
+  () => window.setTimeout(reconcileLibraryAvailability, 0),
   true,
 );
 

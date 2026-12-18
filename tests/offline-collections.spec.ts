@@ -232,6 +232,79 @@ test("progress survives interruption and retry, and another tab can remove a run
   }
 });
 
+test("a successful retry in another tab clears the previous download error", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "One cross-tab retry check");
+  const picture = "**/pictures/pillars-of-creation-1.webp";
+  await context.route(picture, (route) =>
+    route.request().serviceWorker() ? route.abort() : route.continue(),
+  );
+  await page.goto("/");
+  await manage(page);
+  await download(page).click();
+  await expect(space(page).getByRole("alert")).toContainText(
+    "Download did not finish",
+  );
+  await context.unroute(picture);
+
+  const second = await context.newPage();
+  await second.goto("/");
+  await manage(second);
+  await space(second)
+    .getByRole("button", { name: "Retry download Space" })
+    .click();
+  await expect(space(page)).toContainText("On this device");
+  await expect(space(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("closing a replacement prompt reconciles a collection removed in another tab", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "One cross-tab dialog check");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await manage(page);
+  await download(page).click();
+  await expect(remove(page)).toBeEnabled();
+  await page.getByRole("button", { name: "Back to pictures" }).click();
+  await page.getByRole("checkbox", { name: "Downloaded" }).check();
+  await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "Start a different picture?",
+  });
+  await expect(dialog).toBeVisible();
+
+  await page.evaluate(() => {
+    window.addEventListener(
+      "offline-pictures-change",
+      () => {
+        document.documentElement.dataset.cacheChanged = "true";
+      },
+      { once: true },
+    );
+  });
+  const second = await context.newPage();
+  await second.goto("/");
+  await manage(second);
+  await remove(second).click();
+  await expect(download(second)).toBeEnabled();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-cache-changed",
+    "true",
+  );
+  await dialog.getByRole("button", { name: "Keep current table" }).click();
+  await expect(
+    page.getByRole("button", { name: "Play Cosmic Cliffs" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Continue Dino Valley" }),
+  ).toBeVisible();
+});
+
 test("a shell upgrade retains downloaded art and detects an evicted entry", async ({
   context,
   page,

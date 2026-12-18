@@ -18,7 +18,7 @@ const artworkCollections = new Map(
 let rows: Status | null = null;
 let checking: Promise<void> | undefined;
 let checkAgain = false;
-const errors = new Map<string, string>();
+const errors = new Map<string, "download" | "remove">();
 
 export function isDownloaded(art: Artwork) {
   return (
@@ -100,12 +100,7 @@ export async function changeDownload(
 ) {
   errors.delete(id);
   if ((await workerRequest(action, id)) !== true) {
-    errors.set(
-      id,
-      action === "download"
-        ? "Download did not finish. Check your connection or free up space, then try again."
-        : "Couldn’t remove this download. Try again.",
-    );
+    errors.set(id, action);
   }
   await refreshCollections();
   update();
@@ -148,7 +143,17 @@ export function renderDownloads(panel: HTMLElement) {
         : "Download incomplete · Needs a connection",
       empty: online ? "Not downloaded" : "Needs a connection",
     }[state];
+    const failedAction = errors.get(id);
+    if (
+      (failedAction === "download" && state === "ready") ||
+      (failedAction === "remove" && rows && state === "empty")
+    )
+      errors.delete(id);
     const error = errors.get(id);
+    const errorText =
+      error === "download"
+        ? "Download did not finish. Check your connection or free up space, then try again."
+        : "Couldn’t remove this download. Try again.";
     const remove =
       state === "ready" || state === "incomplete" || state === "downloading";
     const download =
@@ -170,7 +175,7 @@ export function renderDownloads(panel: HTMLElement) {
         <strong>${title}</strong>
         <small role="status">${label} · ${sizeText(__COLLECTION_SIZES__[id])}</small>
         ${id === "dinosaurs" ? "<small>Dino Valley is built in. Size covers the extra pictures.</small>" : ""}
-        ${error ? `<small role="alert">${error}</small>` : ""}
+        ${error ? `<small role="alert">${errorText}</small>` : ""}
       </div>
       <div class="offline-collection-actions">
         ${state === "downloading" ? `<progress aria-label="Downloading ${title}" value="${Math.min(percent, 99)}" max="100"></progress>` : ""}
