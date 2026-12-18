@@ -1,0 +1,140 @@
+import { ageBands, avatars, profileLimit, type Profile } from "./guest-save";
+
+const avatarIcons = ["🦕", "🚀", "🐰", "🦊", "🐢", "🦋"];
+
+function avatar(name: Profile["avatar"]) {
+  const index = avatars.indexOf(name);
+  return `<span class="player-avatar avatar-${index}" aria-hidden="true">${avatarIcons[index]}</span>`;
+}
+
+export function playerPicker(
+  profiles: Profile[],
+  active: string | null,
+  actions: {
+    select: (id: string | null) => Promise<void>;
+    create: (profile: Omit<Profile, "id">, keepGuest: boolean) => Promise<void>;
+  },
+  keepGuest: boolean,
+) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "player-dialog";
+  dialog.setAttribute("aria-labelledby", "player-dialog-title");
+  dialog.addEventListener("close", () => dialog.remove());
+  let pending = false;
+  dialog.addEventListener("cancel", (event) => {
+    if (pending) event.preventDefault();
+  });
+
+  async function run(action: () => Promise<void>, message: string) {
+    if (pending) return;
+    pending = true;
+    const activeControl = document.activeElement;
+    const controls = Array.from(
+      dialog.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
+        "button:enabled, input:enabled",
+      ),
+    );
+    controls.forEach((control) => (control.disabled = true));
+    const feedback = dialog.querySelector<HTMLElement>(".player-feedback")!;
+    feedback.textContent = message;
+    try {
+      await action();
+      if (dialog.open) dialog.close();
+    } catch (error) {
+      controls.forEach((control) => (control.disabled = false));
+      feedback.textContent =
+        error instanceof Error ? error.message : "Try again.";
+      if (
+        activeControl instanceof HTMLElement &&
+        dialog.contains(activeControl)
+      )
+        activeControl.focus();
+    } finally {
+      pending = false;
+    }
+  }
+
+  function list() {
+    dialog.innerHTML = `
+      <h2 id="player-dialog-title">Who’s playing?</h2>
+      <div class="player-list"></div>
+      <div class="player-actions">
+        <button class="secondary add-player" ${profiles.length >= profileLimit ? "disabled" : ""}>Add a player</button>
+        <button class="secondary close-players">Close</button>
+      </div>
+      ${profiles.length >= profileLimit ? '<p class="player-limit">All eight player profiles are in use.</p>' : ""}
+      <p class="player-feedback" role="status"></p>
+      <p class="player-privacy">Profiles organise puzzles and progress. Anyone using this device can open any profile. Profiles have no lock.</p>`;
+    const cards = dialog.querySelector(".player-list")!;
+    for (const player of [...profiles, null]) {
+      const isCurrent = (player?.id ?? null) === active;
+      const button = document.createElement("button");
+      button.className = player ? "player-card" : "player-card guest-card";
+      if (isCurrent) button.setAttribute("aria-current", "true");
+      button.innerHTML = `${player ? avatar(player.avatar) : '<span class="player-avatar" aria-hidden="true">▷</span>'}
+        <strong></strong><small>${isCurrent ? "Current player" : player ? "" : "Play without a profile"}</small>`;
+      button.querySelector("strong")!.textContent = player?.name ?? "Guest";
+      button.addEventListener("click", () => {
+        if (isCurrent) dialog.close();
+        else
+          void run(
+            () => actions.select(player?.id ?? null),
+            "Switching player…",
+          );
+      });
+      cards.append(button);
+    }
+    dialog
+      .querySelector(".add-player")!
+      .addEventListener("click", () => form(false));
+    dialog
+      .querySelector(".close-players")!
+      .addEventListener("click", () => dialog.close());
+    dialog
+      .querySelector<HTMLButtonElement>(".player-card")!
+      .focus({ preventScroll: true });
+  }
+
+  function form(converting: boolean) {
+    dialog.innerHTML = `
+      <h2 id="player-dialog-title">${converting ? "Keep Guest as a profile" : "New player"}</h2>
+      ${converting ? "<p>Your Guest table and its recovery copy will move to this player.</p>" : ""}
+      <form class="player-form">
+        <label for="player-name">Name</label>
+        <input id="player-name" name="name" maxlength="40" required autocomplete="off" />
+        <fieldset><legend>Picture</legend><div class="avatar-options">
+          ${avatars.map((name, index) => `<label><input type="radio" name="avatar" value="${name}" aria-label="${name}" ${index === 0 ? "checked" : ""} />${avatar(name)}</label>`).join("")}
+        </div></fieldset>
+        <fieldset><legend>How old? <span>Optional</span></legend><div class="age-options">
+          ${[...ageBands, "Skip"].map((age) => `<label><input type="radio" name="age" value="${age === "Skip" ? "" : age}" ${age === "Skip" ? "checked" : ""} /><span>${age}</span></label>`).join("")}
+        </div></fieldset>
+        <p class="player-feedback" id="player-form-status" role="status"></p>
+        <div class="player-actions">
+          <button type="button" class="secondary cancel-player">Cancel</button>
+          <button type="submit" class="primary">${converting ? "Keep Guest table" : "Create player"}</button>
+        </div>
+      </form>`;
+    const nameInput = dialog.querySelector<HTMLInputElement>("#player-name")!;
+    nameInput.setAttribute("aria-describedby", "player-form-status");
+    dialog.querySelector(".cancel-player")!.addEventListener("click", () => {
+      if (converting) dialog.close();
+      else list();
+    });
+    dialog.querySelector("form")!.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget as HTMLFormElement);
+      const profile = {
+        name: nameInput.value,
+        avatar: fields.get("avatar") as Profile["avatar"],
+        age: (fields.get("age") || undefined) as Profile["age"],
+      };
+      void run(() => actions.create(profile, converting), "Saving player…");
+    });
+    nameInput.focus();
+  }
+
+  document.body.append(dialog);
+  dialog.showModal();
+  if (keepGuest && profiles.length < profileLimit) form(true);
+  else list();
+}

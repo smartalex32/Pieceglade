@@ -7,3 +7,7 @@ Store one versioned Guest table record. Each successful placement writes the com
 Compare the revision inside each write transaction. A tab with a stale revision can keep its in-memory table and must reload to write again. An explicit clear replaces both snapshots with an empty record and advances the revision so older tabs cannot restore a cleared table. A successful replay gets a new attempt ID and shelf order. Reopen explains the last saved move and allows restoring the earlier copy with confirmation, keeping the replaced snapshot recoverable. A finished attempt remains available as an artwork reveal.
 
 For this four-piece path, verify an actual Chromium process kill during a held piece after an acknowledged placement. Wider crash recovery and physical Safari retention have separate acceptance criteria.
+
+## Local profiles
+
+Issue #8 keeps the existing Guest key and save format. Named players own independent table records keyed by a stable profile ID. The roster and last selected player share the same IndexedDB store, so profile limits and unique names are checked inside the write transaction. Keeping Guest moves the whole record, including the earlier copy, and advances the revision of the empty Guest record in that transaction. Older tabs cannot write progress back into the emptied Guest slot. Selection is local to each open tab, and the last successful choice is used on reopen.
