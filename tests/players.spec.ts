@@ -321,3 +321,44 @@ test("a player can reopen even when their table record cannot be read", async ({
     "Switch player, current player Guest",
   );
 });
+
+test("keeping Guest never creates an empty profile when a retry finds a conflict", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await place(page, "Top left", 1);
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.getByRole("button", { name: "Continue Guest table" }).click();
+
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "table") {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("Test write failure", "QuotaExceededError");
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await place(page, "Top right", 2);
+  await place(other, "Bottom left", 2);
+  await page.getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
+  await namePlayer(page, "Mia", "Keep Guest table");
+  await expect(picker(page).getByRole("status")).toContainText(
+    "changed in another tab",
+  );
+  await page.reload();
+  await switchButton(page).click();
+  await expect(
+    picker(page).getByRole("button", { name: /^Mia\b/ }),
+  ).toHaveCount(0);
+  await picker(page).getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(
+    page.getByRole("button", { name: "Bottom left space" }),
+  ).toBeDisabled();
+});
