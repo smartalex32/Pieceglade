@@ -142,16 +142,43 @@ export function paintPiece(
   cut: SeededCut,
   image: HTMLImageElement,
   piece: number,
+  rotation = 0,
 ) {
   const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  paintPieceAt(
+    ctx,
+    cut,
+    image,
+    piece,
+    canvas.width / 2,
+    canvas.height / 2,
+    rotation,
+  );
+}
+
+export function paintPieceAt(
+  ctx: CanvasRenderingContext2D,
+  cut: SeededCut,
+  image: HTMLImageElement,
+  piece: number,
+  x: number,
+  y: number,
+  rotation: number,
+  selected = false,
+  path = pieceOutline(cut, piece),
+) {
   const { left, top, right, bottom } = pieceBounds(cut, piece);
   ctx.save();
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.translate(-(left + right) / (2 * units), -(top + bottom) / (2 * units));
-  const path = pieceOutline(cut, piece);
+  ctx.translate(x, y);
+  ctx.rotate((rotation * Math.PI) / 2);
+  ctx.translate(
+    -Math.floor((left + right) / 2) / units,
+    -Math.floor((top + bottom) / 2) / units,
+  );
   fillPiece(ctx, image, path);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "#283048";
+  ctx.lineWidth = selected ? 5 : 3;
+  ctx.strokeStyle = selected ? "#0c6056" : "#283048";
   ctx.stroke(path);
   ctx.restore();
 }

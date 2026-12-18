@@ -115,6 +115,15 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
     );
   }
 
+  function* memberPositions(group: PieceGroup) {
+    for (const member of group.members) {
+      yield [
+        member,
+        add(group.position, offset(group.members[0], member, group.rotation)),
+      ] as const;
+    }
+  }
+
   function validPosition(group: PieceGroup) {
     return group.members.every((member) =>
       isPoint(
@@ -326,6 +335,7 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
     neighbours,
     singleton,
     memberPosition,
+    memberPositions,
     move,
     turn,
     join,
