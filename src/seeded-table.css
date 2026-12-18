@@ -1,0 +1,63 @@
+.seeded-play-area {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  width: min(100%, 74rem);
+  gap: clamp(1rem, 3vw, 2rem);
+  margin-inline: auto;
+}
+.seeded-board {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0.35rem;
+  outline: 5px solid #ded2b6;
+  background: #f9f4e7;
+  touch-action: manipulation;
+}
+.seeded-board canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+.seeded-board-frame p {
+  min-height: 1.5em;
+  margin: 0.6rem 0 0;
+}
+.seeded-shelf {
+  border-radius: 1rem;
+  padding: 0.75rem;
+  background: #f9f4e7;
+}
+.seeded-shelf h2,
+.seeded-shelf p {
+  margin: 0 0 0.5rem;
+}
+.seeded-shelf-pieces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
+  gap: 0.75rem;
+}
+.seeded-shelf-pieces button {
+  padding: 0.15rem;
+  min-height: 3.5rem;
+  border: 2px solid #d4c7ae;
+  border-radius: 0.75rem;
+  background: #fffaf1;
+}
+.seeded-shelf-pieces button[aria-pressed="true"] {
+  border-color: #147268;
+  background: #d4ebdf;
+}
+.seeded-shelf-pieces canvas {
+  display: block;
+  width: 100%;
+  max-height: min(5.5rem, 112px);
+  object-fit: contain;
+}
+@media (max-width: 42em) {
+  .seeded-play-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

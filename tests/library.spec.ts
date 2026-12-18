@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import pictures from "../src/picture-lists";
 import { readdir } from "node:fs/promises";
+import { placeSeeded, playSetup } from "./seeded-helpers";
 
 const collection = (page: Page, name: RegExp) =>
   page
@@ -73,14 +74,10 @@ test("a chosen picture stays with the board through resume, finish and replay", 
   });
   await collection(page, /^Dinosaurs/).click();
   await page.getByRole("button", { name: "Play Fern Creek" }).click();
+  await playSetup(page);
   await expect(page.getByRole("heading", { name: "Fern Creek" })).toBeVisible();
-  await expect(page.locator(".ghost image")).toHaveAttribute("href", fern);
-  await expect(page.locator(".piece image").first()).toHaveAttribute(
-    "href",
-    fern,
-  );
-  await page.getByRole("button", { name: "Top left piece" }).press("Enter");
-  await page.getByRole("button", { name: "Top left space" }).press("Enter");
+  await expect(page.locator(".seeded-board canvas")).toBeVisible();
+  await placeSeeded(page, 0);
   await expect(
     page.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
@@ -102,17 +99,11 @@ test("a chosen picture stays with the board through resume, finish and replay", 
     page.getByRole("button", { name: "Continue Fern Creek" }),
   ).toContainText("1 of 4 pieces placed");
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await playSetup(page);
   await page.getByRole("button", { name: "Keep current table" }).click();
   await page.getByRole("button", { name: "Continue Fern Creek" }).click();
-  await expect(page.locator("#placed-0")).toHaveCount(1);
-
-  for (const name of ["Top right", "Bottom left", "Bottom right"]) {
-    await page.getByRole("button", { name: `${name} piece` }).press("Enter");
-    await page.getByRole("button", { name: `${name} space` }).press("Enter");
-    await expect(
-      page.getByRole("button", { name: `${name} piece` }),
-    ).toHaveCount(0);
-  }
+  await expect(page.locator('[data-piece="0"]')).toHaveCount(0);
+  for (const piece of [1, 2, 3]) await placeSeeded(page, piece);
   await expect(page.getByRole("img", { name: "Fern Creek" })).toHaveAttribute(
     "src",
     fern,
@@ -128,7 +119,7 @@ test("a chosen picture stays with the board through resume, finish and replay", 
     .getByRole("button", { name: "See finished puzzle: Fern Creek" })
     .click();
   await page.getByRole("button", { name: "Again", exact: true }).click();
-  await expect(page.locator(".ghost image")).toHaveAttribute("href", fern);
+  await expect(page.locator(".seeded-board canvas")).toBeVisible();
   await expect(
     page.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("0 of 4 pieces placed");
@@ -163,6 +154,7 @@ test("Surprise me stays in the selected collection in Adventure and Classic", as
       fullPage: true,
     });
     await page.getByRole("button", { name: "Surprise me" }).click();
+    await playSetup(page);
     if (appearance === "Classic")
       await page.getByRole("button", { name: "Start new picture" }).click();
     await expect(page.locator(".table h1")).toHaveText(
@@ -170,10 +162,8 @@ test("Surprise me stays in the selected collection in Adventure and Classic", as
     );
     const playedTitle = await page.locator(".table h1").textContent();
     const id = world.find(([, title]) => title === playedTitle)?.[0];
-    await expect(page.locator(".ghost image")).toHaveAttribute(
-      "href",
-      `/pictures/${id}.webp`,
-    );
+    await expect(page.locator(".seeded-board canvas")).toBeVisible();
+    expect(id).toBeDefined();
     await page.getByRole("button", { name: "Home", exact: true }).click();
   }
 });
@@ -274,6 +264,7 @@ test.describe("when picture selections overlap", () => {
     await page.goto("/");
     await picturesNav(page).click();
     await page.getByRole("button", { name: "Play Cliff Flight" }).click();
+    await playSetup(page);
     await expect(
       page.getByRole("heading", { name: "Cliff Flight" }),
     ).toBeVisible();
@@ -295,6 +286,7 @@ test.describe("when picture selections overlap", () => {
     );
     try {
       await page.getByRole("button", { name: "Play Dino Valley" }).click();
+      await playSetup(page);
       const confirm = page.getByRole("dialog", {
         name: "Start a different picture?",
       });
@@ -304,6 +296,7 @@ test.describe("when picture selections overlap", () => {
       await finished;
       await expect(confirm).toBeHidden();
       await page.getByRole("button", { name: "Play Dino Valley" }).click();
+      await playSetup(page);
       await confirm.getByRole("button", { name: "Start new picture" }).click();
       await expect(
         page.getByRole("heading", { name: "Dino Valley" }),
@@ -324,6 +317,7 @@ test("the library reconciles connectivity once a prompt closes", async ({
   await picturesNav(page).click();
   await collection(page, /^Space/).click();
   await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
+  await playSetup(page);
   const confirm = page.getByRole("dialog", {
     name: "Start a different picture?",
   });
@@ -389,6 +383,7 @@ test("replacing a saved picture requires the configured Parent PIN", async ({
   const chooseFern = page.getByRole("button", { name: "Play Fern Creek" });
   const start = page.getByRole("button", { name: "Start new picture" });
   await chooseFern.click();
+  await playSetup(page);
   await start.click();
   await gate.getByLabel("Four-digit PIN").fill("9999");
   await gate.getByRole("button", { name: "Continue", exact: true }).click();
@@ -399,6 +394,7 @@ test("replacing a saved picture requires the configured Parent PIN", async ({
   ).toContainText("1 of 4 pieces placed");
 
   await chooseFern.click();
+  await playSetup(page);
   await start.click();
   await gate.getByLabel("Four-digit PIN").fill("4926");
   await gate.getByRole("button", { name: "Continue", exact: true }).click();

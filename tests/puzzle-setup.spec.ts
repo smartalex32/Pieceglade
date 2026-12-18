@@ -1,0 +1,287 @@
+import { expect, test, type Page } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
+import { gridPresets } from "../src/puzzle-grids";
+import { createCut, cutDigest } from "../src/seeded-cut";
+import { placeSeeded, playSetup } from "./seeded-helpers";
+
+const progress = (page: Page) =>
+  page.getByRole("status", { name: "Puzzle progress" });
+const board = (page: Page) =>
+  page.getByRole("button", { name: "Puzzle board", exact: true });
+
+async function openSetup(page: Page, title = "Fern Creek") {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page
+    .getByRole("button", { name: `Play ${title}`, exact: true })
+    .click();
+  await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+}
+
+async function tableRecord(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = db
+          .transaction("guest")
+          .objectStore("guest")
+          .get("table");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      });
+    } finally {
+      db.close();
+    }
+  }) as Promise<{
+    schema: number;
+    current: {
+      id: string;
+      grid: string;
+      seed: number;
+      artworkVersion: string;
+      engineVersion: 2;
+      placed: number[];
+      order: number[];
+    };
+  }>;
+}
+
+test("exact size picker fits each viewport and opens a 4,000-piece cut with eight loose pieces", async ({
+  page,
+}, info) => {
+  await openSetup(page);
+  const dialog = page.getByRole("dialog");
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: info.outputPath("quick-setup.png"),
+    scale: "css",
+  });
+  await dialog.getByText("More options", { exact: true }).click();
+  await expect(dialog.locator("details [data-grid]")).toHaveCount(20);
+  if (info.project.name === "desktop") {
+    for (const grid of gridPresets) {
+      await dialog.locator(`details [data-grid="${grid.id}"]`).click();
+      await expect(dialog.getByRole("status")).toContainText(
+        `${grid.columns} columns × ${grid.rows} rows`,
+      );
+    }
+  } else {
+    await dialog
+      .getByRole("button", { name: "4,000 pieces, 80 columns by 50 rows" })
+      .click();
+  }
+  await expect(dialog.getByRole("status")).toHaveText(
+    /4,000 pieces · 80 columns × 50 rows · \d+ × \d+ px at preview fit/,
+  );
+  await page.screenshot({
+    path: info.outputPath("exact-setup.png"),
+    scale: "css",
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await dialog
+    .getByRole("button", { name: "4,000 pieces, 80 columns by 50 rows" })
+    .scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: info.outputPath("exact-setup-200.png"),
+    scale: "css",
+  });
+  const previewDigest = await dialog
+    .locator(".setup-preview canvas")
+    .getAttribute("data-cut");
+  await dialog
+    .getByRole("button", { name: "Start puzzle · 4,000 pieces" })
+    .click();
+  await expect(board(page)).toBeEnabled();
+  await expect(progress(page)).toHaveText("0 of 4000 pieces placed");
+  const record = await tableRecord(page);
+  expect(record.schema).toBe(1);
+  expect(record.current.order).toHaveLength(4_000);
+  expect(new Set(record.current.order).size).toBe(4_000);
+  expect(record.current).toMatchObject({
+    artworkVersion: "fern-creek-1",
+    grid: "80x50",
+    engineVersion: 2,
+  });
+  const digest = cutDigest(createCut(gridPresets.at(-1)!, record.current));
+  expect(digest).toBe(previewDigest);
+  await expect(board(page)).toHaveAttribute("data-cut", digest);
+  await expect(page.locator("[data-piece]")).toHaveCount(8);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: info.outputPath("workshop-200.png"),
+    fullPage: true,
+    scale: "css",
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toHaveAttribute("data-cut", digest);
+  expect(
+    await page
+      .locator("[data-piece]")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => Number((button as HTMLElement).dataset.piece)),
+      ),
+  ).toEqual(record.current.order.slice(0, 8));
+});
+
+test("tap and keyboard placement persist, finish and replay the same cut locally", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const requests: { url: string; method: string }[] = [];
+  context.on("request", (request) =>
+    requests.push({ url: request.url(), method: request.method() }),
+  );
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  const original = (await tableRecord(page)).current;
+  const digest = cutDigest(createCut(gridPresets[1], original));
+  await page.locator('[data-piece="0"]').press("Enter");
+  await board(page).press("ArrowRight");
+  await board(page).press("Enter");
+  await expect(progress(page)).toHaveText("0 of 6 pieces placed");
+  await board(page).press("ArrowLeft");
+  await board(page).press("Enter");
+  await expect(progress(page)).toHaveText("1 of 6 pieces placed");
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toHaveAttribute("data-cut", digest);
+  await expect(progress(page)).toHaveText("1 of 6 pieces placed");
+  await expect(page.locator('[data-piece="0"]')).toHaveCount(0);
+  for (let piece = 1; piece < 6; piece++) await placeSeeded(page, piece, 3, 2);
+  await expect(page.getByText("Fern Creek · all 6 pieces")).toBeVisible();
+  await page.getByRole("button", { name: "Again", exact: true }).click();
+  await expect(board(page)).toHaveAttribute("data-cut", digest);
+  await expect(progress(page)).toHaveText("0 of 6 pieces placed");
+  const replay = (await tableRecord(page)).current;
+  expect(replay.id).not.toBe(original.id);
+  expect(replay.seed).toBe(original.seed);
+  expect(replay.order).not.toEqual(original.order);
+  expect(
+    requests.every(
+      ({ url, method }) =>
+        new URL(url).origin === new URL(baseURL!).origin && method === "GET",
+    ),
+  ).toBe(true);
+  await writeFile(
+    info.outputPath("picker-network.json"),
+    JSON.stringify(requests, null, 2),
+  );
+});
+
+test("golden schema 1 retains both v1 snapshots and replays the fixed cut", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Released schema fixture");
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("pieceglade", 1);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const record = {
+      id: "release-build-attempt",
+      artwork: "dino-valley-1",
+      engineVersion: 1,
+      grid: "2x2",
+      order: [2, 0, 3, 1],
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("guest", "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore("guest").put(
+        {
+          schema: 1,
+          revision: 2,
+          current: { ...record, placed: [0], checksum: "c4db1b0a" },
+          previous: { ...record, placed: [], checksum: "55610586" },
+        },
+        "table",
+      );
+    });
+    db.close();
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  await expect(page.locator("svg.board-image")).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Use earlier Guest save" }).click();
+  await page
+    .getByRole("button", { name: "Use earlier save", exact: true })
+    .click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  const positions = ["Top left", "Top right", "Bottom left", "Bottom right"];
+  for (const [index, position] of positions.entries()) {
+    await page
+      .getByRole("button", { name: `${position} piece` })
+      .press("Enter");
+    await page
+      .getByRole("button", { name: `${position} space` })
+      .press("Enter");
+    await expect(progress(page)).toHaveText(`${index + 1} of 4 pieces placed`);
+  }
+  await page.getByRole("button", { name: "Again", exact: true }).click();
+  await expect(page.locator("svg.board-image")).toBeVisible();
+  expect((await tableRecord(page)).current.engineVersion).toBe(1);
+});
+
+test("a changed v2 seed invalidates the latest snapshot and recovers the same cut", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "One IndexedDB corruption check");
+  await openSetup(page);
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  const cut = await board(page).getAttribute("data-cut");
+  await placeSeeded(page, 0);
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("guest", "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      const store = tx.objectStore("guest");
+      const request = store.get("table");
+      request.onsuccess = () => {
+        const record = request.result;
+        record.current.seed = (record.current.seed + 1) >>> 0;
+        store.put(record, "table");
+      };
+    });
+    db.close();
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("status", { name: "Guest save status" }),
+  ).toContainText(/latest save could not be read/i);
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toHaveAttribute("data-cut", cut!);
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+});

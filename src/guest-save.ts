@@ -1,25 +1,33 @@
 import { defaultLook, type Look } from "./appearance";
 import { findArtwork } from "./catalogue";
 import { checkPinRevision, pinKey } from "./household-pin";
-import { engineVersion, pieces } from "./puzzle";
+import { engineVersion } from "./puzzle";
+import { findGrid } from "./puzzle-grids";
+import {
+  hashText,
+  seededEngineVersion,
+  type SeededCutInputs,
+} from "./seeded-cut";
 
 const schemaVersion = 1;
 const guestKey = "table";
 const playersKey = "players";
-const grid = "2x2";
 
-export type TableAttempt = {
+export type TableCut =
+  { engineVersion: typeof engineVersion; grid: "2x2" } | SeededCutInputs;
+
+export type TableAttempt = TableCut & {
   id: string;
   artwork: string;
   placed: number[];
   order: number[];
 };
 
-type Snapshot = TableAttempt & {
-  grid: typeof grid;
-  engineVersion: number;
-  checksum: string;
-};
+type Snapshot = TableAttempt & { checksum: string };
+
+export function pieceCount(attempt: TableAttempt) {
+  return findGrid(attempt.grid)!.count;
+}
 
 type TableRecord = {
   schema: number;
@@ -87,46 +95,53 @@ function tableKey(player: string | null) {
   return player === null ? guestKey : `table:${player}`;
 }
 
-function checksum(snapshot: Omit<Snapshot, "checksum">) {
-  const payload = JSON.stringify([
+function checksum(snapshot: TableAttempt) {
+  const payload: (string | number | number[])[] = [
     snapshot.id,
     snapshot.artwork,
     snapshot.grid,
     snapshot.engineVersion,
     snapshot.placed,
     snapshot.order,
-  ]);
-  let hash = 2166136261;
-  for (let index = 0; index < payload.length; index++) {
-    hash = Math.imul(hash ^ payload.charCodeAt(index), 16777619);
+  ];
+  if (snapshot.engineVersion === seededEngineVersion) {
+    payload.push(snapshot.artworkVersion, snapshot.seed);
   }
-  return (hash >>> 0).toString(16);
+  return hashText(JSON.stringify(payload)).toString(16);
 }
 
-function validPieces(values: unknown): values is number[] {
+function validPieces(values: unknown, count: number): values is number[] {
   return (
     Array.isArray(values) &&
-    values.every(
-      (value) => Number.isInteger(value) && value >= 0 && value < pieces.length,
-    ) &&
-    values.length === new Set(values).size
+    new Set(values).size === values.length &&
+    [...values].every(
+      (value) => Number.isInteger(value) && value >= 0 && value < count,
+    )
   );
 }
 
 function validSnapshot(value: unknown): value is Snapshot {
   if (!value || typeof value !== "object") return false;
-  const snapshot = value as Partial<Snapshot>;
+  const snapshot = value as Snapshot;
+  const art =
+    typeof snapshot.artwork === "string" && findArtwork(snapshot.artwork);
+  const grid = typeof snapshot.grid === "string" && findGrid(snapshot.grid);
+  if (!art || !grid || typeof snapshot.id !== "string" || !snapshot.id)
+    return false;
+  const validCut =
+    snapshot.engineVersion === engineVersion
+      ? snapshot.grid === "2x2"
+      : snapshot.engineVersion === seededEngineVersion &&
+        snapshot.artworkVersion === art.id &&
+        Number.isInteger(snapshot.seed) &&
+        snapshot.seed >= 0 &&
+        snapshot.seed <= 0xffffffff;
   return (
-    typeof snapshot.id === "string" &&
-    snapshot.id.length > 0 &&
-    typeof snapshot.artwork === "string" &&
-    findArtwork(snapshot.artwork) !== undefined &&
-    snapshot.grid === grid &&
-    snapshot.engineVersion === engineVersion &&
-    validPieces(snapshot.placed) &&
-    validPieces(snapshot.order) &&
-    snapshot.order.length === pieces.length &&
-    snapshot.checksum === checksum(snapshot as Snapshot)
+    validCut &&
+    validPieces(snapshot.placed, grid.count) &&
+    validPieces(snapshot.order, grid.count) &&
+    snapshot.order.length === grid.count &&
+    snapshot.checksum === checksum(snapshot)
   );
 }
 
@@ -249,16 +264,11 @@ export function writeTable(
     const record = decodeRecord(value);
     checkRevision(record, expectedRevision);
     const revision = expectedRevision + 1;
-    const payload: Omit<Snapshot, "checksum"> | null = next && {
-      ...next,
-      grid,
-      engineVersion,
-    };
     const earlier = next ? latestValid(record) : null;
     store.put(
       {
         ...emptyTable(revision),
-        current: payload && { ...payload, checksum: checksum(payload) },
+        current: next && { ...next, checksum: checksum(next) },
         previous: earlier,
       },
       key,

@@ -1,5 +1,5 @@
-export const boardWidth = 1200;
-export const boardHeight = 900;
+import { boardWidth, boardHeight } from "./seeded-cut";
+export { boardWidth, boardHeight };
 export const pieceWidth = boardWidth / 2;
 export const pieceHeight = boardHeight / 2;
 export const engineVersion = 1;
