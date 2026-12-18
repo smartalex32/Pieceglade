@@ -31,18 +31,22 @@ export function createTrace() {
     get active() { return active; },
     start(configuration) {
       count = dropped = 0;
-      firstFrameOffset = undefined;
+      previous = firstFrameOffset = undefined;
       info = { startedAt: new Date().toISOString(), configuration, events: [] };
       active = true;
       performance.mark('pieceglade-trace-start');
-      previous = info.startTime = performance.now();
+      info.startTime = performance.now();
     },
     mark(event, details) {
       if (active) info.events.push({ event, at: new Date().toISOString(), details });
     },
     frame(timestamp, submitMs, mode, motion) {
       if (!active || timestamp < info.startTime) return;
-      firstFrameOffset ??= timestamp - info.startTime;
+      if (previous === undefined) {
+        firstFrameOffset = timestamp - info.startTime;
+        previous = timestamp;
+        return;
+      }
       if (count < CAPACITY) {
         intervals[count] = timestamp - previous;
         submitTimes[count] = submitMs;
@@ -61,7 +65,7 @@ export function createTrace() {
     get filename() { return `pieceglade-${info.startedAt.replaceAll(':', '-')}`; },
     csv() {
       const rows = ['frame,interval_ms,render_submit_ms,detail,motion,elapsed_ms\n'];
-      let elapsed = 0;
+      let elapsed = firstFrameOffset ?? 0;
       for (let index = 0; index < count; index++) {
         const state = states[index];
         const interval = intervals[index];
