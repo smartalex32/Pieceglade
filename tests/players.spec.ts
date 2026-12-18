@@ -110,10 +110,13 @@ test("names are unique and the roster holds eight named players plus Guest", asy
   await expect(picker(page).getByRole("status")).toHaveText(
     "That name is already in use.",
   );
-  await namePlayer(page, "Guest");
+  const nameField = picker(page).getByRole("textbox", { name: "Name" });
+  await nameField.fill("Guest");
+  await nameField.press("Enter");
   await expect(picker(page).getByRole("status")).toHaveText(
     "That name is already in use.",
   );
+  await expect(nameField).toBeFocused();
   for (const name of ["Leo", "Sam", "Anna", "Dad", "Rosie", "Alex"]) {
     if (name !== "Leo") await newPlayer(page);
     await namePlayer(page, name);
@@ -247,4 +250,56 @@ test("switching waits for unsaved moves to reach storage", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Top left space" }),
   ).toBeDisabled();
+});
+
+test("a player can reopen even when their table record cannot be read", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await newPlayer(page);
+  const name = "W".repeat(40);
+  await namePlayer(page, name);
+  await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  const switcher = switchButton(page);
+  await expect(switcher).toHaveAccessibleName(
+    `Switch player, current player ${name}`,
+  );
+  await place(page, "Top left", 1);
+  await expect(switcher).toBeVisible();
+  expect((await switcher.boundingBox())!.height).toBeLessThan(60);
+  await switchTo(page, "Guest");
+
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction("guest", "readwrite");
+      const store = transaction.objectStore("guest");
+      const roster = store.get("players");
+      roster.onsuccess = () => {
+        const key = `table:${roster.result.profiles[0].id}`;
+        const table = store.get(key);
+        table.onsuccess = () =>
+          store.put({ ...table.result, revision: null }, key);
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+    database.close();
+  });
+
+  await switchTo(page, name);
+  await expect(
+    page.getByRole("status", { name: "Puzzle save status" }),
+  ).toContainText("could not open the saved puzzle");
+  await page.reload();
+  await expect(switchButton(page)).toHaveAccessibleName(
+    `Switch player, current player ${name}`,
+  );
+  await expect(
+    page.getByRole("status", { name: "Puzzle save status" }),
+  ).toContainText("could not open the saved puzzle");
 });

@@ -388,6 +388,12 @@ dialog .secondary {
   max-width: 100%;
 }
 
+.table-header .current-player {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .player-dialog {
   width: min(calc(100% - 32px), 1040px);
   max-height: calc(100% - 32px);
@@ -573,7 +579,7 @@ dialog .secondary {
 }
 
 .player-feedback:empty {
-  display: none;
+  margin: 0;
 }
 
 .player-limit,

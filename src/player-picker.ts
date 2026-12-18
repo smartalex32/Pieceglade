@@ -28,6 +28,7 @@ export function playerPicker(
   async function run(action: () => Promise<void>, message: string) {
     if (pending) return;
     pending = true;
+    const activeControl = document.activeElement;
     const controls = Array.from(
       dialog.querySelectorAll<HTMLInputElement | HTMLButtonElement>(
         "button:enabled, input:enabled",
@@ -43,6 +44,11 @@ export function playerPicker(
       controls.forEach((control) => (control.disabled = false));
       feedback.textContent =
         error instanceof Error ? error.message : "Try again.";
+      if (
+        activeControl instanceof HTMLElement &&
+        dialog.contains(activeControl)
+      )
+        activeControl.focus();
     } finally {
       pending = false;
     }

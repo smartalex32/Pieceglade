@@ -143,6 +143,7 @@ async function readOrWrite<T>(
   mode: IDBTransactionMode,
   keys: string[],
   apply: (values: unknown[], store: IDBObjectStore) => T,
+  relatedKey?: (values: unknown[]) => string,
 ): Promise<T> {
   const database = await openDatabase();
   try {
@@ -152,12 +153,23 @@ async function readOrWrite<T>(
       const requests = keys.map((key) => store.get(key));
       let result: T;
       let error: unknown;
-      requests.at(-1)!.onsuccess = () => {
+      function finish(values: unknown[]) {
         try {
-          result = apply(
-            requests.map((request) => request.result),
-            store,
-          );
+          result = apply(values, store);
+        } catch (cause) {
+          error = cause;
+          transaction.abort();
+        }
+      }
+      requests.at(-1)!.onsuccess = () => {
+        const values = requests.map((request) => request.result);
+        if (!relatedKey) {
+          finish(values);
+          return;
+        }
+        try {
+          const related = store.get(relatedKey(values));
+          related.onsuccess = () => finish([...values, related.result]);
         } catch (cause) {
           error = cause;
           transaction.abort();
@@ -185,10 +197,16 @@ function tableState(value: unknown) {
   };
 }
 
-export function loadTable(player: string | null) {
-  return readOrWrite("readonly", [tableKey(player)], ([value]) =>
-    tableState(value),
-  );
+type LoadedTable = Omit<ReturnType<typeof tableState>, "revision"> & {
+  revision: number | undefined;
+};
+
+function readTable(value: unknown): LoadedTable {
+  try {
+    return tableState(value);
+  } catch {
+    return { revision: undefined, attempt: null, earlier: null, damaged: true };
+  }
 }
 
 function checkRevision(record: TableRecord | undefined, expected: number) {
@@ -243,6 +261,24 @@ export function loadPlayers() {
   );
 }
 
+export function loadActiveTable() {
+  function roster(value: unknown) {
+    try {
+      const { profiles, active } = decodePlayers(value);
+      const player = profiles.find((profile) => profile.id === active) ?? null;
+      return { profiles, player };
+    } catch {
+      return { profiles: [], player: null };
+    }
+  }
+  return readOrWrite(
+    "readonly",
+    [playersKey],
+    ([value, table]) => ({ ...roster(value), state: readTable(table) }),
+    ([value]) => tableKey(roster(value).player?.id ?? null),
+  );
+}
+
 export function selectPlayer(id: string | null) {
   return readOrWrite(
     "readwrite",
@@ -252,7 +288,7 @@ export function selectPlayer(id: string | null) {
       if (id !== null && !profiles.some((profile) => profile.id === id)) {
         throw new ProfileError("This player is unavailable.");
       }
-      const state = tableState(table);
+      const state = readTable(table);
       store.put({ schema: schemaVersion, profiles, active: id }, playersKey);
       return { profiles, state };
     },

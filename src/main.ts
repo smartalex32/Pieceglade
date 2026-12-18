@@ -9,7 +9,8 @@ import {
   ProfileError,
   createProfile,
   loadPlayers,
-  loadTable,
+  loadActiveTable,
+  profileLimit,
   newId,
   selectPlayer,
   writeTable,
@@ -157,7 +158,13 @@ function welcome() {
         ${settingUp ? playerButton(true) : ""}
         <button class="${settingUp ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${currentAttempt ? `Continue ${tableLabel()}` : activePlayer ? "Play Dino Valley" : "Just play"}</button>
       </div>
-      ${!activePlayer && currentAttempt ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>' : ""}
+      ${
+        !activePlayer && currentAttempt
+          ? profiles.length < profileLimit
+            ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>'
+            : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
+          : ""
+      }
       ${revision !== undefined && (needsClear || (!activePlayer && currentAttempt)) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
       ${earlierAttempt && revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
       ${saveStatus()}
@@ -460,11 +467,14 @@ function bindPlayerButton() {
   button.addEventListener("click", () => void openPlayers());
 }
 
-function applyTable(loaded: Awaited<ReturnType<typeof loadTable>>) {
+function applyTable(
+  loaded: Awaited<ReturnType<typeof loadActiveTable>>["state"],
+) {
   currentAttempt = loaded.attempt;
   earlierAttempt = loaded.earlier;
   revision = loaded.revision;
-  needsClear = loaded.damaged && !loaded.attempt;
+  needsClear =
+    loaded.revision !== undefined && loaded.damaged && !loaded.attempt;
   hasUnsavedChanges = false;
   saveAnnouncements.setAttribute(
     "aria-label",
@@ -474,9 +484,12 @@ function applyTable(loaded: Awaited<ReturnType<typeof loadTable>>) {
     ? "Continue from your last saved move. A piece you were moving returns to the shelf."
     : "";
   if (loaded.damaged) {
-    notice = loaded.attempt
-      ? "The latest save could not be read. The earlier save is ready. Your last move may be missing."
-      : `The ${activePlayer ? "puzzle" : "Guest"} save could not be read. Clear the table before starting a new saved puzzle.`;
+    notice =
+      loaded.revision === undefined
+        ? `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`
+        : loaded.attempt
+          ? "The latest save could not be read. The earlier save is ready. Your last move may be missing."
+          : `The ${activePlayer ? "puzzle" : "Guest"} save could not be read. Clear the table before starting a new saved puzzle.`;
   }
 }
 
@@ -557,11 +570,10 @@ function returnHomeAfterSwitch() {
 async function reopen() {
   app.textContent = "Checking saved tables…";
   try {
-    const players = await loadPlayers().catch(() => null);
-    profiles = players?.profiles ?? [];
-    activePlayer =
-      profiles.find((profile) => profile.id === players?.active) ?? null;
-    applyTable(await loadTable(activePlayer?.id ?? null));
+    const loaded = await loadActiveTable();
+    profiles = loaded.profiles;
+    activePlayer = loaded.player;
+    applyTable(loaded.state);
   } catch {
     notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
   }
