@@ -164,14 +164,18 @@ export function createTableGroups(cut: SeededCut, initial: SeededAttempt) {
       return { ...attempt, placed: [...attempt.placed, piece] };
     }
     if (!attempt.layout && !onBoard) {
-      const source = ops().singleton(piece, target)!;
-      if (!ops().placeBySnap(source, piece, snap())) return;
+      const source = ops().singleton(piece, target);
+      if (!source || !ops().placeBySnap(source, piece, snap())) return;
       return { ...attempt, placed: [...attempt.placed, piece] };
     }
     const source = members.get(piece) ?? ops().singleton(piece, center(piece))!;
-    const fitted = onBoard
-      ? ops().placeAtCell(source, piece, target)
-      : ops().placeBySnap(ops().move(source, piece, target)!, piece, snap());
+    if (!onBoard) {
+      const moved = ops().move(source, piece, target);
+      const fitted = moved && ops().placeBySnap(moved, piece, snap());
+      if (fitted) return changeGroup(fitted);
+      return;
+    }
+    const fitted = ops().placeAtCell(source, piece, target);
     if (fitted) return changeGroup(fitted);
   }
 

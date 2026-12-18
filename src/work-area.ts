@@ -35,10 +35,8 @@ export function workArea(
     path: Path2D;
   }[] = [];
 
-  function reportCursor() {
+  function showCursor() {
     const [col, row] = cursor.map((value) => Math.round(value / units));
-    const message = `Work area position ${col} across, ${row} down`;
-    if (feedback.textContent !== message) feedback.textContent = message;
     marker.style.left = `${(100 * (col - view.x) * view.scale) / boardWidth}%`;
     marker.style.top = `${(100 * (row - view.y) * view.scale) / boardHeight}%`;
   }
@@ -98,7 +96,7 @@ export function workArea(
         path,
       );
     ctx.restore();
-    reportCursor();
+    showCursor();
   }
 
   function point(event: MouseEvent): GroupPoint {
@@ -134,7 +132,7 @@ export function workArea(
     const group = groups.group(piece);
     if (group?.status !== "unplaced") return;
     cursor = groups.position(group, piece);
-    reportCursor();
+    showCursor();
   }
 
   const directions = new Map([
@@ -169,7 +167,10 @@ export function workArea(
         ),
       ),
     ];
-    reportCursor();
+    showCursor();
+    const [col, row] = cursor.map((value) => Math.round(value / units));
+    const message = `Work area position ${col} across, ${row} down`;
+    if (feedback.textContent !== message) feedback.textContent = message;
   });
 
   return { aim, paint, hit, point, cursor: () => cursor };

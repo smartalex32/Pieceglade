@@ -80,7 +80,7 @@ export function seededTable(
         groups.turning
           ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
         <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
-        <span id="turn-instructions">Q / E to turn. Hold a turn button or press Shift + Q / E for 180°.</span>`
+        <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
           : ""
       }
       <button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>

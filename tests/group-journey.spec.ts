@@ -192,7 +192,10 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await expect(picker(page).locator('option[value="0"]')).toHaveText(
     /· 0°.*group of 2/,
   );
+  const workPosition = page.locator("#work-position");
+  await expect(workPosition).toHaveText("");
   await work(page).press("Shift+ArrowDown");
+  await expect(workPosition).toHaveText(/Work area position/);
   await work(page).press("Enter");
   await expect(picker(page)).toHaveValue("");
   const moved = (await current(page)).layout!.groups[0];
