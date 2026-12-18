@@ -61,7 +61,7 @@ export function library(collection: Collection, filters: LibraryFilters) {
       <small id="local-search-note">Search stays on this device.</small>
       <div class="library-filters">
         <label><span id="library-category-label">Category</span> <select aria-labelledby="library-category-label" data-library-filter="category"><option value="">All categories</option>${collections.map((world) => `<option value="${world.id}">${world.title}</option>`).join("")}</select></label>
-        <label><span id="library-status-label">Status</span> <select aria-labelledby="library-status-label" data-library-filter="status"><option value="">Any status</option><option value="started">In progress</option><option value="done">Done</option><option value="other">No current table</option></select></label>
+        <label><span id="library-status-label">Status</span> <select aria-labelledby="library-status-label" data-library-filter="status"><option value="">Any status</option><option value="started">In progress</option><option value="done">Done</option><option value="other">Unplayed</option></select></label>
         <label><span id="library-size-label">Size</span> <select aria-labelledby="library-size-label" data-library-filter="size"><option value="">Any size</option>${gridPresets.map(({ count }) => `<option value="${count}">${count.toLocaleString("en-US")} pieces</option>`).join("")}</select></label>
         <label><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
         <label class="favourites-filter"><input type="checkbox" data-library-filter="favourites"> Favourites</label>
@@ -86,7 +86,7 @@ function searchKey(value: string) {
 
 function search(
   filters: LibraryFilters,
-  attempt: TableAttempt | null,
+  attempts: readonly TableAttempt[],
   favourites: ReadonlySet<string>,
 ) {
   const terms = searchKey(filters.query.trim()).split(/\s+/).filter(Boolean);
@@ -94,19 +94,22 @@ function search(
     if (filters.category && filters.category !== world.id) return [];
     return world.pictures
       .filter((art) => {
-        const status =
-          attempt?.artwork !== art.id
-            ? "other"
-            : attempt.placed.length === pieceCount(attempt)
-              ? "done"
-              : "started";
-        if (filters.status && filters.status !== status) return false;
-        if (
-          filters.size &&
-          attempt?.artwork === art.id &&
-          filters.size !== String(pieceCount(attempt))
-        )
-          return false;
+        const matching = attempts.filter(({ artwork }) => artwork === art.id);
+        if (filters.status === "other" && matching.length) return false;
+        if (matching.length || (filters.status && filters.status !== "other")) {
+          if (
+            !matching.some((attempt) => {
+              const count = pieceCount(attempt);
+              const status =
+                attempt.placed.length === count ? "done" : "started";
+              return (
+                (!filters.status || filters.status === status) &&
+                (!filters.size || filters.size === String(count))
+              );
+            })
+          )
+            return false;
+        }
         if (filters.downloaded && !isDownloaded(art)) return false;
         if (filters.favourites && !favourites.has(art.id)) return false;
         const { description, artist, place } = pictureMetadata[art.id] ?? {};
@@ -142,23 +145,22 @@ const surprise = (
 export function libraryResults(
   collection: Collection,
   filters: LibraryFilters,
-  attempt: TableAttempt | null,
+  attempts: readonly TableAttempt[],
   needsClear: boolean,
   favourites: ReadonlySet<string>,
   showNubbin: string,
 ) {
   if (hasFilters(filters)) {
-    const matches = search(filters, attempt, favourites);
+    const matches = search(filters, attempts, favourites);
     const title = filters.favourites ? "Favourites" : "Search results";
     const emptyFavourites = filters.favourites && !favourites.size;
     return `<h2 id="collection-title" tabindex="-1">${title}</h2>
       <p class="results-count${matches.length ? "" : " visually-hidden"}" aria-hidden="true">${matches.length} ${matches.length === 1 ? "picture" : "pictures"} found</p>
-      ${filters.status ? "<p>Status reflects this player’s current table.</p>" : ""}
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
       ${
         matches.length
           ? `${!navigator.onLine ? "<p>You’re offline. Downloaded pictures and Dino Valley are available to play.</p>" : ""}
-        <div class="library-grid">${matches.map(({ art, world }) => card(art, attempt, needsClear, favourites.has(art.id), world)).join("")}</div>`
+        <div class="library-grid">${matches.map(({ art, world }) => card(art, attempts, needsClear, favourites.has(art.id), world)).join("")}</div>`
           : `<div class="destination-panel library-empty">
           ${emptyFavourites ? showNubbin : ""}
           <h3>${emptyFavourites ? "No favourites yet" : 'No pictures match<span class="no-match-query"></span>'}</h3>
@@ -170,17 +172,18 @@ export function libraryResults(
   }
 
   const available = availablePictures(collection);
-  const current = available.find(({ id }) => id === attempt?.artwork);
+  const savedPictures = new Set(attempts.map(({ artwork }) => artwork));
+  const started = available.filter(({ id }) => savedPictures.has(id)).length;
   return `<header class="collection-heading" data-tint="${collection.tint}">
         <h2 id="collection-title" tabindex="-1">${collection.title}</h2>
         <p>${collection.description}</p>
-        ${current && attempt ? `<p>${attempt.placed.length === pieceCount(attempt) ? "1 done" : "1 started"}</p>` : ""}
+        ${started ? `<p>${started} ${started === 1 ? "picture" : "pictures"} with saved attempts</p>` : ""}
       </header>
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
       ${!navigator.onLine && available.length ? "<p>You’re offline. Reconnect for pictures you haven’t downloaded.</p>" : ""}
       ${
         available.length
-          ? `<div class="library-grid">${available.map((art) => card(art, attempt, needsClear, favourites.has(art.id))).join("")}
+          ? `<div class="library-grid">${available.map((art) => card(art, attempts, needsClear, favourites.has(art.id))).join("")}
           ${surprise(needsClear)}</div>`
           : `<div class="destination-panel"><h3>No pictures available here offline</h3>
           <p>Reconnect to download ${collection.title}, or choose a picture already on this device.</p>
@@ -222,29 +225,33 @@ function allSearchThumbnails() {
 
 function card(
   art: Artwork,
-  attempt: TableAttempt | null,
+  attempts: readonly TableAttempt[],
   disabled: boolean,
   favourite: boolean,
   world?: Collection,
 ) {
   const available = navigator.onLine || isDownloaded(art);
   const { description, artist, place } = pictureMetadata[art.id] ?? {};
-  const progress = attempt?.artwork === art.id ? attempt : null;
+  const history = attempts.filter(({ artwork }) => artwork === art.id);
+  const progress = history[0];
   const done = progress && progress.placed.length === pieceCount(progress);
   const thumbnail =
     world && navigator.onLine && art.id !== starter.id
       ? `<img class="library-image" data-search-thumbnail="${art.id}" alt="${art.title}" width="1200" height="900" draggable="false">`
       : pictureImage(art, "library-image", true);
-  const label = done
-    ? `See finished puzzle: ${art.title}`
-    : `${progress ? "Continue" : "Play"} ${art.title}`;
+  const label =
+    history.length > 1
+      ? `Choose an attempt: ${art.title}`
+      : done
+        ? `See finished puzzle: ${art.title}`
+        : `${progress ? "Continue" : "Play"} ${art.title}`;
   return `<div class="library-card">
     <button type="button" data-picture="${art.id}" aria-label="${label}" aria-describedby="picture-status-${art.id}" ${disabled || !available ? "disabled" : ""}>
       <span class="card-art">${available ? thumbnail : '<span class="offline-art">Needs connection</span>'}
         ${done ? '<span class="done-mark" aria-hidden="true">✓</span>' : ""}
       </span>
       <strong>${art.title}</strong>
-      <span class="card-status" id="picture-status-${art.id}">${progress ? progressText(progress) : art.id === starter.id ? "4 pieces · Offline starter" : isDownloaded(art) ? "On this device" : ""}</span>
+      <span class="card-status" id="picture-status-${art.id}">${history.length > 1 ? `${history.length} attempts · ${progressText(progress)}` : progress ? progressText(progress) : art.id === starter.id ? "4 pieces · Offline starter" : isDownloaded(art) ? "On this device" : ""}</span>
       ${progress ? `<progress aria-hidden="true" value="${progress.placed.length}" max="${pieceCount(progress)}"></progress>` : ""}
     </button>
     ${favouriteButton(art.title, art.id, favourite)}

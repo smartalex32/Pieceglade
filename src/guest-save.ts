@@ -34,12 +34,32 @@ export function pieceCount(attempt: TableAttempt) {
   return findGrid(attempt.grid)!.count;
 }
 
-type TableRecord = {
-  schema: number;
-  revision: number;
+type SnapshotPair = {
   current: Snapshot | null;
   previous: Snapshot | null;
+  touched?: number;
+  created?: number;
 };
+
+type TableRecord = SnapshotPair & { schema: number; revision: number };
+type ArchivedPair = SnapshotPair & { current: Snapshot };
+type Archive = { schema: number; pairs: ArchivedPair[] };
+export type SavedAttempt = {
+  attempt: TableAttempt;
+  touched?: number;
+  created?: number;
+};
+export class ArchiveError extends Error {
+  constructor() {
+    super(
+      "The saved attempt archive could not be read. Its data is still on this device.",
+    );
+  }
+}
+
+function archiveKey(player: string | null) {
+  return `attempts:${tableKey(player)}`;
+}
 
 export class TableConflict extends Error {}
 
@@ -162,18 +182,80 @@ function decodeRecord(value: unknown): TableRecord | undefined {
   return record as TableRecord;
 }
 
-function latestValid(record: TableRecord | undefined) {
+function latestValid(record: SnapshotPair | undefined) {
   if (!record) return null;
   if (validSnapshot(record.current)) return record.current;
   if (validSnapshot(record.previous)) return record.previous;
   return null;
 }
 
+function decodeArchive(value: unknown): ArchivedPair[] {
+  if (value === undefined) return [];
+  const archive = value as Partial<Archive> | null;
+  if (archive?.schema !== schemaVersion || !Array.isArray(archive.pairs))
+    throw new ArchiveError();
+  const ids = new Set<string>();
+  for (const pair of archive.pairs) {
+    if (
+      !validSnapshot(pair?.current) ||
+      ids.has(pair.current.id) ||
+      (pair.previous !== null &&
+        (!validSnapshot(pair.previous) || pair.previous.id !== pair.current.id))
+    )
+      throw new ArchiveError();
+    ids.add(pair.current.id);
+  }
+  return archive.pairs;
+}
+
+function epoch(value: unknown) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+function savedAttempts(pairs: ArchivedPair[]): SavedAttempt[] {
+  return pairs.map(({ current, touched, created }) => ({
+    attempt: current,
+    touched: epoch(touched),
+    created: epoch(created),
+  }));
+}
+
+function readArchive(value: unknown) {
+  try {
+    return {
+      archived: savedAttempts(decodeArchive(value)),
+      archiveDamaged: false,
+    };
+  } catch {
+    return { archived: [], archiveDamaged: true };
+  }
+}
+
+// Old saves could hold a different attempt in the recovery slot.
+function archiveTable(pairs: ArchivedPair[], record: TableRecord | undefined) {
+  const current = latestValid(record);
+  if (!current) return;
+  const previous =
+    validSnapshot(record?.previous) && record.previous !== current
+      ? record.previous
+      : null;
+  if (previous && previous.id !== current.id)
+    pairs.push({ current: previous, previous: null });
+  pairs.push({
+    current,
+    previous: previous?.id === current.id ? previous : null,
+    touched: record?.touched,
+    created: record?.created,
+  });
+}
+
 export async function readOrWrite<T>(
   mode: IDBTransactionMode,
   keys: string[],
   apply: (values: unknown[], store: IDBObjectStore) => T,
-  relatedKey?: (values: unknown[]) => string,
+  relatedKeys?: (values: unknown[]) => string[],
 ): Promise<T> {
   const release = mode === "readwrite" ? await acquireSaveLock() : undefined;
   let close: (() => void) | undefined;
@@ -197,13 +279,14 @@ export async function readOrWrite<T>(
       }
       requests.at(-1)!.onsuccess = () => {
         const values = requests.map((request) => request.result);
-        if (!relatedKey) {
-          finish(values);
-          return;
-        }
         try {
-          const related = store.get(relatedKey(values));
-          related.onsuccess = () => finish([...values, related.result]);
+          const related =
+            relatedKeys?.(values).map((key) => store.get(key)) ?? [];
+          const last = related.at(-1);
+          if (last)
+            last.onsuccess = () =>
+              finish([...values, ...related.map((read) => read.result)]);
+          else finish(values);
         } catch (cause) {
           error = cause;
           transaction.abort();
@@ -224,6 +307,8 @@ function tableState(value: unknown) {
   return {
     revision: record?.revision ?? 0,
     attempt,
+    touched: epoch(record?.touched),
+    created: epoch(record?.created),
     earlier:
       record?.current === attempt && validSnapshot(record?.previous)
         ? record.previous
@@ -240,7 +325,14 @@ function readTable(value: unknown): LoadedTable {
   try {
     return tableState(value);
   } catch {
-    return { revision: undefined, attempt: null, earlier: null, damaged: true };
+    return {
+      revision: undefined,
+      attempt: null,
+      earlier: null,
+      touched: undefined,
+      created: undefined,
+      damaged: true,
+    };
   }
 }
 
@@ -258,24 +350,125 @@ export function writeTable(
   next: TableAttempt | null,
   pinRevision?: number,
 ) {
+  return updateTable(player, expectedRevision, next, undefined, pinRevision);
+}
+
+export function resumeTable(
+  player: string | null,
+  revision: number,
+  id: string,
+) {
+  return updateTable(player, revision, null, id);
+}
+
+function updateTable(
+  player: string | null,
+  expectedRevision: number,
+  next: TableAttempt | null,
+  resumeId?: string,
+  pinRevision?: number,
+) {
   const key = tableKey(player);
+  const archive = archiveKey(player);
   const keys = pinRevision === undefined ? [key] : [key, pinKey];
-  return readOrWrite("readwrite", keys, ([value, pin], store) => {
-    if (pinRevision !== undefined) checkPinRevision(pin, pinRevision);
-    const record = decodeRecord(value);
-    checkRevision(record, expectedRevision);
-    const revision = expectedRevision + 1;
-    const earlier = next ? latestValid(record) : null;
-    store.put(
-      {
-        ...emptyTable(revision),
-        current: next && { ...next, checksum: checksum(next) },
-        previous: earlier,
-      },
-      key,
-    );
-    return { revision, earlier };
-  });
+  const incomingId = resumeId ?? next?.id;
+  const switchesAttempt = (active: Snapshot | null) =>
+    incomingId !== undefined &&
+    incomingId !== active?.id &&
+    (active !== null || resumeId !== undefined);
+  const legacyRecovery = (
+    record: TableRecord | undefined,
+    active: Snapshot | null,
+  ) =>
+    validSnapshot(record?.previous) &&
+    active &&
+    record.previous.id !== active.id
+      ? record.previous
+      : null;
+  return readOrWrite(
+    "readwrite",
+    keys,
+    (values, store) => {
+      const record = decodeRecord(values[0]);
+      checkRevision(record, expectedRevision);
+      if (pinRevision !== undefined) checkPinRevision(values[1], pinRevision);
+      const revision = expectedRevision + 1;
+      const touched = Date.now();
+      const active = latestValid(record);
+      let updated = emptyTable(revision);
+      let archived: SavedAttempt[] | undefined;
+      const legacy = legacyRecovery(record, active);
+      if (switchesAttempt(active) || (!incomingId && legacy)) {
+        const pairs = decodeArchive(values[keys.length]);
+        if (
+          pairs.some(
+            ({ current }) =>
+              current.id === active?.id || current.id === legacy?.id,
+          )
+        )
+          throw new ArchiveError();
+        if (incomingId) archiveTable(pairs, record);
+        else if (legacy) pairs.push({ current: legacy, previous: null });
+        const index = pairs.findIndex(
+          ({ current }) => current.id === incomingId,
+        );
+        if (resumeId) {
+          if (index < 0) throw new TableConflict();
+          const [pair] = pairs.splice(index, 1);
+          updated = { ...updated, ...pair, touched };
+        } else if (next) {
+          if (index >= 0) throw new TableConflict();
+          updated = {
+            ...updated,
+            current: { ...next, checksum: checksum(next) },
+            touched,
+            created: touched,
+          };
+        }
+        if (pairs.length || values[keys.length] !== undefined)
+          store.put({ schema: schemaVersion, pairs }, archive);
+        archived = savedAttempts(pairs);
+      } else if (resumeId) {
+        updated = { ...record!, touched };
+      } else if (next) {
+        let previous = active;
+        if (legacy) {
+          try {
+            const pairs = decodeArchive(values[keys.length]);
+            if (pairs.some(({ current }) => current.id === active?.id))
+              throw new ArchiveError();
+            if (!pairs.some(({ current }) => current.id === legacy.id)) {
+              pairs.push({ current: legacy, previous: null });
+              store.put({ schema: schemaVersion, pairs }, archive);
+            }
+            archived = savedAttempts(pairs);
+          } catch (error) {
+            if (!(error instanceof ArchiveError)) throw error;
+            // Keep the older board recoverable while the archive is unreadable.
+            previous = legacy;
+          }
+        }
+        updated = {
+          ...updated,
+          current: { ...next, checksum: checksum(next) },
+          previous,
+          touched,
+          created: active ? record?.created : touched,
+        };
+      }
+      store.put(updated, key);
+      return { ...tableState(updated), archived };
+    },
+    ([value]) => {
+      const record = decodeRecord(value);
+      checkRevision(record, expectedRevision);
+      const active = latestValid(record);
+      return switchesAttempt(active) ||
+        (!resumeId && legacyRecovery(record, active))
+        ? [archive]
+        : [];
+    },
+  );
 }
 
 function decodePlayers(value: unknown): Players {
@@ -306,22 +499,28 @@ export function loadActiveTable() {
   return readOrWrite(
     "readonly",
     [playersKey],
-    ([value, table]) => ({ ...roster(value), state: readTable(table) }),
-    ([value]) => tableKey(roster(value).player?.id ?? null),
+    ([value, table, archive]) => ({
+      ...roster(value),
+      state: { ...readTable(table), ...readArchive(archive) },
+    }),
+    ([value]) => {
+      const id = roster(value).player?.id ?? null;
+      return [tableKey(id), archiveKey(id)];
+    },
   );
 }
 
 export function selectPlayer(id: string | null) {
   return readOrWrite(
     "readwrite",
-    [playersKey, tableKey(id)],
-    ([value, table], store) => {
+    [playersKey, tableKey(id), archiveKey(id)],
+    ([value, table, archive], store) => {
       const roster = decodePlayers(value);
       const { profiles } = roster;
       if (id !== null && !profiles.some((profile) => profile.id === id)) {
         throw new ProfileError("This player is unavailable.");
       }
-      const state = readTable(table);
+      const state = { ...readTable(table), ...readArchive(archive) };
       store.put({ ...roster, schema: schemaVersion, active: id }, playersKey);
       return { profiles, state, guestLook: roster.guestLook };
     },
@@ -343,46 +542,58 @@ export function createProfile(
   const keys =
     guestRevision === undefined
       ? [playersKey, pinKey]
-      : [playersKey, pinKey, guestKey];
-  return readOrWrite("readwrite", keys, ([value, pin, guestTable], store) => {
-    checkPinRevision(pin, pinRevision);
-    const roster = decodePlayers(value);
-    const { profiles } = roster;
-    if (profiles.length >= profileLimit) {
-      throw new ProfileError("All eight player profiles are in use.");
-    }
-    const name = nameKey(profile.name);
-    if (!name) throw new ProfileError("Enter a name for this player.");
-    if (
-      name === "guest" ||
-      profiles.some((player) => nameKey(player.name) === name)
-    ) {
-      throw new ProfileError("That name is already in use.");
-    }
-
-    let state = tableState(undefined);
-    if (guestRevision !== undefined) {
-      const record = decodeRecord(guestTable);
-      checkRevision(record, guestRevision);
-      state = tableState(record);
-      if (!record || !state.attempt) {
-        throw new ProfileError("There is no saved Guest table to keep.");
+      : [playersKey, pinKey, guestKey, archiveKey(null)];
+  return readOrWrite(
+    "readwrite",
+    keys,
+    ([value, pin, guestTable, guestArchive], store) => {
+      checkPinRevision(pin, pinRevision);
+      const roster = decodePlayers(value);
+      const { profiles } = roster;
+      if (profiles.length >= profileLimit) {
+        throw new ProfileError("All eight player profiles are in use.");
       }
-      store.put(record, tableKey(profile.id));
-      store.put(emptyTable(record.revision + 1), guestKey);
-    }
-    const updated = [...profiles, profile];
-    store.put(
-      {
-        ...roster,
-        schema: schemaVersion,
-        profiles: updated,
-        active: profile.id,
-      },
-      playersKey,
-    );
-    return { profile, profiles: updated, state };
-  });
+      const name = nameKey(profile.name);
+      if (!name) throw new ProfileError("Enter a name for this player.");
+      if (
+        name === "guest" ||
+        profiles.some((player) => nameKey(player.name) === name)
+      ) {
+        throw new ProfileError("That name is already in use.");
+      }
+
+      let state = { ...tableState(undefined), ...readArchive(undefined) };
+      if (guestRevision !== undefined) {
+        const record = decodeRecord(guestTable);
+        checkRevision(record, guestRevision);
+        state = { ...tableState(record), ...readArchive(guestArchive) };
+        if (
+          !record ||
+          (!state.attempt && !state.archived.length && !state.archiveDamaged)
+        ) {
+          throw new ProfileError("There is no saved Guest table to keep.");
+        }
+        store.put(record, tableKey(profile.id));
+        if (guestArchive !== undefined) {
+          if (state.archiveDamaged) throw new ArchiveError();
+          store.put(guestArchive, archiveKey(profile.id));
+          store.delete(archiveKey(null));
+        }
+        store.put(emptyTable(record.revision + 1), guestKey);
+      }
+      const updated = [...profiles, profile];
+      store.put(
+        {
+          ...roster,
+          schema: schemaVersion,
+          profiles: updated,
+          active: profile.id,
+        },
+        playersKey,
+      );
+      return { profile, profiles: updated, state };
+    },
+  );
 }
 
 function mergePreferenceEdits<T extends object>(

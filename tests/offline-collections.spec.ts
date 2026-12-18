@@ -260,7 +260,7 @@ test("a successful retry in another tab clears the previous download error", asy
   await expect(space(page).getByRole("alert")).toHaveCount(0);
 });
 
-test("closing a replacement prompt reconciles a collection removed in another tab", async ({
+test("closing the size picker reconciles a collection removed in another tab", async ({
   page,
   context,
 }, info) => {
@@ -274,10 +274,7 @@ test("closing a replacement prompt reconciles a collection removed in another ta
   await page.getByRole("button", { name: "Back to pictures" }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
-  await playSetup(page);
-  const dialog = page.getByRole("dialog", {
-    name: "Start a different picture?",
-  });
+  const dialog = page.getByRole("dialog", { name: "Cosmic Cliffs" });
   await expect(dialog).toBeVisible();
 
   await page.evaluate(() => {
@@ -298,7 +295,7 @@ test("closing a replacement prompt reconciles a collection removed in another ta
     "data-cache-changed",
     "true",
   );
-  await dialog.getByRole("button", { name: "Keep current table" }).click();
+  await dialog.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Play Cosmic Cliffs" }),
   ).toHaveCount(0);
