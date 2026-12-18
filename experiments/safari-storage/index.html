@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#1d2239">
+  <title>Pieceglade Safari storage trial</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./trial.js"></script>
+</head>
+<body>
+  <header>Pieceglade · Safari storage trial</header>
+  <main>
+    <section aria-labelledby="save-heading">
+      <h1 id="save-heading" tabindex="-1">Checking local storage…</h1>
+      <p id="save-detail"></p>
+      <div id="empty-actions" class="actions" hidden>
+        <button type="button" id="choose-backup" class="primary">Restore from a backup</button>
+        <button type="button" id="start">Start fresh</button>
+        <input id="backup" type="file" accept=".json,application/json" hidden>
+      </div>
+      <div id="restore-preview" hidden>
+        <h2>Check this backup</h2>
+        <p id="backup-detail"></p>
+        <div class="actions">
+          <button type="button" id="restore" class="primary">Restore test save</button>
+          <button type="button" id="cancel">Cancel</button>
+        </div>
+      </div>
+      <div id="save-actions" class="actions" hidden>
+        <button type="button" id="move" class="primary">Record a test move</button>
+      </div>
+      <button type="button" id="retry" hidden>Check save again</button>
+      <p id="save-message" role="status"></p>
+    </section>
+
+    <section aria-labelledby="status-heading">
+      <h2 id="status-heading">Storage observation</h2>
+      <dl>
+        <dt>Launch mode</dt><dd id="mode"></dd>
+        <dt>Persistence</dt><dd id="persistence">Checking…</dd>
+        <dt>Request result (this launch)</dt><dd id="request-result">Awaiting request</dd>
+        <dt>Estimated origin usage / quota</dt><dd id="estimate">Checking…</dd>
+        <dt>Offline shell</dt><dd id="offline">Checking…</dd>
+        <dt>Last observation (UTC)</dt><dd id="observed"></dd>
+      </dl>
+      <div class="actions">
+        <button type="button" id="request">Request persistence</button>
+        <button type="button" id="refresh">Refresh storage status</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="install-heading">
+      <h2 id="install-heading">Play offline from the Home Screen</h2>
+      <p>In Safari, choose Share → Add to Home Screen. Enable Open as Web App if shown, then tap Add. Open the icon once online and wait for “Ready for offline test.” You can also test offline in Safari.</p>
+      <p>Browser storage can be cleared. Keep a separate backup even when persistence is granted.</p>
+      <p><a href="./recovery-fixture.json" download>Download the synthetic backup fixture</a></p>
+    </section>
+  </main>
+</body>
+</html>
