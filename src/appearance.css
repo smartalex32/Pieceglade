@@ -118,7 +118,6 @@
 }
 
 .appearance-page .preview,
-.catalog-card,
 .destination-panel {
   border-radius: var(--surface-radius);
 }
@@ -127,8 +126,7 @@
   border-radius: calc(var(--surface-radius) / 2);
 }
 
-[data-appearance="adventure"] .preview,
-[data-appearance="adventure"] .catalog-card {
+[data-appearance="adventure"] .preview {
   transform: none;
   border: 3px solid #173c32;
 }
@@ -280,27 +278,11 @@
   overflow-wrap: anywhere;
 }
 
-.destination-panel,
-.picture-collection {
+.destination-panel {
   margin-block: 24px;
   padding: clamp(16px, 3vw, 32px);
   background: var(--collection);
   border-radius: var(--surface-radius);
-}
-
-.catalog-card {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: center;
-  gap: 16px;
-  max-width: 720px;
-  margin-top: 16px;
-  padding: 12px;
-  background: white;
-}
-
-.catalog-copy {
-  padding: 12px;
 }
 
 .preferences-button.secondary {
@@ -458,10 +440,6 @@
   .appearance-page .finish {
     min-height: auto;
     grid-template-columns: 1fr;
-  }
-
-  .catalog-card {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -52,7 +52,7 @@ export function preferencesFields(player: PlayerPreferences, named: boolean) {
           <label>Turning <select name="turning"><option>Off</option><option>On</option></select></label>
           <label>Start at <select name="pieces" aria-label="Starting piece count">${options(sizes)}</select></label>
         </div>
-        <p>Dino Valley uses its fixed four-piece table and existing tools.</p>
+        <p>Pictures use the four-piece table and existing tools.</p>
       </fieldset>
     </div>`
         : ""

@@ -67,7 +67,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   });
   await newPlayer.getByRole("button", { name: "Create player" }).click();
   await nav(page).getByRole("button", { name: "Pictures" }).click();
-  await expect(page.getByText("4 pieces · Ready offline")).toBeVisible();
+  await expect(page.getByText("4 pieces · Offline starter")).toBeVisible();
   await page.screenshot({
     path: info.outputPath("playful-pictures.png"),
     fullPage: true,
