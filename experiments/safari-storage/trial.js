@@ -52,7 +52,9 @@ function checkSave() {
   return handleSaveAction(async () => {
     try {
       renderSave(await readSave());
+      setText("save-checked", new Date().toISOString());
     } catch (error) {
+      setText("save-checked", "Read failed");
       showReadError(error);
     }
   });
@@ -143,7 +145,14 @@ element("request").onclick = async () => {
   await refreshStatus();
   element("request").disabled = false;
 };
-element("refresh").onclick = refreshStatus;
+async function observe() {
+  await Promise.all([checkSave(), refreshStatus()]);
+}
+
+element("refresh").onclick = observe;
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) void observe();
+});
 
 async function registerOfflineShell() {
   if (!("serviceWorker" in navigator)) {
@@ -172,6 +181,5 @@ async function registerOfflineShell() {
   }
 }
 
-checkSave();
-refreshStatus();
+void observe();
 registerOfflineShell();

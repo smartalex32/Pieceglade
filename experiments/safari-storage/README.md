@@ -32,10 +32,10 @@ Use a real iPad and regular Safari. For a comparison with more than one device o
 
 ### Days 7, 14 and 21
 
-- Leave both arms unused between scheduled checks. Use the device normally otherwise, and log incidental visits, OS updates, storage changes, reboot, or any site-data clear. Keep the device clock on real time.
-- For each arm, open its original entry point, refresh status, and record the first save state and persistence status **before** any restoration, new save, move or persistence request. Compare the ID, count and timestamp to baseline. Keep the original persistence request result in the Day 0 log, since the screen reports requests only for the current launch.
+- Leave both arms unused between scheduled checks. Use the device normally otherwise. Log calendar days on which regular Safari was used, every trial visit or interaction, OS updates, storage changes, reboots, and site-data clears. Keep the device clock on real time.
+- For each arm, open its original entry point with a new browser tab or after force-quitting the Home Screen app. Wait for **Last save read (UTC)** and **Last storage status check (UTC)** to show timestamps from this launch. Record the first save state and persistence status before tapping any in-page control. Close the tab and force-quit the Home Screen app after recording. Compare the ID, count and timestamp to baseline. Keep the original persistence request result in the Day 0 log, since the screen reports requests only for the current launch.
 - If a save is unexpectedly absent, capture the screen and diagnostics. Record the cause as unknown unless independently observed. Record online retry or recovery as a separate control after capturing the missing state. If reseeding is necessary, label the new baseline and assign subsequent observations to that save.
-- Record all elapsed times. The scheduled visits are exposures and the run describes retention with that cadence. For a full 21-day idle comparison, use a separate pair of disposable origins and check only on Day 0 and Day 21.
+- Record all elapsed times. The scheduled visits are exposures and the run describes retention with that cadence. Safari-use days and interactions matter when interpreting WebKit retention policy. Do not interpret scheduled observations as a test of uninterrupted inactivity. For a full 21-day idle comparison, use a separate pair of disposable origins and check only on Day 0 and Day 21. Use a separate registrable site or device for the idle browser arm so periodic trial visits do not share its Safari site interaction history.
 
 ### Controlled clear and recovery
 
