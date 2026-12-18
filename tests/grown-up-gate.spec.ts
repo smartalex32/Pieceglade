@@ -84,6 +84,7 @@ test("short, repeated and cancelled holds cannot open the reading check", async 
   );
   await page.goto("/");
   await settings(page);
+  const before = await readStorage(page);
   await hold(page).click();
   await expect(hold(page)).toBeVisible();
   await hold(page).focus();
@@ -119,7 +120,7 @@ test("short, repeated and cancelled holds cannot open the reading check", async 
   await expect(
     picker(page).getByRole("button", { name: "Grown-ups" }),
   ).toBeFocused();
-  expect(await readStorage(page)).toEqual([]);
+  expect(await readStorage(page)).toEqual(before);
 });
 
 test("offline household setup, wrong PIN, protected writes, reset and removal stay local", async ({

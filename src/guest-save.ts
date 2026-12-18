@@ -1,3 +1,9 @@
+import {
+  openDatabase,
+  readyForSaves,
+  saveSchemaVersion as schemaVersion,
+} from "./update-storage";
+import { acquireSaveLock } from "./update-lock";
 import { defaultLook, type Look } from "./appearance";
 import { findArtwork } from "./catalogue";
 import { checkPinRevision, pinKey } from "./household-pin";
@@ -9,7 +15,6 @@ import {
   type SeededCutInputs,
 } from "./seeded-cut";
 
-const schemaVersion = 1;
 const guestKey = "table";
 const playersKey = "players";
 
@@ -164,23 +169,18 @@ function latestValid(record: TableRecord | undefined) {
   return null;
 }
 
-function openDatabase() {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("pieceglade", schemaVersion);
-    request.onupgradeneeded = () => request.result.createObjectStore("guest");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 export async function readOrWrite<T>(
   mode: IDBTransactionMode,
   keys: string[],
   apply: (values: unknown[], store: IDBObjectStore) => T,
   relatedKey?: (values: unknown[]) => string,
 ): Promise<T> {
-  const database = await openDatabase();
+  const release = mode === "readwrite" ? await acquireSaveLock() : undefined;
+  let close: (() => void) | undefined;
   try {
+    await readyForSaves();
+    const database = await openDatabase();
+    close = () => database.close();
     return await new Promise<T>((resolve, reject) => {
       const transaction = database.transaction("guest", mode);
       const store = transaction.objectStore("guest");
@@ -213,7 +213,8 @@ export async function readOrWrite<T>(
       transaction.onabort = () => reject(error ?? transaction.error);
     });
   } finally {
-    database.close();
+    close?.();
+    release?.();
   }
 }
 
