@@ -71,6 +71,7 @@ export type TableAttempt = TableCut & {
   layout?: AttemptLayout;
   boardHelp?: BoardHelp;
   sound?: boolean;
+  studio?: import("./studio-tools").StudioView;
 };
 
 type Snapshot = TableAttempt & { checksum: string; history?: AttemptHistory };
