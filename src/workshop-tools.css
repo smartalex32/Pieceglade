@@ -449,3 +449,17 @@
     display: inline-block;
   }
 }
+
+@media (max-width: 600px) and (max-height: 420px) {
+  #workshop-areas.workshop-tall {
+    max-block-size: calc(100dvh - 12px);
+  }
+
+  #workshop-areas header {
+    padding-block: 8px;
+  }
+
+  #workshop-areas .sorting-area-actions {
+    padding-block: 6px max(6px, env(safe-area-inset-bottom));
+  }
+}

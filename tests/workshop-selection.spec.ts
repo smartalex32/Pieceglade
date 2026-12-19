@@ -175,7 +175,8 @@ async function capture(
 ) {
   if (
     info.project.name === "compact-touch" &&
-    name !== "workshop-phone-landscape"
+    name !== "workshop-phone-landscape" &&
+    name !== "sorting-area-200-percent"
   )
     return;
   const path = info.outputPath(`${name}.png`);
@@ -812,9 +813,34 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
     document.documentElement.style.fontSize = "200%";
   });
   await open();
-  await expect(dialog.getByLabel("Destination")).toBeInViewport({ ratio: 1 });
-  await expect(submit).toBeInViewport({ ratio: 1 });
+  const destination = dialog.getByLabel("Destination");
+  const name = dialog.getByLabel("Name", { exact: true });
+  const band = dialog.getByLabel("Colour band");
+  const title = dialog.getByRole("heading", { name: "Into area" });
+  const tall = dialog.getByRole("button", { name: "Tall" });
+  const expectActionsInView = async () => {
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(submit).toBeInViewport({ ratio: 1 });
+  };
+
+  if (await tall.isVisible()) {
+    await tall.press("Tab");
+    await expect(destination).toBeFocused();
+  } else {
+    await destination.focus();
+  }
+  await expect(destination).toBeInViewport({ ratio: 1 });
+  await expectActionsInView();
   await capture(page, info, "sorting-area-200-percent");
+  await destination.press("Tab");
+  await expect(name).toBeFocused();
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await name.fill("Wide sky");
+  await name.press("Tab");
+  await expect(band).toBeFocused();
+  await expect(band).toBeInViewport({ ratio: 1 });
+  await band.selectOption("Blue");
+  await expectActionsInView();
   await expect(submit).toBeEnabled();
   expect(
     await page.evaluate(
