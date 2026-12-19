@@ -136,8 +136,12 @@
   }
 
   .library-controls > button {
-    flex: 1 1 6.25rem;
+    flex: 1 1 5.5rem;
     padding-inline: 8px;
+  }
+
+  .library-controls [data-manage-offline] {
+    flex-basis: 7.5rem;
   }
 }
 
@@ -227,11 +231,6 @@
   text-align: start;
   line-height: 1.2;
   overflow-wrap: anywhere;
-}
-
-.collection-choice[aria-pressed="true"] {
-  border-color: currentColor;
-  background: #fffdf9;
 }
 
 .collection-choice:hover {
