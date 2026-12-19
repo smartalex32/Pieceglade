@@ -315,6 +315,44 @@ test("a changed v2 seed invalidates the latest snapshot and recovers the same cu
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
 });
 
+test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tools behind More", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
+  await page.setViewportSize({ width: 1133, height: 654 });
+  await openSetup(page, "Dino Valley");
+  await page
+    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  const more = page.getByRole("button", { name: "More", exact: true });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(undo).toBeHidden();
+  await expect(page.getByRole("button", { name: "Peek" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hint" })).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const board = document
+      .querySelector(".seeded-board")!
+      .getBoundingClientRect();
+    return {
+      fixed: document.documentElement.scrollHeight <= innerHeight,
+      centre: Math.abs(board.left + board.width / 2 - innerWidth / 2),
+      width: board.width,
+    };
+  });
+  expect(layout.fixed).toBe(true);
+  expect(layout.centre).toBeLessThan(2);
+  expect(layout.width).toBeGreaterThan(370);
+  await page.screenshot({ path: info.outputPath("ipad-mini-playroom.png") });
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(undo).toBeVisible();
+  await more.click();
+  await expect(undo).toBeHidden();
+});
+
 test("Playroom scatters, refills and finishes 24 pieces across orientation changes", async ({
   page,
 }, info) => {
@@ -355,7 +393,11 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
       ].filter((canvas) => canvas.getBoundingClientRect().width);
       return {
         below: shelf.top >= board.bottom,
-        beside: shelf.left >= board.right,
+        // Landscape scatters loose pieces to both sides of the board.
+        beside: canvases.every((canvas) => {
+          const box = canvas.getBoundingClientRect();
+          return box.left >= board.right || box.right <= board.left;
+        }),
         fitsWidth: document.documentElement.scrollWidth <= innerWidth,
         fitsHeight:
           Math.max(board.bottom, shelf.bottom, mix.bottom) <= innerHeight + 1,
@@ -369,6 +411,19 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
           shelf.bottom,
           mix.bottom,
         ],
+        // Each loose piece answers its own tap, never the board beside it.
+        reachable: canvases.every((canvas) => {
+          const box = canvas.getBoundingClientRect();
+          return canvas
+            .closest("button")!
+            .contains(
+              document.elementFromPoint(
+                box.left + box.width / 2,
+                box.top + box.height / 2,
+              ),
+            );
+        }),
+        fixed: document.documentElement.scrollHeight <= innerHeight + 1,
         fullScale: canvases.every(
           (canvas) =>
             Math.abs(
@@ -386,6 +441,10 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
       await mix.scrollIntoViewIfNeeded();
       await expect(mix).toBeInViewport();
     }
+    expect(layout.reachable).toBe(true);
+    // Normal play on iPad-sized windows never scrolls to the grown-up tools.
+    if (scatter)
+      expect(layout.fixed, JSON.stringify(layout.metrics)).toBe(true);
     if (scatter) {
       expect(width > height ? layout.beside : layout.below).toBe(true);
       expect(layout.fullScale).toBe(true);

@@ -21,3 +21,13 @@ export async function placeSeeded(
     },
   });
 }
+
+/** Playroom keeps grown-up tools behind More; open it when it is collapsed. */
+export async function showMore(page: Page) {
+  const more = page.getByRole("button", { name: "More", exact: true });
+  if (
+    (await more.count()) &&
+    (await more.getAttribute("aria-expanded")) !== "true"
+  )
+    await more.click();
+}

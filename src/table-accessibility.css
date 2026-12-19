@@ -36,6 +36,7 @@
     .history-controls button,
     .group-tools button,
     .group-tools select,
+    .playroom-bar > button,
     .board-help button,
     .board-help select,
     .staged-picker select
@@ -108,7 +109,9 @@
     .group-tools,
     .table-tools,
     .workshop-tools,
-    .playroom-listen
+    .playroom-listen,
+    .playroom-bar,
+    .board-help-actions
   ) {
   direction: rtl;
 }
@@ -246,7 +249,7 @@
 
 @media (orientation: portrait) and (max-width: 699px) {
   .seeded-playroom[data-table-mode] .seeded-play-area {
-    --board-size: min(100cqw, max(160px, calc((100svh - 440px) * 4 / 3)));
+    --board-size: min(100cqw, max(160px, calc((100svh - 496px) * 4 / 3)));
   }
 }
 
@@ -284,6 +287,24 @@
       min-block-size: calc(
         var(--board-size) * 0.75 + var(--table-target) + 12px
       );
+    }
+
+    /* No spare row on short phones: Peek, Hint and More sit one row lower. */
+    .seeded-playroom[data-table-mode]:not([data-table-scaled])
+      .seeded-play-area:not(:has(#group-work-area:not([hidden])))
+      .playroom-bar {
+      position: absolute;
+      inset-block-start: calc(
+        var(--board-size) * 0.75 + var(--table-target) + 24px
+      );
+      inset-inline-start: 0;
+      margin: 0;
+    }
+
+    .seeded-playroom[data-table-mode]:not([data-table-scaled])
+      .seeded-play-area:not(:has(#group-work-area:not([hidden])))
+      .seeded-board-frame {
+      position: static;
     }
 
     .seeded-playroom[data-table-mode]:not([data-table-scaled])

@@ -128,7 +128,7 @@
   gap: 12px;
 }
 .seeded-playroom .seeded-play-area {
-  --board-size: min(100cqw, max(200px, calc((100svh - 380px) * 4 / 3)));
+  --board-size: min(100cqw, max(200px, calc((100svh - 464px) * 4 / 3)));
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(12px, 3vw, 32px);
 }
@@ -163,7 +163,7 @@
   .seeded-playroom .seeded-play-area {
     --board-size: min(
       calc(100cqw - 290px),
-      max(180px, calc((100svh - 122px) * 4 / 3))
+      max(180px, calc((100svh - 206px) * 4 / 3))
     );
     grid-template-columns: minmax(0, var(--board-size)) minmax(0, 1fr);
   }
@@ -206,7 +206,7 @@
         (100cqw - var(--scatter-gaps)) /
           (var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(340px, 100svh - 305px) / (0.75 + 4 * var(--piece-height)))
+      calc(max(340px, 100svh - 389px) / (0.75 + 4 * var(--piece-height)))
     );
   }
   .seeded-playroom .seeded-shelf {
@@ -254,12 +254,151 @@
         (min(100cqw, 74rem) - var(--scatter-gaps) - 2rem) /
           (1 + var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(320px, 100svh - 305px) / max(0.75, 4 * var(--piece-height)))
+      calc(max(320px, 100svh - 236px) / max(0.75, 4 * var(--piece-height)))
     );
     grid-template-columns: var(--board-size) minmax(0, max-content);
     justify-content: center;
     align-items: center;
   }
+}
+
+/* Fitted landscape: one header row so the board gets the height. */
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  .seeded-table {
+    padding-block: 16px;
+    gap: 12px;
+  }
+  .seeded-table .table-player {
+    grid-auto-flow: column;
+    align-items: center;
+  }
+  .seeded-table .table-player p {
+    order: -1;
+  }
+  /* Studio and Workshop: the fitted board stays within the window height. */
+  :is(.studio-table, .advanced-table) .board-viewport {
+    width: min(100%, calc((100svh - 212px) * 4 / 3));
+    margin-inline: auto;
+  }
+  /* Leave room for the zoom and table colour rows under the Studio board. */
+  .studio-table .board-viewport {
+    width: min(100%, calc((100svh - 364px) * 4 / 3));
+  }
+  .studio-table .seeded-shelf .shelf-viewport {
+    max-block-size: max(160px, calc(100svh - 470px));
+  }
+  .studio-table .studio-tray-zoom-label {
+    flex: 1;
+  }
+  .studio-table .seeded-shelf-controls,
+  .studio-table .tray-pages {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .studio-table .seeded-shelf .mix-up {
+    padding-inline: 0.45em;
+  }
+  /* Centre the board between two halves of the scatter (design p. 25). */
+  .seeded-playroom .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
+    --board-size: min(
+      36rem,
+      calc(
+        (min(100cqw, 74rem) - var(--side-columns) * 24px) /
+          (1 + 2 * var(--side-columns) * var(--piece-width))
+      ),
+      calc(max(320px, 100svh - 236px) / max(0.75, 4 * var(--piece-height)))
+    );
+    grid-template-columns: minmax(0, max-content);
+    align-items: start;
+    & > * {
+      grid-area: 1 / 1;
+    }
+    .seeded-surfaces {
+      z-index: 1;
+      align-self: center;
+      justify-self: center;
+    }
+    .seeded-shelf-pieces {
+      grid-template-columns:
+        repeat(
+          var(--side-columns),
+          calc(var(--board-size) * var(--piece-width))
+        )
+        var(--board-size)
+        repeat(
+          var(--side-columns),
+          calc(var(--board-size) * var(--piece-width))
+        );
+    }
+    .seeded-shelf-pieces > * {
+      grid-column: var(--slot);
+    }
+    .playroom-bar {
+      max-width: 100%;
+    }
+  }
+}
+
+.seeded-playroom .table-player {
+  grid-auto-flow: column;
+  align-items: center;
+}
+.seeded-playroom .table-player p {
+  order: -1;
+}
+.seeded-playroom .seeded-board-frame {
+  display: grid;
+  grid-template-columns: 100%;
+}
+.playroom-bar {
+  justify-self: center;
+  width: max-content;
+  max-width: 100cqw;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: start;
+  gap: 12px;
+  margin-block-start: 12px;
+}
+.playroom-bar #turn-instructions {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.playroom-bar .board-help {
+  margin: 0;
+}
+.seeded-table:has(#table-more[hidden])
+  .playroom-bar
+  .board-help
+  > :is(.snap-control, .effective-help, details) {
+  display: none;
+}
+.seeded-playroom .seeded-board-frame {
+  position: relative;
+}
+.playroom-bar .board-reference {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  inset-inline-end: 8px;
+  width: min(40%, 16rem);
+  padding: 6px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px #40332240;
+  pointer-events: none;
+}
+.table-more {
+  display: grid;
+  gap: 24px;
+}
+.table-more[hidden] {
+  display: none;
 }
 
 .group-tools {

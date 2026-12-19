@@ -12,6 +12,7 @@ import {
   units,
 } from "../src/seeded-cut";
 import { createGroupOperations } from "../src/piece-groups";
+import { showMore } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 
 type Snapshot = {
@@ -93,6 +94,7 @@ async function startTurning(page: Page) {
   await page.getByRole("checkbox", { name: /Turn pieces/ }).check();
   await button(page, "Start puzzle · 6 pieces").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
 }
 
 async function at(target: ReturnType<typeof work>, x: number, y: number) {
@@ -251,6 +253,7 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
   await expect
     .poll(async () => (await current(page)).layout!.groups)
@@ -271,6 +274,7 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect
     .poll(async () => (await current(page)).layout!.groups)
     .toEqual([moved]);
@@ -326,6 +330,7 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await picker(page).selectOption("1");
   await at(board(page), 600, 225);
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
@@ -418,11 +423,13 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await setup(page, "Dino Valley");
   await page.locator(".setup-play").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await page.reload();
   await button(page, "Browse all 12 collections").click();
   await button(page, "Continue Fern Creek").click();
   await page.getByRole("button", { name: /Resume attempt/ }).click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect(combobox(page, "Snap")).toHaveValue("Precise");
   await expect(picker(page).locator('option[value="1"]')).toHaveText(
     /90°.*group of 2/,
@@ -555,6 +562,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await turning.uncheck();
   await button(page, "Start puzzle · 4 pieces").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
   await expect(combobox(page, "Snap")).toHaveValue("Precise");
 
@@ -578,6 +586,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   }
   await button(page, "Again").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
   await expect(combobox(page, "Snap")).toHaveValue("Gentle");
 
@@ -588,6 +597,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect(turning).toBeChecked();
   await button(page, "Start puzzle · 4 pieces").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await combobox(page, "Snap").selectOption("Normal");
   const key = "table:mia";
   await expect
@@ -602,6 +612,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await page.reload();
   await button(page, "Continue puzzle").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect(button(page, "Turn right")).toBeVisible();
   await expect(combobox(page, "Snap")).toHaveValue("Normal");
 
@@ -663,6 +674,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     });
     await button(page, "Start puzzle · 6 pieces").click();
     await expect(board(page)).toBeEnabled();
+    await showMore(page);
     await page.screenshot({
       path: info.outputPath("board-and-shelf.png"),
       scale: "css",
@@ -717,6 +729,7 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
     ).click();
     await button(page, `Start puzzle · ${count} pieces`).click();
     await expect(board(page)).toBeEnabled();
+    await showMore(page);
     await expect(combobox(page, "Snap")).toHaveValue("Normal");
     const first = page.locator("[data-piece]").first();
     const piece = Number(await first.getAttribute("data-piece"));
@@ -747,6 +760,7 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
     await page.reload();
     await button(page, "Continue Guest table").click();
     await expect(board(page)).toBeEnabled();
+    await showMore(page);
     await aimAtPiece();
     if (mode === "Workshop") await board(page).press("Enter");
     await expect(unlock).toBeEnabled();
@@ -817,6 +831,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await setup(page);
   await button(page, "Play 6 pieces").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect(button(page, "Turn right")).toBeVisible();
   await expect(button(page, "Hint")).toBeDisabled();
   const cut = await board(page).getAttribute("data-cut");
@@ -939,6 +954,7 @@ test("#20 keeps an explicit snap when the pinned mode and grid mode differ", asy
   await setup(page);
   await button(page, "Play 6 pieces").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect(button(page, "Reference picture")).toBeVisible();
   await expect(combobox(page, "Snap")).toHaveValue("Gentle");
   const saved = (await storage<Record>(page, "table:mia")).current;
@@ -947,6 +963,7 @@ test("#20 keeps an explicit snap when the pinned mode and grid mode differ", asy
   await page.reload();
   await button(page, "Continue puzzle").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   await expect(combobox(page, "Snap")).toHaveValue("Gentle");
   await selectShelf(page, 0);
   await at(board(page), 200, 225);
@@ -1022,6 +1039,7 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
     await setup(page);
     await button(page, "Play 4,000 pieces").click();
     await expect(board(page)).toBeEnabled();
+    await showMore(page);
     await expect(page.locator("[data-piece]")).toHaveCount(8);
     await expect(button(page, "Peek")).toBeVisible();
     await page.evaluate(() => {
@@ -1052,6 +1070,7 @@ test("#20 a finished board opens under its original rules while Again obeys curr
   await setup(page);
   await button(page, "Play 6 pieces").click();
   await expect(board(page)).toBeEnabled();
+  await showMore(page);
   for (let piece = 0; piece < 6; piece++) {
     await selectShelf(page, piece);
     await at(

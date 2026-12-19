@@ -68,6 +68,9 @@ import {
 } from "./play-controls";
 import { effectiveLiveHelp, type PlayOwner } from "./play-rules";
 
+// Playroom keeps grown-up tools behind More; stay open across table re-renders.
+let moreOpen = false;
+
 export function seededTable(
   initial: SeededAttempt,
   art: Artwork,
@@ -105,6 +108,13 @@ export function seededTable(
   if (groups.turning)
     pieceWidth = pieceHeight = Math.max(pieceWidth, pieceHeight);
   const columns = Math.ceil(grid.count / 4);
+  const sideColumns = Math.ceil(columns / 2);
+  // Landscape Playroom splits scattered pieces either side of the board track.
+  const slot = (index: number) => {
+    if (!scatter) return "";
+    const column = index % columns;
+    return ` data-scatter-column="${column < sideColumns ? column + 1 : column + 2}"`;
+  };
   const position = (piece: number) =>
     `Row ${Math.floor(piece / grid.columns) + 1}, column ${(piece % grid.columns) + 1}`;
   const orientation = (piece: number) =>
@@ -165,10 +175,10 @@ export function seededTable(
     const shelfMembers = new Set(shelf);
     return `<div class="shelf-viewport"><div class="seeded-shelf-pieces">
       ${(scatter ? attempt.order : shelf)
-        .map((piece) =>
+        .map((piece, index) =>
           groups.onShelf(piece)
-            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}" type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
-            : '<span class="scatter-only" aria-hidden="true"></span>',
+            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}"${slot(index)} type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
+            : `<span class="scatter-only"${slot(index)} aria-hidden="true"></span>`,
         )
         .join("")}
       ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(studio ? 0 : shelfCapacity - shelf.length)}
@@ -207,6 +217,7 @@ export function seededTable(
         </div>
         ${studio ? studioChoices("board") : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
+        ${playroom ? `<div class="playroom-bar">${liveHelpMarkup(art, attempt)}${turnButtons}<button type="button" class="secondary table-more-toggle" aria-expanded="${moreOpen}" aria-controls="table-more">More</button></div>` : ""}
       </div>
       <section id="group-work-area" aria-label="Work area" hidden>
       ${workshop ? '<div class="workshop-move-prompt" hidden><span id="workshop-move-instructions">Choose a destination on the work surface.</span><button type="button" class="secondary">Cancel move</button></div>' : ""}
@@ -220,15 +231,16 @@ export function seededTable(
       <section class="seeded-shelf" aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
+    ${playroom ? `<p class="group-feedback visually-hidden" role="status"></p><div id="table-more" class="table-more" ${moreOpen ? "" : "hidden"}>` : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
       <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
-      ${workshop ? "" : turnButtons}
+      ${workshop || playroom ? "" : turnButtons}
       ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
 
       ${playroom || workshop ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
       <p class="connected-count" role="status"></p>
-      ${workshop ? "" : '<p class="group-feedback" role="status"></p>'}
+      ${workshop || playroom ? "" : '<p class="group-feedback" role="status"></p>'}
     </div>
     <div class="work-details" hidden>
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
@@ -236,11 +248,11 @@ export function seededTable(
     </div>
     <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
       <p>${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
-      ${liveHelpMarkup(art, attempt)}
+      ${playroom ? "" : liveHelpMarkup(art, attempt)}
       ${save}
       ${pictureCredit(art)}
     </div>
-    ${playroom ? "" : navigatorPanel}
+    ${playroom ? "</div>" : navigatorPanel}
   </section>`;
 
   function bind(
@@ -256,7 +268,17 @@ export function seededTable(
     area.style.setProperty("--piece-width", String(pieceWidth / boardWidth));
     area.style.setProperty("--piece-height", String(pieceHeight / boardWidth));
     area.style.setProperty("--scatter-columns", String(columns));
+    area.style.setProperty("--side-columns", String(sideColumns));
     const table = root.querySelector<HTMLElement>(".seeded-table")!;
+    const moreToggle =
+      root.querySelector<HTMLButtonElement>(".table-more-toggle");
+    moreToggle?.addEventListener("click", () => {
+      const more = root.querySelector<HTMLElement>("#table-more")!;
+      moreOpen = !moreOpen;
+      more.hidden = !moreOpen;
+      moreToggle.setAttribute("aria-expanded", String(moreOpen));
+      if (moreOpen) more.scrollIntoView({ block: "nearest" });
+    });
     const shelf = root.querySelector<HTMLElement>(".seeded-shelf")!;
     const shelfContent = shelf.querySelector<HTMLElement>(".shelf-content")!;
     const board = root.querySelector<HTMLButtonElement>(".seeded-board")!;
@@ -370,8 +392,17 @@ export function seededTable(
 
     const trayViewport = () =>
       shelfContent.querySelector<HTMLElement>(".shelf-viewport")!;
+    // The content policy blocks style attributes, so set columns through CSSOM.
+    function placeScatter() {
+      for (const item of shelfContent.querySelectorAll<HTMLElement>(
+        "[data-scatter-column]",
+      ))
+        item.style.setProperty("--slot", item.dataset.scatterColumn!);
+    }
+    placeScatter();
     function refreshShelf() {
       shelfContent.innerHTML = shelfMarkup();
+      placeScatter();
       if (studio) trayViewport().scrollTop = view.trayScroll;
       paintShelf();
       reportTray();

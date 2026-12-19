@@ -24,9 +24,10 @@ export function navigatorState(saved?: Partial<NavigatorState>, open = false) {
     mode: navigatorModes.find((mode) => mode === saved?.mode) ?? "Picture",
     open: typeof saved?.open === "boolean" ? saved.open : open,
     tall: saved?.tall === true,
-    width: number(saved?.width, 320, 360, 200),
-    x: number(saved?.x, 1, 1),
-    y: number(saved?.y, 0, 1),
+    // Default to a compact card over the board's lower corner, clear of the tray.
+    width: number(saved?.width, 240, 360, 200),
+    x: number(saved?.x, 0, 1),
+    y: number(saved?.y, 1, 1),
   } satisfies NavigatorState;
 }
 
