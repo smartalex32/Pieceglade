@@ -15,6 +15,33 @@ const picturesNav = (page: Page, name = "Pictures") =>
 
 const fern = "/pictures/fern-creek-1.webp";
 
+test("Home offers all collections in the iPad mini landscape viewport", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad landscape layout");
+  await page.setViewportSize({ width: 1133, height: 654 });
+  await page.goto("/");
+  const browse = page.getByRole("button", {
+    name: "Browse all 12 collections",
+  });
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(navigation.getByRole("img")).toHaveCount(0);
+  await expect(page.locator(".welcome .brand")).toBeVisible();
+  await expect(browse).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("landscape-fresh-home.png") });
+
+  await page.getByRole("button", { name: "Just play", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  await expect(browse).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("landscape-saved-home.png") });
+  await browse.press("Enter");
+  await expect(picturesNav(page)).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Pictures" })).toBeFocused();
+});
+
 test("catalogue has twelve collections and a unique local file pair for each optional picture", async () => {
   const ids = Object.values(pictures)
     .flat()

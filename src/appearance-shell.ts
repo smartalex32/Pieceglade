@@ -14,7 +14,6 @@ const person =
 export function navigation(look: Look, active: Destination | null) {
   const { destinations } = resolveLook(look);
   return `<nav class="appearance-nav" aria-label="Main navigation">
-    <img class="nav-mark" src="/icons/pieceglade-180.png" width="44" height="44" alt="Pieceglade" />
     ${destinations
       .map(
         (
