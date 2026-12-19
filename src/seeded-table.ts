@@ -1,3 +1,4 @@
+import { bindCellPlacement, cellPlacementMarkup } from "./cell-placement";
 import { areaBands, type SortingArea } from "./sorting-areas";
 import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
 import {
@@ -16,6 +17,7 @@ import {
   historyControls,
   type HistoryDirection,
 } from "./history-controls";
+import { pictureMetadata } from "./picture-metadata";
 import { pictureCredit, type Artwork } from "./catalogue";
 import {
   groupPaths,
@@ -193,7 +195,8 @@ export function seededTable(
     return `<div class="shelf-viewport"><div class="seeded-shelf-pieces">
       ${(scatter ? attempt.order : shelf)
         .map((piece, index) =>
-          groups.onShelf(piece)
+          groups.onShelf(piece) &&
+          (groups.group(piece)?.members[0] ?? piece) === piece
             ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}"${slot(index)} type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
             : `<span class="scatter-only"${slot(index)} aria-hidden="true"></span>`,
         )
@@ -226,7 +229,7 @@ export function seededTable(
     ${header}
     <div class="seeded-play-area">
       <div class="seeded-surfaces">
-      <div class="seeded-board-frame">
+      <div class="seeded-board-frame" role="region" aria-label="Board">
         ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}${workshop ? '<button type="button" class="secondary focus-enter" data-studio-view aria-keyshortcuts="F">Enter Focus</button>' : ""}</div>`}
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${workshop ? "data-studio-view" : ""} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
@@ -266,6 +269,7 @@ export function seededTable(
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
       <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.</p>
     </div>
+    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning)}
     <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
       <p class="table-rule-summary">${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${fitted ? "" : liveHelpMarkup(art, attempt)}
@@ -277,7 +281,11 @@ export function seededTable(
 
   function bind(
     root: HTMLElement,
-    commit: (attempt: SeededAttempt, keyboard: boolean) => Promise<boolean>,
+    commit: (
+      attempt: SeededAttempt,
+      keyboard: boolean,
+      cell?: string,
+    ) => Promise<boolean>,
     mixUp: (event: MouseEvent) => void,
     history: {
       available: (direction: HistoryDirection) => boolean;
@@ -778,7 +786,7 @@ export function seededTable(
         feedback.textContent = `${position(piece)} piece${orientation(piece)} selected${count > 1 ? ` · group of ${count}` : ""}.`;
     }
 
-    function reportBoard() {
+    function reportBoard(announce = true) {
       if (frameStatus) frameStatus.hidden = !groups.frameLocked();
       const col = cursor % grid.columns;
       const row = Math.floor(cursor / grid.columns);
@@ -796,7 +804,9 @@ export function seededTable(
         navigator.style.height = cursorMarker.style.height;
       }
       const locked = groups.group(cursor)?.status === "locked";
-      boardFeedback.textContent = `${position(cursor)}${boardPlaced.has(cursor) ? (locked ? " · locked" : " · placed") : ""}`;
+      const positionText = `${position(cursor)}${boardPlaced.has(cursor) ? (locked ? " · locked" : " · placed") : ""}`;
+      if (announce && boardFeedback.textContent !== positionText)
+        boardFeedback.textContent = positionText;
       if (lock) {
         lock.disabled = !boardPlaced.has(cursor);
         lock.textContent = locked ? "Unlock placed group" : "Lock placed group";
@@ -989,6 +999,56 @@ export function seededTable(
       );
     });
 
+    const cellPlacement = bindCellPlacement(
+      table.querySelector<HTMLDetailsElement>(".cell-placement")!,
+      cut,
+      initial.order,
+      groups,
+      () => boardPlaced,
+      pictureMetadata[art.id]?.description,
+      async (piece, target, announce) => {
+        if (!ready || pending || gesture.active() || boardPlaced.has(piece))
+          return;
+        const next = groups.place(piece, target);
+        const cell = position(target).toLowerCase();
+        if (next) {
+          await apply(next, true, { shelf: true, clear: true, cell });
+          if (board.isConnected && !boardPlaced.has(piece))
+            announce(
+              "Couldn’t place the piece. Try again after the current move saves.",
+            );
+          return;
+        }
+
+        const reason = groups.rotation(piece)
+          ? `Turn it upright before placing at ${cell}.`
+          : boardPlaced.has(target)
+            ? `The cell at ${cell} is occupied.`
+            : `It doesn’t fit at ${cell}.`;
+        if (!groups.onShelf(piece)) {
+          await apply(groups.sendToTray(new Set([piece])), true, {
+            shelf: true,
+            clear: true,
+          });
+          if (!groups.onShelf(piece)) {
+            announce(`${reason} Couldn’t return it to the tray. Try again.`);
+            return;
+          }
+        } else select(undefined, false);
+        announce(`${reason} Back in the tray.`);
+      },
+      async (piece) => {
+        if (ready && !pending && !gesture.active() && !boardPlaced.has(piece)) {
+          await apply(groups.turn(piece, 1), true, {
+            shelf: true,
+            clear: true,
+            message: "",
+          });
+          cellPlacement.announcePiece();
+        }
+      },
+    );
+
     function reportGroups() {
       focusUI?.report(boardPlaced.size, grid.count);
       if (!playroom)
@@ -1051,8 +1111,10 @@ export function seededTable(
         paintNavigator();
         board.disabled = false;
         repaintBoard();
+        const colours = workshopColours(image, cut);
+        cellPlacement.setColours(colours);
         if (sorting) {
-          sorting.setColours(workshopColours(image, cut));
+          sorting.setColours(colours);
           syncWorkshop(true);
         }
         paintShelf();
@@ -1078,6 +1140,7 @@ export function seededTable(
         nextShelfFocus?: boolean;
         message?: string;
         gathered?: BoardRect;
+        cell?: string;
       } = {},
     ) {
       if (!next || pending) return;
@@ -1099,7 +1162,7 @@ export function seededTable(
           : undefined;
       try {
         if (typeof next === "function") next = await next();
-        else if (!(await commit(next, keyboard))) return;
+        else if (!(await commit(next, keyboard, options.cell))) return;
         if (!next || !board.isConnected) return;
         const activeAfterSave = document.activeElement;
         const movedFocus =
@@ -1159,13 +1222,14 @@ export function seededTable(
               (button) => button.getClientRects().length,
             ) ?? board;
         reportGroups();
+        cellPlacement.report(!!options.cell);
         if (sorting && !options.clear) syncWorkshop();
         else select(options.clear ? undefined : selection, false);
         if (options.message !== undefined)
           feedback.textContent = options.message;
         else if (selection !== undefined)
           feedback.textContent = `${position(selection)} piece${orientation(selection)} selected.`;
-        if (changedBoard || lock) reportBoard();
+        if (changedBoard || lock) reportBoard(!options.cell);
         snap.disabled = picker.disabled = false;
         if (movedFocus) {
           if (movedToPiece !== undefined && !activeAfterSave?.isConnected)
@@ -1238,7 +1302,7 @@ export function seededTable(
       if (selection !== undefined && !workshopUI?.adding()) board.focus();
     });
 
-    board.addEventListener("focus", reportBoard);
+    board.addEventListener("focus", () => reportBoard());
     board.addEventListener("keydown", (event) => {
       if (gesture.active() || pending) return;
       let col = cursor % grid.columns;

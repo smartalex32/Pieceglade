@@ -19,6 +19,7 @@ import {
   units,
 } from "../src/seeded-cut";
 import { workshopShapes } from "../src/workshop-selection";
+import { hideMore, showMore } from "./seeded-helpers";
 
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
@@ -726,6 +727,33 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await staged.selectOption("0");
   await expect(selected(page)).toHaveText("4 selected");
   await createArea("Sandy bits", "Sand", true);
+  const sortingArea = page.getByRole("region", {
+    name: "Sorting areas",
+    exact: true,
+  });
+  await expect(
+    sortingArea.getByRole("button", { name: /Sandy bits, 3 pieces/ }),
+  ).toBeVisible();
+  await showMore(page);
+  const explore = page.getByText("Explore and place by cell", { exact: true });
+  await explore.click();
+  const cells = page.getByRole("form", { name: "Place by cell" });
+  await cells
+    .getByRole("combobox", { name: "Piece", exact: true })
+    .selectOption("0");
+  const members = cells.getByRole("combobox", { name: "Pieces in group" });
+  await expect(members.locator("option")).toHaveCount(3);
+  await expect(cells.locator("#cell-piece-details")).toContainText(
+    /In Sandy bits.*Turned 90 degrees.*Group of 3.*Below: Piece/,
+  );
+  await members.selectOption("30");
+  await expect(cells.locator("#cell-piece-details")).toContainText(
+    /In Sandy bits.*Group of 3/,
+  );
+  await capture(page, info, "voiceover-area-group", cells);
+  await explore.click();
+  await hideMore(page);
+
   await expect(page.locator(".group-feedback")).toHaveText(
     /3 filed in Sandy bits\. Skipped .*\(locked\)/,
   );

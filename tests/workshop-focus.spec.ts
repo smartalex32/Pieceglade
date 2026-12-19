@@ -78,14 +78,15 @@ test("Focus preserves view and selection through button, F and touch exits", asy
   const more = button(page, "More");
   if (await more.isVisible()) {
     const morePanel = page.getByRole("region", { name: "More table tools" });
+    const cells = morePanel.getByRole("region", { name: "Cell placement" });
     await more.click();
-    await expect(morePanel).toBeVisible();
+    await expect(cells).toBeVisible();
     await capture(page, info, "workshop-more");
     await button(page, "Enter Focus").click();
     await expect(morePanel).toBeHidden();
     await expect(more).toBeHidden();
     await exit(page).click();
-    await expect(morePanel).toBeVisible();
+    await expect(cells).toBeVisible();
     await button(page, "Close More").click();
     await expect(more).toBeFocused();
     expect(await page.evaluate(() => scrollY)).toBe(0);
@@ -119,6 +120,9 @@ test("Focus preserves view and selection through button, F and touch exits", asy
   await expect(exit(page)).toBeFocused();
   await expect(tray(page)).toBeHidden();
   await expect(button(page, "Home")).toBeHidden();
+  await expect(
+    page.getByRole("region", { name: "Cell placement" }),
+  ).toBeHidden();
   await expect(page.locator(".navigator-chip")).toBeVisible();
   await idle(page);
   await capture(page, info, "focus");
