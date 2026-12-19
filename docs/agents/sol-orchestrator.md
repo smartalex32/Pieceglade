@@ -31,13 +31,13 @@ This rule takes precedence over every instruction to continue, retry, delegate o
 
 ## Implement and verify each issue
 
-1. Claim the issue, confirm its scope and identify the smallest complete player journey or feasibility experiment. Work on a dedicated branch.
+1. Claim the issue, replace `ready-for-agent` with `in-progress`, and confirm its scope. Identify the smallest complete player journey or feasibility experiment and work on a dedicated branch.
 2. Write behavioural tests and implement the change. Keep domain logic testable, puzzle cuts deterministic, saves versioned and personal data on the device. Record consequential architecture decisions and new domain terms concisely. Avoid speculative abstractions, unrelated refactoring and unnecessary dependencies.
 3. Establish build, lint, type checking and test automation in GitHub Actions as part of the initial playable implementation. Run the relevant checks locally and in CI. Preserve a working main branch.
 4. Test observable outcomes against the issue checklist and the applicable A1–A14 criteria in #1. Exercise geometry, save recovery, backup round trips, Journal calculations, accessibility, performance and network isolation where relevant.
 5. For UI changes, compare rendered screenshots against the corresponding design boards. Check iPad landscape first, then portrait, phone and desktop. Respect each appearance, table mode, accessibility preference and interaction state.
 6. Record actual device, timing and participant evidence where required. Never substitute a simulated result for a required physical test. Keep incomplete work in a draft PR with unchecked items and no closing keyword. Continue other eligible work while external evidence is pending, subject to the usage-limit rule.
-7. Open one PR per issue. Arrange an independent review of the diff, using Codex by default. Address findings, simplify the implementation and rerun affected tests and reviews after changes.
+7. Open one PR per issue and update its issue to `in-review` when it is ready for review or CI. Arrange an independent review of the diff, using Codex by default. Address findings, simplify the implementation and rerun affected tests and reviews after changes.
 
 ## Required PR contents
 
@@ -68,6 +68,6 @@ If the head changes, repeat affected verification and obtain current review befo
 
 Resolve routine failures independently. Ask me about consequential product decisions, irreversible actions outside the approved scope and genuine blockers. While a particular PR waits for checks, approval or hardware, continue independent work unless the entire loop is paused.
 
-At meaningful milestones, report completed issues, PR links, active and newly eligible work, significant decisions, blockers and cumulative usage by provider where available. Use GitHub issues, PRs and committed project docs as the durable record. Preserve a concise checkpoint at handoffs.
+When an issue changes state, update its label using [the workflow status list](triage-labels.md#workflow-status). Mark it `done` after confirming acceptance and closure. At meaningful milestones, report completed issues, PR links, active and newly eligible work, significant decisions, blockers and cumulative usage by provider where available. Use GitHub issues, PRs and committed project docs as the durable record. Preserve a concise checkpoint at handoffs.
 
 Keep working until the backlog is complete, no eligible work remains, a decision blocks all progress or a model reaches a usage limit. Do not stop after the plan or the first PR.

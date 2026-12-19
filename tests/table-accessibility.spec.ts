@@ -234,6 +234,9 @@ test("sound follows the attempt and always has a visible placement cue", async (
   await expect(sound(page)).toHaveAttribute("aria-pressed", "true");
   await sound(page).click();
   await expect(sound(page)).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeEnabled();
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(sound(page)).toHaveAttribute("aria-pressed", "false");
