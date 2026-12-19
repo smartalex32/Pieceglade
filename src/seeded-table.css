@@ -402,6 +402,20 @@
 }
 /* Tablets reserve the cue line under the board so a placement never shifts the table. */
 @media (min-width: 700px) and (min-height: 600px) {
+  /* Save and connected status sit along the table's bottom edge, never adding a row. */
+  .seeded-playroom {
+    position: relative;
+  }
+  .seeded-playroom .playroom-status {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    text-align: center;
+    pointer-events: none;
+  }
+  .seeded-playroom .playroom-status .save-note {
+    margin: 0;
+  }
   .seeded-board-frame > .placement-cue,
   .seeded-board-frame > .placement-cue:empty {
     position: static;

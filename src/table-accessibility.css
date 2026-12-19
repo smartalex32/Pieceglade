@@ -294,6 +294,8 @@
       .seeded-play-area:not(:has(#group-work-area:not([hidden])))
       .playroom-bar {
       margin-block-start: calc(var(--table-target) + 24px);
+      /* Wrap within the board column rather than over the tray. */
+      max-width: 100%;
     }
 
     .seeded-playroom[data-table-mode]:not([data-table-scaled])
