@@ -744,17 +744,27 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
     await aimAtPiece();
     await board(page).press("Enter");
     await expect(placed(page)).toHaveText(`1 of ${count} pieces placed`);
-    await button(page, "Lock placed group").click();
-    await expect(button(page, "Unlock placed group")).toBeEnabled();
+    const lock = button(
+      page,
+      mode === "Workshop" ? "Lock" : "Lock placed group",
+    );
+    const unlock = button(
+      page,
+      mode === "Workshop" ? "Unlock" : "Unlock placed group",
+    );
+    if (mode === "Workshop") await board(page).press("Enter");
+    await lock.click();
+    await expect(unlock).toBeEnabled();
     expect((await current(page)).layout?.groups[0].status).toBe("locked");
 
     await page.reload();
     await button(page, "Continue Guest table").click();
     await expect(board(page)).toBeEnabled();
     await aimAtPiece();
-    await expect(button(page, "Unlock placed group")).toBeEnabled();
+    if (mode === "Workshop") await board(page).press("Enter");
+    await expect(unlock).toBeEnabled();
     await board(page).press("l");
-    await expect(button(page, "Lock placed group")).toBeEnabled();
+    await expect(lock).toBeEnabled();
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });

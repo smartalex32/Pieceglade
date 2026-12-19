@@ -185,7 +185,10 @@ function validMove(move: unknown, count: number): move is Move {
       Number.isSafeInteger(position[0]) &&
       Number.isSafeInteger(position[1]) &&
       integer(turn, 0, 3) &&
-      (status === "unplaced" || status === "placed" || status === "locked")
+      (status === "unplaced" ||
+        status === "placed" ||
+        status === "locked" ||
+        status === "tray")
     );
   }
   const anchors = [new Set<unknown>(), new Set<unknown>()];

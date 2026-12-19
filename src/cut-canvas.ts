@@ -179,6 +179,21 @@ function strokePieceOutline(
   }
 }
 
+export function strokeWorkshopSelection(
+  ctx: CanvasRenderingContext2D,
+  outline: Path2D,
+) {
+  ctx.save();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = "#232a45";
+  ctx.stroke(outline);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = "#ffc93c";
+  ctx.setLineDash([8, 5]);
+  ctx.stroke(outline);
+  ctx.restore();
+}
+
 export function paintBoard(
   canvas: HTMLCanvasElement,
   cut: SeededCut,
@@ -277,6 +292,7 @@ export function paintPieceAt(
   selected = false,
   path = pieceOutline(cut, piece),
   outline = path,
+  workshopSelected = false,
 ) {
   const { left, top, right, bottom } = pieceBounds(cut, piece);
   ctx.save();
@@ -288,5 +304,6 @@ export function paintPieceAt(
   );
   fillPiece(ctx, image, path);
   strokePieceOutline(ctx, outline, selected);
+  if (workshopSelected) strokeWorkshopSelection(ctx, outline);
   ctx.restore();
 }

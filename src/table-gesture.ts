@@ -40,7 +40,12 @@ function eligibleContact(event: PointerEvent) {
 export type NavigationArea =
   "board" | "work" | "tray" | "resize" | "navigator" | "navigator-move";
 
-type Hit = { piece: number; offset?: TablePoint };
+type Hit = {
+  piece: number;
+  offset?: TablePoint;
+  fixed?: boolean;
+  extract?: boolean;
+};
 
 type Carry = { canvas: HTMLCanvasElement; restore: () => void };
 
@@ -55,6 +60,9 @@ type Gesture = {
   moved: boolean;
   area?: NavigationArea;
   partner?: { id: number; last: TablePoint };
+  additive: boolean;
+  loop?: TablePoint[];
+  startLoop?: boolean;
   edgeSince?: number;
   edgeFrame?: number;
 };
@@ -76,12 +84,28 @@ export function bindTableGesture(
       finish: () => void;
       start?: (area: NavigationArea, at: TablePoint) => void;
     };
+    loop?: {
+      eligible: (target: Element, touch: boolean) => boolean;
+      preview: (points?: readonly TablePoint[]) => void;
+      finish: (points: readonly TablePoint[], additive: boolean) => void;
+    };
     available: () => boolean;
-    hit: (target: Element, at: TablePoint) => Hit | undefined;
+    hit: (target: Element, at: TablePoint, alt?: boolean) => Hit | undefined;
     destination: (target: Element) => boolean;
-    lift: (piece: number) => Carry;
-    tap: (target: Element, at: TablePoint, piece?: number) => void;
-    drop: (piece: number, at: TablePoint, target: Element | null) => void;
+    lift: (piece: number, extract?: boolean) => Carry;
+    tap: (
+      target: Element,
+      at: TablePoint,
+      piece?: number,
+      additive?: boolean,
+      extract?: boolean,
+    ) => void;
+    drop: (
+      piece: number,
+      at: TablePoint,
+      target: Element | null,
+      extract?: boolean,
+    ) => void;
   },
 ) {
   let gesture: Gesture | undefined;
@@ -108,13 +132,16 @@ export function bindTableGesture(
   function pickUp(current: Gesture) {
     if (
       !current.hit ||
+      current.hit.fixed ||
+      current.additive ||
+      current.loop ||
       current.carry ||
       !table.isConnected ||
       !actions.available()
     )
       return;
     window.clearTimeout(current.timer);
-    current.carry = actions.lift(current.hit.piece);
+    current.carry = actions.lift(current.hit.piece, current.hit.extract);
     const proxy = current.carry.canvas;
     proxy.className = "held-piece seeded-held-piece";
     proxy.setAttribute("aria-hidden", "true");
@@ -144,6 +171,7 @@ export function bindTableGesture(
     window.clearTimeout(current.timer);
     if (current.edgeFrame !== undefined)
       cancelAnimationFrame(current.edgeFrame);
+    if (current.loop) actions.loop?.preview();
     current.carry?.canvas.remove();
     if (current.carry) actions.proxyMoved?.();
     current.carry?.restore();
@@ -164,6 +192,7 @@ export function bindTableGesture(
         touchContacts.add(event.pointerId);
         if (
           !gesture.carry &&
+          !gesture.loop &&
           !gesture.partner &&
           gesture.area !== "navigator" &&
           gesture.area !== "navigator-move"
@@ -187,7 +216,7 @@ export function bindTableGesture(
     )
       return;
     const at = point(event);
-    const hit = actions.hit(target, at);
+    const hit = actions.hit(target, at, event.altKey);
     const area = navigation?.area(target);
     if (!hit && !area && !actions.destination(target)) return;
     if (touch) touchContacts.add(event.pointerId);
@@ -199,6 +228,9 @@ export function bindTableGesture(
       hit,
       area,
       moved: false,
+      additive:
+        !!actions.loop && (event.shiftKey || event.metaKey || event.ctrlKey),
+      startLoop: !hit && actions.loop?.eligible(target, touch),
     };
     if (area) navigation?.start?.(area, at);
     actions.changed?.();
@@ -207,6 +239,11 @@ export function bindTableGesture(
     table.setPointerCapture(event.pointerId);
     if (hit)
       current.timer = window.setTimeout(() => pickUp(current), pickupDelay);
+    else if (touch && current.startLoop)
+      current.timer = window.setTimeout(() => {
+        current.loop = [current.start];
+        actions.loop?.preview(current.loop);
+      }, 350);
   });
 
   function update(current: Gesture, event: PointerEvent) {
@@ -221,9 +258,28 @@ export function bindTableGesture(
         current.last.x - current.start.x,
         current.last.y - current.start.y,
       ) >= pickupDistance;
-    if (current.moved) pickUp(current);
+    if (current.moved && current.startLoop && !current.touch)
+      current.loop ??= [current.start];
+    if (current.loop) {
+      if (
+        Math.hypot(current.last.x - before.x, current.last.y - before.y) >= 1
+      ) {
+        current.loop.push(current.last);
+        actions.loop?.preview(current.loop);
+      }
+      return;
+    }
+    if (current.moved) {
+      if (current.startLoop) window.clearTimeout(current.timer);
+      pickUp(current);
+    }
     if (current.carry) moveProxy(current);
-    else if (current.moved && current.area && !current.hit && !current.partner)
+    else if (
+      current.moved &&
+      current.area &&
+      (!current.hit || current.hit.fixed) &&
+      !current.partner
+    )
       navigation?.move(
         current.area,
         { x: current.last.x - before.x, y: current.last.y - before.y },
@@ -282,14 +338,28 @@ export function bindTableGesture(
       : null;
     cancel(!current.carry);
     const target = document.elementFromPoint(current.last.x, current.last.y);
-    if (!current.moved) {
+    if (current.loop) {
+      if (current.loop.length >= 3)
+        actions.loop?.finish(current.loop, current.additive);
+    } else if (!current.moved) {
       if (target) {
         const released = actions.hit(target, current.last);
         if (released?.piece === current.hit?.piece)
-          actions.tap(target, current.last, current.hit?.piece);
+          actions.tap(
+            target,
+            current.last,
+            current.hit?.piece,
+            current.additive,
+            current.hit?.extract,
+          );
       }
     } else if (current.hit && dropPoint) {
-      actions.drop(current.hit.piece, dropPoint, dropTarget);
+      actions.drop(
+        current.hit.piece,
+        dropPoint,
+        dropTarget,
+        current.hit.extract,
+      );
     }
     if (current.carry) navigation?.finish();
   });
@@ -304,7 +374,7 @@ export function bindTableGesture(
     });
   }
   table.addEventListener("contextmenu", (event) => {
-    if (gesture?.hit) event.preventDefault();
+    if (gesture?.hit || gesture?.startLoop) event.preventDefault();
   });
   return { cancel, active: () => gesture !== undefined };
 }

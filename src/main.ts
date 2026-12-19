@@ -121,7 +121,7 @@ import {
 import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
-import { mixLooseOrder, mixUpButton } from "./loose-pieces";
+import { mixLooseOrder, mixUpButton, shelfCapacity } from "./loose-pieces";
 import { seededTable } from "./seeded-table";
 import {
   applyTableAccessibility,
@@ -1647,12 +1647,26 @@ async function mixUp(event: MouseEvent) {
     : placed;
   const order = mixLooseOrder(currentAttempt.order, unavailable);
   if (!order) return;
+  let workshopTrayPage = 0;
+  if (boardMode(currentAttempt) === "Workshop") {
+    const pinned =
+      currentAttempt.layout?.groups.filter((group) => group.status === "tray")
+        .length ?? 0;
+    const before = currentAttempt.order.filter(
+      (piece) => !unavailable.has(piece),
+    );
+    const firstChanged = order
+      .filter((piece) => !unavailable.has(piece))
+      .findIndex((piece, index) => piece !== before[index]);
+    if (firstChanged >= 0)
+      workshopTrayPage = Math.floor((pinned + firstChanged) / shelfCapacity);
+  }
   // Save the permutation with the same attempt and placement snapshot.
   const next = { ...currentAttempt, order, sound: attemptSound() };
   hasUnsavedChanges = !(await persist(next));
   currentAttempt = next;
   selected = undefined;
-  renderTable();
+  renderTable(workshopTrayPage);
   if (event.detail === 0)
     app.querySelector<HTMLButtonElement>(".mix-up")!.focus();
 }
@@ -1739,7 +1753,7 @@ async function playHistory(direction: HistoryDirection, id: string) {
   return currentAttempt;
 }
 
-function renderTable() {
+function renderTable(workshopTrayPage = 0) {
   app.classList.remove("appearance-shell");
   clearGesture();
   refreshOpenHelp = undefined;
@@ -1783,6 +1797,7 @@ function renderTable() {
       saveStatus(),
       owner,
       saveTimer,
+      workshopTrayPage,
       activity,
     );
     app.innerHTML = table.markup;
