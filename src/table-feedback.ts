@@ -65,3 +65,86 @@ export function presentPlayroomLabel(
   utterance.lang = voice.lang;
   speech.speak(utterance);
 }
+
+export function playroomListenControls() {
+  return `<div class="playroom-listen">
+    <label>Control to hear <select class="table-control listen-choice"></select></label>
+    <button type="button" class="secondary table-control listen" aria-describedby="listen-instructions">Listen</button>
+    <p id="listen-instructions">Hold Listen and release, or activate it with your keyboard or assistive technology.</p>
+    <p class="listen-message" role="status"></p>
+  </div>`;
+}
+
+export function bindPlayroomListen(table: HTMLElement, spokenLabels: boolean) {
+  const button = table.querySelector<HTMLButtonElement>(".listen");
+  if (!button) return;
+  const choices = table.querySelector<HTMLSelectElement>(".listen-choice")!;
+  const status = table.querySelector<HTMLElement>(".listen-message")!;
+  for (const control of table.querySelectorAll<HTMLButtonElement>("button")) {
+    if (control === button || control.getClientRects().length === 0) continue;
+    const label =
+      control.getAttribute("aria-label") || control.textContent?.trim();
+    if (label) choices.add(new Option(label, label));
+  }
+
+  function listen() {
+    presentPlayroomLabel(
+      status,
+      choices.value,
+      document.documentElement.lang || "en",
+      spokenLabels,
+    );
+  }
+
+  let press:
+    | {
+        id: number;
+        x: number;
+        y: number;
+        timer: number;
+        held: boolean;
+      }
+    | undefined;
+  function cancel() {
+    window.clearTimeout(press?.timer);
+    press = undefined;
+  }
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || !event.isPrimary || press) return;
+    button.setPointerCapture(event.pointerId);
+    press = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      held: false,
+      timer: window.setTimeout(() => {
+        if (press && button.isConnected && !button.disabled) {
+          press.held = true;
+          status.textContent = choices.value;
+        }
+      }, 500),
+    };
+  });
+  button.addEventListener("pointermove", (event) => {
+    if (
+      press?.id === event.pointerId &&
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 8
+    )
+      cancel();
+  });
+  button.addEventListener("pointerup", (event) => {
+    if (!press || press.id !== event.pointerId) return;
+    const held = press.held;
+    cancel();
+    if (held) listen();
+  });
+  for (const type of ["pointercancel", "lostpointercapture"] as const)
+    button.addEventListener(type, (event) => {
+      if (press?.id === event.pointerId) cancel();
+    });
+  button.addEventListener("blur", cancel);
+  button.addEventListener("contextmenu", (event) => event.preventDefault());
+  button.addEventListener("click", (event) => {
+    if (event.detail === 0) listen();
+  });
+}

@@ -24,24 +24,16 @@
 }
 
 .table[data-table-mode] .table-header {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
 }
 
 .table[data-table-mode] .table-header h1 {
-  grid-area: auto;
-  font-size: clamp(1.25em, calc(3vw * var(--table-text-scale, 1)), 2.25em);
+  font-size: calc(clamp(1.25rem, 3vw, 2.25rem) * var(--table-text-scale, 1));
   line-height: 1.15;
 }
 
 .table[data-table-mode]
-  :is(
-    .home,
-    .current-player,
-    .mix-up,
-    .clear-table,
-    .earlier-table,
-    .table-control
-  ) {
+  :is(.home, .current-player, .mix-up, .table-control, .preferences-button) {
   min-inline-size: var(--table-target);
   min-block-size: var(--table-target);
   max-inline-size: 100%;
@@ -77,16 +69,18 @@
   min-block-size: var(--table-target);
 }
 
-/* Inline-start becomes the right edge of each mirrored region. Keep DOM and
-   Tab order, and restore language direction inside each region's items. */
+/* Reverse the inline layout inside each control region. Keep reading order
+   and the direction of board coordinates and natural-language content. */
 .table[data-table-mirrored]
   :is(
     .table-header,
     .play-area,
     .seeded-play-area,
+    .shelf,
     .seeded-shelf-pieces,
     .seeded-shelf-controls,
-    .table-tools
+    .table-tools,
+    .playroom-listen
   ) {
   direction: rtl;
 }
@@ -94,17 +88,17 @@
 .table[data-table-mirrored]
   :is(
     .table-header,
-    .play-area,
     .seeded-play-area,
-    .seeded-shelf-pieces,
-    .seeded-shelf-controls,
-    .table-tools
+    .play-area,
+    .playroom-listen,
+    .seeded-shelf-controls
   )
-  > :dir(ltr) {
+  > :is(h1, p, label, .board, .seeded-board-frame) {
   direction: ltr;
 }
 
 .table[data-table-mirrored] .table-player {
+  direction: ltr;
   justify-items: start;
   text-align: start;
 }
@@ -120,6 +114,9 @@
   :is(
     button:not(.space),
     .board,
+    .seeded-board,
+    .table-control,
+    .shelf,
     .seeded-shelf,
     .seeded-shelf-pieces .shelf-empty
   ) {
@@ -138,17 +135,18 @@
   --table-outline-width: 4px;
 }
 
-.table[data-table-thick-outlines] :is(.piece-outline, .guide) {
-  stroke-width: 8;
+[data-table-thick-outlines] :is(.piece-outline, .guide) {
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
 }
 
-.table[data-table-contrast] :is(.piece-outline, .guide) {
-  stroke: var(--table-line);
+[data-table-contrast] :is(.piece-outline, .guide) {
+  stroke: #141414;
   stroke-opacity: 1;
 }
 
 .table:is([data-table-contrast], [data-table-thick-outlines])
-  :where(.seeded-board, .board, .seeded-shelf-pieces > button) {
+  :is(.seeded-board, .board, .seeded-shelf, .shelf) {
   outline: var(--table-outline-width) solid var(--table-line);
   outline-offset: 0;
 }
@@ -162,7 +160,14 @@
   outline-offset: 3px;
 }
 
-.table[data-table-reduced-motion] :is(.table-motion, button) {
+:root[data-table-reduced-motion]
+  :is(
+    .table-motion,
+    .table button,
+    .just-finished .reward-stamp,
+    .just-finished .picture,
+    .just-finished .picture-medal
+  ) {
   animation: none;
   transition: none;
 }
@@ -185,19 +190,39 @@
   }
 }
 
-/* Narrow shelves can wrap eight positions across more than two rows. */
+@media (orientation: landscape) and (min-width: 500px) and (max-height: 599px) {
+  .seeded-playroom[data-table-mode] .table-header {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .seeded-playroom[data-table-mode] .table-header h1 {
+    grid-area: auto;
+  }
+
+  @container seeded-table (min-width: 33rem) {
+    .seeded-playroom[data-table-mode] .seeded-play-area {
+      --board-size: min(
+        calc(100cqw - 352px),
+        max(180px, calc((100svh - 122px) * 4 / 3))
+      );
+    }
+  }
+}
+
+/* Fit only as many full-size targets as the shelf can hold. */
+.seeded-table:not(.seeded-playroom) .seeded-shelf-pieces {
+  grid-template-columns: repeat(auto-fit, minmax(var(--table-target), 1fr));
+  grid-template-rows: none;
+}
+
 @media (max-width: 699px), (max-height: 599px) {
-  .table[data-table-mode] .seeded-shelf-pieces {
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(max(var(--table-target), calc((100% - 36px) / 4)), 1fr)
-    );
+  .seeded-playroom[data-table-mode] .seeded-shelf-pieces {
+    grid-template-columns: repeat(auto-fit, minmax(var(--table-target), 1fr));
     grid-template-rows: none;
   }
 }
 
-/* On narrower tablets the minimum scatter targets leave too little width
-   for a usable side-by-side board. Let the two regions stack and scroll. */
+/* Keep the scatter shelf's footprint and board usable on smaller landscapes. */
 @media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
   @container seeded-table (max-width: 50rem) {
     .table[data-table-mode="Playroom"] .seeded-play-area {
@@ -205,5 +230,104 @@
       grid-template-columns: minmax(0, 1fr);
       justify-content: stretch;
     }
+  }
+}
+
+.table-accessibility-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.table-accessibility-fields label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-accessibility-fields input {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.table-tools,
+.playroom-listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--table-control-gap);
+}
+
+.table-feedback {
+  display: grid;
+  gap: 12px;
+}
+
+.playroom-listen label {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  gap: 4px;
+}
+
+.playroom-listen select {
+  width: 100%;
+  color: var(--ink);
+  background: white;
+}
+
+.playroom-listen p {
+  flex-basis: 100%;
+}
+
+.playroom-listen p,
+.table-header .placement-cue {
+  margin: 0;
+}
+
+.placement-cue {
+  font-weight: 900;
+}
+
+.placement-cue:empty,
+.listen-message:empty {
+  position: absolute;
+}
+
+.listen {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.table[data-table-mode] .board {
+  min-inline-size: calc(var(--table-target) * 2);
+}
+
+.table[data-table-mode] .shelf-cell > .piece {
+  min-block-size: var(--table-target);
+  min-inline-size: var(--table-target);
+}
+
+.table[data-table-mode] .seeded-board {
+  min-block-size: var(--table-target);
+  min-inline-size: var(--table-target);
+}
+
+.table[data-table-mode] [aria-pressed="true"]:focus-visible {
+  outline: 3px solid var(--table-focus);
+  outline-offset: 3px;
+}
+
+@media (max-width: 320px) {
+  .table[data-table-mode] .seeded-play-area,
+  .table[data-table-mode] .play-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 350px) {
+  .seeded-playroom[data-table-mode] .seeded-play-area {
+    --board-size: min(100cqw, max(160px, calc((100svh - 380px) * 4 / 3)));
   }
 }

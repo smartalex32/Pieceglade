@@ -81,6 +81,11 @@ export function seededTable(
     place: (piece: number, slot: number, keyboard: boolean) => void,
   ) {
     const area = root.querySelector<HTMLElement>(".seeded-play-area")!;
+    const table = area.closest<HTMLElement>(".seeded-table")!;
+    const access = {
+      highContrast: table.hasAttribute("data-table-contrast"),
+      thickOutlines: table.hasAttribute("data-table-thick-outlines"),
+    };
     area.style.setProperty("--piece-width", String(pieceWidth / boardWidth));
     area.style.setProperty("--piece-height", String(pieceHeight / boardWidth));
     area.style.setProperty("--scatter-columns", String(columns));
@@ -108,14 +113,15 @@ export function seededTable(
         cut.x[col + 1] - cut.x[col],
         cut.y[row + 1] - cut.y[row],
       ] as const;
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "#1e2440";
-      ctx.strokeRect(
-        bounds[0] / units,
-        bounds[1] / units,
-        bounds[2] / units,
-        bounds[3] / units,
-      );
+      ctx.lineWidth = access.thickOutlines ? 8 : access.highContrast ? 6 : 4;
+      ctx.strokeStyle = access.highContrast ? "#141414" : "#1e2440";
+      const [x, y, width, height] = bounds.map((value) => value / units);
+      ctx.strokeRect(x, y, width, height);
+      if (access.highContrast) {
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.strokeRect(x, y, width, height);
+      }
     }
     void image
       .decode()
@@ -206,7 +212,6 @@ export function seededTable(
       select(selection === piece ? undefined : piece);
     };
 
-    const table = area.closest<HTMLElement>(".seeded-table")!;
     const cancel = bindTableGesture(
       table,
       board,

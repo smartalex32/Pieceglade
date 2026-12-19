@@ -82,11 +82,29 @@ import {
   fitsDrop,
 } from "./puzzle";
 
-import { defaultGrid, findGrid, gridPresets } from "./puzzle-grids";
+import {
+  defaultGrid,
+  findGrid,
+  gridPresets,
+  type GridPreset,
+} from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
 import { mixLooseOrder, mixUpButton } from "./loose-pieces";
 import { seededTable } from "./seeded-table";
+import {
+  applyTableAccessibility,
+  readTableAccessibility,
+  resolveTableAccessibility,
+  type TableAccessibility,
+} from "./table-accessibility";
+import {
+  bindPlayroomListen,
+  playroomListenControls,
+  resolveTableSound,
+  showPlacementCue,
+} from "./table-feedback";
+import "./table-accessibility.css";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const mark = `<svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="9" r="4.1" fill="#f47b3b" stroke="#1e2440" stroke-width="2.5"/><rect x="5" y="15" width="38" height="28" rx="8" fill="#1e2440"/><path fill="#6cbca5" d="M5 33q11-10 23-3 8 5 15 0v5a8 8 0 0 1-8 8H13a8 8 0 0 1-8-8Z"/><path fill="#157669" d="M5 38q11-8 23-3 8 4 15 1a8 8 0 0 1-8 7H13a8 8 0 0 1-8-5Z"/></svg>`;
@@ -94,6 +112,40 @@ const brand = `<div class="brand">${mark}<span>Piece<span class="wordmark-end">g
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
+let guestAccessibility: TableAccessibility | undefined;
+const playerAccessibility = () =>
+  activePlayer ? activePlayer.accessibility : guestAccessibility;
+const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const tableAccessibility = () =>
+  resolveTableAccessibility(playerAccessibility(), systemMotion.matches);
+function applyMotionPreference() {
+  const reduced = tableAccessibility().reduceMotion;
+  document.documentElement.toggleAttribute(
+    "data-table-reduced-motion",
+    reduced,
+  );
+  app
+    .querySelector(".table")
+    ?.toggleAttribute("data-table-reduced-motion", reduced);
+}
+systemMotion.addEventListener("change", applyMotionPreference);
+const defaultSound = () =>
+  readTableAccessibility(playerAccessibility()).soundDefault;
+const attemptSound = () =>
+  resolveTableSound(currentAttempt?.sound, defaultSound());
+let soundContext: AudioContext | undefined;
+
+function unlockTableSound() {
+  if (!attemptSound()) return;
+  try {
+    if (typeof AudioContext !== "function") return;
+    soundContext ??= new AudioContext();
+    if (soundContext.state !== "running")
+      void soundContext.resume().catch(() => {});
+  } catch {
+    // The visible placement cue also works when audio is unavailable.
+  }
+}
 let destination: Destination = 0;
 let collection = collections[0];
 let filters = { ...defaultFilters };
@@ -310,7 +362,7 @@ function preferencesButton() {
   return '<button type="button" class="secondary preferences-button">Player preferences</button>';
 }
 
-function bindPreferencesButton() {
+function bindPreferencesButton(onSaved = () => openDestination(destination)) {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button");
   button?.addEventListener("click", () => {
     if (saving || document.querySelector("dialog[open]")) return;
@@ -318,6 +370,7 @@ function bindPreferencesButton() {
       age: activePlayer?.age,
       look: look(),
       help: activePlayer?.help,
+      accessibility: playerAccessibility(),
     };
     appearanceSettings(
       initial,
@@ -329,10 +382,11 @@ function bindPreferencesButton() {
         activePlayer = result.player;
         profiles = result.profiles;
         guestLook = result.guestLook ?? defaultLook;
+        guestAccessibility = result.guestAccessibility;
       },
       () => {
         applyAppearance();
-        openDestination(destination);
+        onSaved();
         app.querySelector<HTMLButtonElement>(".preferences-button")?.focus();
       },
     );
@@ -341,6 +395,7 @@ function bindPreferencesButton() {
 
 function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
+  applyMotionPreference();
 }
 
 function renderDestination(manageOffline = false) {
@@ -1169,7 +1224,14 @@ async function start(
     if (!saving) releaseIdlePlayLock();
     return;
   }
-  const next = { ...cut, id: newId(), artwork: art.id, placed: [], order };
+  const next = {
+    ...cut,
+    id: newId(),
+    artwork: art.id,
+    placed: [],
+    order,
+    sound: defaultSound(),
+  };
   const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
   const writable = revision !== undefined;
   const saved = (await saveCurrentBoard()) && (await persist(next));
@@ -1209,7 +1271,7 @@ async function mixUp(event: MouseEvent) {
   const order = mixLooseOrder(currentAttempt.order, placed);
   if (!order) return;
   // Save the permutation with the same attempt and placement snapshot.
-  const next = { ...currentAttempt, order };
+  const next = { ...currentAttempt, order, sound: attemptSound() };
   hasUnsavedChanges = !(await persist(next));
   currentAttempt = next;
   selected = undefined;
@@ -1218,16 +1280,58 @@ async function mixUp(event: MouseEvent) {
     app.querySelector<HTMLButtonElement>(".mix-up")!.focus();
 }
 
+function bindTableAccessibility(mode: GridPreset["mode"]) {
+  const table = app.querySelector<HTMLElement>(".table")!;
+  const settings = tableAccessibility();
+  applyTableAccessibility(table, mode, settings);
+  const tools = document.createElement("div");
+  tools.className = "table-feedback";
+  tools.innerHTML = `<div class="table-tools">
+      ${preferencesButton()}
+      <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>
+    </div>
+    ${mode === "Playroom" ? playroomListenControls() : ""}`;
+  table.append(tools);
+
+  bindPreferencesButton(() => {
+    selected = undefined;
+    renderTable();
+  });
+  bindPlayroomListen(table, settings.spokenLabels);
+  const sound = tools.querySelector<HTMLButtonElement>(".table-sound")!;
+  sound.addEventListener("click", async () => {
+    if (saving || !currentAttempt) return;
+    const focused = document.activeElement === sound;
+    const next = { ...currentAttempt, sound: !attemptSound() };
+    currentAttempt = next;
+    sound.setAttribute("aria-pressed", String(next.sound));
+    unlockTableSound();
+    hasUnsavedChanges = !(await persist(next));
+    app.querySelector(".save-note")!.textContent = saveMessage();
+    saveAnnouncements.textContent = notice;
+    if (focused && document.activeElement === document.body)
+      sound.focus({ preventScroll: true });
+  });
+  for (const type of ["pointerdown", "pointerup", "keydown"] as const)
+    table.addEventListener(type, unlockTableSound);
+}
+
+function reportPlacement() {
+  const cue = app.querySelector<HTMLElement>(".placement-cue");
+  if (cue) showPlacementCue(cue, voice().placed, attemptSound(), soundContext);
+}
+
 function renderTable(justPlaced = false) {
   app.classList.remove("appearance-shell");
   clearGesture();
   const current = currentAttempt!;
-  const total = pieceCount(current);
+  const grid = findGrid(current.grid)!;
+  const total = grid.count;
   status.textContent = `${placed.size} of ${total} pieces placed`;
   if (current.engineVersion === seededEngineVersion) {
     const header = `<header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">${artOf(current).title}</h1>
-      <div class="table-player">${playerButton()}<p>${status.textContent}</p></div>
+      <div class="table-player">${playerButton()}<p>${status.textContent}</p><p class="placement-cue" role="status"></p></div>
     </header>`;
     const table = seededTable(
       current,
@@ -1239,7 +1343,10 @@ function renderTable(justPlaced = false) {
     app.innerHTML = table.markup;
     bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", welcome);
+    bindTableAccessibility(grid.mode);
     table.bind(app, attempt);
+    if (justPlaced)
+      app.querySelector(".placement-cue")!.textContent = voice().placed;
     app
       .querySelector<HTMLButtonElement>(".mix-up")
       ?.addEventListener("click", mixUp);
@@ -1248,7 +1355,7 @@ function renderTable(justPlaced = false) {
   app.innerHTML = `<section class="table">
     <header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">${artOf(currentAttempt).title}</h1>
-      <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div></div>
+      <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div><p class="placement-cue" role="status"></p></div>
     </header>
     <div class="play-area">
       <div class="board" role="group" aria-label="Puzzle board">
@@ -1262,7 +1369,7 @@ function renderTable(justPlaced = false) {
         ${currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div class="starter-table-tools">${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
+    <div class="starter-table-tools">${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
       ${saveStatus()}
       ${pictureCredit(artOf(currentAttempt))}
     </div>
@@ -1287,6 +1394,9 @@ function renderTable(justPlaced = false) {
     if (point && shape?.isPointInFill(point)) attempt(selected, selected);
   });
   app.querySelectorAll<HTMLButtonElement>("[data-piece]").forEach(bindPiece);
+  bindTableAccessibility(grid.mode);
+  if (justPlaced)
+    app.querySelector(".placement-cue")!.textContent = voice().placed;
 }
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
@@ -1298,7 +1408,12 @@ async function attempt(piece: number, slot: number, fromKeyboard = false) {
         : placed
       : place(placed, piece, slot);
   if (next === placed) return;
-  const attempt = { ...currentAttempt, placed: [...next] };
+  reportPlacement();
+  const attempt = {
+    ...currentAttempt,
+    placed: [...next],
+    sound: attemptSound(),
+  };
   hasUnsavedChanges = !(await persist(attempt));
   currentAttempt = attempt;
   placed = next;
@@ -1346,6 +1461,7 @@ function bindPiece(button: HTMLButtonElement) {
       const proxy = document.createElement("div");
       const board = app.querySelector(".board")!.getBoundingClientRect();
       proxy.className = "held-piece";
+      applyTableAccessibility(proxy, "Playroom", tableAccessibility());
       proxy.style.width = `${(board.width * (pieceWidth + 150)) / boardWidth}px`;
       proxy.innerHTML = pieceImage(piece, `held-${piece}`);
       document.body.append(proxy);
@@ -1517,10 +1633,12 @@ async function openPlayers(keepGuest = false) {
   );
   clearGesture();
   let inheritedGuestLook = guestLook;
+  let inheritedGuestAccessibility = guestAccessibility;
   try {
     const roster = await loadPlayers();
     profiles = roster.profiles;
     inheritedGuestLook = roster.guestLook ?? defaultLook;
+    inheritedGuestAccessibility = roster.guestAccessibility;
   } catch {
     // The picker can still show known players and report failed writes.
   }
@@ -1535,6 +1653,7 @@ async function openPlayers(keepGuest = false) {
         const result = await changePlayer(() => selectPlayer(id));
         profiles = result.profiles;
         guestLook = result.guestLook ?? defaultLook;
+        guestAccessibility = result.guestAccessibility;
         activePlayer = profiles.find((profile) => profile.id === id) ?? null;
         applyTable(result.state);
         returnHomeAfterSwitch();
@@ -1561,6 +1680,7 @@ async function openPlayers(keepGuest = false) {
     },
     keepGuest,
     inheritedGuestLook,
+    inheritedGuestAccessibility,
   );
 }
 
@@ -1705,6 +1825,7 @@ async function reopen() {
     profiles = loaded.profiles;
     activePlayer = loaded.player;
     guestLook = loaded.guestLook ?? defaultLook;
+    guestAccessibility = loaded.guestAccessibility;
     applyTable(loaded.state);
   } catch (error) {
     if (error instanceof SaveUpdateError) {
