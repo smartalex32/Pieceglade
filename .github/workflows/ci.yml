@@ -7,8 +7,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  verify:
+  static:
+    name: Lint and typecheck
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,11 +24,69 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium webkit
-      - run: npm test
-      - uses: actions/upload-artifact@v4
-        if: always()
+
+  browser:
+    name: Playwright (${{ matrix.project }}, ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: desktop
+            # The cut digest test opens a second browser to compare engines.
+            browsers: chromium webkit
+            shard: "1/2"
+          - project: desktop
+            browsers: chromium webkit
+            shard: "2/2"
+          - project: compact-touch
+            browsers: chromium
+            shard: "1/1"
+          - project: tablet
+            browsers: webkit
+            shard: "1/1"
+          - project: tablet-portrait
+            browsers: webkit
+            shard: "1/1"
+          - project: phone
+            browsers: webkit
+            shard: "1/1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: guest-journey-screenshots
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: |
+          read -r -a browsers <<< "$BROWSERS"
+          npx playwright install --with-deps "${browsers[@]}"
+        shell: bash
+        env:
+          BROWSERS: ${{ matrix.browsers }}
+      # The Playwright web server builds the production app before serving it.
+      - run: npm test -- --project="$PROJECT" --shard="$SHARD" --workers=1
+        env:
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: guest-journey-screenshots-${{ matrix.project }}-${{ strategy.job-index }}
           path: test-results/
+          compression-level: 0
+
+  verify:
+    # Preserve the check name used by existing pull requests.
+    needs: [static, browser]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all checks to pass
+        env:
+          STATIC: ${{ needs.static.result }}
+          BROWSER: ${{ needs.browser.result }}
+        run: |
+          echo "Lint and typecheck: $STATIC"
+          echo "Browser matrix: $BROWSER"
+          test "$STATIC" = success && test "$BROWSER" = success
