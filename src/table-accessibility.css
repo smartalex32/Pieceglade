@@ -52,7 +52,14 @@
 }
 
 .table[data-table-mode]
-  :is(.group-tools, .staged-picker, .playroom-listen, .board-help)
+  :is(
+    .group-tools,
+    .staged-picker,
+    .playroom-listen,
+    .board-help,
+    .cell-placement,
+    .scan-dialog
+  )
   select {
   appearance: none;
   direction: ltr;
