@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Phone photo experiment · Pieceglade</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Phone photo experiment</h1>
+      <p>
+        Generate a 4,000-piece cut from a local photo. Use a 12 MP image for the
+        benchmark.
+      </p>
+      <label for="photo">Choose a still JPEG, PNG or WebP</label>
+      <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" />
+      <label
+        ><input id="limited" type="checkbox" /> Simulate a 72 MiB working
+        budget</label
+      >
+      <label
+        ><input id="pause" type="checkbox" /> Pause after decode for the cancel
+        drill</label
+      >
+      <div class="actions">
+        <button id="start" disabled>Generate</button>
+        <button id="cancel" hidden>Cancel</button>
+        <button id="resume" hidden>Continue</button>
+        <button id="fallback" hidden>Retry at lower resolution</button>
+      </div>
+      <label for="progress">Generation progress</label>
+      <progress id="progress" max="100" value="0"></progress>
+      <p id="status" role="status">Choose a photo to begin.</p>
+      <p>Elapsed <output id="elapsed" aria-live="off">0 ms</output></p>
+      <section id="result" aria-label="Generation result" hidden>
+        <p id="stats"></p>
+        <figure>
+          <canvas
+            id="preview"
+            width="320"
+            height="240"
+            aria-label="Photo detail with visible piece edges"
+          ></canvas>
+          <figcaption>
+            Detail from the upper-left corner of the generated cut.
+          </figcaption>
+        </figure>
+      </section>
+      <details>
+        <summary>Run measurements</summary>
+        <pre id="measurements"></pre>
+      </details>
+    </main>
+  </body>
+</html>

@@ -1,3 +1,4 @@
+import { snapPercent, type SnapStrength } from "./piece-groups";
 import { boardWidth, boardHeight } from "./seeded-cut";
 export { boardWidth, boardHeight };
 export const pieceWidth = boardWidth / 2;
@@ -33,12 +34,17 @@ export function piecePath(piece: number) {
   ].join(" ");
 }
 
-export function fitsDrop(piece: number, x: number, y: number) {
+export function fitsDrop(
+  piece: number,
+  x: number,
+  y: number,
+  snap: SnapStrength = "Gentle",
+) {
   const target = home(piece);
-  const gentleTolerance = 0.4;
+  const tolerance = snapPercent[snap] / 100;
   return (
-    Math.abs(x - (target.x + pieceWidth / 2)) <= pieceWidth * gentleTolerance &&
-    Math.abs(y - (target.y + pieceHeight / 2)) <= pieceHeight * gentleTolerance
+    Math.abs(x - (target.x + pieceWidth / 2)) <= pieceWidth * tolerance &&
+    Math.abs(y - (target.y + pieceHeight / 2)) <= pieceHeight * tolerance
   );
 }
 

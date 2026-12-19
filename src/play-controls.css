@@ -1,0 +1,107 @@
+.board-help {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.board-help-actions,
+.board-help-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.board-help-options label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.board-help select,
+.play-profile-options select {
+  max-inline-size: 100%;
+  font: inherit;
+}
+
+.board-reference {
+  max-inline-size: min(16rem, 100%);
+}
+
+.board-reference img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.board-hint:empty {
+  display: none;
+}
+
+.board-help details,
+.rule-exception {
+  padding: 0.75rem;
+  border: 1px solid currentColor;
+  border-radius: 0.75rem;
+}
+
+.board-help summary,
+.play-profile-options summary {
+  cursor: pointer;
+}
+
+.play-profile-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  min-inline-size: 0;
+}
+
+.play-profile-options label {
+  display: flex;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.puzzle-setup .size-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.play-profile-options[hidden] {
+  display: none;
+}
+
+.board-reference {
+  position: relative;
+}
+
+.board-reference-marker {
+  position: absolute;
+  outline: 2px solid white;
+  box-shadow: 0 0 0 3px #283048;
+}
+
+.board-image[data-ghost="Off"] .ghost {
+  opacity: 0;
+}
+
+.board-image[data-ghost="Clear"] .ghost {
+  opacity: 0.65;
+}
+
+.board-image[data-outlines="false"] .guide {
+  stroke: transparent;
+}
+
+.board-image .guide.hint-target {
+  stroke: #143e33;
+  stroke-width: 5;
+  stroke-dasharray: 10 7;
+  stroke-opacity: 1;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+}

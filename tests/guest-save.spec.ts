@@ -52,6 +52,12 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   await expect(
     reopened.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
+  await expect(
+    reopened.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    reopened.getByRole("status", { name: "Guest save status" }),
+  ).toContainText("no undo history");
   await place(reopened, "Bottom right", 2);
   await expect(
     reopened.getByRole("status", { name: "Guest save status" }),
@@ -210,4 +216,53 @@ test("failed clear and restore leave the last saved Guest table available", asyn
   await expect(
     page.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
+});
+
+test("legacy placements keep their history cursor across reload and branch from undo", async ({
+  page,
+}) => {
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const redo = page.getByRole("button", { name: "Redo", exact: true });
+  const progress = page.getByRole("status", { name: "Puzzle progress" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await expect(undo).toBeDisabled();
+  await place(page, "Top left", 1);
+  await place(page, "Bottom right", 2);
+
+  await undo.focus();
+  await undo.press("Control+z");
+  await expect(progress).toHaveText("1 of 4 pieces placed");
+  await expect(undo).toBeFocused();
+  await expect(
+    page.getByRole("status", { name: "Move history status" }),
+  ).toHaveText("Move undone.");
+  const pieces = page
+    .getByRole("group", { name: "Loose pieces" })
+    .getByRole("button");
+  const arrangement = await pieces.evaluateAll((buttons) =>
+    buttons.map((button) => button.getAttribute("aria-label")),
+  );
+
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(undo).toBeEnabled();
+  await expect(redo).toBeEnabled();
+  expect(
+    await pieces.evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute("aria-label")),
+    ),
+  ).toEqual(arrangement);
+  await redo.press("Enter");
+  await expect(progress).toHaveText("2 of 4 pieces placed");
+  await expect(redo).toBeDisabled();
+  await expect(redo).toBeFocused();
+
+  await undo.click();
+  await expect(progress).toHaveText("1 of 4 pieces placed");
+  await place(page, "Bottom left", 2);
+  await expect(redo).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Bottom right piece" }),
+  ).toBeVisible();
 });

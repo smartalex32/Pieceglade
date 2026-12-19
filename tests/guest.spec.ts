@@ -28,9 +28,11 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
   await tap(piece("Top left"));
   await tap(space("Top right"));
   await tap(piece("Top right"));
+  await board.scrollIntoViewIfNeeded();
+  const tabBoard = (await board.boundingBox())!;
   const tab = {
-    x: boardBox.x + boardBox.width * (630 / 1200),
-    y: boardBox.y + boardBox.height * (225 / 900),
+    x: tabBoard.x + tabBoard.width * (630 / 1200),
+    y: tabBoard.y + tabBoard.height * (225 / 900),
   };
   if (isMobile) await page.touchscreen.tap(tab.x, tab.y);
   else await page.mouse.click(tab.x, tab.y);
