@@ -390,7 +390,7 @@ async function saveActivity(end = false): Promise<boolean> {
   const board = currentAttempt;
   if (!tableActivity || !board || tableActivity.id !== board.id) return true;
   if (revision === undefined || saving) return false;
-  if (hasUnsavedChanges) return Boolean(await persist(board));
+  if (hasUnsavedChanges) return false;
   const activity = tableActivity.snapshot(end);
   const signature = JSON.stringify(activity);
   if (!activity.highestHelp || signature === JSON.stringify(savedActivity))
@@ -452,13 +452,12 @@ async function persist(
   recover = false,
 ) {
   if (saving || revision === undefined) return false;
-  if (history && !(await saveActivity())) return false;
-  if (saving) return false;
   saving = true;
   const tracker =
-    next && tableActivity?.id === next.id && !recover
+    tableActivity && tableActivity.id === (history?.id ?? next?.id) && !recover
       ? tableActivity
       : undefined;
+  const historyActivity = history && tracker?.snapshot();
   if (next && tracker) {
     const activity = tracker.snapshot(isFinished(next));
     if (activity.highestHelp) next = { ...next, activity };
@@ -498,7 +497,14 @@ async function persist(
   saveAnnouncements.textContent = pendingMessage;
   try {
     const saved = history
-      ? await stepTable(playerId(), revision, history.id, history.direction)
+      ? await stepTable(
+          playerId(),
+          revision,
+          history.id,
+          history.direction,
+          historyActivity || undefined,
+          trackingRevision,
+        )
       : resumeId
         ? await resumeTable(playerId(), revision, resumeId, recover)
         : await writeTable(
@@ -513,7 +519,10 @@ async function persist(
     if (tracker) {
       tracker.accepted(saved.attempt?.activity);
       savedActivity = saved.attempt?.activity;
-      if (JSON.stringify(savedActivity) !== JSON.stringify(next?.activity))
+      if (
+        JSON.stringify(savedActivity) !==
+        JSON.stringify(historyActivity ?? next?.activity)
+      )
         syncPlaySettings();
     }
     historyMoves = { undo: saved.undo, redo: saved.redo };
@@ -1744,7 +1753,10 @@ function renderTable() {
       current,
       () => currentAttempt,
       owner,
-      saveActivity,
+      () =>
+        hasUnsavedChanges
+          ? persist(currentAttempt).then(Boolean)
+          : saveActivity(),
       () => !saving && revision !== undefined,
     );
   }
@@ -1926,7 +1938,12 @@ function renderTable() {
   );
 }
 
-async function attempt(piece: number, slot: number, fromKeyboard = false) {
+async function attempt(
+  piece: number,
+  slot: number,
+  fromKeyboard = false,
+  snapped = false,
+) {
   if (saving || !currentAttempt) return;
   if (
     hasUnsavedChanges &&
@@ -1938,6 +1955,7 @@ async function attempt(piece: number, slot: number, fromKeyboard = false) {
   }
   const next = place(placed, piece, slot);
   if (next === placed) return;
+  if (snapped) tableActivity?.snap();
   const attempt = {
     ...currentAttempt,
     placed: [...next],
@@ -2028,8 +2046,7 @@ function bindPiece(button: HTMLButtonElement) {
       boardChoices(current),
     ).snap;
     if (point && fitsDrop(piece, point.x, point.y, snap)) {
-      tableActivity?.snap();
-      attempt(piece, piece);
+      attempt(piece, piece, false, true);
     }
   });
 
@@ -2253,7 +2270,7 @@ async function openPlayers(keepGuest = false) {
       async create(details, converting, pinRevision) {
         if (converting && revision === undefined) {
           throw new Error(
-            "Reload to open the saved Guest table before keeping it.",
+            notice || "Reload to open the saved Guest table before keeping it.",
           );
         }
         await saveBeforeSwitch(converting, pinRevision);

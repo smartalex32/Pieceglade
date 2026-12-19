@@ -223,7 +223,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
     records: Record<string, { activity: PlayActivity }>;
   }>(page, `completions:table:${roster.active}`);
   expect(Object.values(transferred.records)[0].activity.sessions).toEqual(
-    before,
+    before.sessions,
   );
   expect(await read(page, key)).toBeUndefined();
 });
@@ -339,7 +339,7 @@ test("Studio's seeded table times an open reference without raising assistance",
   await page.clock.pauseAt(new Date(current + 1000));
   const reference = page.locator(".board-reference");
   await expect(reference).toBeVisible();
-  await reference.dispatchEvent("wheel");
+  await page.locator(".seeded-play-area").dispatchEvent("wheel");
   await page.clock.runFor(100_000);
   await expect(time(page)).toContainText("1 m");
   await capture(page, project.name, "studio-reference-timer");

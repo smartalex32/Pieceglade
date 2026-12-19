@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { PlayActivity } from "../src/active-play";
 import type { Completion } from "../src/completions";
 import {
   layoutPayload,
@@ -25,6 +26,7 @@ type Snapshot = {
   seed: number;
   layout?: AttemptLayout;
   checksum: string;
+  activity?: PlayActivity;
 };
 type Record = {
   schema: number;
@@ -307,7 +309,8 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   }
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
   await expect.poll(async () => (await current(page)).placed).toEqual([0, 1]);
-  const byDrag = await current(page);
+  const { activity: dragActivity, ...byDrag } = await current(page);
+  expect(dragActivity?.highestHelp).toBeDefined();
   await button(page, "Undo").press("Enter");
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
   await expect(page.getByText("2 connected off the board")).toBeVisible();
@@ -316,7 +319,12 @@ test("drag joins at the stationary transform and carries a whole group to its bo
     .toEqual([moved]);
   await button(page, "Redo").press("Enter");
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
-  await expect.poll(() => current(page)).toEqual(byDrag);
+  await expect
+    .poll(async () => {
+      const { activity: _, ...boardState } = await current(page);
+      return boardState;
+    })
+    .toEqual(byDrag);
   await page.screenshot({
     path: info.outputPath("connected-group-placed.png"),
     scale: "css",
@@ -329,7 +337,12 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await picker(page).selectOption("1");
   await at(board(page), 600, 225);
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
-  await expect.poll(() => current(page)).toEqual(byDrag);
+  await expect
+    .poll(async () => {
+      const { activity: _, ...boardState } = await current(page);
+      return boardState;
+    })
+    .toEqual(byDrag);
 
   for (let piece = 2; piece < 6; piece++) {
     await turnShelfTo(page, piece, 0);

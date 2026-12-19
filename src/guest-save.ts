@@ -475,12 +475,14 @@ export function stepTable(
   expectedRevision: number,
   id: string,
   direction: HistoryDirection,
+  activity?: PlayActivity,
+  trackingRevision?: number,
 ) {
   const key = tableKey(player);
   return readOrWrite(
     "readwrite",
-    [key, completionKey(player)],
-    ([value, journal], store) => {
+    [key, completionKey(player), playersKey],
+    ([value, journal, roster], store) => {
       const record = decodeRecord(value);
       checkRevision(record, expectedRevision);
       const active = latestValid(record);
@@ -495,7 +497,12 @@ export function stepTable(
       if (result.kind === "applied") {
         const current = {
           ...result.attempt,
-          activity: active.activity,
+          activity: activityForSave(
+            activity,
+            readPlayActivity(active.activity),
+            playOwner(decodePlayers(roster), player).preferences,
+            trackingRevision,
+          ),
           checksum: checksum(result.attempt),
           history: result.history,
         };
@@ -558,9 +565,10 @@ export function checkpointPlayActivity(
     ([value, roster], store) => {
       const record = decodeRecord(value);
       checkRevision(record, expectedRevision);
-      const current = record?.current;
+      const current = latestValid(record);
       if (
-        !validSnapshot(current) ||
+        !record ||
+        !current ||
         current.id !== id ||
         completionFor(current, null)
       )
@@ -573,7 +581,14 @@ export function checkpointPlayActivity(
         trackingRevision,
       );
       store.put(
-        { ...record, revision, current: { ...current, activity: accepted } },
+        {
+          ...record,
+          revision,
+          [record.current === current ? "current" : "previous"]: {
+            ...current,
+            activity: accepted,
+          },
+        },
         key,
       );
       return { revision, activity: accepted };

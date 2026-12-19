@@ -436,6 +436,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
   expect(after.order.indexOf(placed)).toBe(before.order.indexOf(placed));
   expect(after).toEqual({
     ...before,
+    activity: expect.objectContaining({ sessions: expect.any(Array) }),
     order: after.order,
     checksum: after.checksum,
   });
@@ -545,6 +546,7 @@ test("a seeded Playroom carry and tap share the same placement target", async ({
   const afterDrag = (await tableRecord(page)).current;
   expect(afterDrag).toEqual({
     ...before.current,
+    activity: expect.objectContaining({ highestHelp: "Assisted" }),
     placed: [piece],
     checksum: afterDrag.checksum,
     history: expect.objectContaining({ cursor: 1, moves: [expect.any(Array)] }),
@@ -556,6 +558,7 @@ test("a seeded Playroom carry and tap share the same placement target", async ({
   const afterTap = (await tableRecord(page)).current;
   expect(afterTap).toEqual({
     ...afterDrag,
+    activity: expect.objectContaining({ highestHelp: "Assisted" }),
     placed: [piece, next],
     checksum: afterTap.checksum,
     history: expect.objectContaining({
