@@ -55,7 +55,7 @@ async function table(page: Page, snapshot?: object) {
   }, snapshot);
 }
 
-async function start(page: Page, detail = false) {
+async function start(page: Page, detail = false, turning = false) {
   await page.goto("/");
   await button(page, "Browse all 12 collections").click();
   await button(page, "Play Dino Valley").click();
@@ -79,12 +79,12 @@ async function start(page: Page, detail = false) {
     };
   };
   const layout: AttemptLayout = {
-    ...emptyLayout(false, "Normal"),
+    ...emptyLayout(turning, "Normal"),
     groups: [
       {
         members: detail ? [0, 1, 30] : [0, 1],
         position: [560 * units, 450 * units],
-        rotation: 0,
+        rotation: turning ? 1 : 0,
         status: "unplaced",
       },
       ...(detail
@@ -291,7 +291,7 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await choice("Placed").click();
   await expect(filters.getByRole("status")).toHaveText("1 match");
   await choice("In an area").click();
-  await expect(filters.getByRole("status")).toHaveText("3 match");
+  await expect(filters.getByRole("status")).toHaveText("1 match");
   await choice("Middle").click();
   await expect(filters.getByRole("status")).toHaveText("0 match");
   await choice("Done").click();
@@ -677,4 +677,128 @@ test("Workshop Mix up reveals shuffled pieces beyond pinned tray tiles", async (
   const after = (await table(page)) as typeof before;
   expect(after.current.layout).toEqual(before.current.layout);
   expect(after.current.order).not.toEqual(before.current.order);
+});
+
+test("Workshop sorting areas restore their ordered contents and undo a transfer after reopening", async ({
+  page,
+}, info) => {
+  await start(page, true, true);
+  const layout = async () =>
+    ((await table(page)) as { current: { layout: AttemptLayout } }).current
+      .layout;
+  const original = await layout();
+  const staged = page.getByLabel("Piece in work area");
+  const dialog = page.getByRole("dialog", { name: "Into area" });
+  const submit = dialog.getByRole("button", { name: "File selection" });
+  const open = async () => {
+    await button(page, "Into area…").press("Enter");
+    await expect(dialog).toBeVisible();
+    const tall = dialog.getByRole("button", { name: "Tall" });
+    if (await tall.isVisible()) {
+      await expect(tall).toHaveAttribute("aria-expanded", "false");
+      await tall.click();
+      await expect(tall).toHaveAttribute("aria-expanded", "true");
+    }
+  };
+  const createArea = async (name: string, band: string, evidence = false) => {
+    await open();
+    await dialog.getByLabel("Name", { exact: true }).fill(name);
+    await dialog.getByLabel("Colour band").selectOption(band);
+    if (evidence) await capture(page, info, "sorting-area-creation");
+    await submit.click();
+    await expect(dialog).toBeHidden();
+    await expect
+      .poll(async () => (await layout()).areas?.at(-1)?.name)
+      .toBe(name);
+  };
+  const board = button(page, "Puzzle board");
+  const box = (await board.boundingBox())!;
+  await board.click({
+    position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
+  });
+  const more = button(page, "Selection tools");
+  if (await more.isVisible()) await more.click();
+  await button(page, "Add or remove").press("Enter");
+  await staged.selectOption("0");
+  await expect(selected(page)).toHaveText("4 selected");
+  await createArea("Sandy bits", "Sand", true);
+  await expect(page.locator(".group-feedback")).toHaveText(
+    /3 filed in Sandy bits\. Skipped .*\(locked\)/,
+  );
+  let saved = await layout();
+  expect(saved.groups[0]).toMatchObject({
+    members: [0, 1, 30],
+    rotation: 1,
+    status: "unplaced",
+  });
+  expect(saved.groups.find(({ status }) => status === "locked")).toEqual(
+    original.groups.find(({ status }) => status === "locked"),
+  );
+  expect(saved.areas?.[0]).toMatchObject({
+    anchors: [0],
+    band: "Sand",
+    collapsed: false,
+  });
+
+  await button(page, "Clear selection").press("Enter");
+  await staged.selectOption("60");
+  await createArea("Coral", "Coral");
+  await button(page, /^Collapse Sandy bits/).click();
+  await expect
+    .poll(async () => (await layout()).areas?.[0].collapsed)
+    .toBe(true);
+  saved = await layout();
+
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await expect(button(page, /^Expand Sandy bits/)).toBeVisible();
+  expect(await layout()).toEqual(saved);
+
+  await button(page, "Navigator").first().click();
+  const find = button(page, "Find Sandy bits");
+  await expect(find).toBeVisible();
+  await capture(page, info, "sorting-areas-workspace");
+  await find.click();
+  await expect(button(page, /^Expand Sandy bits/)).toBeFocused();
+  await capture(page, info, "sorting-area-collapsed", work(page));
+  await button(page, /^Expand Sandy bits/).press("Enter");
+  await expect
+    .poll(async () => (await layout()).areas?.[0].collapsed)
+    .toBe(false);
+  const beforeTransfer = await layout();
+  expect(beforeTransfer.groups).toEqual(saved.groups);
+  expect(beforeTransfer.areas?.[0].bounds).toEqual(saved.areas?.[0].bounds);
+  await capture(page, info, "sorting-area-expanded", work(page));
+
+  await staged.selectOption("0");
+  await open();
+  await dialog.getByLabel("Destination").selectOption({ label: "Coral" });
+  await submit.click();
+  await expect
+    .poll(async () => (await layout()).areas?.map(({ anchors }) => anchors))
+    .toEqual([[], [60, 0]]);
+  const afterTransfer = await layout();
+  expect(afterTransfer.groups[0]).toMatchObject({
+    members: [0, 1, 30],
+    rotation: 1,
+  });
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await button(page, "Undo").press("Enter");
+  await expect.poll(layout).toEqual(beforeTransfer);
+  await button(page, "Redo").press("Enter");
+  await expect.poll(layout).toEqual(afterTransfer);
+
+  await staged.selectOption("0");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await open();
+  await capture(page, info, "sorting-area-200-percent");
+  await expect(submit).toBeEnabled();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });

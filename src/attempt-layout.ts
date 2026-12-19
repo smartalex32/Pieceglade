@@ -1,3 +1,4 @@
+import { validSortingAreas, type SortingArea } from "./sorting-areas";
 import {
   createGroupOperations,
   isPlaced,
@@ -19,6 +20,7 @@ import {
 export const snapStrengths = ["Gentle", "Normal", "Precise"] as const;
 
 export type AttemptLayout = GroupLayout & {
+  readonly areas?: readonly SortingArea[];
   readonly turning: boolean;
   readonly snap: SnapStrength;
   readonly shelfTurns: readonly (readonly [number, GroupRotation])[];
@@ -52,6 +54,7 @@ export function layoutPayload(layout: AttemptLayout) {
       rotation,
       status,
     ]),
+    ...(layout.areas?.length ? [layout.areas] : []),
   ];
 }
 
@@ -65,7 +68,7 @@ export function validAttemptLayout(
   if (!value || typeof value !== "object") return false;
   const layout = value as AttemptLayout;
   if (
-    Object.keys(layout).length !== 5 ||
+    Object.keys(layout).length !== (layout.areas === undefined ? 5 : 6) ||
     layout.version !== 1 ||
     typeof layout.turning !== "boolean" ||
     !snapStrengths.includes(layout.snap) ||
@@ -84,6 +87,21 @@ export function validAttemptLayout(
       )?.groups
     : [];
   if (!groups) return false;
+  if (layout.areas !== undefined) {
+    if (mode !== "Workshop" || !validSortingAreas(layout.areas, grid.count))
+      return false;
+    const anchors = new Set(
+      groups
+        .filter((group) => group.status === "unplaced")
+        .map((group) => group.members[0]),
+    );
+    if (
+      layout.areas.some((area) =>
+        area.anchors.some((anchor) => !anchors.has(anchor)),
+      )
+    )
+      return false;
+  }
   const onBoard = new Set(placed);
   const staged = new Set<number>();
   for (const group of groups) {

@@ -329,3 +329,100 @@
 .workshop-batch #turn-instructions {
   flex-basis: 100%;
 }
+
+.sorting-area-list:not([hidden]),
+.sorting-area-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sorting-area-list {
+  margin-block: 12px;
+}
+
+.sorting-area-list button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0.4em 0.65em;
+  border: 1px solid #9ba4bf;
+  border-inline-start: 0.45rem solid var(--area-band);
+  border-radius: 0.6rem;
+  background: #343e63;
+  color: #fffaf1;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.sorting-area-list button[aria-expanded="false"] {
+  border-block-end: 3px double var(--area-band);
+}
+
+.sorting-area-list button:focus-visible {
+  outline: 3px solid #ffc93c;
+  outline-offset: 3px;
+}
+
+#workshop-areas {
+  width: min(28rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid #8994b7;
+  border-radius: 1rem;
+  background: #232a45;
+  color: #fffaf1;
+  overflow: auto;
+}
+
+#workshop-areas::backdrop {
+  background: #11172ac4;
+}
+
+#workshop-areas form {
+  padding: 0 1rem 1rem;
+}
+
+[data-area-height] {
+  display: none;
+}
+
+#workshop-areas fieldset {
+  min-inline-size: 0;
+  margin: 0.75rem 0 0;
+}
+
+#workshop-areas label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+#workshop-areas label + label {
+  margin-block-start: 0.75rem;
+}
+
+#workshop-areas input,
+#workshop-areas select {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  font: inherit;
+}
+
+@media (max-width: 600px) {
+  #workshop-areas {
+    width: 100%;
+    max-block-size: 53dvh;
+    margin-block: auto 0;
+  }
+
+  #workshop-areas.workshop-tall {
+    max-block-size: 85dvh;
+  }
+
+  #workshop-areas header {
+    display: flex;
+  }
+
+  [data-area-height] {
+    display: inline-block;
+  }
+}
