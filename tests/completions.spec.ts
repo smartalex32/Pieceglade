@@ -1118,6 +1118,13 @@ test("finish caps new results at three and opens the full achievement catalogue"
   await page.goto("/");
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "High contrast" }).check();
+    for (const name of ["Ghost", "Outlines", "Hints"])
+      await dialog
+        .getByRole("combobox", { name, exact: true })
+        .selectOption("Off");
+    await dialog
+      .getByRole("combobox", { name: "Snap", exact: true })
+      .selectOption("Normal");
   });
   await page.getByRole("button", { name: "Just play" }).click();
   const sizes = [
@@ -1158,6 +1165,9 @@ test("finish caps new results at three and opens the full achievement catalogue"
     }),
   );
   await replaceHistory(page, { schema: 1, records });
+  const boardImage = page.locator(".board-image");
+  await expect(boardImage).toHaveAttribute("data-ghost", "Off");
+  await expect(boardImage).toHaveAttribute("data-outlines", "false");
   await page.locator(".picture-peek").dispatchEvent("click");
   await expect(page.locator(".board-reference")).toBeVisible();
   await page.locator(".picture-peek").dispatchEvent("click");
@@ -1166,6 +1176,7 @@ test("finish caps new results at three and opens the full achievement catalogue"
     (await read(page, "completions:table")).records,
   ).find(({ attemptId }) => !attemptId.startsWith("prior-"));
   expect(actual?.activity?.highestHelp).toBe("Unassisted");
+  expect(actual?.activity?.aids ?? []).toEqual([]);
   await expect(finish(page).locator("[data-new-reward]")).toHaveCount(3);
   const more = page.getByRole("link", { name: "+1 more achievement" });
   await expect(more).toBeVisible();

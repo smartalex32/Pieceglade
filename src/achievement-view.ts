@@ -90,9 +90,11 @@ export function mountAchievements(
           : "Date unknown";
       const title =
         findArtwork(earned.artwork)?.title ??
-        (earned.artwork.startsWith("photo-")
-          ? "Photo puzzle"
-          : "Unavailable picture");
+        (earned.artwork === "photo-deleted"
+          ? "Photo puzzle (deleted)"
+          : earned.artwork.startsWith("photo-")
+            ? "Photo puzzle"
+            : "Unavailable picture");
       const position = attemptNumbers.get(earned.id);
       const source =
         metric === "made"

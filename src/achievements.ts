@@ -27,6 +27,7 @@ export type AchievementCatalogue = readonly {
 
 type Evidence = { id: string; artwork: string; date: number | null };
 export type AchievementEvidence = {
+  removedPhotos?: number;
   awards: [string, Evidence][];
   collections: [string, Evidence & { kind?: Kind }][];
 };
@@ -245,7 +246,11 @@ export function achievementProgress(
   }
   for (const row of finishes) {
     const { attemptId, artwork, pieces, finishedAt, activity } = row;
-    const evidence = { id: attemptId, artwork, date: finishedAt };
+    const evidence = {
+      id: attemptId,
+      artwork: row.photoDeleted ? "photo-deleted" : artwork,
+      date: finishedAt,
+    };
     for (const [id, credit] of creditsByFinish.get(attemptId) ?? [])
       creditCollection(id, credit);
     if (!pictures.has(artwork)) {
@@ -290,6 +295,7 @@ export function achievementProgress(
     recordAwards(evidence, false);
   }
 
+  counts.set("made", saved?.removedPhotos ?? 0);
   for (const photo of new Map(
     photos.map((photo) => [photo.id, photo]),
   ).values()) {
@@ -312,7 +318,11 @@ export function achievementProgress(
     modeFinishes: tableModes.map(
       (mode) => `${mode} ${modeSizes.get(mode) ?? 0}`,
     ),
-    evidence: { awards: [...awards], collections: [...credited] },
+    evidence: {
+      awards: [...awards],
+      collections: [...credited],
+      ...(saved?.removedPhotos && { removedPhotos: saved.removedPhotos }),
+    },
     families: definitions.map((family) => ({
       ...family,
       tiers: family.tiers.map((tier, index) => ({
@@ -353,5 +363,10 @@ export function readAchievementEvidence(
   }
   const awards = data.awards.filter(valid);
   const recordedCollections = data.collections.filter(valid);
-  return { awards, collections: recordedCollections };
+  return {
+    awards,
+    collections: recordedCollections,
+    ...(Number.isSafeInteger(data.removedPhotos) &&
+      data.removedPhotos! > 0 && { removedPhotos: data.removedPhotos }),
+  };
 }
