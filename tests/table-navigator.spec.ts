@@ -141,12 +141,33 @@ test("navigator tracks the board through zoom and pan and resumes exactly", asyn
   const collapsed = button(page, "Restore navigator");
   await expect(collapsed).toHaveText("2% · Navigator");
   const chipPosition = await collapsed.boundingBox();
+  const scroll = await page.evaluate(() => window.scrollY);
+  expect(
+    await collapsed.evaluate((chip) => {
+      const pos = chip.getBoundingClientRect();
+      return Array.from(
+        document.querySelectorAll(
+          ".table-header button, .studio-controls button",
+        ),
+      ).every((control) => {
+        const box = control.getBoundingClientRect();
+        return (
+          !box.width ||
+          pos.right <= box.left ||
+          pos.left >= box.right ||
+          pos.bottom <= box.top ||
+          pos.top >= box.bottom
+        );
+      });
+    }),
+  ).toBe(true);
   await capture(page, info, "navigator-collapsed");
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(panel).toBeHidden();
-  expect(await collapsed.boundingBox()).toEqual(chipPosition);
+  await page.evaluate((y) => window.scrollTo(0, y), scroll);
+  await expect.poll(() => collapsed.boundingBox()).toEqual(chipPosition);
   await collapsed.click();
   await idle(page);
   await expect(button(page, "Workspace")).toHaveAttribute(
@@ -241,6 +262,8 @@ test("navigator controls remain reachable at 200 percent text", async ({
   );
   await expect(navigator(page)).toBeInViewport();
   await capture(page, info, "navigator-large-text");
+  await button(page, "Gather").focus();
+  await expect(button(page, "Gather")).toBeInViewport();
   await page.keyboard.press("Escape");
   await expect(button(page, "Restore navigator")).toBeFocused();
 });

@@ -79,18 +79,72 @@ export function bindNavigator(
   let left = 0;
   let top = 0;
 
-  function position(element: HTMLElement = panel) {
+  function position() {
     const travel = {
       x: Math.max(
         1,
-        document.documentElement.clientWidth - element.offsetWidth - 24,
+        document.documentElement.clientWidth - panel.offsetWidth - 24,
       ),
-      y: Math.max(1, window.innerHeight - element.offsetHeight - 24),
+      y: Math.max(1, window.innerHeight - panel.offsetHeight - 24),
     };
     const { x, y } = actions.state();
-    element.style.left = `${12 + x * travel.x}px`;
-    element.style.top = `${12 + y * travel.y}px`;
+    panel.style.left = `${12 + x * travel.x}px`;
+    panel.style.top = `${12 + y * travel.y}px`;
     return travel;
+  }
+
+  const drawer = matchMedia(
+    "(max-width: 600px) and (pointer: coarse), (max-width: 480px)",
+  );
+  function positionRestore() {
+    if (restore.hidden) return;
+    const { offsetWidth: width, offsetHeight: height } = restore;
+    const farX = Math.max(
+      12,
+      document.documentElement.clientWidth - width - 12,
+    );
+    const farY = Math.max(12, window.innerHeight - height - 12);
+    const { x, y } = actions.state();
+    const preferredX = drawer.matches ? farX : 12 + x * (farX - 12);
+    const preferredY = drawer.matches ? farY : 12 + y * (farY - 12);
+    const blockers = Array.from(
+      table.querySelectorAll(
+        "button:not(.seeded-board, .work-surface, .navigator-restore), input, select, a, .table-player p",
+      ),
+      (element) => element.getBoundingClientRect(),
+    ).filter(
+      (box) =>
+        box.width &&
+        box.height &&
+        box.bottom > 0 &&
+        box.top < window.innerHeight,
+    );
+    const candidates = [preferredX, 12, farX];
+    let left = preferredX;
+    let top = preferredY;
+    for (const candidate of candidates) {
+      const collisions = blockers.filter(
+        (box) => candidate < box.right + 6 && candidate + width > box.left - 6,
+      );
+      const positions = [
+        preferredY,
+        ...collisions.flatMap((box) => [box.bottom + 6, box.top - height - 6]),
+      ].sort((a, b) => Math.abs(a - preferredY) - Math.abs(b - preferredY));
+      const clear = positions.find(
+        (at) =>
+          at >= 12 &&
+          at <= farY &&
+          collisions.every(
+            (box) => at >= box.bottom + 6 || at + height <= box.top - 6,
+          ),
+      );
+      if (clear === undefined) continue;
+      left = candidate;
+      top = clear;
+      break;
+    }
+    restore.style.left = `${left}px`;
+    restore.style.top = `${top}px`;
   }
 
   function paint() {
@@ -101,7 +155,7 @@ export function bindNavigator(
     if (!open) {
       if (!restore.hidden) {
         restore.textContent = `${Math.floor((100 * placed.size) / cut.grid.count)}% · Navigator`;
-        position(restore);
+        positionRestore();
       }
       return;
     }
@@ -303,14 +357,16 @@ export function bindNavigator(
 
   const observer = new ResizeObserver(() => {
     if (!panel.hidden) position();
-    if (!restore.hidden) position(restore);
+    positionRestore();
   });
   observer.observe(panel);
   observer.observe(restore);
   observer.observe(document.documentElement);
+  window.addEventListener("scroll", positionRestore, { passive: true });
   // The table can be replaced on Home or player changes.
   const removal = new MutationObserver(() => {
     if (table.isConnected) return;
+    window.removeEventListener("scroll", positionRestore);
     observer.disconnect();
     removal.disconnect();
   });

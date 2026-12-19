@@ -268,6 +268,7 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await board.press("w");
   const work = button(page, "Work surface");
   await expect(work).toBeFocused();
+  await expect(work).toBeEnabled();
   await work.press("Enter");
   await expect(progress).toHaveText("0 of 35 pieces placed");
   await button(page, "Undo").click();
