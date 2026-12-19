@@ -474,6 +474,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   try {
     await placeSeeded(page, piece, 12, 9);
     await expect(live).toHaveText("Saving Guest table…");
+    expect(await boxes()).toEqual(initial);
     await page.clock.fastForward(3100);
     await expect(titleNote).toBeEmpty();
   } finally {
@@ -519,8 +520,13 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   await expect(footerNote).toHaveText(
     "Couldn’t save the history change. Your saved table is still available.",
   );
+  await expect(footerNote).toBeInViewport({ ratio: 1 });
+  expect(
+    await footerNote.evaluate((note) => note.scrollHeight <= note.clientHeight),
+  ).toBe(true);
   await capture("landscape-error");
   expect(await boxes()).toEqual(initial);
+  await expect(control("Undo")).toBeInViewport({ ratio: 1 });
   await control("Undo").click();
   await confirm();
 

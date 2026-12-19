@@ -1136,9 +1136,20 @@
       .table-status .studio-zoom {
         gap: 4px;
       }
+      .table-status :is(.save-note, .group-feedback, .placement-cue) {
+        flex: 1;
+        min-inline-size: 0;
+        max-block-size: calc(var(--table-target) + 8px);
+        margin: 0;
+        overflow: auto;
+        pointer-events: auto;
+        line-height: 1.25;
+      }
+      .table-status .save-note {
+        flex-grow: 2;
+      }
       .table-status :is(.group-feedback, .placement-cue) {
         order: 1;
-        flex: 1;
       }
       .table-status :is(.group-feedback, .placement-cue):empty {
         display: none;

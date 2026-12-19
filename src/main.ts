@@ -401,7 +401,7 @@ function announceSaveNotice() {
 
 function saveStatus() {
   announceSaveNotice();
-  return `<p class="save-note" ${notice ? "data-save-warning" : "data-save-idle"}>${saveMessage()}</p>`;
+  return `<p class="save-note" ${notice ? 'data-save-warning tabindex="0"' : "data-save-idle"}>${saveMessage()}</p>`;
 }
 
 function syncSaveStatus() {
@@ -410,6 +410,8 @@ function syncSaveStatus() {
     note.textContent = saveMessage();
     note.toggleAttribute("data-save-idle", !notice);
     note.toggleAttribute("data-save-warning", !!notice);
+    if (notice) note.setAttribute("tabindex", "0");
+    else note.removeAttribute("tabindex");
   }
   announceSaveNotice();
   syncStudioSave();
