@@ -67,6 +67,10 @@ test("age suggestions and appearance are editable without replacing a player’s
   });
   await newPlayer.getByRole("button", { name: "Create player" }).click();
   await nav(page).getByRole("button", { name: "Pictures" }).click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   await expect(page.getByText("4 pieces · Offline starter")).toBeVisible();
   await page.screenshot({
     path: info.outputPath("playful-pictures.png"),
@@ -139,6 +143,10 @@ test("age suggestions and appearance are editable without replacing a player’s
   ).toBeVisible();
   await nav(page).getByRole("button", { name: "Library" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   await page.getByRole("button", { name: "Continue Dino Valley" }).click();
   await page.getByRole("button", { name: "Resume attempt 1" }).click();
   await expect(
@@ -267,6 +275,10 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     ).toBe(true);
   }
   await nav(page).getByRole("button", { name: "Pictures" }).click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   const image = page.getByRole("img", { name: "Dino Valley" });
   await expect
     .poll(() =>

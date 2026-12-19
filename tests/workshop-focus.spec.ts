@@ -11,6 +11,10 @@ const exit = (page: Page) => button(page, "Exit Focus");
 async function start(page: Page) {
   await page.goto("/");
   await button(page, "Browse all 12 collections").click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   await button(page, "Play Dino Valley").click();
   await page.getByText("More options", { exact: true }).click();
   await button(page, "750 pieces, 30 columns by 25 rows").click();

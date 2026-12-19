@@ -79,6 +79,7 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
 
   await page.getByRole("button", { name: "Back to pictures" }).click();
   const query = page.getByRole("searchbox", { name: "Search pictures" });
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await query.fill("Cosmic Cliffs");
   const art = page.getByRole("button", { name: "Play Cosmic Cliffs" });
@@ -125,6 +126,7 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
     .click();
   await expect(space(page)).toContainText("Needs a connection");
   await page.getByRole("button", { name: "Back to pictures" }).click();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await query.fill("Cosmic Cliffs");
   await expect(
@@ -272,6 +274,7 @@ test("closing the size picker reconciles a collection removed in another tab", a
   await download(page).click();
   await expect(remove(page)).toBeEnabled();
   await page.getByRole("button", { name: "Back to pictures" }).click();
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
   const dialog = page.getByRole("dialog", { name: "Cosmic Cliffs" });

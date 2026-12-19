@@ -9,6 +9,12 @@ const query = (page: Page) =>
   page.getByRole("searchbox", { name: "Search pictures" });
 const filter = (page: Page) =>
   page.getByRole("checkbox", { name: "Favourites" });
+const toggleFilters = (page: Page) =>
+  page.getByRole("button", { name: "Filters", exact: true });
+const favouritesView = (page: Page) =>
+  page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Favourites/ });
 const heart = (page: Page, title = "Dino Valley") =>
   page.getByRole("button", { name: `Favourite ${title}`, exact: true });
 const switcher = (page: Page) =>
@@ -92,6 +98,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   }
 
   await query(page).fill("monet");
+  await toggleFilters(page).click();
   await page
     .getByLabel("Category", { exact: true })
     .selectOption("architecture");
@@ -157,7 +164,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   await expect(query(page)).toBeFocused();
   await expect(filter(page)).not.toBeChecked();
   await expect(
-    page.getByRole("heading", { name: "Dinosaurs", exact: true }),
+    page.getByRole("navigation", { name: "Collections" }),
   ).toBeVisible();
   expect(JSON.stringify(requests)).not.toContain("privateSearchQ921");
   expect(
@@ -202,7 +209,7 @@ test("Guest and two named players can find and favourite pictures offline after 
 
   await createPlayer(page, "Mia");
   await pictures(page).click();
-  await filter(page).check();
+  await favouritesView(page).click();
   await expect(
     page.getByRole("heading", { name: "No favourites yet" }),
   ).toBeVisible();
@@ -248,7 +255,7 @@ test("Guest and two named players can find and favourite pictures offline after 
       `Switch player, current player ${name}`,
     );
     await pictures(page).click();
-    await filter(page).check();
+    await favouritesView(page).click();
     await expect(page.locator(".library-card")).toHaveCount(1);
     await expect(heart(page, title)).toHaveAttribute("aria-pressed", "true");
     await query(page).fill("privateOfflineQ285");
@@ -279,6 +286,7 @@ test("favouriting on finish updates another tab, with status based on the curren
   const other = await context.newPage();
   await other.goto("/");
   await pictures(other).click();
+  await toggleFilters(other).click();
   await other.getByLabel("Status", { exact: true }).selectOption("started");
   await expect(
     other.getByRole("button", { name: "Continue Dino Valley" }),
@@ -311,6 +319,10 @@ test("favouriting on finish updates another tab, with status based on the curren
     fullPage: true,
   });
   await pictures(page).click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   const otherPlay = other.getByRole("button", { name: "Continue Dino Valley" });
   await otherPlay.focus();
   const beforeUpdate = await otherPlay.elementHandle();
@@ -326,6 +338,7 @@ test("favouriting on finish updates another tab, with status based on the curren
     "aria-pressed",
     "false",
   );
+  await toggleFilters(page).click();
   await page.getByLabel("Status", { exact: true }).selectOption("done");
   await filter(page).check();
   await expect(
@@ -354,6 +367,10 @@ test("a failed favourite write leaves the heart unchanged and shows an error", a
   });
   await page.goto("/");
   await pictures(page).click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   await heart(page).click();
   await expect(
     page.getByRole("status", { name: "Favourites status" }),

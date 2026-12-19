@@ -70,6 +70,10 @@ test("the last edge locks the frame in one undoable move and one unlock releases
 async function startStudio(page: Page) {
   await page.goto("/");
   await button(page, "Browse all 12 collections").click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   await button(page, "Play Fern Creek").click();
   await page.getByText("More options", { exact: true }).click();
   await button(page, "35 pieces, 7 columns by 5 rows").click();
