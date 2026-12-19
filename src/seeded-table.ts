@@ -851,6 +851,7 @@ export function seededTable(
       ?.querySelector("[data-area-height]")
       ?.addEventListener("click", (event) => {
         const tall = areaDialog.classList.toggle("workshop-tall");
+        if (tall) areaForm.querySelector(".sorting-area-fields")!.scrollTop = 0;
         (event.currentTarget as HTMLButtonElement).setAttribute(
           "aria-expanded",
           String(tall),

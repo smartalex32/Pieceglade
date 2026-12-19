@@ -354,8 +354,13 @@
   overflow-wrap: anywhere;
 }
 
-.sorting-area-list button[aria-expanded="false"] {
-  border-block-end: 3px double var(--area-band);
+.sorting-area-list button[aria-expanded]::before {
+  content: "▾";
+  margin-inline-end: 0.4em;
+}
+
+.sorting-area-list button[aria-expanded="false"]::before {
+  content: "▸";
 }
 
 .sorting-area-list button:focus-visible {
@@ -371,15 +376,33 @@
   border-radius: 1rem;
   background: #232a45;
   color: #fffaf1;
-  overflow: auto;
+  overflow: hidden;
+}
+
+#workshop-areas[open],
+#workshop-areas form {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
 }
 
 #workshop-areas::backdrop {
   background: #11172ac4;
 }
 
-#workshop-areas form {
-  padding: 0 1rem 1rem;
+#workshop-areas .sorting-area-fields {
+  padding-inline: 1rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#workshop-areas .sorting-area-actions {
+  flex: none;
+  padding: 0.6rem 1rem max(0.6rem, env(safe-area-inset-bottom));
+}
+
+#workshop-areas .sorting-area-actions button {
+  padding-inline: 0.45em;
 }
 
 [data-area-height] {

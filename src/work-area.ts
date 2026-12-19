@@ -161,21 +161,22 @@ export function workArea(
       if (group === carried || piece !== group.members[0]) continue;
       paintGroup(ctx, group, x, y, group === active, path);
     }
+    const labelScale = (scale * Math.max(1, canvas.clientWidth)) / boardWidth;
     for (const area of groups.areas()) {
       const { x, y, height } = area.bounds;
-      const labelHeight = 23 / scale;
+      const labelHeight = 18 / labelScale;
       const right = view.x + boardWidth / scale;
       const bottom = view.y + boardHeight / scale;
       const left = Math.max(x, view.x);
-      ctx.font = `bold ${16 / scale}px system-ui`;
+      ctx.font = `bold ${12 / labelScale}px system-ui`;
       const width = Math.min(
-        ctx.measureText(area.name).width + 16 / scale,
+        ctx.measureText(area.name).width + 12 / labelScale,
         right - left,
       );
       const top = y - labelHeight >= view.y ? y - labelHeight : y + height;
       const labelBounds = { x: left, y: top, width, height: labelHeight };
       if (
-        width <= 24 / scale ||
+        width <= 18 / labelScale ||
         top + labelHeight > bottom ||
         groups.areas().some((other) => overlap(labelBounds, other.bounds))
       )
@@ -185,9 +186,9 @@ export function workArea(
       ctx.fillStyle = areaBands[area.band];
       ctx.fillText(
         area.name,
-        left + 8 / scale,
-        top + 17 / scale,
-        width - 16 / scale,
+        left + 6 / labelScale,
+        top + 13 / labelScale,
+        width - 12 / labelScale,
       );
     }
     ctx.restore();

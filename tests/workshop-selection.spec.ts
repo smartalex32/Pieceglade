@@ -761,7 +761,7 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   if (await expandNavigator.isVisible()) await expandNavigator.click();
   await find.scrollIntoViewIfNeeded();
   await capture(page, info, "sorting-areas-workspace");
-  await find.click();
+  await find.press("Enter");
   await expect(button(page, /^Expand Sandy bits/)).toBeFocused();
   await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   await expect(button(page, /^Expand Sandy bits/)).toBeFocused();
@@ -812,6 +812,8 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
     document.documentElement.style.fontSize = "200%";
   });
   await open();
+  await expect(dialog.getByLabel("Destination")).toBeInViewport({ ratio: 1 });
+  await expect(submit).toBeInViewport({ ratio: 1 });
   await capture(page, info, "sorting-area-200-percent");
   await expect(submit).toBeEnabled();
   expect(

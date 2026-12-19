@@ -49,6 +49,7 @@ export const workshopTools = (
   <dialog id="workshop-areas" aria-labelledby="workshop-area-title">
     <header><h2 id="workshop-area-title">Into area</h2><button type="button" data-area-height aria-expanded="false">Tall</button></header>
     <form>
+      <div class="sorting-area-fields">
       <label>Destination <select name="destination"></select></label>
       <fieldset>
         <legend>New sorting area</legend>
@@ -58,6 +59,7 @@ export const workshopTools = (
           .join("")}</select></label>
       </fieldset>
       <p role="status"></p>
+      </div>
       <div class="sorting-area-actions">
         <button type="submit">File selection</button>
         <button type="button" data-area-cancel>Cancel</button>
