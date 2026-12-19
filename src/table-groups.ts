@@ -1,4 +1,5 @@
 import {
+  clampWorkspaceAnchor,
   defaultSnap,
   emptyLayout,
   openingRotation,
@@ -268,9 +269,14 @@ export function createTableGroups(
       status: point ? "unplaced" : "tray",
       position: point ?? [Math.min(0, tray()[0]?.position[0] ?? 0) - 1, 0],
     };
-    return updateUnits(
-      new Map([[group, [...ops().split(group, piece), extracted]]]),
-    );
+    const clusters = ops()
+      .split(group, piece)
+      .map((cluster) =>
+        cluster.status === "unplaced" && !validWorkspaceGroup(cluster)
+          ? { ...cluster, position: clampWorkspaceAnchor(cluster.position) }
+          : cluster,
+      );
+    return updateUnits(new Map([[group, [...clusters, extracted]]]));
   }
 
   function batchTurn(selected: ReadonlySet<number>, steps: -1 | 1 | 2) {
@@ -311,19 +317,22 @@ export function createTableGroups(
     const items = unitsFor(selected);
     const shelf = items.filter((group) => onShelf(group.members[0]));
     const columns = Math.max(1, Math.ceil(Math.sqrt(shelf.length)));
+    const onePage = shelf.every((group) => trayPoints.has(group.members[0]));
     const trayPositions = new Map(
       shelf.map((group, index) => [
         group.members[0],
-        trayPoints.get(group.members[0]) ??
-          ([
-            Math.round(
-              ((index % columns) * boardWidth * units * 1.6) / cut.grid.columns,
-            ),
-            Math.round(
-              (Math.floor(index / columns) * boardHeight * units * 1.6) /
-                cut.grid.rows,
-            ),
-          ] as const),
+        onePage
+          ? trayPoints.get(group.members[0])!
+          : ([
+              Math.round(
+                ((index % columns) * boardWidth * units * 1.6) /
+                  cut.grid.columns,
+              ),
+              Math.round(
+                (Math.floor(index / columns) * boardHeight * units * 1.6) /
+                  cut.grid.rows,
+              ),
+            ] as const),
       ]),
     );
     const anchor = items.find((group) => group.members.includes(source));

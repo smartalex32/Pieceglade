@@ -16,7 +16,7 @@ import {
 } from "../src/piece-groups";
 import type { TableAttempt } from "../src/guest-save";
 import { findGrid } from "../src/puzzle-grids";
-import { createCut, hashText } from "../src/seeded-cut";
+import { boardWidth, createCut, hashText, units } from "../src/seeded-cut";
 import { createTableGroups, type SeededAttempt } from "../src/table-groups";
 
 test.beforeEach(({}, info) => {
@@ -559,4 +559,57 @@ test("Workshop history restores split, move, turn, tray and lock as separate ste
       reopened = restored(next.history);
     }
   }
+});
+
+test("Workshop splits a group that overhangs the workspace boundary", () => {
+  const blank = fresh("30x25", false);
+  const cut = createCut(findGrid(blank.grid)!, blank);
+  const initial: SeededAttempt = {
+    ...blank,
+    layout: {
+      ...blank.layout!,
+      groups: [
+        {
+          members: [0, 1, 2],
+          position: [2 * boardWidth * units, 0],
+          rotation: 0,
+          status: "unplaced",
+        },
+      ],
+    },
+  };
+  const groups = createTableGroups(cut, initial, undefined, true);
+  const split = groups.takeOut(0, [9000, 9000])!;
+  const history = record(initial, split);
+  assert.deepEqual(split.layout!.groups[1], {
+    members: [1, 2],
+    position: [2 * boardWidth * units, 0],
+    rotation: 0,
+    status: "unplaced",
+  });
+  assert.deepEqual(
+    step(split, restored(history), "undo").attempt.layout,
+    initial.layout,
+  );
+});
+
+test("Workshop Move uses the same layout across tray pages", () => {
+  const initial = fresh("30x25");
+  const cut = createCut(findGrid(initial.grid)!, initial);
+  const groups = createTableGroups(cut, initial, undefined, true);
+  const selection = new Set([0, 730]);
+  const fromFirst = groups.translated(
+    selection,
+    0,
+    [18000, 14000],
+    new Map([[0, [26000, 30000]]]),
+  );
+  const fromLast = groups.translated(
+    selection,
+    0,
+    [18000, 14000],
+    new Map([[730, [4000, 30000]]]),
+  );
+  assert.ok(fromFirst);
+  assert.deepEqual(fromFirst, fromLast);
 });

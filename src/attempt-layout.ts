@@ -2,6 +2,7 @@ import {
   createGroupOperations,
   isPlaced,
   type GroupLayout,
+  type GroupPoint,
   type GroupRotation,
   type PieceGroup,
   type SnapStrength,
@@ -127,12 +128,14 @@ export function validAttemptLayout(
 
 // The visible workspace can expand around a group as it turns. Bound the
 // anchor so corrupted saves and repeated moves cannot grow it without limit.
+export function clampWorkspaceAnchor([x, y]: GroupPoint): GroupPoint {
+  return [
+    Math.max(-boardWidth * units, Math.min(2 * boardWidth * units, x)),
+    Math.max(-boardHeight * units, Math.min(2 * boardHeight * units, y)),
+  ];
+}
+
 export function validWorkspaceGroup(group: PieceGroup) {
-  const [x, y] = group.position;
-  return (
-    x >= -boardWidth * units &&
-    x <= 2 * boardWidth * units &&
-    y >= -boardHeight * units &&
-    y <= 2 * boardHeight * units
-  );
+  const [x, y] = clampWorkspaceAnchor(group.position);
+  return x === group.position[0] && y === group.position[1];
 }

@@ -166,7 +166,7 @@ export function seededTable(
     </div></div>
     <div class="seeded-shelf-controls">
       ${studio ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
-      ${mixUpButton(loose.length)}
+      ${mixUpButton(loose.filter((piece) => !groups.group(piece)).length)}
       ${
         (studio || workshop) && pages > 1
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
@@ -1030,9 +1030,9 @@ export function seededTable(
       else select(piece);
       if (piece !== undefined) work.aim(piece);
     });
-    function workspacePoint(at?: TablePoint) {
+    function workspacePoint(at?: TablePoint, onBoard = false) {
       if (!at) return work.cursor();
-      if (!panel.hidden) return work.point(at);
+      if (!onBoard && !panel.hidden) return work.point(at);
       const point = boardPoint(at);
       return [
         Math.round(point.x * units),
@@ -1062,9 +1062,9 @@ export function seededTable(
       return ` Skipped ${names}${pieces.length > 3 ? ` and ${pieces.length - 3} more` : ""} (${reason}).`;
     }
 
-    function moveSelection(source: number, at?: TablePoint) {
+    function moveSelection(source: number, at?: TablePoint, onBoard = false) {
       if (!sorting?.selected.has(source)) return;
-      const destination = workspacePoint(at);
+      const destination = workspacePoint(at, onBoard);
       const trayPoints = new Map(
         [...shelf.querySelectorAll<HTMLButtonElement>("[data-piece]")].map(
           (button) => {
@@ -1549,11 +1549,8 @@ export function seededTable(
         const onWork = surface.contains(target) || openWorkspace(target);
         if (extract) {
           if (shelf.contains(target)) takeOut(piece);
-          else if (onWork) takeOut(piece, workspacePoint(at));
-          else if (board.contains(target)) {
-            const { x, y } = boardPoint(at);
-            takeOut(piece, [Math.round(x * units), Math.round(y * units)]);
-          }
+          else if (onWork || board.contains(target))
+            takeOut(piece, workspacePoint(at, board.contains(target)));
           return;
         }
         if (
@@ -1561,7 +1558,8 @@ export function seededTable(
           sorting.selected.size > (groups.group(piece)?.members.length ?? 1)
         ) {
           if (shelf.contains(target)) organise("tray");
-          else if (onWork || board.contains(target)) moveSelection(piece, at);
+          else if (onWork || board.contains(target))
+            moveSelection(piece, at, board.contains(target));
           return;
         }
         if (target && board.contains(target)) placeOnBoard(piece, at, true);
