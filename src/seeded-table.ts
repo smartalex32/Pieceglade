@@ -664,7 +664,7 @@ export function seededTable(
       event.preventDefault();
     });
     reportBoard();
-    return refreshHelp;
+    return { refreshHelp, refreshHistory };
   }
   return { markup, bind };
 }

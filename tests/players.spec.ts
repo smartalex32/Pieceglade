@@ -266,7 +266,10 @@ test("a player can reopen even when their table record cannot be read", async ({
   );
   await place(page, "Top left", 1);
   await expect(switcher).toBeVisible();
-  expect((await switcher.boundingBox())!.height).toBeLessThan(60);
+  // The long display name still fits on one line inside the Playroom target.
+  const { height } = (await switcher.boundingBox())!;
+  expect(height).toBeGreaterThanOrEqual(72);
+  expect(height).toBeLessThan(80);
   await switchTo(page, "Guest");
 
   await page.evaluate(async () => {

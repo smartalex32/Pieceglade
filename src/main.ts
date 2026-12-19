@@ -110,11 +110,24 @@ import {
   fitsDrop,
 } from "./puzzle";
 
-import { defaultGrid, findGrid } from "./puzzle-grids";
+import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
 import { mixLooseOrder, mixUpButton } from "./loose-pieces";
 import { seededTable } from "./seeded-table";
+import {
+  applyTableAccessibility,
+  readTableAccessibility,
+  resolveTableAccessibility,
+  type TableAccessibility,
+} from "./table-accessibility";
+import {
+  bindPlayroomListen,
+  playroomListenControls,
+  resolveTableSound,
+  showPlacementCue,
+} from "./table-feedback";
+import "./table-accessibility.css";
 import {
   bindHistoryControls,
   historyControls,
@@ -131,6 +144,40 @@ let guestPlay: PlayPreferences | undefined;
 let guestRecentGrids: string[] | undefined;
 let refreshOpenHelp: (() => void) | undefined;
 const playChannel = new BroadcastChannel("pieceglade-play-settings");
+let guestAccessibility: TableAccessibility | undefined;
+const playerAccessibility = () =>
+  activePlayer ? activePlayer.accessibility : guestAccessibility;
+const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const tableAccessibility = () =>
+  resolveTableAccessibility(playerAccessibility(), systemMotion.matches);
+function applyMotionPreference() {
+  const reduced = tableAccessibility().reduceMotion;
+  document.documentElement.toggleAttribute(
+    "data-table-reduced-motion",
+    reduced,
+  );
+  app
+    .querySelector(".table")
+    ?.toggleAttribute("data-table-reduced-motion", reduced);
+}
+systemMotion.addEventListener("change", applyMotionPreference);
+const defaultSound = () =>
+  readTableAccessibility(playerAccessibility()).soundDefault;
+const attemptSound = () =>
+  resolveTableSound(currentAttempt?.sound, defaultSound());
+let soundContext: AudioContext | undefined;
+
+function unlockTableSound() {
+  if (!attemptSound()) return;
+  try {
+    if (typeof AudioContext !== "function") return;
+    soundContext ??= new AudioContext();
+    if (soundContext.state !== "running")
+      void soundContext.resume().catch(() => {});
+  } catch {
+    // The visible placement cue also works when audio is unavailable.
+  }
+}
 let destination: Destination = 0;
 let collection = collections[0];
 let filters = { ...defaultFilters };
@@ -294,7 +341,7 @@ function progressDots() {
 function clearGesture() {
   gesture?.proxy?.remove();
   gesture = undefined;
-  refreshLegacyHistory?.();
+  refreshTableHistory?.();
 }
 
 function boardPoint(event: MouseEvent, offset = 0) {
@@ -460,7 +507,7 @@ function permissionsButton() {
     : "";
 }
 
-function bindPreferencesButton() {
+function bindPreferencesButton(onSaved = () => openDestination(destination)) {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button");
   button?.addEventListener("click", () => {
     if (saving || document.querySelector("dialog[open]")) return;
@@ -468,6 +515,7 @@ function bindPreferencesButton() {
       ...owner().preferences,
       age: activePlayer?.age,
       look: look(),
+      accessibility: playerAccessibility(),
     };
     appearanceSettings(
       initial,
@@ -484,10 +532,11 @@ function bindPreferencesButton() {
         }
         profiles = result.profiles;
         guestLook = result.guestLook ?? defaultLook;
+        guestAccessibility = result.guestAccessibility;
       },
       () => {
         applyAppearance();
-        openDestination(destination);
+        onSaved();
         app.querySelector<HTMLButtonElement>(".preferences-button")?.focus();
       },
       activePlayer?.permissions,
@@ -518,6 +567,7 @@ function bindPreferencesButton() {
 
 function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
+  applyMotionPreference();
 }
 
 function renderDestination(manageOffline = false) {
@@ -1416,6 +1466,7 @@ async function start(
     artwork: art.id,
     placed: [],
     order,
+    sound: defaultSound(),
   };
   if (cut.engineVersion === seededEngineVersion) {
     const snap = cut.layout?.snap ?? defaults.choices.snap;
@@ -1484,7 +1535,7 @@ async function mixUp(event: MouseEvent) {
   const order = mixLooseOrder(currentAttempt.order, unavailable);
   if (!order) return;
   // Save the permutation with the same attempt and placement snapshot.
-  const next = { ...currentAttempt, order };
+  const next = { ...currentAttempt, order, sound: attemptSound() };
   hasUnsavedChanges = !(await persist(next));
   currentAttempt = next;
   selected = undefined;
@@ -1493,7 +1544,58 @@ async function mixUp(event: MouseEvent) {
     app.querySelector<HTMLButtonElement>(".mix-up")!.focus();
 }
 
-let refreshLegacyHistory: (() => void) | undefined;
+function bindTableAccessibility(mode: GridPreset["mode"]) {
+  const table = app.querySelector<HTMLElement>(".table")!;
+  const settings = tableAccessibility();
+  applyTableAccessibility(table, mode, settings);
+  const tools = document.createElement("div");
+  tools.className = "table-feedback";
+  const cue = document.createElement("p");
+  cue.className = "placement-cue";
+  cue.setAttribute("role", "status");
+  table.querySelector(".seeded-play-area, .play-area")!.after(cue);
+  tools.innerHTML = `<div class="table-tools">
+      ${preferencesButton()}
+      <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>
+    </div>
+    ${mode === "Playroom" ? playroomListenControls() : ""}`;
+  table.append(tools);
+
+  bindPreferencesButton(() => {
+    selected = undefined;
+    renderTable();
+  });
+  bindPlayroomListen(table, settings.spokenLabels);
+  const sound = tools.querySelector<HTMLButtonElement>(".table-sound")!;
+  sound.addEventListener("click", async () => {
+    if (saving || !currentAttempt) return;
+    const focused = document.activeElement === sound;
+    const next = { ...currentAttempt, sound: !attemptSound() };
+    currentAttempt = next;
+    sound.setAttribute("aria-pressed", String(next.sound));
+    unlockTableSound();
+    hasUnsavedChanges = !(await persist(next));
+    app.querySelector(".save-note")!.textContent = saveMessage();
+    saveAnnouncements.textContent = notice;
+    refreshTableHistory?.();
+    if (focused && document.activeElement === document.body)
+      sound.focus({ preventScroll: true });
+  });
+  for (const type of ["pointerdown", "pointerup", "keydown"] as const)
+    table.addEventListener(type, unlockTableSound);
+}
+
+function reportPlacement(saved: boolean) {
+  const cue = app.querySelector<HTMLElement>(".placement-cue");
+  if (!cue || !currentAttempt) return;
+  const progress = `${placed.size} of ${pieceCount(currentAttempt)} pieces placed`;
+  const message = saved
+    ? `${voice().placed} ${progress}.`
+    : `${progress} in this tab. Changes are unsaved.`;
+  showPlacementCue(cue, message, saved && attemptSound(), soundContext);
+}
+
+let refreshTableHistory: (() => void) | undefined;
 
 function canStepHistory(direction: HistoryDirection) {
   return (
@@ -1524,13 +1626,14 @@ async function playHistory(direction: HistoryDirection, id: string) {
   return currentAttempt;
 }
 
-function renderTable(justPlaced = false) {
+function renderTable() {
   app.classList.remove("appearance-shell");
   clearGesture();
   refreshOpenHelp = undefined;
-  refreshLegacyHistory = undefined;
+  refreshTableHistory = undefined;
   const current = currentAttempt!;
-  const total = pieceCount(current);
+  const grid = findGrid(current.grid)!;
+  const total = grid.count;
   status.textContent = `${placed.size} of ${total} pieces placed`;
   if (current.engineVersion === seededEngineVersion) {
     const header = `<header class="table-header"><button type="button" class="secondary home">Home</button>
@@ -1549,7 +1652,8 @@ function renderTable(justPlaced = false) {
     app.innerHTML = table.markup;
     bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", welcome);
-    refreshOpenHelp = table.bind(
+    bindTableAccessibility(boardMode(current));
+    const { refreshHelp, refreshHistory } = table.bind(
       app,
       async (change, fromKeyboard) => {
         if (saving || currentAttempt?.id !== current.id) return false;
@@ -1559,15 +1663,18 @@ function renderTable(justPlaced = false) {
           !(await saveBeforeNextMove())
         )
           return false;
-        const saved = await persist(change);
+        const next = { ...change, sound: attemptSound() };
+        const placedMore = next.placed.length > placed.size;
+        const saved = await persist(next);
         hasUnsavedChanges = !saved;
-        currentAttempt = change;
+        currentAttempt = next;
         placed = new Set(change.placed);
         status.textContent = `${placed.size} of ${total} pieces placed`;
         app.querySelector(".table-player p")!.textContent = status.textContent;
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
+        if (placedMore) reportPlacement(!hasUnsavedChanges);
         if (placed.size === total)
           finish(fromKeyboard, saved ? saved.newFinish : undefined);
         return true;
@@ -1581,6 +1688,8 @@ function renderTable(justPlaced = false) {
         },
       },
     );
+    refreshOpenHelp = refreshHelp;
+    refreshTableHistory = refreshHistory;
     return;
   }
   app.innerHTML = `<section class="table">
@@ -1600,7 +1709,7 @@ function renderTable(justPlaced = false) {
         ${currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div class="starter-table-tools">${historyControls}${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
+    <div class="starter-table-tools">${historyControls}${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
       ${liveHelpMarkup(artOf(currentAttempt), current)}
       ${saveStatus()}
       ${pictureCredit(artOf(currentAttempt))}
@@ -1641,7 +1750,7 @@ function renderTable(justPlaced = false) {
       };
       hasUnsavedChanges = !(await persist(next));
       currentAttempt = next;
-      refreshLegacyHistory?.();
+      refreshTableHistory?.();
       const note = app.querySelector(".save-note");
       if (note) note.textContent = saveMessage();
     },
@@ -1661,7 +1770,8 @@ function renderTable(justPlaced = false) {
       if (!help.hints) hintTarget?.classList.remove("hint-target");
     },
   );
-  refreshLegacyHistory = bindHistoryControls(
+  bindTableAccessibility(boardMode(current));
+  refreshTableHistory = bindHistoryControls(
     app.querySelector<HTMLElement>(".table")!,
     (direction) => !gesture && canStepHistory(direction),
     async (direction) => {
@@ -1677,7 +1787,7 @@ function renderTable(justPlaced = false) {
           if (focused.classList.contains(name)) selector = `.${name}`;
       }
       const stepping = playHistory(direction, current.id);
-      refreshLegacyHistory?.();
+      refreshTableHistory?.();
       if (await stepping) {
         renderTable();
         (
@@ -1690,7 +1800,7 @@ function renderTable(justPlaced = false) {
       ) {
         focused.focus({ preventScroll: true });
       }
-      refreshLegacyHistory?.();
+      refreshTableHistory?.();
     },
   );
 }
@@ -1702,21 +1812,27 @@ async function attempt(piece: number, slot: number, fromKeyboard = false) {
     revision !== undefined &&
     !(await saveBeforeNextMove())
   ) {
-    refreshLegacyHistory?.();
+    refreshTableHistory?.();
     return;
   }
   const next = place(placed, piece, slot);
   if (next === placed) return;
-  const attempt = { ...currentAttempt, placed: [...next] };
+  const attempt = {
+    ...currentAttempt,
+    placed: [...next],
+    sound: attemptSound(),
+  };
   const saved = await persist(attempt);
   hasUnsavedChanges = !saved;
   currentAttempt = attempt;
   placed = next;
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
+    reportPlacement(!hasUnsavedChanges);
     finish(fromKeyboard, saved ? saved.newFinish : undefined);
   } else {
-    renderTable(true);
+    renderTable();
+    reportPlacement(!hasUnsavedChanges);
     if (fromKeyboard)
       app.querySelector<HTMLButtonElement>("[data-piece]")!.focus();
   }
@@ -1742,7 +1858,7 @@ function bindPiece(button: HTMLButtonElement) {
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !event.isPrimary || gesture || saving) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    refreshLegacyHistory?.();
+    refreshTableHistory?.();
     button.setPointerCapture(event.pointerId);
   });
 
@@ -1757,6 +1873,7 @@ function bindPiece(button: HTMLButtonElement) {
       const proxy = document.createElement("div");
       const board = app.querySelector(".board")!.getBoundingClientRect();
       proxy.className = "held-piece";
+      applyTableAccessibility(proxy, "Playroom", tableAccessibility());
       proxy.style.width = `${(board.width * (pieceWidth + 150)) / boardWidth}px`;
       proxy.innerHTML = pieceImage(piece, `held-${piece}`);
       document.body.append(proxy);
@@ -1957,10 +2074,12 @@ async function openPlayers(keepGuest = false) {
   );
   clearGesture();
   let inheritedGuestLook = guestLook;
+  let inheritedGuestAccessibility = guestAccessibility;
   try {
     const roster = await loadPlayers();
     profiles = roster.profiles;
     inheritedGuestLook = roster.guestLook ?? defaultLook;
+    inheritedGuestAccessibility = roster.guestAccessibility;
   } catch {
     // The picker can still show known players and report failed writes.
   }
@@ -1977,6 +2096,7 @@ async function openPlayers(keepGuest = false) {
         guestLook = result.guestLook ?? defaultLook;
         guestPlay = result.guestPlay;
         guestRecentGrids = result.guestRecentGrids;
+        guestAccessibility = result.guestAccessibility;
         activePlayer = profiles.find((profile) => profile.id === id) ?? null;
         applyTable(result.state);
         returnHomeAfterSwitch();
@@ -2003,6 +2123,7 @@ async function openPlayers(keepGuest = false) {
     },
     keepGuest,
     inheritedGuestLook,
+    inheritedGuestAccessibility,
   );
 }
 
@@ -2149,6 +2270,7 @@ async function reopen() {
     guestLook = loaded.guestLook ?? defaultLook;
     guestPlay = loaded.guestPlay;
     guestRecentGrids = loaded.guestRecentGrids;
+    guestAccessibility = loaded.guestAccessibility;
     applyTable(loaded.state);
   } catch (error) {
     if (error instanceof SaveUpdateError) {

@@ -1,4 +1,8 @@
 import {
+  accessibilityFields,
+  readAccessibilityFields,
+} from "./table-accessibility";
+import {
   appearances,
   resolveLook,
   type Appearance,
@@ -95,7 +99,8 @@ export function preferencesFields(
         <label><input type="checkbox" name="rewards" /> <span class="reward-label">Show rewards</span></label>
         <label><input type="checkbox" name="celebrations" /> Show celebrations</label>
       </div>
-    </div>`;
+    </div>
+    ${accessibilityFields(player.accessibility)}`;
 }
 
 export function bindPreferences(
@@ -227,5 +232,6 @@ export function bindPreferences(
     help,
     pinnedMode,
     showTimer,
+    accessibility: readAccessibilityFields(form),
   });
 }

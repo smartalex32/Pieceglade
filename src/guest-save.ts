@@ -1,4 +1,8 @@
 import {
+  readTableAccessibility,
+  type TableAccessibility,
+} from "./table-accessibility";
+import {
   readAttemptHistory,
   recordAttemptMove,
   sameAttemptRules,
@@ -66,6 +70,7 @@ export type TableAttempt = TableCut & {
   order: number[];
   layout?: AttemptLayout;
   boardHelp?: BoardHelp;
+  sound?: boolean;
 };
 
 type Snapshot = TableAttempt & { checksum: string; history?: AttemptHistory };
@@ -140,6 +145,7 @@ export type HelpDefaults = NonNullable<PlayPreferences["help"]>;
 export type PlayerPreferences = PlayPreferences & {
   age?: (typeof ageBands)[number];
   look: Look;
+  accessibility?: TableAccessibility;
 };
 
 export type Profile = PlayPreferences & {
@@ -150,6 +156,7 @@ export type Profile = PlayPreferences & {
   look?: Look;
   permissions?: PlayPermissions;
   recentGrids?: string[];
+  accessibility?: TableAccessibility;
 };
 
 type Players = {
@@ -158,6 +165,7 @@ type Players = {
   guestLook?: Look;
   guestPlay?: PlayPreferences;
   guestRecentGrids?: string[];
+  guestAccessibility?: TableAccessibility;
 };
 
 export function newId() {
@@ -188,6 +196,7 @@ function checksum(snapshot: TableAttempt) {
     const { mode, snap, ghost, outlines, hints, peek } = snapshot.boardHelp;
     payload.push([mode, snap, ghost, outlines, hints, peek]);
   }
+  // Sound is live presentation metadata. Older builds can still open this board.
   return hashText(JSON.stringify(payload)).toString(16);
 }
 
@@ -854,10 +863,23 @@ export function loadPlayers() {
 export function loadActiveTable() {
   function roster(value: unknown) {
     try {
-      const { profiles, active, guestLook, guestPlay, guestRecentGrids } =
-        decodePlayers(value);
+      const {
+        profiles,
+        active,
+        guestLook,
+        guestPlay,
+        guestRecentGrids,
+        guestAccessibility,
+      } = decodePlayers(value);
       const player = profiles.find((profile) => profile.id === active) ?? null;
-      return { profiles, player, guestLook, guestPlay, guestRecentGrids };
+      return {
+        profiles,
+        player,
+        guestLook,
+        guestPlay,
+        guestRecentGrids,
+        guestAccessibility,
+      };
     } catch {
       return {
         profiles: [],
@@ -865,6 +887,7 @@ export function loadActiveTable() {
         guestLook: undefined,
         guestPlay: undefined,
         guestRecentGrids: undefined,
+        guestAccessibility: undefined,
       };
     }
   }
@@ -900,6 +923,7 @@ export function selectPlayer(id: string | null) {
         guestLook: roster.guestLook,
         guestPlay: roster.guestPlay,
         guestRecentGrids: roster.guestRecentGrids,
+        guestAccessibility: roster.guestAccessibility,
       };
     },
   );
@@ -1050,17 +1074,39 @@ export function savePlayerPreferences(
     };
     const age =
       initial.age === preferences.age ? profile?.age : preferences.age;
-    const player = profile ? { ...profile, ...play, age, look } : null;
+    const storedAccess = profile
+      ? profile.accessibility
+      : roster.guestAccessibility;
+    const accessibility = mergePreferenceEdits(
+      { ...storedAccess, ...readTableAccessibility(storedAccess) },
+      readTableAccessibility(initial.accessibility),
+      readTableAccessibility(
+        preferences.accessibility ?? initial.accessibility,
+      ),
+    );
+    const player = profile
+      ? { ...profile, ...play, age, look, accessibility }
+      : null;
     const profiles = player
       ? roster.profiles.map((entry) => (entry.id === id ? player : entry))
       : roster.profiles;
     const guestLook = player ? roster.guestLook : look;
     const guestPlay = player ? roster.guestPlay : play;
+    const guestAccessibility = player
+      ? roster.guestAccessibility
+      : accessibility;
     store.put(
-      { ...roster, schema: schemaVersion, profiles, guestLook, guestPlay },
+      {
+        ...roster,
+        schema: schemaVersion,
+        profiles,
+        guestLook,
+        guestAccessibility,
+        guestPlay,
+      },
       playersKey,
     );
-    return { player, profiles, guestLook, guestPlay };
+    return { player, profiles, guestLook, guestAccessibility, guestPlay };
   });
 }
 
