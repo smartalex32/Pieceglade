@@ -390,8 +390,14 @@ test("two touch contacts zoom only the surface where they start", async ({
           !node.contains(second)
         )
           throw new Error("Both pinch contacts must hit the same surface.");
-        function send(type: string, pointerId: number, clientX: number) {
-          const target = pointerId === 20 ? first! : second!;
+        // The real gesture captures both pointers on the table. Piece buttons
+        // can be replaced when the new zoom changes the page capacity.
+        function send(
+          type: string,
+          pointerId: number,
+          clientX: number,
+          target: Element = table,
+        ) {
           target.dispatchEvent(
             new PointerEvent(type, {
               bubbles: true,
@@ -405,8 +411,8 @@ test("two touch contacts zoom only the surface where they start", async ({
             }),
           );
         }
-        send("pointerdown", 20, x - 20);
-        send("pointerdown", 21, x + 20);
+        send("pointerdown", 20, x - 20, first);
+        send("pointerdown", 21, x + 20, second);
         send("pointermove", 21, x + 20 + travel);
         send("pointerup", 21, x + 20 + travel);
         send("pointerup", 20, x - 20);
