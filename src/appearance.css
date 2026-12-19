@@ -59,12 +59,6 @@
   overflow-y: auto;
 }
 
-.nav-mark {
-  align-self: center;
-  border-radius: 12px;
-  margin-bottom: 8px;
-}
-
 .appearance-nav button {
   display: grid;
   justify-items: center;
@@ -115,6 +109,29 @@
 
 .appearance-page .welcome:not(.first-launch) h1 {
   font-size: clamp(2.25rem, 4vw, 4.5rem);
+}
+
+@media (orientation: landscape) and (min-width: 45rem) and (max-height: 48rem) {
+  .appearance-page .welcome {
+    gap: 24px;
+    padding: 24px;
+  }
+
+  .appearance-page .first-launch {
+    align-content: start;
+  }
+
+  .first-launch .brand {
+    margin-block-end: 12px;
+  }
+
+  .first-launch h1 {
+    font-size: clamp(2.25rem, 3.6vw, 3.5rem);
+  }
+
+  .first-launch .welcome-copy > p:not(:empty) {
+    margin-block: 12px 16px;
+  }
 }
 
 .appearance-page .preview,
@@ -584,10 +601,6 @@
 
   .finish-copy h1 {
     font-size: 2rem;
-  }
-
-  .nav-mark {
-    display: none;
   }
 
   .appearance-page .welcome,

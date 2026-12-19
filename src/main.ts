@@ -1195,14 +1195,6 @@ function welcome() {
       ${settingUp && archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
     </div>
     ${hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}${pictureCredit(art)}</div>` : ""}
-    ${
-      (viewingPaused ? paused : recent.slice(1)).length
-        ? `<section class="home-attempt-list" aria-label="${viewingPaused ? "Paused puzzles" : "More puzzles"}">
-      ${!viewingPaused ? "<h2>More puzzles</h2>" : ""}
-      ${attemptCards(viewingPaused ? paused : recent.slice(1), boards, exceptionLabel)}
-    </section>`
-        : ""
-    }
     <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Picture collections">
       <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Picture collections"}</h2>
         <button type="button" class="secondary home-browse">Browse all 12 collections</button></div>
@@ -1215,6 +1207,14 @@ function welcome() {
           : ""
       }
     </section>
+    ${
+      (viewingPaused ? paused : recent.slice(1)).length
+        ? `<section class="home-attempt-list" aria-label="${viewingPaused ? "Paused puzzles" : "More puzzles"}">
+      ${!viewingPaused ? "<h2>More puzzles</h2>" : ""}
+      ${attemptCards(viewingPaused ? paused : recent.slice(1), boards, exceptionLabel)}
+    </section>`
+        : ""
+    }
     ${
       !settingUp && !viewingPaused
         ? `<div class="home-save-controls">
