@@ -137,7 +137,12 @@ export function bindTableActivity(
       ].includes(event.key)
     )
       return;
-    if (target.closest(".picture-peek, .piece-hint")) return;
+    if (
+      target.closest(
+        ".picture-peek, .piece-hint, .table-more-toggle, .table-more-close",
+      )
+    )
+      return;
     if (target.closest(referenceInput) || target.closest(navigationInput))
       record("reference");
     else if (target.closest(boardInput)) {

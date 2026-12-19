@@ -352,6 +352,9 @@ test("Studio's seeded table times an open reference without raising assistance",
     const more = page.getByRole("button", { name: "More", exact: true });
     await more.press("Enter");
     await expect(more).toHaveAttribute("aria-expanded", "true");
+    await page.clock.runFor(16_000);
+    await expect(time(page)).toHaveText("Active time: 0 s");
+    expect(await activity(page)).toBeUndefined();
     await expect(time(page)).toBeInViewport();
     await capture(page, project.name, "studio-more-timer");
     await page.getByRole("button", { name: "Close More" }).press("Enter");
