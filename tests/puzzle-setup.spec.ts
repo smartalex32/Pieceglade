@@ -897,6 +897,17 @@ async function checkFittedTools(page: Page, touch: boolean) {
   const panel = page.getByRole("region", { name: "More table tools" });
   if (studio)
     await expect(panel.getByRole("button", { name: "Mix up" })).toBeEnabled();
+  if (studio) {
+    const tray = page.getByRole("region", { name: "Loose pieces" });
+    const before = await tray.boundingBox();
+    await panel
+      .getByRole("button", { name: "Table sound" })
+      .scrollIntoViewIfNeeded();
+    await expect(
+      panel.getByRole("button", { name: "Table sound" }),
+    ).toBeInViewport();
+    expect(await tray.boundingBox()).toEqual(before);
+  }
   const box = (await panel.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(654);

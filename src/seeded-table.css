@@ -295,9 +295,6 @@
     flex-wrap: nowrap;
     gap: 8px;
   }
-  .studio-table .tray-pages span {
-    white-space: nowrap;
-  }
   /* Centre the board between two halves of the scatter (design p. 25). */
   .seeded-playroom .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
     --board-size: min(
@@ -668,8 +665,19 @@
 .studio-tray-card + .studio-controls {
   margin-block: 4px 0;
 }
+.studio-table .seeded-shelf-controls {
+  justify-content: center;
+}
 .studio-table .tray-pages {
   direction: ltr;
+  flex-wrap: nowrap;
+  justify-content: center;
+}
+.studio-table .tray-pages span {
+  min-inline-size: 7ch;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .studio-controls,
 .studio-zoom,
@@ -1168,16 +1176,10 @@
         width: min(100%, calc(54px * var(--tray-zoom, 1)));
       }
       .seeded-shelf-controls {
-        justify-content: center;
         margin: 0;
       }
       .tray-pages {
         gap: 4px;
-      }
-      .tray-pages span {
-        min-inline-size: 7ch;
-        text-align: center;
-        font-variant-numeric: tabular-nums;
       }
       .studio-tray-card :is(.studio-zoom, .tray-pages) button {
         padding: 8px;
@@ -1188,7 +1190,7 @@
         font-size: 1.25rem;
       }
       .tray-pages button:disabled {
-        opacity: 0.5;
+        opacity: 0.65;
       }
       .studio-filters {
         gap: 2px;
