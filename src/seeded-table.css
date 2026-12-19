@@ -295,9 +295,6 @@
     flex-wrap: nowrap;
     gap: 8px;
   }
-  .studio-table .seeded-shelf .mix-up {
-    padding-inline: 0.45em;
-  }
   .studio-table .tray-pages span {
     white-space: nowrap;
   }
@@ -660,7 +657,19 @@
 .studio-table .seeded-shelf {
   position: relative;
   min-width: 0;
+  padding: 0;
+  background: transparent;
+}
+.studio-tray-card {
   background: #fffaf1;
+  border-radius: 1rem;
+  padding: 0.75rem;
+}
+.studio-tray-card + .studio-controls {
+  margin-block: 4px 0;
+}
+.studio-table .tray-pages {
+  direction: ltr;
 }
 .studio-controls,
 .studio-zoom,
@@ -677,7 +686,7 @@
   justify-content: space-between;
   color: var(--ink);
 }
-.studio-table .seeded-shelf .studio-controls {
+.studio-table .studio-tray-card .studio-controls {
   margin-block-end: 12px;
 }
 .seeded-board-frame .studio-controls {
@@ -836,6 +845,12 @@
 .studio-more-label {
   display: none;
 }
+.studio-more-pieces > .studio-more-label {
+  display: block;
+  margin: 0;
+  font: inherit;
+  font-weight: 750;
+}
 @container seeded-table (min-width: 52rem) {
   .studio-table .seeded-play-area {
     grid-template-columns: minmax(0, 1fr) minmax(0, var(--tray-width, 28%));
@@ -879,30 +894,6 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 12px;
-}
-@container seeded-table (min-width: 52rem) {
-  .studio-tray-grip {
-    display: grid;
-    position: absolute;
-    z-index: 3;
-    inset-inline-start: -25px;
-    top: 42%;
-    width: 32px;
-    height: 64px;
-    place-items: center;
-    border-radius: 14px;
-    cursor: ew-resize;
-    touch-action: none;
-  }
-  .studio-tray-grip::after {
-    content: "";
-    width: 10px;
-    height: 42px;
-    border: 2px solid #fffaf1;
-    border-radius: 12px;
-    background: #657185;
-    box-shadow: 0 2px 6px #40332240;
-  }
 }
 
 .studio-tray-zoom-label {
@@ -1131,12 +1122,107 @@
       .staged-picker select {
         inline-size: 100%;
       }
-      .seeded-shelf .studio-controls {
-        gap: 8px;
-        margin-block-end: 6px;
+      .seeded-shelf {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        block-size: calc(var(--studio-board-height) + 24px);
+      }
+      .studio-tray-card {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        padding: 8px;
+      }
+      .studio-tray-card .studio-controls {
+        gap: 0;
+        margin: 0;
+      }
+      .studio-tray-card .studio-zoom {
+        justify-content: center;
+        direction: ltr;
+        gap: 4px;
+        padding: 0;
+        background: transparent;
+      }
+      .studio-tray-zoom-label {
+        display: none;
+      }
+      .studio-tray-card .shelf-content {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
       }
       .seeded-shelf .shelf-viewport {
-        max-block-size: max(68px, calc(100svh - 518px));
+        max-block-size: none;
+        overflow: visible;
+        padding: 0;
+      }
+      .seeded-shelf .seeded-shelf-pieces {
+        grid-template-columns: repeat(
+          auto-fill,
+          minmax(min(100%, max(56px, calc(56px * var(--tray-zoom, 1)))), 1fr)
+        );
+      }
+      .seeded-shelf-pieces::before {
+        inset-block: 0;
+      }
+      .seeded-shelf-pieces canvas {
+        width: min(100%, calc(54px * var(--tray-zoom, 1)));
+      }
+      .seeded-shelf-controls {
+        justify-content: center;
+        margin: 0;
+      }
+      .tray-pages {
+        gap: 4px;
+      }
+      .tray-pages span {
+        min-inline-size: 7ch;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      .studio-tray-card :is(.studio-zoom, .tray-pages) button {
+        padding: 8px;
+        background-color: #efe8da;
+        background-clip: content-box;
+        border: 0;
+        border-radius: 18px;
+        font-size: 1.25rem;
+      }
+      .tray-pages button:disabled {
+        opacity: 0.5;
+      }
+      .studio-filters {
+        gap: 2px;
+        padding-block: 0;
+      }
+      .studio-filters button {
+        flex: 1 1 auto;
+        font-size: 0.875em;
+      }
+      .studio-tray-grip {
+        display: grid;
+        position: absolute;
+        z-index: 3;
+        inset-inline-start: -25px;
+        top: 42%;
+        width: 32px;
+        height: 64px;
+        place-items: center;
+        border-radius: 14px;
+        cursor: ew-resize;
+        touch-action: none;
+      }
+      .studio-tray-grip::after {
+        content: "";
+        width: 10px;
+        height: 42px;
+        border: 2px solid #fffaf1;
+        border-radius: 12px;
+        background: #657185;
+        box-shadow: 0 2px 6px #40332240;
+      }
+      .studio-tray-grip:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
       }
       .table-status {
         inline-size: min(100%, 74rem);

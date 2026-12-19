@@ -118,6 +118,9 @@ test("Guest preferences open at the heading from a fitted Studio table", async (
 test("Studio keeps filter, felt, width, zooms, and fitted or restored board across reopening", async ({
   page,
 }, info) => {
+  // The scroll position and inline range belong to Studio's stacked layout.
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 768, height: 1024 });
   await startStudio(page);
   await expect(page.locator("#board-reference")).toBeVisible();
   const zoom = page.locator("[data-zoom-value=boardZoom]");
