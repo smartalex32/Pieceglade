@@ -1,0 +1,26 @@
+name: Issue 99 device validation build
+on:
+  push:
+    branches: [t3/issue-99-device-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e675a1cde30d2cd4eedb2b6dfa2ed8c742b6effd
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pieceglade-e675a1c-device
+          path: dist/
+          retention-days: 1
+          compression-level: 0
