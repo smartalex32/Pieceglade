@@ -217,7 +217,7 @@ export function seededTable(
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
       <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.</p>
     </div>
-    <div><p id="board-instructions">${workshop ? "Drag a piece or group to its space." : "Drag a piece or group to its space, or select it and tap its space."} On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
+    <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
       <p>${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${liveHelpMarkup(art, attempt)}
       ${save}
@@ -718,7 +718,7 @@ export function seededTable(
             : undefined;
         const changedBoard = next.placed !== attempt.placed;
         const changedLayout = next.layout !== attempt.layout;
-        if (next.layout !== attempt.layout) work.markGathered(options.gathered);
+        if (changedLayout) work.markGathered(options.gathered);
         attempt = next;
         groups.update(next);
         if (changedBoard) {
@@ -728,7 +728,9 @@ export function seededTable(
         }
         if (changedBoard || lock) repaintBoard();
         if (sorting && (changedBoard || changedLayout)) sorting.reconcile();
-        if (options.shelf || (sorting && (changedBoard || changedLayout))) {
+        const rebuildShelf =
+          options.shelf || (sorting && (changedBoard || changedLayout));
+        if (rebuildShelf) {
           refreshShelf();
         } else if (
           ready &&
@@ -752,7 +754,10 @@ export function seededTable(
             );
           }
         }
-        if (stepping && focusedPiece !== undefined)
+        if (
+          (stepping || (sorting && rebuildShelf && !options.focus)) &&
+          focusedPiece !== undefined
+        )
           focused =
             shelf.querySelector(`[data-piece="${focusedPiece}"]`) ?? board;
         if (options.nextShelfFocus && keyboard)
@@ -924,6 +929,7 @@ export function seededTable(
             ? "Group placed."
             : "",
       });
+      return !!next;
     }
     function canLiftPlaced(piece: number) {
       return (
@@ -1309,6 +1315,15 @@ export function seededTable(
         else if (workshop && piece !== undefined)
           chooseWorkshop(piece, additive);
         else if (workshop && sorting?.selected.size) {
+          if (
+            board.contains(target) &&
+            selection !== undefined &&
+            !boardPlaced.has(selection) &&
+            !additive &&
+            !workshopUI?.adding() &&
+            placeOnBoard(selection, at)
+          )
+            return;
           sorting.selected.clear();
           syncWorkshop();
         } else if (surface.contains(target)) {

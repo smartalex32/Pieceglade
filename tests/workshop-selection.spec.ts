@@ -307,8 +307,10 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
     document.documentElement.style.fontSize = "200%";
   });
   await capture(page, info, "workshop-toolbar-200-percent");
-  await button(page, "Filters · 2").click();
+  await button(page, "Filters · 2").press("Enter");
   await expect(filters).toBeVisible();
+  await expect(choice("Done")).toBeFocused();
+  await expect(choice("Done")).toHaveCSS("outline-color", "rgb(255, 201, 60)");
   expect(
     await filters.evaluate(
       (dialog) => dialog.scrollWidth <= dialog.clientWidth,
@@ -420,4 +422,16 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
   await staged.selectOption("90");
   await expect(selected(page)).toHaveText("1 selected");
   await capture(page, info, "workshop-zoomed-selected-piece", work(page));
+  if (info.project.name === "desktop") {
+    const board = button(page, "Puzzle board");
+    await board.press("0");
+    await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
+    const box = (await board.boundingBox())!;
+    await board.click({
+      position: { x: box.width / 60, y: (3.5 * box.height) / 25 },
+    });
+    await expect(
+      page.getByRole("status", { name: "Puzzle progress" }),
+    ).toHaveText("2 of 750 pieces placed");
+  }
 });
