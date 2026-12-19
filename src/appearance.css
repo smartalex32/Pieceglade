@@ -161,7 +161,7 @@
   text-wrap: balance;
 }
 
-[data-appearance="playful"] .finish.with-reward {
+[data-appearance="playful"] .finish.just-finished {
   background: repeating-conic-gradient(
     from 9deg at 34% 50%,
     #fbe6d4 0 12deg,
@@ -223,38 +223,165 @@
 }
 
 .reward-stamp {
-  width: fit-content;
-  border: 2px solid currentColor;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-end: 12px;
+  padding: 12px;
+  border: 2px solid #ad784a;
   border-radius: var(--surface-radius);
-  padding: 8px 16px;
-  background: #ffe9a8;
-  font-weight: 900;
+  background: #fffdf9;
+}
+
+.reward-stamp > div > span {
+  display: block;
+}
+
+.reward-stamp .secondary {
+  margin-block-start: 8px;
+  min-height: 44px;
 }
 
 [data-appearance="adventure"] .reward-stamp {
-  background: #173c32;
-  color: white;
+  border-color: #173c32;
+}
+
+[data-appearance="classic"] .reward-stamp {
+  border: 0;
+  border-block-start: 1px solid #9c907c;
+  border-radius: 0;
+  background: transparent;
+}
+
+.picture-medal {
+  --ring: #536963;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--ring);
+}
+
+.picture-medal[data-ring="Bronze"] {
+  --ring: #96552c;
+}
+
+.picture-medal[data-ring="Silver"] {
+  --ring: #657681;
+}
+
+.picture-medal[data-ring="Gold"] {
+  --ring: #ad7509;
+}
+
+.picture-medal[data-ring="Glade"] {
+  --ring: #227652;
+}
+
+.medal-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 2px solid #fffdf9;
+  border-radius: inherit;
+}
+
+[data-appearance="adventure"] .picture-medal,
+[data-appearance="adventure"] .medal-image {
+  border-radius: 0;
+  clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%);
+}
+
+.medal-empty {
+  color: #4c4a40;
+  background: #f0ebe0;
+  border: 2px dashed #827960;
+  font-size: 1.5rem;
+}
+
+.reward-book {
+  margin-block-end: 20px;
+}
+
+.reward-collection {
+  margin-block: 12px;
+  padding: 4px 12px;
+  border: 1px solid #9c907c;
+  border-radius: var(--surface-radius);
+  background: #fffdf9;
+}
+
+.reward-collection summary {
+  padding-block: 12px;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 900;
+}
+
+.reward-collection summary span {
+  display: inline-block;
+  margin-inline-start: 0.5em;
+  font-weight: 600;
+}
+
+.reward-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.reward-card {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 5px;
+  padding: 12px;
+  border-radius: calc(var(--surface-radius) / 2);
+  background: #f6f0e4;
+  overflow-wrap: anywhere;
+}
+
+.reward-card > span:not(.picture-medal) {
+  font-size: 0.875rem;
+}
+
+[data-appearance="adventure"] .reward-card {
+  background: #e0ebe2;
+}
+
+[data-appearance="classic"] .reward-card {
+  background: transparent;
+  border-block-start: 1px solid #9c907c;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .just-finished .reward-stamp {
-    animation: stamp-in 250ms ease-out both;
+  .just-finished .picture,
+  .just-finished .picture-medal {
+    animation: reveal 300ms ease-out both;
   }
 
-  [data-appearance="classic"] .just-finished .picture {
-    animation: reveal 240ms ease-out both;
+  [data-appearance="playful"] .just-finished .picture {
+    animation-name: stamp-in;
   }
 }
 
 @keyframes stamp-in {
   from {
-    opacity: 0;
-    transform: scale(1.12);
+    opacity: 0.75;
+    transform: scale(0.96);
   }
 }
+
 @keyframes reveal {
   from {
-    opacity: 0.7;
+    opacity: 0.6;
   }
 }
 
@@ -558,4 +685,10 @@
 .help-options select {
   max-inline-size: 100%;
   min-inline-size: 0;
+}
+
+.reward-collection summary:focus-visible,
+.finish .save-picture:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
 }

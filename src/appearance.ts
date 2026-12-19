@@ -5,6 +5,7 @@ export const appearances = {
     description: "Bright collection colours and friendly words.",
     nubbin: true,
     rewards: true,
+    celebrations: true,
     placed: "Nice fit!",
     saved: "Saved for later.",
     finish: "You did it!",
@@ -17,6 +18,7 @@ export const appearances = {
     description: "Forest colours and bold outlines.",
     nubbin: false,
     rewards: true,
+    celebrations: true,
     placed: "Piece locked in.",
     saved: "Progress saved.",
     finish: "Puzzle conquered.",
@@ -29,11 +31,12 @@ export const appearances = {
     description: "Quiet type and room for the artwork.",
     nubbin: false,
     rewards: false,
+    celebrations: false,
     placed: "Placed.",
     saved: "Saved on this device.",
     finish: "Complete",
     replay: "Replay",
-    reward: "badge",
+    reward: "picture award",
   },
 } as const;
 
@@ -42,6 +45,7 @@ export type Look = {
   appearance: Appearance;
   nubbin?: boolean;
   rewards?: boolean;
+  celebrations?: boolean;
 };
 
 export const defaultLook: Look = { appearance: "playful" };
@@ -52,6 +56,7 @@ export function resolveLook(look: Look) {
     ...style,
     nubbin: look.nubbin ?? style.nubbin,
     rewards: look.rewards ?? style.rewards,
+    celebrations: look.celebrations ?? style.celebrations,
   };
 }
 
