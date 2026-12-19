@@ -27,8 +27,8 @@ type TurnDelta = readonly [
 ];
 type AreaChange = readonly [
   index: number,
-  before: SortingArea | null,
-  after: SortingArea | null,
+  before: SortingArea | boolean | null,
+  after: SortingArea | boolean | null,
 ];
 type Move = readonly [
   heads: Sides<number>,
@@ -172,14 +172,14 @@ function validMove(move: unknown, count: number): move is Move {
   const [heads, placed, groups, turns, areas] = move;
   if (
     move.length === 5 &&
-    !sortedEntries(
-      areas,
-      3,
-      count,
-      ([, before, after]) =>
-        (before !== null || after !== null) &&
-        (before === null || validSortingAreas([before], count)) &&
-        (after === null || validSortingAreas([after], count)),
+    !sortedEntries(areas, 3, count, ([, before, after]) =>
+      typeof before === "boolean" || typeof after === "boolean"
+        ? typeof before === "boolean" &&
+          typeof after === "boolean" &&
+          before !== after
+        : (before !== null || after !== null) &&
+          (before === null || validSortingAreas([before], count)) &&
+          (after === null || validSortingAreas([after], count)),
     )
   )
     return false;
@@ -392,8 +392,21 @@ export function recordAttemptMove(
     ) {
       const from = oldAreas[index] ?? null;
       const to = newAreas[index] ?? null;
-      if (from !== to && JSON.stringify(from) !== JSON.stringify(to))
+      if (from === to) continue;
+      if (
+        from &&
+        to &&
+        JSON.stringify(from.bounds) === JSON.stringify(to.bounds) &&
+        from.anchors.length === to.anchors.length &&
+        from.anchors.every((anchor, offset) => anchor === to.anchors[offset]) &&
+        from.name === to.name &&
+        from.band === to.band &&
+        from.collapsed !== to.collapsed
+      ) {
+        areas.push([index, from.collapsed, to.collapsed]);
+      } else if (JSON.stringify(from) !== JSON.stringify(to)) {
         areas.push([index, from, to]);
+      }
     }
   }
   if (![...placed, ...groups, turns, areas].some((changes) => changes.length))
@@ -500,7 +513,14 @@ export function stepAttemptHistory(
     for (const [index, before, after] of areaChanges) {
       const from = undo ? after : before;
       const to = undo ? before : after;
+      if (typeof from === "boolean" && typeof to === "boolean") {
+        const area = nextAreas[index];
+        if (!area || area.collapsed !== from) return { kind: "invalid" };
+        nextAreas[index] = { ...area, collapsed: to };
+        continue;
+      }
       if (
+        typeof to === "boolean" ||
         JSON.stringify(nextAreas[index] ?? null) !== JSON.stringify(from) ||
         index > nextAreas.length
       )

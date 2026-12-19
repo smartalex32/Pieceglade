@@ -75,7 +75,7 @@ export function createTableGroups(
   const areaOf = (piece: number) =>
     areaOwners.get(members.get(piece)?.members[0] ?? piece);
   const areaAt = (point: GroupPoint) =>
-    areas().find((area) => !area.collapsed && areaContains(area, point));
+    areas().find((area) => areaContains(area, point));
 
   function areaLayout(
     removed: ReadonlySet<number | undefined>,
@@ -514,11 +514,20 @@ export function createTableGroups(
       area && point && areaContains(area, point)
         ? [...clusters, extracted]
         : clusters;
-    return updateUnits(
+    const next = updateUnits(
       new Map([[group, [...clusters, extracted]]]),
       shelfTurns,
       new Map([[group, kept]]),
     );
+    const target = point && areaAt(point);
+    if (!next || !target || target === area) return next;
+    const transferred = createTableGroups(cut, next, effectiveSnap, advanced);
+    const destination = transferred.areas()[areas().indexOf(target)];
+    return transferred.fileSelection(
+      new Set([piece]),
+      destination,
+      target.bounds,
+    )?.attempt;
   }
 
   function batchTurn(selected: ReadonlySet<number>, steps: -1 | 1 | 2) {

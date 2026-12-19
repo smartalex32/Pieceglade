@@ -1,4 +1,4 @@
-import { areaBands } from "./sorting-areas";
+import { areaBands, overlap } from "./sorting-areas";
 import { groupPaths, paintPieceAt, pieceOutline } from "./cut-canvas";
 import type { BoardRect } from "./navigator-state";
 import type { GroupPoint, PieceGroup } from "./piece-groups";
@@ -139,7 +139,22 @@ export function workArea(
       ctx.setLineDash([]);
       if (area.collapsed) {
         const group = groups.group(area.anchors[0]);
-        if (group) paintGroup(ctx, group, x + width / 2, y + height / 2, false);
+        if (group) {
+          const piece = group.members[0];
+          const path = paths.get(piece) ?? pieceOutline(cut, piece);
+          for (const offset of [6, 3, 0])
+            paintPieceAt(
+              ctx,
+              cut,
+              image,
+              piece,
+              x + width / 2 + offset,
+              y + height / 2 - offset,
+              group.rotation,
+              false,
+              path,
+            );
+        }
       }
     }
     for (const { group, piece, x, y, path } of visible) {
@@ -147,14 +162,33 @@ export function workArea(
       paintGroup(ctx, group, x, y, group === active, path);
     }
     for (const area of groups.areas()) {
-      const { x, y } = area.bounds;
-      const label = area.name;
+      const { x, y, height } = area.bounds;
+      const labelHeight = 23 / scale;
+      const right = view.x + boardWidth / scale;
+      const bottom = view.y + boardHeight / scale;
+      const left = Math.max(x, view.x);
       ctx.font = `bold ${16 / scale}px system-ui`;
-      const width = ctx.measureText(label).width + 16 / scale;
+      const width = Math.min(
+        ctx.measureText(area.name).width + 16 / scale,
+        right - left,
+      );
+      const top = y - labelHeight >= view.y ? y - labelHeight : y + height;
+      const labelBounds = { x: left, y: top, width, height: labelHeight };
+      if (
+        width <= 24 / scale ||
+        top + labelHeight > bottom ||
+        groups.areas().some((other) => overlap(labelBounds, other.bounds))
+      )
+        continue;
       ctx.fillStyle = "#232a45";
-      ctx.fillRect(x, y, width, 23 / scale);
+      ctx.fillRect(left, top, width, labelHeight);
       ctx.fillStyle = areaBands[area.band];
-      ctx.fillText(label, x + 8 / scale, y + 17 / scale);
+      ctx.fillText(
+        area.name,
+        left + 8 / scale,
+        top + 17 / scale,
+        width - 16 / scale,
+      );
     }
     ctx.restore();
     showCursor();

@@ -91,7 +91,7 @@ export function bindWorkshopTools(
   available: () => boolean,
 ) {
   const tools = root.querySelector<HTMLElement>(".workshop-tools")!;
-  const dialog = tools.querySelector("dialog")!;
+  const dialog = tools.querySelector<HTMLDialogElement>("#workshop-filters")!;
   const chips = tools.querySelector<HTMLElement>(".workshop-chips")!;
   const button = (name: string) =>
     tools.querySelector<HTMLButtonElement>(`[data-workshop-${name}]`)!;

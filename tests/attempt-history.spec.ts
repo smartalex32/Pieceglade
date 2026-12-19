@@ -647,13 +647,17 @@ test("filed groups stay in their area through turns and splits, with mixed old a
   assert.deepEqual(split.layout.areas?.[0].anchors, [1, 30]);
   assert.equal(split.layout.groups[0].status, "tray");
   history = record(turned, split, history);
+  groups.update(split);
+  const collapsed = groups.toggleArea(groups.areas()[0]);
+  history = record(split, collapsed, history);
+  assert.deepEqual(history.moves.at(-1)?.[4], [[0, false, true]]);
 
-  let current: SeededAttempt = split;
-  for (const expected of [turned, filed, staged, initial]) {
+  let current: SeededAttempt = collapsed;
+  for (const expected of [split, turned, filed, staged, initial]) {
     ({ attempt: current, history } = step(current, restored(history), "undo"));
     assert.deepEqual(current, expected);
   }
-  for (const expected of [staged, filed, turned, split]) {
+  for (const expected of [staged, filed, turned, split, collapsed]) {
     ({ attempt: current, history } = step(current, restored(history), "redo"));
     assert.deepEqual(current, expected);
   }
