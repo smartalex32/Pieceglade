@@ -1,5 +1,11 @@
 import "./photo-import.css";
-import { readPhotoPermission } from "./guest-save";
+import {
+  newId,
+  PhotoPermissionChanged,
+  readSavedPhotos,
+  readPhotoPermission,
+  savePhotoPuzzle,
+} from "./guest-save";
 import { grownUpGate } from "./grown-up-gate";
 import { photoPermissionVersion } from "./photo-permission-version";
 import {
@@ -9,7 +15,22 @@ import {
   type Point,
   type Size,
 } from "./photo-crop";
-import type { PhotoRequest, PhotoResponse } from "./photo-import-worker";
+import type {
+  PhotoOutput,
+  PhotoRequest,
+  PhotoResponse,
+} from "./photo-import-worker";
+import { findGrid, type GridPreset } from "./puzzle-grids";
+import { permittedGrids, quickPlayGrid, type PlayOwner } from "./play-rules";
+import { countLabel, gridLabel } from "./puzzle-setup";
+import {
+  photoPuzzle,
+  photoPuzzles,
+  setPhotoPuzzles,
+  sharpAt,
+  type PhotoPuzzle,
+} from "./photo-puzzles";
+import { renderPhoto } from "./photo-render";
 import PhotoWorker from "./photo-import-worker?worker";
 
 const sources = [
@@ -22,6 +43,13 @@ export function mountPhotoImport(
   panel: HTMLElement,
   player: string | null,
   playSettings: BroadcastChannel,
+  owner: () => PlayOwner,
+  play: (
+    id: string,
+    fromKeyboard: boolean,
+    grid?: GridPreset,
+    output?: PhotoOutput,
+  ) => void,
 ) {
   const status = panel.querySelector<HTMLElement>(".photo-status")!;
   const body = panel.querySelector<HTMLElement>(".photo-body")!;
@@ -30,8 +58,11 @@ export function mountPhotoImport(
   let url: string | undefined;
   let invalidatePicker: (() => void) | undefined;
   let disposed = false;
+  let generation: AbortController | undefined;
 
   function clear() {
+    generation?.abort();
+    generation = undefined;
     worker?.terminate();
     worker = undefined;
     preview?.close();
@@ -55,6 +86,7 @@ export function mountPhotoImport(
 
   function choose(text = "", focus = false) {
     clear();
+    panel.insertBefore(status, body);
     body.innerHTML = `
       <h2>Choose a source</h2>
       <p>Choose a still JPEG, PNG or WebP. Photos stay on this device.</p>
@@ -68,7 +100,7 @@ export function mountPhotoImport(
       <div class="photo-permission-actions" hidden>
         <button class="primary photo-open" type="button">Open picker</button>
         <button class="secondary photo-cancel" type="button">Cancel</button>
-      </div>`;
+      </div><section class="saved-photo-puzzles" hidden></section>`;
     message(text);
     const input = body.querySelector("input")!;
     const buttons = [
@@ -187,7 +219,7 @@ export function mountPhotoImport(
       }
       if (!current() || !input.isConnected) return;
       if (permission.decision === "open" && permission.version === version)
-        decode(file);
+        decode(file, permission.version);
       else if (permission.decision === "off") denied();
       else
         choose(
@@ -195,10 +227,48 @@ export function mountPhotoImport(
           true,
         );
     });
+    const saved = body.querySelector<HTMLElement>(".saved-photo-puzzles")!;
+    function showSaved() {
+      if (!current() || !saved.isConnected) return;
+      const puzzles = photoPuzzles();
+      saved.hidden = !puzzles.length;
+      saved.innerHTML =
+        '<h2>Saved photo puzzles</h2><div class="photo-saved-list"></div>';
+      const list = saved.querySelector(".photo-saved-list")!;
+      for (const { photo, artwork } of puzzles) {
+        const button = document.createElement("button");
+        button.className = "secondary";
+        button.type = "button";
+        const thumb = new Image();
+        thumb.src = artwork.thumb;
+        thumb.alt = "";
+        button.append(
+          thumb,
+          `${artwork.title} · ${countLabel(findGrid(photo.grid)!.count)} pieces`,
+        );
+        button.addEventListener("click", (event) =>
+          play(photo.id, event.detail === 0),
+        );
+        list.append(button);
+      }
+    }
+    showSaved();
+    void readSavedPhotos(player)
+      .then((records) => {
+        if (!current() || !saved.isConnected) return;
+        setPhotoPuzzles(records);
+        showSaved();
+      })
+      .catch(() => {
+        if (current() && saved.isConnected && !status.textContent)
+          message(
+            "Saved photo puzzles could not be checked. Open Create again to retry.",
+          );
+      });
     if (focus) buttons[0].focus();
   }
 
-  function decode(file: File) {
+  function decode(file: File, version: string) {
     body.innerHTML =
       '<h2 tabindex="-1">Opening your photo</h2><button class="secondary" type="button">Cancel</button>';
     body.querySelector("h2")!.focus();
@@ -223,7 +293,7 @@ export function mountPhotoImport(
             return;
           }
           preview = data.preview;
-          edit(data, data.suggestion, data.preview, session);
+          edit(data, data.suggestion, data.preview, session, version);
         } else if ("error" in data && worker === session && current())
           choose(data.error, true);
       };
@@ -241,10 +311,13 @@ export function mountPhotoImport(
     suggestion: Point,
     photo: ImageBitmap,
     session: Worker,
+    version: string,
   ) {
     body.innerHTML = `
-      <h2 tabindex="-1">Crop your photo</h2>
-      <p>Location and camera details are removed from the crop. It stays on this device.</p>
+      <div class="photo-crop-intro">
+        <h2 tabindex="-1">Crop your photo</h2>
+        <p>Location and camera details are removed from the crop. It stays on this device.</p>
+      </div>
       <div class="photo-editor">
         <figure class="photo-frame">
           <div class="photo-stage"><canvas class="photo-canvas" role="img" aria-label="Photo with a landscape crop frame"></canvas></div>
@@ -269,10 +342,44 @@ export function mountPhotoImport(
         </div>
       </div>
       <section class="photo-result" aria-labelledby="photo-result-title" hidden>
-        <h3 id="photo-result-title" tabindex="-1">Cropped photo</h3>
-        <img alt="Your cropped photo">
-        <button class="secondary photo-back" type="button">Back to crop</button>
+        <h2 id="photo-result-title" tabindex="-1">Choose a puzzle size</h2>
+        <div class="photo-result-layout">
+          <img alt="Your cropped photo">
+          <div class="photo-controls">
+            <label>All sizes <select class="photo-size"></select></label>
+            <div class="photo-tools photo-quick-sizes" aria-label="Suggested sizes"></div>
+            <p class="photo-sharpness" aria-live="polite"></p>
+            <p class="photo-space"></p>
+            <div class="photo-tools">
+              <button class="primary photo-make" type="button">Make puzzle</button>
+              <button class="secondary photo-smaller" type="button" hidden></button>
+              <button class="secondary photo-back" type="button">Back to crop</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="photo-generating photo-result-layout" aria-labelledby="photo-progress-title" hidden>
+        <img alt="" class="photo-output-picture">
+        <div class="photo-controls">
+          <h2 id="photo-progress-title" tabindex="-1">Making your puzzle</h2>
+          <progress max="100" value="0" aria-label="Puzzle generation"></progress>
+          <p class="photo-cancel-note">Cancel keeps your crop and size.</p>
+          <div><button class="secondary" type="button">Cancel</button></div>
+        </div>
+      </section>
+      <section class="photo-ready photo-result-layout" aria-labelledby="photo-ready-title" hidden>
+        <img class="photo-output-picture" alt="Your saved photo puzzle">
+        <div class="photo-controls">
+          <h2 id="photo-ready-title" tabindex="-1">Your puzzle is ready</h2>
+          <p class="photo-ready-size"></p>
+          <p>Your crop is saved on this device for replay at other sizes.</p>
+          <div class="photo-tools">
+            <button class="primary photo-play" type="button">Play now</button>
+            <button class="secondary photo-later" type="button">Later</button>
+          </div>
+        </div>
       </section>`;
+    const intro = body.querySelector<HTMLElement>(".photo-crop-intro")!;
     const editor = body.querySelector<HTMLElement>(".photo-editor")!;
     const result = body.querySelector<HTMLElement>(".photo-result")!;
     const canvas = body.querySelector("canvas")!;
@@ -411,6 +518,231 @@ export function mountPhotoImport(
     body
       .querySelector(".photo-replace")!
       .addEventListener("click", () => choose("", true));
+    const select = result.querySelector("select")!;
+    const sharpness = result.querySelector(".photo-sharpness")!;
+    const space = result.querySelector(".photo-space")!;
+    const make = result.querySelector<HTMLButtonElement>(".photo-make")!;
+    const smaller = result.querySelector<HTMLButtonElement>(".photo-smaller")!;
+    const generating = body.querySelector<HTMLElement>(".photo-generating")!;
+    const progress = generating.querySelector("progress")!;
+    const cancel = generating.querySelector("button")!;
+    const cancelNote = generating.querySelector(".photo-cancel-note")!;
+    const ready = body.querySelector<HTMLElement>(".photo-ready")!;
+    const quick = result.querySelector(".photo-quick-sizes")!;
+    let master: Blob;
+    let chosen = quickPlayGrid(owner());
+    let free: number | undefined;
+    let retry = false;
+    let suggestSmaller = false;
+
+    function phaseStatus(section: HTMLElement) {
+      const controls = section.querySelector(".photo-controls")!;
+      controls.insertBefore(status, controls.lastElementChild);
+    }
+    const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
+    const estimate = () => master.size + 480 * 360 * 4 + 160 * 120 * 4 + 4096;
+
+    function showSizes() {
+      const allowed = permittedGrids(owner());
+      if (!chosen || !allowed.includes(chosen)) chosen = quickPlayGrid(owner());
+      select.replaceChildren(
+        ...allowed.map(
+          (grid) =>
+            new Option(
+              `${countLabel(grid.count)} pieces · ${gridLabel(grid)}${sharpAt(frame, grid) ? "" : " · Soft"}`,
+              grid.id,
+            ),
+        ),
+      );
+      if (chosen) select.value = chosen.id;
+      select.disabled = !chosen;
+      make.disabled = !chosen;
+      const sharp = allowed.filter((size) => sharpAt(frame, size)).at(-1);
+      sharpness.textContent = chosen
+        ? `${sharpAt(frame, chosen) ? "Sharp" : "Soft"} at ${countLabel(chosen.count)} pieces. ${Math.floor(frame.width / chosen.columns)} × ${Math.floor(frame.height / chosen.rows)} source pixels per piece. ${sharp ? `Sharp up to ${countLabel(sharp.count)} pieces.` : "Even the smallest size will look soft."} Sharp needs 48 pixels on each side.`
+        : "The current piece limit leaves no available sizes.";
+      make.textContent = chosen
+        ? `${retry ? "Retry" : "Make"} ${countLabel(chosen.count)}-piece puzzle`
+        : "Make puzzle";
+      const suggested = allowed
+        .filter((grid) => grid.mode === chosen?.mode)
+        .slice(0, 3);
+      if (chosen && !suggested.includes(chosen)) suggested.splice(2, 1, chosen);
+      if (sharp && !suggested.includes(sharp)) suggested.push(sharp);
+      suggested.sort((a, b) => a.count - b.count);
+      const fallback =
+        suggestSmaller && chosen
+          ? allowed.filter((grid) => grid.count < chosen!.count).at(-1)
+          : undefined;
+      smaller.hidden = !fallback;
+      if (fallback) {
+        smaller.textContent = `Try ${countLabel(fallback.count)} pieces`;
+        smaller.onclick = () => {
+          chosen = fallback;
+          retry = suggestSmaller = false;
+          showSizes();
+          make.click();
+        };
+      }
+      quick.replaceChildren(
+        ...suggested.map((grid) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "secondary";
+          const dimensions = document.createElement("small");
+          dimensions.textContent = gridLabel(grid);
+          button.append(countLabel(grid.count), dimensions);
+          button.setAttribute("aria-label", `${countLabel(grid.count)} pieces`);
+          button.setAttribute("aria-pressed", String(grid === chosen));
+          button.addEventListener("click", () => {
+            chosen = grid;
+            retry = suggestSmaller = false;
+            showSizes();
+            quick
+              .querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+              ?.focus();
+          });
+          return button;
+        }),
+      );
+    }
+
+    async function checkSpace() {
+      const report = await navigator.storage
+        ?.estimate?.()
+        .catch(() => undefined);
+      free =
+        report?.quota !== undefined && report.usage !== undefined
+          ? Math.max(0, report.quota - report.usage)
+          : undefined;
+      space.textContent = `Estimated storage up to ${megabytes(estimate())}. ${free === undefined ? "Free space could not be estimated." : `${megabytes(free)} available.`}`;
+    }
+
+    select.addEventListener("change", () => {
+      chosen = findGrid(select.value);
+      retry = suggestSmaller = false;
+      showSizes();
+    });
+
+    function endGeneration(text: string) {
+      generating.hidden = true;
+      result.hidden = false;
+      phaseStatus(result);
+      showSizes();
+      message(text);
+      make.focus();
+    }
+
+    cancel.addEventListener("click", () => generation?.abort());
+    make.addEventListener("click", async () => {
+      const grid = chosen;
+      if (generation || !grid) return;
+      if (!permittedGrids(owner()).includes(grid)) {
+        showSizes();
+        message("The piece limit changed. Choose an available size.");
+        return;
+      }
+      const run = new AbortController();
+      generation = run;
+      result.hidden = true;
+      generating.hidden = false;
+      phaseStatus(generating);
+      progress.value = 0;
+      cancel.disabled = false;
+      cancelNote.textContent = "Cancel keeps your crop and size.";
+      generating.querySelector("img")!.src = url!;
+      generating.querySelector("h2")!.textContent =
+        `Making your ${countLabel(grid.count)}-piece puzzle`;
+      generating.querySelector("h2")!.focus();
+      message("Checking storage.");
+      try {
+        await checkSpace();
+        run.signal.throwIfAborted();
+        if (free !== undefined && free < estimate())
+          throw new DOMException("Insufficient space", "QuotaExceededError");
+        const output = await renderPhoto(master, grid, {
+          thumbnails: true,
+          signal: run.signal,
+          progress(value, stage) {
+            progress.value = value;
+            message(stage);
+          },
+        });
+        run.signal.throwIfAborted();
+        const thumbnails = output.thumbnails!;
+        if (
+          free !== undefined &&
+          free < master.size + thumbnails[0].size + thumbnails[1].size
+        )
+          throw new DOMException("Insufficient space", "QuotaExceededError");
+        progress.value = 90;
+        message("Saving your puzzle.");
+        cancel.disabled = true;
+        cancelNote.textContent = "Your puzzle is being saved.";
+        const photo: PhotoPuzzle = {
+          id: `photo-${newId()}`,
+          crop: frame,
+          source: original,
+          turns,
+          master,
+          thumbnails,
+          grid: grid.id,
+        };
+        const records = await savePhotoPuzzle(player, version, photo);
+        if (!current()) return;
+        setPhotoPuzzles(records);
+        worker?.terminate();
+        worker = undefined;
+        preview?.close();
+        preview = undefined;
+        generating.hidden = true;
+        ready.hidden = false;
+        phaseStatus(ready);
+        ready.querySelector("img")!.src = url!;
+        ready.querySelector(".photo-ready-size")!.textContent =
+          `${photoPuzzle(photo.id)!.artwork.title} · ${countLabel(grid.count)} pieces`;
+        ready.querySelector<HTMLButtonElement>(".photo-play")!.onclick = (
+          event,
+        ) => play(photo.id, event.detail === 0, grid, output);
+        message("Photo puzzle saved.");
+        ready.querySelector("h2")!.focus();
+      } catch (error) {
+        if (!current()) return;
+        if (error instanceof PhotoPermissionChanged) {
+          choose(error.message, true);
+          return;
+        }
+        const quota =
+          error instanceof DOMException && error.name === "QuotaExceededError";
+        retry = !run.signal.aborted;
+        suggestSmaller = retry && !quota && !cancel.disabled;
+        endGeneration(
+          run.signal.aborted
+            ? "Generation cancelled. Your crop and size are still here."
+            : quota
+              ? "There is not enough storage. Free some space and try again. Your crop and size are still here."
+              : error instanceof Error
+                ? error.message
+                : "Could not save the puzzle. Try again.",
+        );
+      } finally {
+        if (generation === run) generation = undefined;
+      }
+    });
+    ready
+      .querySelector(".photo-later")!
+      .addEventListener("click", () =>
+        choose("Photo puzzle saved. Find it under Saved photo puzzles.", true),
+      );
+    session.onerror = () => {
+      if (!current() || worker !== session) return;
+      editor.inert = false;
+      editor.removeAttribute("aria-busy");
+      exportButton.disabled = true;
+      message(
+        "The photo worker stopped. Choose the photo again or try a smaller copy.",
+      );
+    };
     exportButton.addEventListener("click", () => {
       pointers.clear();
       editor.inert = true;
@@ -427,12 +759,17 @@ export function mountPhotoImport(
         message(data.error);
         exportButton.focus();
       } else if ("jpeg" in data) {
-        url = URL.createObjectURL(data.jpeg);
+        master = data.jpeg;
+        url = URL.createObjectURL(master);
         result.querySelector("img")!.src = url;
+        intro.hidden = true;
         editor.hidden = true;
         result.hidden = false;
+        phaseStatus(result);
+        showSizes();
+        void checkSpace();
         message("");
-        result.querySelector("h3")!.focus();
+        result.querySelector("h2")!.focus();
       }
     };
     body.querySelector(".photo-back")!.addEventListener("click", () => {
@@ -440,6 +777,8 @@ export function mountPhotoImport(
       url = undefined;
       result.querySelector("img")!.removeAttribute("src");
       result.hidden = true;
+      panel.insertBefore(status, body);
+      intro.hidden = false;
       editor.hidden = false;
       exportButton.focus();
     });
