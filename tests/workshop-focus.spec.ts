@@ -167,6 +167,23 @@ test("Focus options reflow at 200% and persist with the attempt", async ({
   await button(page, "Done").click();
   await expect(exit(page)).toBeInViewport({ ratio: 1 });
   await capture(page, info, "focus-defaults-200");
+  const navigatorChip = page.locator(".navigator-chip");
+  const overlapsTrayHandle = async (name: string) => {
+    const chip = (await navigatorChip.boundingBox())!;
+    const handle = (await button(page, name).boundingBox())!;
+    return (
+      chip.x < handle.x + handle.width &&
+      chip.x + chip.width > handle.x &&
+      chip.y < handle.y + handle.height &&
+      chip.y + chip.height > handle.y
+    );
+  };
+  expect(await overlapsTrayHandle("Peek at tray")).toBe(false);
+  await button(page, "Peek at tray").press("Enter");
+  await expect(tray(page)).toBeVisible();
+  expect(await overlapsTrayHandle("Hide tray")).toBe(false);
+  await capture(page, info, "focus-tray-peek-200");
+  await button(page, "Hide tray").press("Enter");
   await page.evaluate(() => {
     document.documentElement.style.removeProperty("font-size");
   });
