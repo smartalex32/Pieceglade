@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Profile } from "../src/guest-save";
 
 const picker = (page: Page) => page.getByRole("dialog");
@@ -90,6 +90,28 @@ async function openFullRoster(page: Page, textSize = "100%") {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
+function nameGeometry(card: Locator) {
+  return card.locator("strong").evaluate((node) => {
+    const cardBounds = node.parentElement!.getBoundingClientRect();
+    const text = node.firstChild!;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const lines = Array.from(range.getClientRects());
+    const fits =
+      lines.length > 0 &&
+      lines.every(
+        (line) =>
+          line.left >= cardBounds.left &&
+          line.right <= cardBounds.right &&
+          line.top >= cardBounds.top &&
+          line.bottom <= cardBounds.bottom,
+      );
+    range.setStart(text, 0);
+    range.setEnd(text, node.textContent!.split(" ")[0].length);
+    return { fits, firstWordLines: range.getClientRects().length };
+  });
+}
+
 test("full roster keeps several columns and a visible keyboard focus at regular text size", async ({
   page,
 }, testInfo) => {
@@ -103,6 +125,9 @@ test("full roster keeps several columns and a visible keyboard focus at regular 
   expect(await second.boundingBox()).toMatchObject({
     y: (await first.boundingBox())!.y,
   });
+  for (const card of [first, second]) {
+    expect((await nameGeometry(card)).firstWordLines).toBe(1);
+  }
   await page.keyboard.press("Tab");
   await expect(second).toBeFocused();
   await expect(second).toHaveCSS("outline-style", "solid");
@@ -131,26 +156,7 @@ test("full roster reflows long names and keeps every player reachable at 200% te
     if (index > 0) await page.keyboard.press("Tab");
     await expect(card).toBeFocused();
     await expect(card).toBeInViewport({ ratio: 1 });
-    const label = card.locator("strong");
-    const geometry = await label.evaluate((node) => {
-      const cardBounds = node.parentElement!.getBoundingClientRect();
-      const text = node.firstChild!;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const lines = Array.from(range.getClientRects());
-      const fits =
-        lines.length > 0 &&
-        lines.every(
-          (line) =>
-            line.left >= cardBounds.left &&
-            line.right <= cardBounds.right &&
-            line.top >= cardBounds.top &&
-            line.bottom <= cardBounds.bottom,
-        );
-      range.setStart(text, 0);
-      range.setEnd(text, node.textContent!.split(" ")[0].length);
-      return { fits, firstWordLines: range.getClientRects().length };
-    });
+    const geometry = await nameGeometry(card);
     expect(geometry.fits, name).toBe(true);
     if (index < 2) expect(geometry.firstWordLines, name).toBe(1);
     if (index === 1) {

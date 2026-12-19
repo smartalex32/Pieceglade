@@ -594,7 +594,7 @@ dialog .secondary {
 
 @media (max-width: 470px) {
   .player-list {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
   }
 
   .player-card {
