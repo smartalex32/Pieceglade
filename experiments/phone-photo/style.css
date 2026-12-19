@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+  color: #192a24;
+  background: #f5f7f2;
+}
+main {
+  max-width: 40rem;
+  margin: 2rem auto;
+  padding: 0 1rem env(safe-area-inset-bottom, 0px);
+}
+h1 {
+  line-height: 1.1;
+}
+label,
+progress {
+  display: block;
+}
+input[type="file"] {
+  max-width: 100%;
+  margin: 0.5rem 0 1rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1rem;
+}
+button {
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+}
+progress {
+  width: 100%;
+}
+figure {
+  margin-inline: 0;
+}
+canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
