@@ -13,6 +13,7 @@ export type StudioView = {
   workOpen?: boolean;
   referenceOpen?: boolean;
   trayPage: number;
+  trayScroll: number;
 };
 
 const clamp = (value: number, min: number, max: number) =>
@@ -26,7 +27,7 @@ export function studioView(saved?: Partial<StudioView>): StudioView {
     felt: felts.find((value) => value === saved?.felt) ?? "Sand",
     boardZoom: clamp(number(saved?.boardZoom, 100), 75, 250),
     trayZoom: clamp(number(saved?.trayZoom, 100), 75, 250),
-    trayWidth: clamp(number(saved?.trayWidth, 33), 24, 48),
+    trayWidth: clamp(number(saved?.trayWidth, 28), 24, 48),
     x: clamp(number(saved?.x, 0), -1, 1),
     y: clamp(number(saved?.y, 0), -1, 1),
     fit: saved?.fit === true,
@@ -35,6 +36,7 @@ export function studioView(saved?: Partial<StudioView>): StudioView {
       typeof saved?.referenceOpen === "boolean"
         ? saved.referenceOpen
         : undefined,
+    trayScroll: clamp(number(saved?.trayScroll, 0), 0, 5000),
     trayPage: Math.floor(
       clamp(number(saved?.trayPage, 0), 0, Number.MAX_SAFE_INTEGER),
     ),
@@ -42,18 +44,31 @@ export function studioView(saved?: Partial<StudioView>): StudioView {
 }
 
 export function studioChoices(area: "board" | "tray") {
-  const select = (name: string, label: string, options: readonly string[]) =>
-    `<label>${label} <select name="${name}">${options.map((value) => `<option>${value}</option>`).join("")}</select></label>`;
-  const zoom = (name: string, label: string) =>
-    `<label>${label} <input name="${name}" type="range" min="75" max="250" step="1"><output></output></label>`;
+  const name = `${area}Zoom`;
+  const label = area === "board" ? "Board zoom" : "Tray zoom";
+  const zoom = `<div class="studio-zoom" role="group" aria-label="${label}">
+    <button type="button" data-studio-view data-zoom="${name}" data-step="-25" aria-label="Zoom out ${area}">−</button>
+    <output aria-label="${label}" data-zoom-value="${name}"></output>
+    <button type="button" data-studio-view data-zoom="${name}" data-step="25" aria-label="Zoom in ${area}">+</button>
+    ${area === "board" ? '<button type="button" class="studio-fit" data-studio-view>Fit board</button>' : ""}
+  </div>`;
   return `<div class="studio-controls">${
     area === "board"
-      ? zoom("boardZoom", "Board zoom") +
-        '<button type="button" class="secondary studio-fit">Fit board</button>' +
-        select("felt", "Table colour", felts)
-      : zoom("trayZoom", "Tray zoom") +
-        '<label>Tray width <input name="trayWidth" type="range" min="24" max="48" step="1"></label>' +
-        select("filter", "Tray filter", filters)
+      ? zoom +
+        `<div class="studio-felts" role="group" aria-label="Table colour"><span>Table</span>${felts
+          .map(
+            (felt) =>
+              `<button type="button" data-studio-view data-felt-choice="${felt}" aria-pressed="false" aria-label="${felt}" title="${felt}"></button>`,
+          )
+          .join("")}</div>`
+      : `<div class="studio-tray-heading"><strong>Pieces</strong><span class="studio-tray-count"></span></div>${zoom}
+        <div class="studio-filters" role="group" aria-label="Tray filter">${filters
+          .map(
+            (filter) =>
+              `<button type="button" data-studio-view data-filter="${filter}" aria-pressed="false" aria-label="${filter}">${filter}</button>`,
+          )
+          .join("")}</div>
+        <span class="studio-tray-grip" aria-hidden="true"></span><label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>`
   }</div>`;
 }
 

@@ -37,7 +37,7 @@ function eligibleContact(event: PointerEvent) {
   );
 }
 
-type NavigationArea = "board" | "tray";
+export type NavigationArea = "board" | "tray" | "resize";
 
 type Hit = { piece: number; offset?: TablePoint };
 
@@ -210,12 +210,12 @@ export function bindTableGesture(
     if (current.carry) moveProxy(current);
     else if (
       current.moved &&
-      current.area === "board" &&
+      (current.area === "board" || current.area === "resize") &&
       !current.hit &&
       !current.partner
     )
       navigation?.move(
-        "board",
+        current.area,
         { x: current.last.x - before.x, y: current.last.y - before.y },
         1,
         before,

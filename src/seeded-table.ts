@@ -21,6 +21,7 @@ import {
   hitPadding,
   shelfHit,
   type TablePoint,
+  type NavigationArea,
 } from "./table-gesture";
 import { createTableGroups, type SeededAttempt } from "./table-groups";
 import { bindTurnControl } from "./turn-control";
@@ -79,6 +80,8 @@ export function seededTable(
   const orientation = (piece: number) =>
     groups.turning ? ` · ${groups.rotation(piece) * 90}°` : "";
 
+  const capacity = studio ? 18 : shelfCapacity;
+
   function shelfMarkup() {
     const loose = attempt.order.filter(
       (piece) =>
@@ -87,9 +90,9 @@ export function seededTable(
           view.filter === "All" ||
           isEdge(piece, grid.columns, grid.rows) === (view.filter === "Edges")),
     );
-    const pages = Math.ceil(loose.length / shelfCapacity);
+    const pages = Math.ceil(loose.length / capacity);
     const page = studio ? Math.min(view.trayPage, Math.max(0, pages - 1)) : 0;
-    const shelf = loose.slice(page * shelfCapacity, (page + 1) * shelfCapacity);
+    const shelf = loose.slice(page * capacity, (page + 1) * capacity);
     const waiting = loose.length - shelf.length;
     const shelfMembers = new Set(shelf);
     return `<div class="seeded-shelf-pieces">
@@ -100,17 +103,17 @@ export function seededTable(
             : '<span class="scatter-only" aria-hidden="true"></span>',
         )
         .join("")}
-      ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(shelfCapacity - shelf.length)}
+      ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(studio ? 0 : shelfCapacity - shelf.length)}
     </div>
     <div class="seeded-shelf-controls">
-      <p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>
+      ${studio ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
       ${mixUpButton(loose.length)}
       ${
         studio && pages > 1
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
-        <button type="button" class="secondary" data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>‹</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>‹</button>
         <span>${page + 1} of ${pages}</span>
-        <button type="button" class="secondary" data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 === pages ? "disabled" : ""}>›</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 === pages ? "disabled" : ""}>›</button>
       </div>`
           : ""
       }
@@ -122,6 +125,7 @@ export function seededTable(
     <div class="seeded-play-area">
       <div class="seeded-surfaces">
       <div class="seeded-board-frame">
+        ${studio ? '<div class="studio-picture-toggle"></div>' : ""}
         <button type="button" class="seeded-board" disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas><span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
         </button>
@@ -140,7 +144,7 @@ export function seededTable(
     </div>
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
-      <button type="button" class="secondary work-toggle" aria-expanded="false" aria-controls="group-work-area">Work area</button>
+      <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
       ${
         groups.turning
           ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
@@ -187,11 +191,15 @@ export function seededTable(
     const layer = board.querySelector<HTMLElement>(".board-layer")!;
     const frameStatus = root.querySelector<HTMLElement>(".frame-status");
     const fit = root.querySelector<HTMLButtonElement>(".studio-fit");
-    const controls = [
-      ...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
-        ".studio-controls input, .studio-controls select",
-      ),
-    ];
+    const trayWidth =
+      shelf.querySelector<HTMLInputElement>('[name="trayWidth"]');
+    const trayCount = shelf.querySelector<HTMLElement>(".studio-tray-count");
+    const zoomOutputs =
+      root.querySelectorAll<HTMLOutputElement>("[data-zoom-value]");
+    const feltButtons =
+      root.querySelectorAll<HTMLButtonElement>("[data-felt-choice]");
+    const filterButtons =
+      shelf.querySelectorAll<HTMLButtonElement>("[data-filter]");
     let carried: ReadonlySet<number> | undefined;
     let lastTap: { at: TablePoint; time: number } | undefined;
     const boardPoint = (at: TablePoint) => {
@@ -209,12 +217,24 @@ export function seededTable(
       shelf.style.setProperty("--tray-zoom", String(view.trayZoom / 100));
       table.dataset.felt = view.felt;
       if (fit) fit.textContent = view.fit ? "Restore view" : "Fit board";
-      for (const control of controls) {
-        const value = view[control.name as keyof StudioView];
-        control.value = String(value);
-        if (control.nextElementSibling instanceof HTMLOutputElement)
-          control.nextElementSibling.value = `${Math.round(Number(value))}%`;
+      if (trayWidth) trayWidth.value = String(view.trayWidth);
+      for (const output of zoomOutputs) {
+        const value =
+          output.dataset.zoomValue === "boardZoom" && view.fit
+            ? 100
+            : view[output.dataset.zoomValue as "boardZoom" | "trayZoom"];
+        output.value = `${Math.round(value)}%`;
       }
+      for (const button of feltButtons)
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.feltChoice === view.felt),
+        );
+      for (const button of filterButtons)
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.filter === view.filter),
+        );
     }
 
     function adjustView(next: Partial<StudioView>) {
@@ -224,7 +244,9 @@ export function seededTable(
 
     function refreshShelf() {
       shelfContent.innerHTML = shelfMarkup();
+      if (studio) shelfContent.scrollTop = view.trayScroll;
       paintShelf();
+      reportTray();
     }
 
     const viewDirty = () =>
@@ -237,33 +259,64 @@ export function seededTable(
     }
 
     function toggleFit() {
-      if (gesture.active() || pending) return;
+      if (gesture.active()) return;
       adjustView({ fit: !view.fit });
       saveView();
     }
     if (!playroom) paintView();
-    fit?.addEventListener("click", toggleFit);
-    for (const control of controls) {
-      control.addEventListener("input", () => {
-        if (gesture.active()) {
-          paintView();
-          return;
-        }
-        adjustView({
-          [control.name]:
-            control instanceof HTMLInputElement
-              ? control.valueAsNumber
-              : control.value,
-          ...(control.name === "boardZoom" ? { fit: false } : {}),
-          ...(control.name === "filter" ? { trayPage: 0 } : {}),
-        });
-        if (control.name === "filter") {
-          refreshShelf();
-          select(undefined, false);
-        }
-      });
-      control.addEventListener("change", saveView);
+    if (studio) {
+      shelfContent.scrollTop = view.trayScroll;
+      shelfContent.addEventListener(
+        "scroll",
+        () => {
+          view = studioView({ ...view, trayScroll: shelfContent.scrollTop });
+          saveView();
+        },
+        { passive: true },
+      );
     }
+    fit?.addEventListener("click", toggleFit);
+    function reportTray() {
+      if (!trayCount) return;
+      const loose = attempt.order.filter(groups.onShelf);
+      trayCount.textContent = `${loose.length} left`;
+      const edges = loose.filter((piece) =>
+        isEdge(piece, grid.columns, grid.rows),
+      ).length;
+      shelf.querySelector('[data-filter="Edges"]')!.textContent =
+        `Edges · ${edges}`;
+    }
+    if (studio) reportTray();
+    trayWidth?.addEventListener("input", () => {
+      if (gesture.active()) paintView();
+      else adjustView({ trayWidth: trayWidth.valueAsNumber });
+    });
+    trayWidth?.addEventListener("change", saveView);
+    table.addEventListener("click", (event) => {
+      const button = (event.target as Element).closest<HTMLButtonElement>(
+        "[data-zoom], [data-filter], [data-felt-choice]",
+      );
+      if (!button || gesture.active()) return;
+      if (button.dataset.filter) {
+        adjustView({
+          filter: button.dataset.filter as StudioView["filter"],
+          trayPage: 0,
+          trayScroll: 0,
+        });
+        refreshShelf();
+        select(undefined, false);
+      } else if (button.dataset.feltChoice) {
+        adjustView({ felt: button.dataset.feltChoice as StudioView["felt"] });
+      } else {
+        const key = button.dataset.zoom as "boardZoom" | "trayZoom";
+        const current = key === "boardZoom" && view.fit ? 100 : view[key];
+        adjustView({
+          [key]: current + Number(button.dataset.step),
+          ...(key === "boardZoom" ? { fit: false } : {}),
+        });
+      }
+      saveView();
+    });
     const cursorMarker = board.querySelector<HTMLElement>(".board-cursor")!;
     const boardFeedback = root.querySelector("#board-position")!;
     const feedback = root.querySelector(".group-feedback")!;
@@ -404,7 +457,7 @@ export function seededTable(
       if (open) work.paint(selection);
     }
     toggle.addEventListener("click", (event) => {
-      if (gesture.active() || pending) return;
+      if (gesture.active()) return;
       reveal(panel.hidden === true);
       if (!panel.hidden && event.detail === 0) surface.focus();
       if (studio) {
@@ -544,13 +597,15 @@ export function seededTable(
     }
 
     shelf.addEventListener("click", (event) => {
-      if (pending || gesture.active() || !(event.target instanceof Element))
-        return;
+      if (gesture.active() || !(event.target instanceof Element)) return;
       const button = event.target.closest<HTMLButtonElement>("button");
       if (!button) return;
       if (button.dataset.trayPage !== undefined) {
         const name = button.getAttribute("aria-label")!;
-        adjustView({ trayPage: Number(button.dataset.trayPage) });
+        adjustView({
+          trayPage: Number(button.dataset.trayPage),
+          trayScroll: 0,
+        });
         refreshShelf();
         select(undefined, false);
         if (event.detail === 0)
@@ -563,6 +618,7 @@ export function seededTable(
         saveView();
         return;
       }
+      if (pending) return;
       if (button.matches(".mix-up")) {
         mixUp(event);
         return;
@@ -575,6 +631,7 @@ export function seededTable(
 
     board.addEventListener("focus", reportBoard);
     board.addEventListener("keydown", (event) => {
+      if (gesture.active() || pending) return;
       let col = cursor % grid.columns;
       let row = Math.floor(cursor / grid.columns);
       switch (event.key) {
@@ -666,8 +723,10 @@ export function seededTable(
     }
     board.addEventListener("click", (event) => {
       if (event.detail !== 0 || gesture.active() || pending) return;
-      if (selection !== undefined) placeOnBoard(selection);
-      else if (canLiftPlaced(cursor)) select(cursor);
+      if (selection !== undefined && !boardPlaced.has(selection))
+        placeOnBoard(selection);
+      else if (canLiftPlaced(cursor))
+        select(selection === cursor ? undefined : cursor);
     });
 
     picker.addEventListener("change", () => {
@@ -709,7 +768,8 @@ export function seededTable(
         placeOnWork(selection);
     });
 
-    function navigationArea(target: Element) {
+    function navigationArea(target: Element): NavigationArea | undefined {
+      if (studio && target.closest(".studio-tray-grip")) return "resize";
       if (board.contains(target)) return "board";
       if (
         studio &&
@@ -720,13 +780,22 @@ export function seededTable(
     }
 
     function navigate(
-      area: "board" | "tray",
+      surface: NavigationArea,
       delta: TablePoint,
       scale: number,
       at: TablePoint,
     ) {
-      if (area === "tray") {
+      if (surface === "resize") {
+        const direction = getComputedStyle(area).direction === "rtl" ? 1 : -1;
+        adjustView({
+          trayWidth:
+            view.trayWidth + (direction * 100 * delta.x) / area.clientWidth,
+        });
+        return;
+      }
+      if (surface === "tray") {
         if (scale !== 1) adjustView({ trayZoom: view.trayZoom * scale });
+        else shelfContent.scrollTop -= delta.y;
         return;
       }
       const box = board.getBoundingClientRect();
@@ -760,7 +829,8 @@ export function seededTable(
         "wheel",
         (event) => {
           const area = navigationArea(event.target as Element);
-          if (!area || !event.deltaY) return;
+          if (!area || area === "resize" || !event.deltaY || event.shiftKey)
+            return;
           event.preventDefault();
           if (gesture.active()) return;
           navigate(area, { x: 0, y: 0 }, Math.exp(-event.deltaY * 0.005), {
@@ -895,7 +965,8 @@ export function seededTable(
             piece !== undefined &&
             (selection === undefined || boardPlaced.has(selection))
           ) {
-            placeOnBoard(undefined, at);
+            cursor = piece;
+            reportBoard();
             select(selection === piece ? undefined : piece);
             return;
           }
@@ -992,15 +1063,23 @@ export function seededTable(
         : undefined,
     );
     if (studio) {
-      const reference = document.createElement("div");
-      reference.className = "studio-reference";
-      reference.append(
-        root.querySelector(".picture-peek")!,
-        root.querySelector("#board-reference")!,
-      );
+      const reference = root.querySelector<HTMLElement>("#board-reference")!;
+      const picture = root.querySelector<HTMLButtonElement>(".picture-peek")!;
+      picture.setAttribute("data-studio-view", "");
       root
-        .querySelector(".seeded-board-frame > .studio-controls")!
-        .after(reference);
+        .querySelector(".studio-picture-toggle")!
+        .append(root.querySelector(".history-controls")!, picture);
+      const header = document.createElement("div");
+      header.className = "studio-picture-header";
+      header.innerHTML =
+        '<span>Picture</span><button type="button" data-studio-view aria-label="Close reference picture">×</button>';
+      header.querySelector("button")!.addEventListener("click", () => {
+        if (gesture.active()) return;
+        picture.click();
+        picture.focus();
+      });
+      reference.prepend(header);
+      root.querySelector(".seeded-board-frame")!.append(reference);
     }
     const toggleLock = () => {
       if (gesture.active()) return;
@@ -1020,8 +1099,7 @@ export function seededTable(
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        event.target instanceof HTMLSelectElement ||
-        pending
+        event.target instanceof HTMLSelectElement
       )
         return;
       const key = event.key.toLowerCase();
@@ -1055,7 +1133,8 @@ export function seededTable(
           });
         }
         saveView();
-      } else if (key === "l" && lock && !lock.disabled) toggleLock();
+      } else if (pending) return;
+      else if (key === "l" && lock && !lock.disabled) toggleLock();
       else if (
         (key === "q" || key === "e") &&
         selection !== undefined &&

@@ -81,20 +81,21 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
 }, info) => {
   await startStudio(page);
   await expect(page.locator("#board-reference")).toBeVisible();
-  const zoom = page.getByRole("slider", { name: "Board zoom" });
-  const tray = page.getByRole("slider", { name: "Tray zoom" });
+  const zoom = page.locator("[data-zoom-value=boardZoom]");
+  const tray = page.locator("[data-zoom-value=trayZoom]");
   const width = page.getByRole("slider", { name: "Tray width" });
   const layer = page.locator(".board-layer");
-  await zoom.press("Home");
-  await expect(zoom).toHaveValue("75");
-  await expect(tray).toHaveValue("100");
-  await tray.press("End");
-  await expect(tray).toHaveValue("250");
-  await expect(zoom).toHaveValue("75");
+  await button(page, "Zoom out board").click();
+  await expect(zoom).toHaveText("75%");
+  await expect(tray).toHaveText("100%");
+  for (let step = 0; step < 6; step++)
+    await button(page, "Zoom in tray").click();
+  await expect(tray).toHaveText("250%");
+  await expect(zoom).toHaveText("75%");
   await width.press("End");
   await expect(width).toHaveValue("48");
-  await page.getByLabel("Table colour").selectOption("Sage");
-  await page.getByLabel("Tray filter").selectOption("Middle");
+  await button(page, "Sage").click();
+  await button(page, "Middle").click();
   const visiblePieces = () =>
     page
       .locator(".seeded-shelf [data-piece]")
@@ -102,21 +103,21 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
         pieces.map((piece) => Number((piece as HTMLElement).dataset.piece)),
       );
   const before = await visiblePieces();
-  expect(before).toHaveLength(8);
+  expect(before).toHaveLength(grid.count - edges.length);
   expect(before.every((piece) => !edges.includes(piece))).toBe(true);
   const restored = await layer.evaluate(
     (element) => getComputedStyle(element).transform,
   );
   await button(page, "Fit board").click();
   await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
-  await expect(button(page, "Restore view")).toBeEnabled();
+  await expect(button(page, "Puzzle board")).toBeEnabled();
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(button(page, "Restore view")).toBeEnabled();
-  await expect(zoom).toHaveValue("75");
-  await expect(tray).toHaveValue("250");
+  await expect(zoom).toHaveText("100%");
+  await expect(tray).toHaveText("250%");
   await expect(width).toHaveValue("48");
-  await expect(page.getByLabel("Table colour")).toHaveValue("Sage");
+  await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
   expect(await visiblePieces()).toEqual(before);
   await button(page, "Restore view").click();
   await expect(layer).toHaveCSS("transform", restored!);
@@ -157,6 +158,15 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   expect(await matrix()).not.toBe(initial);
   await page.mouse.up();
   await expect(button(page, "Unlock placed group")).toBeEnabled();
+  const panned = await matrix();
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await expect(board).toBeEnabled();
+  await expect(layer).toHaveCSS("transform", panned);
+  for (let step = 0; step < piece % grid.columns; step++)
+    await board.press("ArrowRight");
+  for (let step = 0; step < Math.floor(piece / grid.columns); step++)
+    await board.press("ArrowDown");
   await button(page, "Undo").click();
   await expect(button(page, "Lock placed group")).toBeEnabled();
   await expect(progress).toHaveText("1 of 35 pieces placed");
@@ -191,14 +201,23 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await page.mouse.up();
   await expect(page.locator(".held-piece")).toHaveCount(0);
   await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(board).toBeEnabled();
+  await board.press("Enter");
+  await board.press("w");
+  const work = button(page, "Work surface");
+  await expect(work).toBeFocused();
+  await work.press("Enter");
+  await expect(progress).toHaveText("0 of 35 pieces placed");
+  await button(page, "Undo").click();
+  await expect(progress).toHaveText("1 of 35 pieces placed");
 });
 
 test("two touch contacts zoom only the surface where they start", async ({
   page,
 }) => {
   await startStudio(page);
-  const zoom = page.getByRole("slider", { name: "Board zoom" });
-  const tray = page.getByRole("slider", { name: "Tray zoom" });
+  const zoom = page.locator("[data-zoom-value=boardZoom]");
+  const tray = page.locator("[data-zoom-value=trayZoom]");
   async function pinch(selector: string) {
     const surface = page.locator(selector);
     await surface.scrollIntoViewIfNeeded();
@@ -240,19 +259,19 @@ test("two touch contacts zoom only the surface where they start", async ({
     await expect(button(page, "Fit board")).toBeEnabled();
   }
   await pinch(".seeded-shelf-pieces");
-  await expect(tray).toHaveValue("150");
-  await expect(zoom).toHaveValue("100");
+  await expect(tray).toHaveText("150%");
+  await expect(zoom).toHaveText("100%");
   await pinch(".seeded-board");
-  await expect(tray).toHaveValue("150");
-  await expect(zoom).toHaveValue("150");
+  await expect(tray).toHaveText("150%");
+  await expect(zoom).toHaveText("150%");
   const board = button(page, "Puzzle board");
   await board.dispatchEvent("wheel", {
     deltaY: 80,
     bubbles: true,
     cancelable: true,
   });
-  await expect(zoom).not.toHaveValue("150");
-  await expect(tray).toHaveValue("150");
+  await expect(zoom).not.toHaveText("150%");
+  await expect(tray).toHaveText("150%");
 });
 
 test("Studio layout shows the reference, tray controls and finished frame at each viewport", async ({
@@ -270,8 +289,12 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
   await expect(page.locator("#board-reference")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await capture("studio-default.png");
-  const filter = page.getByLabel("Tray filter");
-  await filter.selectOption("Edges");
+  await button(page, "Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
+  await expect(board).toBeEnabled();
+  await capture("studio-reference-closed.png");
+  await button(page, "Edges").click();
+  await expect(board).toBeEnabled();
   const progress = page.getByRole("status", { name: "Puzzle progress" });
   for (let count = 1; count <= edges.length; count++) {
     const first = page.locator("[data-piece]").first();
@@ -288,8 +311,10 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
     await expect(board).toBeEnabled();
   }
   await expect(page.getByText("Frame locked", { exact: true })).toBeVisible();
-  await page.getByLabel("Table colour").selectOption("Sage");
-  await filter.selectOption("Middle");
+  await button(page, "Sage").click();
+  await button(page, "Middle").click();
+  await expect(board).toBeEnabled();
+  await button(page, "Reference picture").click();
   await expect(board).toBeEnabled();
   await capture("studio-frame-locked.png");
   await page.evaluate(() => {
