@@ -1,3 +1,4 @@
+import type { TableAccessibility } from "./table-accessibility";
 import { appearances, defaultLook } from "./appearance";
 import { bindPreferences, preferencesFields } from "./appearance-form";
 import { grownUpGate, profilePrivacy } from "./grown-up-gate";
@@ -23,6 +24,7 @@ export function playerPicker(
   },
   keepGuest: boolean,
   guestLook = defaultLook,
+  guestAccessibility?: TableAccessibility,
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "player-dialog";
@@ -115,7 +117,10 @@ export function playerPicker(
   }
 
   function form(converting: boolean, pinRevision: number) {
-    const initial = { look: converting ? guestLook : defaultLook };
+    const initial = {
+      look: converting ? guestLook : defaultLook,
+      accessibility: converting ? guestAccessibility : undefined,
+    };
     dialog.innerHTML = `
       <h2 id="player-dialog-title">${converting ? "Keep Guest as a profile" : "New player"}</h2>
       ${converting ? "<p>Your Guest table and its recovery copy will move to this player.</p>" : ""}

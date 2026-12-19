@@ -349,6 +349,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
         area.querySelector(selector)!.getBoundingClientRect();
       const board = rect(".seeded-board canvas");
       const shelf = rect(".seeded-shelf");
+      const mix = rect(".mix-up");
       const canvases = [
         ...area.querySelectorAll<HTMLCanvasElement>("[data-piece] canvas"),
       ].filter((canvas) => canvas.getBoundingClientRect().width);
@@ -356,7 +357,8 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
         below: shelf.top >= board.bottom,
         beside: shelf.left >= board.right,
         fitsWidth: document.documentElement.scrollWidth <= innerWidth,
-        fitsHeight: Math.max(board.bottom, shelf.bottom) <= innerHeight + 1,
+        fitsHeight:
+          Math.max(board.bottom, shelf.bottom, mix.bottom) <= innerHeight + 1,
         metrics: [
           innerWidth,
           innerHeight,
@@ -365,6 +367,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
           board.bottom,
           shelf.top,
           shelf.bottom,
+          mix.bottom,
         ],
         fullScale: canvases.every(
           (canvas) =>
@@ -376,7 +379,13 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
       };
     });
     expect(layout.fitsWidth).toBe(true);
-    expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
+    if (width > 350 || height >= 600) {
+      expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
+    } else {
+      // Eight 72px targets wrap to three rows in short portrait windows.
+      await mix.scrollIntoViewIfNeeded();
+      await expect(mix).toBeInViewport();
+    }
     if (scatter) {
       expect(width > height ? layout.beside : layout.below).toBe(true);
       expect(layout.fullScale).toBe(true);

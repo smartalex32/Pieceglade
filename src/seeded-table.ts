@@ -607,6 +607,7 @@ export function seededTable(
       } else return;
       event.preventDefault();
     });
+    return refreshHistory;
   }
   return { markup, bind };
 }

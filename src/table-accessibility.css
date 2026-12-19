@@ -1,0 +1,392 @@
+/* Load after the table styles. data-table-mode comes from the current table. */
+.table[data-table-mode] {
+  --table-target: 44px;
+  --table-control-gap: 12px;
+  --table-outline-width: 2px;
+  --table-line: var(--ink);
+  --table-focus: var(--ink);
+  font-size: calc(1rem * var(--table-text-scale, 1));
+  overflow-wrap: anywhere;
+}
+
+.table[data-table-mode="Playroom"] {
+  --table-target: 72px;
+}
+
+.table[data-table-mode="Studio"] {
+  --table-target: 56px;
+}
+
+.table[data-table-mode]
+  :is(.table-header, .table-player, .seeded-shelf-controls, .group-tools) {
+  gap: var(--table-control-gap);
+}
+
+.table[data-table-mode] .table-header h1 {
+  font-size: calc(clamp(1.25rem, 3vw, 2.25rem) * var(--table-text-scale, 1));
+  line-height: 1.15;
+}
+
+.table[data-table-mode]
+  :is(
+    .home,
+    .mix-up,
+    .table-control,
+    .preferences-button,
+    .history-controls button,
+    .group-tools button,
+    .group-tools select,
+    .staged-picker select
+  ) {
+  min-inline-size: var(--table-target);
+  min-block-size: var(--table-target);
+  max-inline-size: 100%;
+  padding-inline: 0.65em;
+  font-size: 1em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.table[data-table-mode]
+  :is(.group-tools, .staged-picker, .playroom-listen)
+  select {
+  appearance: none;
+  direction: ltr;
+  color: var(--table-line);
+  border: 1px solid currentColor;
+  border-radius: 0.45rem;
+  padding-inline-end: 1.8em;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) center,
+    calc(100% - 12px) center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.table[data-table-mode] .table-header .current-player {
+  min-inline-size: var(--table-target);
+  min-block-size: var(--table-target);
+  font-size: 1em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.table[data-table-mode] .table-header .home {
+  font-size: 1.125em;
+}
+
+.table[data-table-mode] :is(.save-note, .image-credit) {
+  font-size: 0.875em;
+}
+
+.table[data-table-mode] .shelf {
+  gap: var(--table-control-gap);
+}
+
+.table[data-table-mode] .seeded-shelf-pieces > button {
+  min-inline-size: var(--table-target);
+  min-block-size: var(--table-target);
+}
+
+/* Reverse the inline layout inside each control region. Keep reading order
+   and the direction of board coordinates and natural-language content. */
+.table[data-table-mirrored]
+  :is(
+    .table-header,
+    .play-area,
+    .seeded-play-area,
+    .seeded-surfaces,
+    .shelf,
+    .seeded-shelf-pieces,
+    .seeded-shelf-controls,
+    .group-tools,
+    .table-tools,
+    .playroom-listen
+  ) {
+  direction: rtl;
+}
+
+.table[data-table-mirrored]
+  :is(
+    .table-header,
+    .seeded-play-area,
+    .seeded-surfaces,
+    .play-area,
+    .playroom-listen,
+    .seeded-shelf-controls
+  )
+  > :is(h1, p, label, .board, .seeded-board-frame) {
+  direction: ltr;
+}
+
+.table[data-table-mirrored] .group-tools > p,
+.table[data-table-mirrored] .group-tools label {
+  direction: ltr;
+}
+
+.table[data-table-mirrored] .table-player {
+  direction: ltr;
+  justify-items: start;
+  text-align: start;
+}
+
+.table[data-table-contrast] {
+  --table-line: #141414;
+  --table-focus: #141414;
+  background: #fff;
+  color: #141414;
+}
+
+.table[data-table-contrast]
+  :is(
+    button:not(.space),
+    .board,
+    .seeded-board,
+    .table-control,
+    .shelf,
+    .seeded-shelf,
+    .seeded-shelf-pieces .shelf-empty
+  ) {
+  color: #141414;
+  background-color: #fff;
+  border-color: var(--table-line);
+  box-shadow: none;
+}
+
+.table[data-table-contrast] a {
+  color: #141414;
+  text-decoration: underline;
+}
+
+.table[data-table-thick-outlines] {
+  --table-outline-width: 4px;
+}
+
+[data-table-thick-outlines] :is(.piece-outline, .guide) {
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
+}
+
+[data-table-contrast] :is(.piece-outline, .guide) {
+  stroke: #141414;
+  stroke-opacity: 1;
+}
+
+.table:is([data-table-contrast], [data-table-thick-outlines])
+  :is(.seeded-board, .board, .seeded-shelf, .shelf) {
+  outline: var(--table-outline-width) solid var(--table-line);
+  outline-offset: 0;
+}
+
+.table[data-table-mode] [aria-pressed="true"] {
+  border: var(--table-outline-width) dashed var(--table-line);
+}
+
+.table[data-table-mode] :focus-visible {
+  outline: 3px solid var(--table-focus);
+  outline-offset: 3px;
+}
+
+:root[data-table-reduced-motion]
+  :is(
+    .table-motion,
+    .table button,
+    .just-finished .reward-stamp,
+    .just-finished .picture,
+    .just-finished .picture-medal
+  ) {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table[data-table-mode] :is(.table-motion, button) {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 699px) {
+  .table[data-table-mode]:not(.seeded-table) .table-header {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .table[data-table-mode]:not(.seeded-table) .table-header h1 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Keep the targets at their minimum when the shelf wraps. */
+.seeded-table:not(.seeded-playroom) .seeded-shelf-pieces {
+  grid-template-columns: repeat(auto-fit, minmax(var(--table-target), 1fr));
+  grid-template-rows: none;
+}
+
+@media (max-width: 699px), (max-height: 599px) {
+  .seeded-playroom[data-table-mode] .seeded-shelf-pieces {
+    grid-template-columns: repeat(auto-fit, minmax(var(--table-target), 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: var(--table-target);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 699px) {
+  .seeded-playroom[data-table-mode] .seeded-play-area {
+    --board-size: min(100cqw, max(160px, calc((100svh - 440px) * 4 / 3)));
+  }
+}
+
+@media (orientation: landscape) and (min-width: 500px) and (max-height: 599px) {
+  .seeded-playroom[data-table-mode] .table-header {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .seeded-playroom[data-table-mode] .table-header h1 {
+    grid-area: auto;
+  }
+
+  @container seeded-table (min-width: 33rem) {
+    .seeded-playroom[data-table-mode]:not([data-table-scaled]) .table-header {
+      grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr);
+    }
+
+    .seeded-playroom[data-table-mode]:not([data-table-scaled]) .table-player {
+      display: flex;
+      align-items: center;
+      text-align: start;
+    }
+
+    .seeded-playroom[data-table-mode] .table-player p {
+      min-inline-size: 6ch;
+    }
+
+    .seeded-playroom[data-table-mode]:not([data-table-scaled])
+      .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
+      --board-size: min(
+        calc(100cqw - 352px),
+        max(150px, calc((100svh - 184px) * 4 / 3))
+      );
+      position: relative;
+      min-block-size: calc(
+        var(--board-size) * 0.75 + var(--table-target) + 12px
+      );
+    }
+
+    .seeded-playroom[data-table-mode]:not([data-table-scaled])
+      .seeded-play-area:not(:has(#group-work-area:not([hidden])))
+      .seeded-shelf-controls {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      position: absolute;
+      inset-block-start: calc(var(--board-size) * 0.75 + 12px);
+      inset-inline-start: 0;
+      width: var(--board-size);
+      margin: 0;
+    }
+
+    .seeded-playroom[data-table-mode] .seeded-shelf-controls .mix-up {
+      padding-inline: 0.45em;
+    }
+  }
+}
+
+.table-accessibility-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.table-accessibility-fields label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.table-accessibility-fields input {
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.table-tools,
+.playroom-listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--table-control-gap);
+}
+
+.table-feedback {
+  display: grid;
+  gap: 12px;
+}
+
+.playroom-listen label {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  gap: 4px;
+}
+
+.playroom-listen select {
+  width: 100%;
+  color: var(--ink);
+  background-color: white;
+}
+
+.playroom-listen p {
+  flex-basis: 100%;
+}
+
+.playroom-listen p,
+.placement-cue {
+  margin: 0;
+}
+
+.placement-cue {
+  font-weight: 900;
+}
+
+.placement-cue:empty,
+.listen-message:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+}
+
+.listen {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.table[data-table-mode] .board {
+  min-inline-size: calc(var(--table-target) * 2);
+}
+
+.table[data-table-mode] .shelf-cell > .piece {
+  min-block-size: var(--table-target);
+  min-inline-size: var(--table-target);
+}
+
+.table[data-table-mode] .seeded-board {
+  min-block-size: var(--table-target);
+  min-inline-size: var(--table-target);
+}
+
+.table[data-table-mode] [aria-pressed="true"]:focus-visible {
+  outline: 3px solid var(--table-focus);
+  outline-offset: 3px;
+}
+
+@media (max-width: 320px) {
+  .table[data-table-mode] .seeded-play-area,
+  .table[data-table-mode] .play-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

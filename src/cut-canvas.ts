@@ -148,6 +148,34 @@ function fillPiece(
   ctx.restore();
 }
 
+function paintingAccess(canvas: HTMLCanvasElement) {
+  const table = canvas.closest(".table");
+  return {
+    highContrast: table?.hasAttribute("data-table-contrast") ?? false,
+    thickOutlines: table?.hasAttribute("data-table-thick-outlines") ?? false,
+  };
+}
+
+function strokePieceOutline(
+  ctx: CanvasRenderingContext2D,
+  path: Path2D,
+  selected: boolean,
+) {
+  const access = paintingAccess(ctx.canvas);
+  ctx.lineWidth = access.thickOutlines ? 7 : selected ? 5 : 3;
+  ctx.strokeStyle = access.highContrast
+    ? "#141414"
+    : selected
+      ? "#0c6056"
+      : "#283048";
+  ctx.stroke(path);
+  if (access.highContrast) {
+    ctx.lineWidth = access.thickOutlines ? 3 : 1;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke(path);
+  }
+}
+
 export function paintBoard(
   canvas: HTMLCanvasElement,
   cut: SeededCut,
@@ -162,11 +190,21 @@ export function paintBoard(
   ctx.globalAlpha = 1;
   placed?.forEach((piece) => fillPiece(ctx, image, pieceOutline(cut, piece)));
   const lines = guides(cut);
-  ctx.lineWidth = lineWidth;
-  ctx.strokeStyle = placed ? "#405460" : "#232a42b0";
+  const access = paintingAccess(canvas);
+  const width = access.thickOutlines
+    ? Math.max(7, lineWidth)
+    : access.highContrast
+      ? Math.max(4, lineWidth)
+      : lineWidth;
+  ctx.lineWidth = width;
+  ctx.strokeStyle = access.highContrast
+    ? "#141414"
+    : placed
+      ? "#405460"
+      : "#232a42b0";
   ctx.stroke(lines);
-  if (!placed) {
-    ctx.lineWidth = lineWidth * 0.45;
+  if (!placed || access.highContrast) {
+    ctx.lineWidth = width * (access.highContrast ? 0.4 : 0.45);
     ctx.strokeStyle = "#fff";
     ctx.stroke(lines);
   }
@@ -213,8 +251,6 @@ export function paintPieceAt(
     -Math.floor((top + bottom) / 2) / units,
   );
   fillPiece(ctx, image, path);
-  ctx.lineWidth = selected ? 5 : 3;
-  ctx.strokeStyle = selected ? "#0c6056" : "#283048";
-  ctx.stroke(outline);
+  strokePieceOutline(ctx, outline, selected);
   ctx.restore();
 }

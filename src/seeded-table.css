@@ -206,7 +206,7 @@
         (100cqw - var(--scatter-gaps)) /
           (var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(340px, 100svh - 250px) / (0.75 + 4 * var(--piece-height)))
+      calc(max(340px, 100svh - 305px) / (0.75 + 4 * var(--piece-height)))
     );
   }
   .seeded-playroom .seeded-shelf {
@@ -254,7 +254,7 @@
         (min(100cqw, 74rem) - var(--scatter-gaps) - 2rem) /
           (1 + var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(320px, 100svh - 250px) / max(0.75, 4 * var(--piece-height)))
+      calc(max(320px, 100svh - 305px) / max(0.75, 4 * var(--piece-height)))
     );
     grid-template-columns: var(--board-size) minmax(0, max-content);
     justify-content: center;

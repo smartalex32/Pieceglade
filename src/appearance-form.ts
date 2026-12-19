@@ -1,4 +1,8 @@
 import {
+  accessibilityFields,
+  readAccessibilityFields,
+} from "./table-accessibility";
+import {
   appearances,
   resolveLook,
   type Appearance,
@@ -78,7 +82,8 @@ export function preferencesFields(player: PlayerPreferences, named: boolean) {
         <label><input type="checkbox" name="rewards" /> <span class="reward-label">Show rewards</span></label>
         <label><input type="checkbox" name="celebrations" /> Show celebrations</label>
       </div>
-    </div>`;
+    </div>
+    ${accessibilityFields(player.accessibility)}`;
 }
 
 export function bindPreferences(
@@ -187,5 +192,10 @@ export function bindPreferences(
   showHelp();
   showSuggestion();
 
-  return (): PlayerPreferences => ({ age: currentAge(), look, help });
+  return (): PlayerPreferences => ({
+    age: currentAge(),
+    look,
+    help,
+    accessibility: readAccessibilityFields(form),
+  });
 }

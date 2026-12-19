@@ -1,4 +1,8 @@
 import {
+  readTableAccessibility,
+  type TableAccessibility,
+} from "./table-accessibility";
+import {
   readAttemptHistory,
   recordAttemptMove,
   sameAttemptRules,
@@ -48,6 +52,7 @@ export type TableAttempt = TableCut & {
   placed: number[];
   order: number[];
   layout?: AttemptLayout;
+  sound?: boolean;
 };
 
 type Snapshot = TableAttempt & { checksum: string; history?: AttemptHistory };
@@ -128,6 +133,7 @@ export type PlayerPreferences = {
   age?: (typeof ageBands)[number];
   look: Look;
   help?: HelpDefaults;
+  accessibility?: TableAccessibility;
 };
 
 export type Profile = {
@@ -137,12 +143,14 @@ export type Profile = {
   age?: (typeof ageBands)[number];
   look?: Look;
   help?: HelpDefaults;
+  accessibility?: TableAccessibility;
 };
 
 type Players = {
   profiles: Profile[];
   active: string | null;
   guestLook?: Look;
+  guestAccessibility?: TableAccessibility;
 };
 
 export function newId() {
@@ -169,6 +177,7 @@ function checksum(snapshot: TableAttempt) {
   }
   if (snapshot.layout !== undefined)
     payload.push(layoutPayload(snapshot.layout));
+  // Sound is live presentation metadata. Older builds can still open this board.
   return hashText(JSON.stringify(payload)).toString(16);
 }
 
@@ -763,11 +772,17 @@ export function loadPlayers() {
 export function loadActiveTable() {
   function roster(value: unknown) {
     try {
-      const { profiles, active, guestLook } = decodePlayers(value);
+      const { profiles, active, guestLook, guestAccessibility } =
+        decodePlayers(value);
       const player = profiles.find((profile) => profile.id === active) ?? null;
-      return { profiles, player, guestLook };
+      return { profiles, player, guestLook, guestAccessibility };
     } catch {
-      return { profiles: [], player: null, guestLook: undefined };
+      return {
+        profiles: [],
+        player: null,
+        guestLook: undefined,
+        guestAccessibility: undefined,
+      };
     }
   }
   return readOrWrite(
@@ -796,7 +811,12 @@ export function selectPlayer(id: string | null) {
       }
       const state = playerTable(table, archive, history);
       store.put({ ...roster, schema: schemaVersion, active: id }, playersKey);
-      return { profiles, state, guestLook: roster.guestLook };
+      return {
+        profiles,
+        state,
+        guestLook: roster.guestLook,
+        guestAccessibility: roster.guestAccessibility,
+      };
     },
   );
 }
@@ -916,15 +936,36 @@ export function savePlayerPreferences(
           : preferences.help;
     const age =
       initial.age === preferences.age ? profile?.age : preferences.age;
-    const player = profile ? { ...profile, age, look, help } : null;
+    const storedAccess = profile
+      ? profile.accessibility
+      : roster.guestAccessibility;
+    const accessibility = mergePreferenceEdits(
+      { ...storedAccess, ...readTableAccessibility(storedAccess) },
+      readTableAccessibility(initial.accessibility),
+      readTableAccessibility(
+        preferences.accessibility ?? initial.accessibility,
+      ),
+    );
+    const player = profile
+      ? { ...profile, age, look, help, accessibility }
+      : null;
     const profiles = player
       ? roster.profiles.map((entry) => (entry.id === id ? player : entry))
       : roster.profiles;
     const guestLook = player ? roster.guestLook : look;
+    const guestAccessibility = player
+      ? roster.guestAccessibility
+      : accessibility;
     store.put(
-      { ...roster, schema: schemaVersion, profiles, guestLook },
+      {
+        ...roster,
+        schema: schemaVersion,
+        profiles,
+        guestLook,
+        guestAccessibility,
+      },
       playersKey,
     );
-    return { player, profiles, guestLook };
+    return { player, profiles, guestLook, guestAccessibility };
   });
 }
