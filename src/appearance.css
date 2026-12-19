@@ -394,27 +394,31 @@
   margin: 0;
 }
 
-.illustrated-rewards {
-  padding: 12px clamp(12px, 3vw, 32px) 24px;
+.destination.illustrated-rewards {
+  padding: 8px clamp(12px, 3vw, 32px) 24px;
 }
 
 .illustrated-rewards .destination-header {
   gap: 8px;
-  margin-block-end: 10px;
+  margin-block-end: 6px;
 }
 
-.illustrated-rewards h1 {
+.destination.illustrated-rewards h1 {
   font-size: 2rem;
 }
 
 .illustrated-rewards .destination-panel {
   margin-block: 0;
-  padding: 12px;
+  padding: 8px 12px 12px;
 }
 
 .illustrated-rewards .reward-book {
-  max-width: 608px;
+  max-width: 596px;
   margin-inline: auto;
+}
+
+.illustrated-rewards .reward-pager {
+  margin-block-end: 6px;
 }
 
 .illustrated-rewards .reward-cards {

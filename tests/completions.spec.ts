@@ -852,10 +852,31 @@ test("sticker sheets page in place and fit iPad mini landscape", async ({
   const previous = book.getByRole("button", { name: "Previous page" });
   const next = book.getByRole("button", { name: "Next page" });
   const heading = book.getByRole("heading", { level: 2 });
+  const pager = book.locator(".reward-pager");
+  const grid = book.locator(".reward-cards");
+  const expectSheetLayout = async () => {
+    if (info.project.name === "tablet") {
+      const bounds = await grid.boundingBox();
+      await expect(pager).toBeInViewport({ ratio: 1 });
+      await expect(
+        grid,
+        `Sticker grid bounds: ${JSON.stringify(bounds)}`,
+      ).toBeInViewport({ ratio: 1 });
+    } else {
+      const overflows = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth + 1,
+      );
+      expect(overflows).toBe(false);
+    }
+  };
   const historySize = await page.evaluate(() => history.length);
   await expect(jump).not.toBeFocused();
   await expect(heading).toHaveText("Dinosaurs");
   await expect(book.getByText("Still hiding")).toHaveCount(5);
+  await page.evaluate(() => document.fonts.ready);
+  await expectSheetLayout();
   await page.screenshot({
     path: info.outputPath("empty-sticker-sheet.png"),
     fullPage: info.project.name !== "tablet",
@@ -879,6 +900,7 @@ test("sticker sheets page in place and fit iPad mini landscape", async ({
   await expect(next).toBeDisabled();
   await next.press("Enter");
   await expect(heading).toHaveText("Photography");
+  await expectSheetLayout();
   expect(await page.evaluate(() => history.length)).toBe(historySize);
   await home(page).click();
   await nav(page, "Stickers").click();
@@ -899,10 +921,8 @@ test("sticker sheets page in place and fit iPad mini landscape", async ({
     true,
   );
   await page.evaluate(() => document.fonts.ready);
-  const grid = book.locator(".reward-cards");
+  await expectSheetLayout();
   if (info.project.name === "tablet") {
-    await expect(book.locator(".reward-pager")).toBeInViewport({ ratio: 1 });
-    await expect(grid).toBeInViewport({ ratio: 1 });
     const image = (await dinoCard(page).locator("img").boundingBox())!;
     expect(image.width).toBeGreaterThanOrEqual(180);
     expect(image.width).toBeCloseTo(image.height, 0);
@@ -916,10 +936,7 @@ test("sticker sheets page in place and fit iPad mini landscape", async ({
   });
   await expect(heading).toHaveText("Dinosaurs");
   await page.evaluate(() => window.scrollTo(0, 0));
-  if (info.project.name === "tablet") {
-    await expect(book.locator(".reward-pager")).toBeInViewport({ ratio: 1 });
-    await expect(grid).toBeInViewport({ ratio: 1 });
-  }
+  await expectSheetLayout();
   await page.screenshot({
     path: info.outputPath("adventure-sheet.png"),
     fullPage: info.project.name !== "tablet",
