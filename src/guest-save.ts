@@ -5,6 +5,15 @@ import {
 } from "./update-storage";
 import { acquireSaveLock } from "./update-lock";
 import { defaultLook, type Look } from "./appearance";
+import {
+  CompletionError,
+  completionFor,
+  completionHistory,
+  decodeCompletions,
+  matchesCompletion,
+  samePuzzle,
+  type Completion,
+} from "./completions";
 import { findArtwork } from "./catalogue";
 import { checkPinRevision, pinKey } from "./household-pin";
 import { engineVersion } from "./puzzle";
@@ -59,6 +68,10 @@ export class ArchiveError extends Error {
 
 function archiveKey(player: string | null) {
   return `attempts:${tableKey(player)}`;
+}
+
+function completionKey(player: string | null) {
+  return `completions:${tableKey(player)}`;
 }
 
 export class TableConflict extends Error {}
@@ -370,6 +383,7 @@ function updateTable(
 ) {
   const key = tableKey(player);
   const archive = archiveKey(player);
+  const historyKey = completionKey(player);
   const keys = pinRevision === undefined ? [key] : [key, pinKey];
   const incomingId = resumeId ?? next?.id;
   const switchesAttempt = (active: Snapshot | null) =>
@@ -385,6 +399,12 @@ function updateTable(
     record.previous.id !== active.id
       ? record.previous
       : null;
+  const readsArchive = (
+    record: TableRecord | undefined,
+    active: Snapshot | null,
+  ) =>
+    switchesAttempt(active) ||
+    (!resumeId && Boolean(legacyRecovery(record, active)));
   return readOrWrite(
     "readwrite",
     keys,
@@ -395,6 +415,43 @@ function updateTable(
       const revision = expectedRevision + 1;
       const touched = Date.now();
       const active = latestValid(record);
+      const candidate =
+        next && !resumeId ? { ...next, checksum: checksum(next) } : null;
+      if (candidate && !validSnapshot(candidate))
+        throw new Error("Invalid puzzle snapshot.");
+      const finish = completionToWrite(
+        record,
+        active,
+        candidate,
+        resumeId,
+        touched,
+      );
+      if (finish && candidate && active?.id === candidate.id) {
+        if (!completionFor(candidate, null))
+          throw new Error("This puzzle is already finished.");
+        if (
+          !matchesCompletion(finish, active) ||
+          !matchesCompletion(finish, candidate)
+        )
+          throw new Error(
+            "The finish does not match this puzzle’s fixed rules.",
+          );
+      }
+      if (finish) {
+        const saved = decodeCompletions(
+          values[keys.length + Number(readsArchive(record, active))],
+        );
+        const existing = saved.get(finish.attemptId);
+        if (existing && !samePuzzle(existing, finish))
+          throw new CompletionError();
+        if (!existing) {
+          saved.set(finish.attemptId, finish);
+          store.put(
+            { schema: schemaVersion, records: Object.fromEntries(saved) },
+            historyKey,
+          );
+        }
+      }
       let updated = emptyTable(revision);
       let archived: SavedAttempt[] | undefined;
       const legacy = legacyRecovery(record, active);
@@ -420,7 +477,7 @@ function updateTable(
           if (index >= 0) throw new TableConflict();
           updated = {
             ...updated,
-            current: { ...next, checksum: checksum(next) },
+            current: candidate,
             touched,
             created: touched,
           };
@@ -450,25 +507,67 @@ function updateTable(
         }
         updated = {
           ...updated,
-          current: { ...next, checksum: checksum(next) },
+          current: candidate,
           previous,
           touched,
           created: active ? record?.created : touched,
         };
       }
       store.put(updated, key);
-      return { ...tableState(updated), archived };
+      return {
+        ...tableState(updated),
+        archived,
+        recordedFinish: Boolean(finish),
+      };
     },
     ([value]) => {
       const record = decodeRecord(value);
       checkRevision(record, expectedRevision);
       const active = latestValid(record);
-      return switchesAttempt(active) ||
-        (!resumeId && legacyRecovery(record, active))
-        ? [archive]
-        : [];
+      const related = readsArchive(record, active) ? [archive] : [];
+      if (completionToWrite(record, active, next, resumeId, null))
+        related.push(historyKey);
+      return related;
     },
   );
+}
+
+// A finished board from before the journal schema has no known finish time.
+function completionToWrite(
+  record: TableRecord | undefined,
+  active: Snapshot | null,
+  next: TableAttempt | null,
+  resumeId: string | undefined,
+  now: number | null,
+) {
+  if (resumeId) return;
+  const previous = active && completionFor(active, null);
+  if (!next || (previous && active.id === next.id))
+    return previous || undefined;
+  return findGrid(next.grid) && completionFor(next, now);
+}
+
+function playerTable(table: unknown, archive: unknown, history: unknown) {
+  const state = { ...readTable(table), ...readArchive(archive) };
+  const attempts = state.archived.map(({ attempt }) => attempt);
+  if (state.attempt) attempts.push(state.attempt);
+  if (state.earlier) attempts.push(state.earlier);
+  let records: Map<string, Completion>;
+  try {
+    records = decodeCompletions(history);
+  } catch (error) {
+    if (!(error instanceof CompletionError)) throw error;
+    return {
+      ...state,
+      completions: completionHistory(new Map(), attempts),
+      completionDamaged: true,
+    };
+  }
+  return {
+    ...state,
+    completions: completionHistory(records, attempts),
+    completionDamaged: false,
+  };
 }
 
 function decodePlayers(value: unknown): Players {
@@ -499,13 +598,13 @@ export function loadActiveTable() {
   return readOrWrite(
     "readonly",
     [playersKey],
-    ([value, table, archive]) => ({
+    ([value, table, archive, history]) => ({
       ...roster(value),
-      state: { ...readTable(table), ...readArchive(archive) },
+      state: playerTable(table, archive, history),
     }),
     ([value]) => {
       const id = roster(value).player?.id ?? null;
-      return [tableKey(id), archiveKey(id)];
+      return [tableKey(id), archiveKey(id), completionKey(id)];
     },
   );
 }
@@ -513,14 +612,14 @@ export function loadActiveTable() {
 export function selectPlayer(id: string | null) {
   return readOrWrite(
     "readwrite",
-    [playersKey, tableKey(id), archiveKey(id)],
-    ([value, table, archive], store) => {
+    [playersKey, tableKey(id), archiveKey(id), completionKey(id)],
+    ([value, table, archive, history], store) => {
       const roster = decodePlayers(value);
       const { profiles } = roster;
       if (id !== null && !profiles.some((profile) => profile.id === id)) {
         throw new ProfileError("This player is unavailable.");
       }
-      const state = { ...readTable(table), ...readArchive(archive) };
+      const state = playerTable(table, archive, history);
       store.put({ ...roster, schema: schemaVersion, active: id }, playersKey);
       return { profiles, state, guestLook: roster.guestLook };
     },
@@ -542,11 +641,11 @@ export function createProfile(
   const keys =
     guestRevision === undefined
       ? [playersKey, pinKey]
-      : [playersKey, pinKey, guestKey, archiveKey(null)];
+      : [playersKey, pinKey, guestKey, archiveKey(null), completionKey(null)];
   return readOrWrite(
     "readwrite",
     keys,
-    ([value, pin, guestTable, guestArchive], store) => {
+    ([value, pin, guestTable, guestArchive, history], store) => {
       checkPinRevision(pin, pinRevision);
       const roster = decodePlayers(value);
       const { profiles } = roster;
@@ -562,14 +661,18 @@ export function createProfile(
         throw new ProfileError("That name is already in use.");
       }
 
-      let state = { ...tableState(undefined), ...readArchive(undefined) };
+      let state = playerTable(undefined, undefined, undefined);
       if (guestRevision !== undefined) {
         const record = decodeRecord(guestTable);
         checkRevision(record, guestRevision);
-        state = { ...tableState(record), ...readArchive(guestArchive) };
+        state = playerTable(record, guestArchive, history);
         if (
           !record ||
-          (!state.attempt && !state.archived.length && !state.archiveDamaged)
+          (!state.attempt &&
+            !state.archived.length &&
+            !state.archiveDamaged &&
+            !state.completions.length &&
+            !state.completionDamaged)
         ) {
           throw new ProfileError("There is no saved Guest table to keep.");
         }
@@ -578,6 +681,11 @@ export function createProfile(
           if (state.archiveDamaged) throw new ArchiveError();
           store.put(guestArchive, archiveKey(profile.id));
           store.delete(archiveKey(null));
+        }
+        if (history !== undefined) {
+          if (state.completionDamaged) throw new CompletionError();
+          store.put(history, completionKey(profile.id));
+          store.delete(completionKey(null));
         }
         store.put(emptyTable(record.revision + 1), guestKey);
       }
