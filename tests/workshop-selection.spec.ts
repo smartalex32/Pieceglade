@@ -21,7 +21,7 @@ import {
 import { workshopShapes } from "../src/workshop-selection";
 import { hideMore, showMore } from "./seeded-helpers";
 
-const button = (page: Page, name: string | RegExp) =>
+const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const selected = (page: Page) => page.locator(".workshop-selected");
 const matches = (page: Page) =>
@@ -988,7 +988,7 @@ test("scan a large tray, sort and place through explicit cell confirmation", asy
   await column.selectOption("30");
   await confirm.press("Enter");
   await expect(scan.getByRole("status")).toHaveText(
-    "Placed at row 25, column 30. 2 of 750 pieces placed.",
+    "Placed at row 25, column 30. 2 of 750 pieces placed. 748 remaining.",
   );
   await expect(confirm).toBeHidden();
   await expect(scan.locator(".cell-outcome")).toBeFocused();
@@ -1060,4 +1060,56 @@ test("scan files an unselected group without replacing an unrelated selection", 
   await area.getByRole("button", { name: "File selection" }).press("Enter");
   await expect.poll(savedArea).toMatchObject({ anchors: [0, 749] });
   await expect(selected(page)).toHaveText("1 selected");
+});
+
+test("scan placement announces a failed save without losing the in-tab move", async ({
+  page,
+}) => {
+  await start(page, true, true);
+  await showMore(page);
+  const sound = button(page, "Table sound");
+  if ((await sound.getAttribute("aria-pressed")) === "false") await sound.click();
+  const saved = async () =>
+    ((await table(page)) as { current: { placed: number[]; sound: boolean } })
+      .current;
+  await expect.poll(async () => (await saved()).sound).toBe(true);
+
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.name === "guest" && key === "table")
+        throw new DOMException("Injected save fault", "QuotaExceededError");
+      return put.call(this, value, key);
+    };
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when) {
+      document.documentElement.dataset.placementTone = "played";
+      return start.call(this, when);
+    };
+  });
+
+  const scan = page.getByRole("dialog", { name: "Scan pieces" });
+  const pick = (name: string | RegExp) => button(scan, name).press("Enter");
+  await button(page, "Scan pieces").press("Enter");
+  await pick(/^Tray \(/);
+  await pick(/^Corner pieces/);
+  await pick(/^Piece 750,/);
+  await pick("Place at…");
+  await scan
+    .getByRole("combobox", { name: "Row", exact: true })
+    .selectOption("25");
+  await scan
+    .getByRole("combobox", { name: "Column", exact: true })
+    .selectOption("30");
+  await pick("Place at this cell");
+
+  const warning =
+    "Placed at row 25, column 30. 2 of 750 pieces placed in this tab. 748 remaining. Changes are unsaved.";
+  await expect(scan.getByRole("status")).toHaveText(warning);
+  const outcome = scan.locator(".cell-outcome");
+  await expect(outcome).toHaveText(warning);
+  await expect(outcome).toBeFocused();
+  await expect(button(scan, "Place at this cell")).toBeHidden();
+  expect((await saved()).placed).toEqual([374]);
+  await expect(page.locator("html")).not.toHaveAttribute("data-placement-tone");
 });

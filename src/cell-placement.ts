@@ -56,7 +56,7 @@ export function bindCellPlacement(
   place: (
     piece: number,
     target: number,
-    announce: (message: string) => void,
+    announce: (message?: string) => void,
   ) => void,
   turn: (piece: number) => void | Promise<void>,
   scan: {
@@ -482,7 +482,8 @@ export function bindCellPlacement(
     if (piece !== undefined && target !== undefined) {
       announcement.textContent = "";
       const session = scanSession;
-      place(piece, target, (message) => {
+      // Preserve the save result already written to the placement cue.
+      place(piece, target, (message = outcome.textContent ?? "") => {
         if (session !== scanSession) return;
         say(message);
         if (dialog.open && placed().has(piece)) outcome.focus();

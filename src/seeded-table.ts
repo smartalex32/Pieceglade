@@ -995,9 +995,7 @@ export function seededTable(
         if (next) {
           await apply(next, true, { shelf: true, clear: true, cell });
           if (cellPlacement.scanDialog.open && boardPlaced.has(piece))
-            announce(
-              `Placed at ${cell}. ${boardPlaced.size} of ${grid.count} pieces placed.`,
-            );
+            announce();
           else if (board.isConnected && !boardPlaced.has(piece))
             announce(
               "Couldn’t place the piece. Try again after the current move saves.",
