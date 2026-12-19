@@ -82,7 +82,7 @@ async function start(page: Page, detail = false) {
     ...emptyLayout(false, "Normal"),
     groups: [
       {
-        members: [0, 1],
+        members: detail ? [0, 1, 30] : [0, 1],
         position: [560 * units, 450 * units],
         rotation: 0,
         status: "unplaced",
@@ -90,7 +90,7 @@ async function start(page: Page, detail = false) {
       ...(detail
         ? ([
             {
-              members: [60, 61],
+              members: [60, 61, 91],
               position: [660 * units, 460 * units],
               rotation: 0,
               status: "unplaced",
@@ -157,7 +157,7 @@ async function start(page: Page, detail = false) {
   const collapse = button(page, "Collapse navigator");
   if (await collapse.isVisible()) await collapse.click();
   await expect(
-    page.getByText(`${detail ? 4 : 2} connected off the board`),
+    page.getByText(`${detail ? 6 : 2} connected off the board`),
   ).toBeVisible();
   return createCut(grid, {
     engineVersion: seededEngineVersion,
@@ -173,7 +173,11 @@ async function capture(
   name: string,
   region?: Locator,
 ) {
-  if (info.project.name === "compact-touch") return;
+  if (
+    info.project.name === "compact-touch" &&
+    name !== "workshop-phone-landscape"
+  )
+    return;
   const path = info.outputPath(`${name}.png`);
   if (region) await region.screenshot({ path, scale: "device" });
   else await page.screenshot({ path, scale: "css" });
@@ -237,6 +241,13 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await button(page, "Select only these").click();
   await expect(selected(page)).toHaveText("2 selected");
   await capture(page, info, "workshop-selected-and-matches");
+  if (info.project.name === "compact-touch")
+    await capture(
+      page,
+      info,
+      "workshop-phone-landscape",
+      page.locator(".workshop-tools"),
+    );
   await button(page, "Remove Edge filter Corner").press("Enter");
   await expect(matches(page)).toHaveText("2 match");
   await expect(button(page, "Remove Status filter In a group")).toBeFocused();
@@ -306,7 +317,12 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  await capture(page, info, "workshop-toolbar-200-percent");
+  await capture(
+    page,
+    info,
+    "workshop-toolbar-200-percent",
+    page.locator(".workshop-tools"),
+  );
   await button(page, "Filters · 2").press("Enter");
   await expect(filters).toBeVisible();
   await expect(choice("Done")).toBeFocused();
@@ -409,21 +425,44 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
   );
   await start(page, true);
   await capture(page, info, "workshop-zoomed-joined-and-loose", work(page));
+  const board = button(page, "Puzzle board");
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  await board.click({
+    position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
+  });
+  await expect(button(page, "Unlock placed group")).toBeEnabled();
+  await board.press("Escape");
+  const lockedPath = info.outputPath("workshop-zoomed-locked.png");
+  await page.screenshot({
+    path: lockedPath,
+    scale: "device",
+    clip: {
+      x: box.x + box.width * 0.25,
+      y: box.y + box.height * 0.25,
+      width: box.width * 0.5,
+      height: box.height * 0.5,
+    },
+  });
+  await info.attach("workshop-zoomed-locked", {
+    path: lockedPath,
+    contentType: "image/png",
+  });
   await capture(
     page,
     info,
-    "workshop-zoomed-locked",
-    button(page, "Puzzle board"),
+    "workshop-lock-control",
+    button(page, "Unlock placed group"),
   );
   const staged = page.getByLabel("Piece in work area");
   await staged.selectOption("0");
-  await expect(selected(page)).toHaveText("2 selected");
+  await expect(staged.locator("option:checked")).toContainText("group of 3");
+  await expect(selected(page)).toHaveText("3 selected");
   await capture(page, info, "workshop-zoomed-selected-group", work(page));
   await staged.selectOption("90");
   await expect(selected(page)).toHaveText("1 selected");
   await capture(page, info, "workshop-zoomed-selected-piece", work(page));
   if (info.project.name === "desktop") {
-    const board = button(page, "Puzzle board");
     await board.press("0");
     await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
     const box = (await board.boundingBox())!;
