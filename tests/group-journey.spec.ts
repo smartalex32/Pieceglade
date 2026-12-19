@@ -162,6 +162,7 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   );
   await page.mouse.up();
   await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".group-feedback")).toHaveText("");
   const joined = (await current(page)).layout!.groups[0];
   const saved = await current(page);
   const ops = createGroupOperations(
@@ -283,11 +284,19 @@ test("drag joins at the stationary transform and carries a whole group to its bo
     await cdp.detach();
   } else {
     await grab(start, end);
+    await page.screenshot({
+      path: info.outputPath("connected-group-over-board.png"),
+      scale: "css",
+    });
     await page.mouse.up();
   }
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
   await expect.poll(async () => (await current(page)).placed).toEqual([0, 1]);
   const byDrag = await current(page);
+  await page.screenshot({
+    path: info.outputPath("connected-group-placed.png"),
+    scale: "css",
+  });
 
   await storage<Record>(page, "table", checkpoint);
   await page.reload();

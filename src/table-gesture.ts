@@ -173,7 +173,8 @@ export function bindTableGesture(
     update(current, event);
     cancel();
     const target = document.elementFromPoint(current.last.x, current.last.y);
-    if (!current.moved && target) {
+    if (!current.moved) {
+      if (!target) return;
       const released = actions.hit(target, current.last);
       if (released?.piece === current.hit?.piece)
         actions.tap(target, current.last, current.hit?.piece);

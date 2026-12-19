@@ -210,7 +210,8 @@ export function seededTable(
 
     function reportGroups() {
       const { connected: count } = groupProgress(groups.staged());
-      connected.textContent = `${count} connected off the board`;
+      const progress = `${count} connected off the board`;
+      if (connected.textContent !== progress) connected.textContent = progress;
       picker.replaceChildren(new Option("Choose a piece", ""));
       for (const group of groups.staged())
         for (const piece of group.members)
@@ -433,15 +434,18 @@ export function seededTable(
         source,
         at ? work.point(at) : work.cursor(),
       );
-      if (result)
+      if (result) {
+        const joinedExistingGroups =
+          result.connected > 0 &&
+          groupProgress(result.attempt.layout?.groups ?? []).connected ===
+            groupProgress(groups.staged()).connected;
         void apply(result.attempt, keyboard, {
           shelf: groups.onShelf(source),
           clear: true,
           focus: surface,
-          message: result.connected
-            ? `${result.connected} pieces connected.`
-            : "",
+          message: joinedExistingGroups ? "Groups joined." : "",
         });
+      }
     }
     surface.addEventListener("click", (event) => {
       if (event.detail === 0 && selection !== undefined && !gesture.active())
