@@ -85,6 +85,31 @@
   text-shadow: 0 0 3px #fff;
 }
 
+[data-swatch="0"] {
+  --swatch: #31568d;
+}
+[data-swatch="1"] {
+  --swatch: #65c6e4;
+}
+[data-swatch="2"] {
+  --swatch: #67a858;
+}
+[data-swatch="3"] {
+  --swatch: #e9d5ac;
+}
+[data-swatch="4"] {
+  --swatch: #fac447;
+}
+[data-swatch="5"] {
+  --swatch: #ec8453;
+}
+[data-swatch="6"] {
+  --swatch: #cf677e;
+}
+[data-swatch="7"] {
+  --swatch: #53515d;
+}
+
 .workshop-tools dialog {
   width: min(38rem, calc(100% - 24px));
   max-block-size: 80dvh;

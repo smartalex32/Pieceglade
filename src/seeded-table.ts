@@ -934,13 +934,16 @@ export function seededTable(
     }
     board.addEventListener("click", (event) => {
       if (event.detail !== 0 || gesture.active() || pending) return;
-      if (selection !== undefined && !boardPlaced.has(selection))
+      const additive =
+        event.shiftKey ||
+        event.metaKey ||
+        event.ctrlKey ||
+        workshopUI?.adding();
+      if (workshop && additive && boardPlaced.has(cursor))
+        chooseWorkshop(cursor, true);
+      else if (selection !== undefined && !boardPlaced.has(selection))
         placeOnBoard(selection);
-      else if (workshop && boardPlaced.has(cursor))
-        chooseWorkshop(
-          cursor,
-          event.shiftKey || event.metaKey || event.ctrlKey,
-        );
+      else if (workshop && boardPlaced.has(cursor)) chooseWorkshop(cursor);
       else if (canLiftPlaced(cursor))
         select(selection === cursor ? undefined : cursor);
     });

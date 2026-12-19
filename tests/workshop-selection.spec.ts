@@ -144,8 +144,12 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   ).current.layout;
   const activateTray = async (index: number) => {
     const target = tray(page).nth(index);
-    if (hasTouch) await target.tap();
-    else await target.click();
+    if (hasTouch) {
+      await target.evaluate((piece) =>
+        piece.scrollIntoView({ block: "center" }),
+      );
+      await target.tap();
+    } else await target.click();
   };
   await activateTray(0);
   await expect(selected(page)).toHaveText("1 selected");
@@ -221,6 +225,10 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await button(page, "Clear filters").click();
 
   await button(page, "Filters").click();
+  await expect(choice("Leaf green").locator(".workshop-glyph")).toHaveCSS(
+    "background-color",
+    "rgb(103, 168, 88)",
+  );
   await choice("Leaf green").click();
   await choice("Sky blue").click();
   await choice("Done").click();
@@ -262,14 +270,16 @@ test("Workshop loops select a whole group and clear on empty felt", async ({
   await start(page);
   const surface = work(page);
   const canvas = surface.locator("canvas");
-  await canvas.scrollIntoViewIfNeeded();
+  await canvas.evaluate((element) =>
+    element.scrollIntoView({ block: "center" }),
+  );
   const box = (await canvas.boundingBox())!;
   const points = [
-    [500, 350],
-    [575, 350],
-    [575, 550],
-    [500, 550],
-    [500, 350],
+    [350, 240],
+    [575, 240],
+    [575, 660],
+    [350, 660],
+    [350, 240],
   ].map(([x, y]) => ({
     x: box.x + (x * box.width) / 1200,
     y: box.y + (y * box.height) / 900,

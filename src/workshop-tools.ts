@@ -8,9 +8,8 @@ import "./workshop-tools.css";
 
 function option(category: WorkshopCategory, index: number) {
   const { label, glyph } = workshopOptions[category][index];
-  const colour =
-    category === "Colour" ? workshopOptions.Colour[index].color : "";
-  return `${glyph ? `<span class="workshop-glyph" aria-hidden="true" ${colour ? `style="--swatch:${colour}"` : ""}>${glyph}</span>` : ""}${label}`;
+  const swatch = category === "Colour" ? ` data-swatch="${index}"` : "";
+  return `${glyph ? `<span class="workshop-glyph" aria-hidden="true"${swatch}>${glyph}</span>` : ""}${label}`;
 }
 
 export const workshopTools = `<div class="workshop-tools" aria-label="Workshop selection and filters" role="group">

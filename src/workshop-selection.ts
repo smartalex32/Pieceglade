@@ -8,18 +8,18 @@ import {
 import type { TablePoint } from "./table-gesture";
 
 const palette = [
-  { label: "Deep blue", glyph: "◆", color: "#31568d", rgb: [49, 86, 141] },
-  { label: "Sky blue", glyph: "≋", color: "#65c6e4", rgb: [101, 198, 228] },
-  { label: "Leaf green", glyph: "▥", color: "#67a858", rgb: [103, 168, 88] },
-  { label: "Sand", glyph: "⠿", color: "#e9d5ac", rgb: [233, 213, 172] },
-  { label: "Golden yellow", glyph: "✹", color: "#fac447", rgb: [250, 196, 71] },
-  { label: "Coral orange", glyph: "▲", color: "#ec8453", rgb: [236, 132, 83] },
-  { label: "Rose pink", glyph: "✿", color: "#cf677e", rgb: [207, 103, 126] },
-  { label: "Slate", glyph: "✚", color: "#53515d", rgb: [83, 81, 93] },
+  { label: "Deep blue", glyph: "◆", rgb: [49, 86, 141] },
+  { label: "Sky blue", glyph: "≋", rgb: [101, 198, 228] },
+  { label: "Leaf green", glyph: "▥", rgb: [103, 168, 88] },
+  { label: "Sand", glyph: "⠿", rgb: [233, 213, 172] },
+  { label: "Golden yellow", glyph: "✹", rgb: [250, 196, 71] },
+  { label: "Coral orange", glyph: "▲", rgb: [236, 132, 83] },
+  { label: "Rose pink", glyph: "✿", rgb: [207, 103, 126] },
+  { label: "Slate", glyph: "✚", rgb: [83, 81, 93] },
 ] as const;
 
 export const workshopOptions = {
-  Colour: palette.map(({ label, glyph, color }) => ({ label, glyph, color })),
+  Colour: palette.map(({ label, glyph }) => ({ label, glyph })),
   Edge: [
     { label: "Corner", glyph: "⌜" },
     { label: "Edge", glyph: "━" },
