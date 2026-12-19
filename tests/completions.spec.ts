@@ -218,6 +218,12 @@ test("an aborted final transaction leaves the previous board and retry wins once
   expect(Object.keys(history.records)).toHaveLength(1);
   await place(second, 3);
   await expect(finish(second)).toContainText("changed in another tab");
+  await expect(finish(second)).toContainText(
+    "This tab can’t save the final placement",
+  );
+  await expect(
+    finish(second).getByRole("button", { name: "Retry saving finish" }),
+  ).toHaveCount(0);
   await second.reload();
   await openGuestBoard(second);
   await expect(

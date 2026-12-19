@@ -1425,7 +1425,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
         <a class="save-picture" href="${art.src}" download="${art.filename}">${classic ? "Save image" : "Save as a picture"}</a>
       </div>
       ${playerButton()}
-      ${pending ? "<p>Your final placement is only in this tab. Keep it open until the finish is saved.</p>" : ""}
+      ${pending ? `<p>${revision === undefined ? "This tab can’t save the final placement. Reload to open the latest saved board." : "Your final placement is only in this tab. Keep it open until the finish is saved."}</p>` : ""}
       ${saveStatus()}
     </div>
   </section>`,
@@ -1452,6 +1452,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
     if (saving) return;
     const saved = await persist(current);
     finish(true, saved);
+    if (!saved) app.querySelector<HTMLButtonElement>(".retry-finish")?.focus();
   });
   bindPlayerButton();
   void refreshFavourites();

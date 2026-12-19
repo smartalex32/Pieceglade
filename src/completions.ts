@@ -20,9 +20,7 @@ export class CompletionError extends Error {
   }
 }
 
-function puzzleDefinition(
-  attempt: TableAttempt & { layout?: { turning: boolean } },
-): PuzzleDefinition {
+function puzzleDefinition(attempt: TableAttempt): PuzzleDefinition {
   const grid = findGrid(attempt.grid)!;
   const cut: TableCut =
     attempt.engineVersion === seededEngineVersion
@@ -38,7 +36,7 @@ function puzzleDefinition(
     attemptId: attempt.id,
     artwork: attempt.artwork,
     pieces: grid.count,
-    rules: { turning: attempt.layout?.turning ?? false },
+    rules: { turning: false },
   };
 }
 
