@@ -80,7 +80,17 @@ export function bindNavigator(
   let left = 0;
   let top = 0;
 
+  const drawer = matchMedia(
+    "(max-width: 600px) and (pointer: coarse), (max-width: 480px)",
+  );
+  const timer = table.querySelector<HTMLElement>(".table-timer");
+  const defaultCorner = () => {
+    const { x, y } = actions.state();
+    return x === 1 && y === 0;
+  };
+
   function position() {
+    panel.style.removeProperty("--navigator-top");
     const travel = {
       x: Math.max(
         1,
@@ -89,14 +99,29 @@ export function bindNavigator(
       y: Math.max(1, window.innerHeight - panel.offsetHeight - 24),
     };
     const { x, y } = actions.state();
-    panel.style.left = `${12 + x * travel.x}px`;
-    panel.style.top = `${12 + y * travel.y}px`;
+    const left = 12 + x * travel.x;
+    let top = 12 + y * travel.y;
+    if (defaultCorner() && timer && !timer.hidden) {
+      const box = timer.getBoundingClientRect();
+      const panelTop = drawer.matches
+        ? window.innerHeight - panel.offsetHeight
+        : top;
+      if (
+        (drawer.matches ||
+          (left < box.right && left + panel.offsetWidth > box.left)) &&
+        panelTop < box.bottom &&
+        panelTop + panel.offsetHeight > box.top &&
+        box.bottom + 8 < window.innerHeight - 12
+      ) {
+        top = box.bottom + 8;
+        panel.style.setProperty("--navigator-top", `${top}px`);
+      }
+    }
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
     return travel;
   }
 
-  const drawer = matchMedia(
-    "(max-width: 600px) and (pointer: coarse), (max-width: 480px)",
-  );
   function positionRestore() {
     if (restore.hidden) return;
     const { offsetWidth: width, offsetHeight: height } = restore;
@@ -321,8 +346,14 @@ export function bindNavigator(
 
   function movePanel(delta: TablePoint) {
     const travel = position();
+    // Start a drag from the displayed corner when the timer shifted it down.
     const { x, y } = actions.state();
-    actions.update({ x: x + delta.x / travel.x, y: y + delta.y / travel.y });
+    const offset = parseFloat(panel.style.getPropertyValue("--navigator-top"));
+    const fromY = Number.isFinite(offset) ? (offset - 12) / travel.y : y;
+    actions.update({
+      x: x + delta.x / travel.x,
+      y: fromY + delta.y / travel.y,
+    });
   }
 
   const arrows = new Map([
@@ -364,11 +395,16 @@ export function bindNavigator(
   observer.observe(panel);
   observer.observe(restore);
   observer.observe(document.documentElement);
-  window.addEventListener("scroll", positionRestore, { passive: true });
+  if (timer) observer.observe(timer);
+  function positionOnScroll() {
+    if (timer && !panel.hidden && defaultCorner()) position();
+    positionRestore();
+  }
+  window.addEventListener("scroll", positionOnScroll, { passive: true });
   // The table can be replaced on Home or player changes.
   const removal = new MutationObserver(() => {
     if (table.isConnected) return;
-    window.removeEventListener("scroll", positionRestore);
+    window.removeEventListener("scroll", positionOnScroll);
     observer.disconnect();
     removal.disconnect();
   });

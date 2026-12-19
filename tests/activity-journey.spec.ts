@@ -376,6 +376,25 @@ test("Studio's seeded table times an open reference without raising assistance",
   const navigator = page.locator(".table-navigator");
   await expect(navigator).toBeVisible();
   await page.clock.runFor(100_000);
+  await expect(time(page)).toContainText("4 m");
+  await expect
+    .poll(async () =>
+      navigator.evaluate((panel) => {
+        const timer = document
+          .querySelector(".table-timer")!
+          .getBoundingClientRect();
+        const overlay = panel.getBoundingClientRect();
+        return (
+          timer.width > 0 &&
+          timer.height > 0 &&
+          (timer.right <= overlay.left ||
+            timer.left >= overlay.right ||
+            timer.bottom <= overlay.top ||
+            timer.top >= overlay.bottom)
+        );
+      }),
+    )
+    .toBe(true);
   await capture(page, project.name, "studio-navigator-timer");
   await navigator
     .getByRole("button", { name: "Progress", exact: true })
