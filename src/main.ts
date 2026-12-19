@@ -1,3 +1,6 @@
+import { showUpdateOnHome } from "./app-update";
+import { holdPlayLock, releasePlayLock } from "./update-lock";
+import { SaveUpdateError } from "./update-storage";
 import "@fontsource/nunito/latin-400.css";
 import "@fontsource/nunito/latin-700.css";
 import "@fontsource/nunito/latin-900.css";
@@ -291,6 +294,7 @@ function openDestination(next: Destination) {
 }
 
 function shell(content: string, active: Destination | null) {
+  if (active !== null && !hasUnsavedChanges) releasePlayLock();
   app.classList.add("appearance-shell");
   app.innerHTML = `${navigation(look(), active)}<div class="appearance-page">${content}</div>`;
   app
@@ -1106,9 +1110,27 @@ function welcome() {
         app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
       }
     });
+  showUpdateOnHome(
+    app.querySelector<HTMLElement>(".appearance-page")!,
+    async () =>
+      !saving && (!hasUnsavedChanges || (await persist(currentAttempt))),
+    () =>
+      !saving && !hasUnsavedChanges && !document.querySelector("dialog[open]"),
+  );
 }
 
-function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
+async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
+  const page = app.firstElementChild;
+  if (!(await holdPlayLock())) {
+    showPictureError(
+      "Pieceglade is preparing an update. Try again in a moment.",
+    );
+    return;
+  }
+  if (page !== app.firstElementChild) {
+    releaseIdlePlayLock();
+    return;
+  }
   placed = new Set(attempt.placed);
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
@@ -1120,6 +1142,15 @@ function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
 }
 
+function releaseIdlePlayLock() {
+  if (
+    app.classList.contains("appearance-shell") &&
+    !app.querySelector(".finish") &&
+    !hasUnsavedChanges
+  )
+    void releasePlayLock();
+}
+
 async function start(
   art: Artwork,
   fromKeyboard: boolean,
@@ -1127,6 +1158,17 @@ async function start(
   order: number[],
 ) {
   if (saving) return;
+  const page = app.firstElementChild;
+  if (!(await holdPlayLock())) {
+    showPictureError(
+      "Pieceglade is preparing an update. Try again in a moment.",
+    );
+    return;
+  }
+  if (page !== app.firstElementChild || saving) {
+    if (!saving) releaseIdlePlayLock();
+    return;
+  }
   const next = { ...cut, id: newId(), artwork: art.id, placed: [], order };
   const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
   const writable = revision !== undefined;
@@ -1138,6 +1180,7 @@ async function start(
     showPictureError(
       `Couldn’t start the new attempt. ${notice || "Reload to reopen your saved puzzles."}`,
     );
+    releaseIdlePlayLock();
     return;
   }
   viewingPaused = false;
@@ -1662,7 +1705,19 @@ async function reopen() {
     activePlayer = loaded.player;
     guestLook = loaded.guestLook ?? defaultLook;
     applyTable(loaded.state);
-  } catch {
+  } catch (error) {
+    if (error instanceof SaveUpdateError) {
+      app.innerHTML = `<section class="update-recovery" aria-labelledby="update-recovery-title">
+        <h1 id="update-recovery-title" tabindex="-1">Saved puzzles couldn’t be opened</h1>
+        <p>Pieceglade couldn’t finish checking your saves. Your saved puzzles are still on this device.</p>
+        <button type="button" class="primary">Reload and try again</button>
+      </section>`;
+      app.querySelector("h1")!.focus();
+      app
+        .querySelector("button")!
+        .addEventListener("click", () => location.reload());
+      return;
+    }
     notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
   }
   await refreshFavourites();
