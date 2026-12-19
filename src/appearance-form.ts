@@ -82,6 +82,8 @@ export function preferencesFields(
       <legend>Privacy</legend>
       <label><input type="checkbox" name="trackTime" aria-describedby="tracking-description" ${player.trackTime === false ? "" : "checked"}> Track active play time</label>
       <small id="tracking-description">Studying the reference counts. Breaks and background time are excluded. Turning tracking off keeps time already recorded.</small>
+      <label><input type="checkbox" name="performanceAnalytics" aria-describedby="performance-description" ${player.performanceAnalytics === false ? "" : "checked"}> Performance analytics</label>
+      <small id="performance-description">Compare your records and see your pace. Calculated on this device.</small>
     </fieldset>
     <div class="look-preferences">
       <fieldset><legend>Look and feel</legend><div class="appearance-options">
@@ -118,6 +120,7 @@ export function bindPreferences(
   let pinnedMode = initial.pinnedMode;
   let showTimer = initial.showTimer;
   let trackTime = initial.trackTime;
+  let performanceAnalytics = initial.performanceAnalytics;
   let appearanceEdited = false;
   let helpEdited = false;
   const appearance = form.elements.namedItem("appearance") as RadioNodeList;
@@ -209,6 +212,8 @@ export function bindPreferences(
     if (!(input instanceof HTMLInputElement)) return;
     if (input.name === "showTimer") showTimer = input.checked;
     if (input.name === "trackTime") trackTime = input.checked;
+    if (input.name === "performanceAnalytics")
+      performanceAnalytics = input.checked;
     if (input.name === "age") {
       if (creating) {
         const proposal = suggest(currentAge());
@@ -240,6 +245,7 @@ export function bindPreferences(
     pinnedMode,
     showTimer,
     trackTime,
+    performanceAnalytics,
     accessibility: readAccessibilityFields(form),
   });
 }

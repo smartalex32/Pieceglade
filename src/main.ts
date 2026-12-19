@@ -1,9 +1,4 @@
-import {
-  activeCalendarDays,
-  activeMilliseconds,
-  activeTimeLabel,
-  type PlayActivity,
-} from "./active-play";
+import type { PlayActivity } from "./active-play";
 import { bindTableActivity } from "./table-activity";
 import { defaultSnap, emptyLayout } from "./attempt-layout";
 import { showUpdateOnHome } from "./app-update";
@@ -102,6 +97,7 @@ import {
   completionHistory,
   type Completion,
 } from "./completions";
+import { finishActivity } from "./finish-activity";
 import { finishReward, pictureRewards, rewardBook } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
@@ -2362,21 +2358,12 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
     ({ attemptId, finishedAt }) =>
       attemptId === current.id && finishedAt !== null,
   );
-  const finishActivity =
-    finishIndex >= 0 ? pictureFinishes[finishIndex].activity : undefined;
-  const duration = activeMilliseconds(finishActivity);
-  const days = finishActivity?.fullyTimed
-    ? activeCalendarDays(finishActivity)
-    : undefined;
-  const timing =
-    finishActivity?.fullyTimed === false
-      ? duration === undefined
-        ? "Not fully timed"
-        : `${activeTimeLabel(duration)} · not fully timed`
-      : duration === undefined
-        ? ""
-        : `${activeTimeLabel(duration)}${days && days > 1 ? ` · over ${days} days` : ""}`;
-  const finishHelp = finishActivity?.highestHelp;
+  const savedFinish = pictureFinishes[finishIndex];
+  const attemptNumber =
+    savedFinish &&
+    pictureFinishes.every(({ finishedAt }) => finishedAt !== null)
+      ? finishIndex + 1
+      : undefined;
   const celebrating = newFinish && !pending && style.celebrations;
   const browse = classic
     ? "Browse library"
@@ -2393,13 +2380,15 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
       <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
       ${exception ? `<p class="rule-exception">${exception}</p>` : ""}
-      ${!pending && finishIndex >= 0 && pictureFinishes.every(({ finishedAt }) => finishedAt !== null) ? `<p>Attempt ${finishIndex + 1}</p>` : ""}
       ${
-        !pending && (timing || finishHelp)
-          ? `<dl class="finish-activity">
-        ${timing ? `<div><dt>Active time</dt><dd>${timing}</dd></div>` : ""}
-        ${finishHelp ? `<div><dt>Help</dt><dd>${finishHelp}</dd></div>` : ""}
-      </dl>`
+        !pending && savedFinish
+          ? finishActivity(
+              savedFinish,
+              completions,
+              owner().preferences?.performanceAnalytics !== false &&
+                !completionDamaged,
+              attemptNumber,
+            )
           : ""
       }
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}

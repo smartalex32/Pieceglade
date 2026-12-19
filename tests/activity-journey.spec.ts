@@ -197,6 +197,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
   expect((await getFinish()).activity).toEqual({
     fullyTimed: false,
     highestHelp: "Assisted",
+    aids: ["Outlines", "Hint"],
     sessions: before.sessions,
   });
   await page
@@ -377,6 +378,7 @@ test("Playroom saves revealed aids without treating settings as play", async ({
   await page.clock.runFor(90_000);
   expect(await activity(page)).toEqual({
     highestHelp: "Assisted",
+    aids: ["Faint ghost", "Clear ghost"],
     fullyTimed: true,
     sessions: [],
   });

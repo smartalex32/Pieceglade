@@ -823,3 +823,94 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
   await expect(page.getByText(/^1 earned/)).toBeVisible();
   await expect(dinoCard(page)).toContainText("Bronze ring");
 });
+
+test("Classic records and pace use this player's saved finishes and follow analytics privacy", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByText("Classic", { exact: true }).click();
+  });
+  await page.getByRole("button", { name: "Just play" }).click();
+  await solve(page);
+
+  const stored = await read(page, "completions:table");
+  const actual = Object.values(stored.records)[0];
+  const evidence = (minutes: number): NonNullable<Completion["activity"]> => ({
+    fullyTimed: true,
+    highestHelp: "Light",
+    aids: ["Outlines"],
+    sessions: [
+      {
+        startedAt: Date.UTC(2026, 11, 20, 12),
+        activeMs: minutes * 30_000,
+        days: { "2026-12-20": minutes * 30_000 },
+      },
+      {
+        startedAt: Date.UTC(2026, 11, 23, 12),
+        activeMs: minutes * 30_000,
+        days: { "2026-12-23": minutes * 30_000 },
+      },
+    ],
+  });
+  const prior = { ...actual, attemptId: "prior", activity: evidence(4) };
+  const current = { ...actual, activity: evidence(2) };
+  const records = { prior, [actual.attemptId]: current };
+  await replaceHistory(page, { schema: 1, records });
+  await replaceStorage(page, "completions:table:other-player", {
+    schema: 1,
+    records: { other: { ...prior, attemptId: "other", activity: evidence(1) } },
+  });
+  await home(page).click();
+  await page.reload();
+  await openGuestBoard(page);
+
+  const metric = (name: string) =>
+    finish(page)
+      .locator(".finish-activity > div")
+      .filter({
+        has: page.locator("dt").getByText(name, { exact: true }),
+      })
+      .locator("dd");
+  await expect(metric("Active time")).toHaveText("2 m");
+  await expect(metric("Elapsed")).toHaveText("4 calendar days");
+  await expect(metric("Sessions")).toHaveText("2");
+  await expect(metric("Help")).toHaveText("Light · Outlines");
+  await expect(metric("Pace")).toHaveText("2 pieces / min");
+  await expect(metric("Picture record")).toHaveText("2 min faster");
+  await expect(metric("Comparable record")).toHaveText("2 min faster");
+  await page.screenshot({
+    path: info.outputPath("classic-comparisons.png"),
+    fullPage: true,
+  });
+
+  await home(page).click();
+  await editPreferences(page, async (dialog) => {
+    const field = dialog.getByRole("checkbox", {
+      name: "Performance analytics",
+    });
+    await field.uncheck();
+    await field.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("performance-privacy.png") });
+  });
+  await page.reload();
+  await openGuestBoard(page);
+  await expect(metric("Pace")).toHaveCount(0);
+  await expect(metric("Picture record")).toHaveCount(0);
+  await expect(metric("Comparable record")).toHaveCount(0);
+  await expect(metric("Active time")).toHaveText("2 m");
+  await page.screenshot({
+    path: info.outputPath("classic-analytics-off.png"),
+    fullPage: true,
+  });
+  expect((await read(page, "completions:table")).records).toEqual(records);
+
+  await home(page).click();
+  await editPreferences(page, async (dialog) => {
+    await dialog
+      .getByRole("checkbox", { name: "Performance analytics" })
+      .check();
+  });
+  await openGuestBoard(page);
+  await expect(metric("Picture record")).toHaveText("2 min faster");
+});

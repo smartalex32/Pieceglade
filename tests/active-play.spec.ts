@@ -18,6 +18,7 @@ test("counts input and reference windows across midnight and excludes breaks", (
   expect(tracker.snapshot(start + 400_000)).toEqual({
     fullyTimed: true,
     highestHelp: "Light",
+    aids: ["Outlines"],
     sessions: [
       {
         startedAt: start,
@@ -57,6 +58,7 @@ test("keeps prior time and help evidence when tracking is paused by preference",
     sessions: [],
     fullyTimed: false,
     highestHelp: "Assisted",
+    aids: ["Clear ghost"],
   });
 
   tracker.setTracking(20_000, true);

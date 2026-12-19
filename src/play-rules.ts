@@ -29,6 +29,7 @@ export type PlayPreferences = Readonly<{
   };
   showTimer?: boolean;
   trackTime?: boolean;
+  performanceAnalytics?: boolean;
   timeTrackingRevision?: number;
 }>;
 
