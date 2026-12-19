@@ -315,6 +315,7 @@ export function seededTable(
         if (changedBoard) {
           boardPlaced = new Set(next.placed);
           hintPiece = undefined;
+          root.querySelector(".board-hint")!.textContent = "";
           repaintBoard();
         }
         if (options.shelf) {

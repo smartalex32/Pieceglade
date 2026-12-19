@@ -69,8 +69,8 @@ export function preferencesFields(
       <label>Hints <select name="hints"><option value="">Table default</option>${options(["On", "Off"])}</select></label>
       <label>Turning <select name="turning" ${permissions?.allowTurning === false ? 'disabled aria-describedby="turning-limit"' : ""}><option>Off</option><option>On</option></select></label>
       ${permissions?.allowTurning === false ? '<small id="turning-limit">Turning is off for new puzzles.</small>' : ""}
-      <label>Start at <select name="pieces" aria-label="Starting piece count"><option value="">4 pieces</option>${gridPresets.map(({ count }) => `<option ${cap !== undefined && count > cap ? "disabled" : ""}>${count}</option>`).join("")}</select></label>
-      ${cap !== undefined ? `<small>New puzzles can use up to ${cap.toLocaleString("en-US")} pieces.</small>` : ""}
+      <label>Start at <select name="pieces" aria-label="Starting piece count" ${cap !== undefined ? 'aria-describedby="piece-default-limit"' : ""}><option value="">4 pieces</option>${gridPresets.map(({ count }) => `<option value="${count}" ${cap !== undefined && count > cap ? "disabled" : ""}>${count}${cap !== undefined && count > cap ? " · above limit" : ""}</option>`).join("")}</select></label>
+      ${cap !== undefined ? `<small id="piece-default-limit">New puzzles can use up to ${cap.toLocaleString("en-US")} pieces.</small>` : ""}
       <label><input type="checkbox" name="showTimer" ${timer ? "" : 'disabled aria-describedby="timer-limit"'}> Show timer</label>
       ${timer ? "" : '<small id="timer-limit">Timer display is off for this player.</small>'}
     </fieldset>

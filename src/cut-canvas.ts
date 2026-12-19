@@ -165,9 +165,16 @@ export function paintBoard(
   ctx.globalAlpha = 1;
   placed?.forEach((piece) => fillPiece(ctx, image, pieceOutline(cut, piece)));
   if (help?.hint !== undefined) {
-    ctx.strokeStyle = "#217e68";
+    const outline = pieceOutline(cut, help.hint);
+    ctx.save();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 9;
+    ctx.stroke(outline);
+    ctx.strokeStyle = "#143e33";
     ctx.lineWidth = 5;
-    ctx.stroke(pieceOutline(cut, help.hint));
+    ctx.setLineDash([10, 7]);
+    ctx.stroke(outline);
+    ctx.restore();
   }
   if (help?.outlines === false) return;
   const lines = guides(cut);

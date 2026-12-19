@@ -77,7 +77,7 @@ export function liveHelpMarkup(art: Artwork, attempt: TableAttempt) {
         <label><input type="checkbox" name="showTimer"> Show timer</label>
       </div>
     </details>
-    <p class="rule-exception" role="status" hidden></p>
+    <p class="rule-exception" hidden></p>
   </section>`;
 }
 
@@ -99,6 +99,7 @@ export function bindLiveHelp(
   const hintText = panel.querySelector(".board-hint")!;
   const exception = panel.querySelector<HTMLElement>(".rule-exception")!;
   const effectiveText = panel.querySelector(".effective-help")!;
+  const summary = panel.querySelector("summary")!;
   let pending = false;
   let open = boardMode(attempt()) === "Studio";
   const effective = () =>
@@ -110,6 +111,13 @@ export function bindLiveHelp(
     const player = owner();
     const timerAllowed =
       player.kind !== "named" || player.permissions?.allowTimer !== false;
+    const focused = document.activeElement;
+    if (
+      (focused === toggle && !active.peek) ||
+      (focused === hintButton && !active.hints) ||
+      (focused === field("showTimer") && !timerAllowed)
+    )
+      summary.focus();
     field("snap").value = saved.snap;
     field("ghost").value = saved.ghost;
     for (const key of ["outlines", "hints", "peek"] as const)
@@ -121,7 +129,7 @@ export function bindLiveHelp(
     if (!active.hints) hintText.textContent = "";
     reference.hidden = !active.peek || !open;
     toggle.setAttribute("aria-expanded", String(!reference.hidden));
-    effectiveText.textContent = [
+    const description = [
       `In use: ${active.snap} snap · ${active.ghost} ghost · hints ${active.hints ? "on" : "off"}.`,
       active.snap !== saved.snap ||
       active.ghost !== saved.ghost ||
@@ -132,6 +140,8 @@ export function bindLiveHelp(
     ]
       .filter(Boolean)
       .join(" ");
+    if (effectiveText.textContent !== description)
+      effectiveText.textContent = description;
     const message = boardException(player, attempt());
     exception.textContent = message;
     exception.hidden = !message;

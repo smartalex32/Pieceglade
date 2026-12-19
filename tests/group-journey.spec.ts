@@ -808,6 +808,20 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(page.locator(".board-hint")).toContainText("Try row");
   expect((await storage<Record>(page, key)).current).toEqual(original);
 
+  await button(page, "Hint").focus();
+  permissions = await openPlayPermissions(parent);
+  await permissions.getByLabel("Hints", { exact: true }).selectOption("off");
+  await button(parent, "Save permissions").click();
+  await expect(button(page, "Hint")).toBeDisabled();
+  await expect(page.getByText("Help settings", { exact: true })).toBeFocused();
+  await expect(page.locator(".board-hint")).toBeEmpty();
+  permissions = await openPlayPermissions(parent);
+  await permissions
+    .getByLabel("Hints", { exact: true })
+    .selectOption("required");
+  await button(parent, "Save permissions").click();
+  await expect(button(page, "Hint")).toBeEnabled();
+
   await page.getByText("Help settings", { exact: true }).click();
   await expect(page.getByLabel("Show timer")).toBeDisabled();
   await page.getByLabel("Ghost", { exact: true }).selectOption("Clear");

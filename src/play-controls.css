@@ -96,7 +96,9 @@
 }
 
 .board-image .guide.hint-target {
-  stroke: #217e68;
-  stroke-width: 8;
+  stroke: #143e33;
+  stroke-width: 5;
+  stroke-dasharray: 10 7;
   stroke-opacity: 1;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
 }
