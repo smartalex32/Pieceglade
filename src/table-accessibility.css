@@ -410,6 +410,7 @@
   box-sizing: border-box;
   width: fit-content;
   min-block-size: var(--table-target);
+  font-size: 1.125em;
   padding: 0.6em;
   align-content: center;
 }

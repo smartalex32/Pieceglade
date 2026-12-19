@@ -126,7 +126,15 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
   await cellForm
     .getByRole("combobox", { name: "Column", exact: true })
     .selectOption("1");
-  await cellForm.getByRole("button", { name: "Place at this cell" }).focus();
+  const placeCell = cellForm.getByRole("button", {
+    name: "Place at this cell",
+  });
+  await cellForm.getByRole("combobox", { name: "Column", exact: true }).focus();
+  await page.keyboard.press(tab);
+  await expect(placeCell).toBeFocused();
+  await expect(placeCell).toHaveCSS("outline-width", "3px");
+  await expect(placeCell).toHaveCSS("outline-offset", "3px");
+  await expect(explore).toHaveCSS("font-size", "36px");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
