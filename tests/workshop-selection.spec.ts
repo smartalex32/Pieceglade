@@ -757,10 +757,18 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await button(page, "Navigator").first().click();
   const find = button(page, "Find Sandy bits");
   await expect(find).toBeVisible();
+  const expandNavigator = button(page, "Expand navigator drawer");
+  if (await expandNavigator.isVisible()) await expandNavigator.click();
+  await find.scrollIntoViewIfNeeded();
   await capture(page, info, "sorting-areas-workspace");
   await find.click();
   await expect(button(page, /^Expand Sandy bits/)).toBeFocused();
-  await capture(page, info, "sorting-area-collapsed", work(page));
+  await capture(
+    page,
+    info,
+    "sorting-area-collapsed",
+    page.getByRole("region", { name: "Work area", exact: true }),
+  );
   await button(page, /^Expand Sandy bits/).press("Enter");
   await expect
     .poll(async () => (await layout()).areas?.[0].collapsed)
@@ -768,7 +776,12 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   const beforeTransfer = await layout();
   expect(beforeTransfer.groups).toEqual(saved.groups);
   expect(beforeTransfer.areas?.[0].bounds).toEqual(saved.areas?.[0].bounds);
-  await capture(page, info, "sorting-area-expanded", work(page));
+  await capture(
+    page,
+    info,
+    "sorting-area-expanded",
+    page.getByRole("region", { name: "Work area", exact: true }),
+  );
 
   await staged.selectOption("0");
   await open();

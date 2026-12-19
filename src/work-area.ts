@@ -152,9 +152,9 @@ export function workArea(
       ctx.font = `bold ${16 / scale}px system-ui`;
       const width = ctx.measureText(label).width + 16 / scale;
       ctx.fillStyle = "#232a45";
-      ctx.fillRect(x, y - 23 / scale, width, 23 / scale);
+      ctx.fillRect(x, y, width, 23 / scale);
       ctx.fillStyle = areaBands[area.band];
-      ctx.fillText(label, x + 8 / scale, y - 6 / scale);
+      ctx.fillText(label, x + 8 / scale, y + 17 / scale);
     }
     ctx.restore();
     showCursor();

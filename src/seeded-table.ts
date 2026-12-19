@@ -798,10 +798,18 @@ export function seededTable(
       );
       const result = groups.fileSelection(selected, destination, camera());
       if (!result) {
-        const message =
-          ignored.length === selected.size
-            ? skipped(ignored, "locked").trim()
-            : "No pieces can be filed in this area.";
+        const eligible = [...selected].filter(
+          (piece) => groups.group(piece)?.status !== "locked",
+        );
+        const alreadyFiled = eligible.every(
+          (piece) => groups.areaOf(piece) === destination,
+        );
+        const message = eligible.length
+          ? (alreadyFiled
+              ? `Selection is already in ${destination.name}.`
+              : `There is no room to file this selection in ${destination.name}.`) +
+            skipped(ignored, "locked")
+          : skipped(ignored, "locked").trim();
         (areaDialog?.open ? areaStatus : feedback).textContent = message;
         return false;
       }
@@ -860,6 +868,16 @@ export function seededTable(
           : groups.areas()[Number(areaDestination.value)];
       if (!existing && !name) {
         areaStatus.textContent = "Enter a name for the sorting area.";
+        areaName.focus();
+        return;
+      }
+      if (
+        !existing &&
+        groups
+          .areas()
+          .some((area) => area.name.toLowerCase() === name.toLowerCase())
+      ) {
+        areaStatus.textContent = "An area already uses this name.";
         areaName.focus();
         return;
       }

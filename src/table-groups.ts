@@ -1,6 +1,12 @@
 import { gatherWorkspace, navigatorWorkspace } from "./navigator-workspace";
 import type { BoardRect } from "./navigator-state";
-import { areaContains, type SortingArea } from "./sorting-areas";
+import {
+  areaContains,
+  enclosingArea,
+  overlap,
+  validAreaBounds,
+  type SortingArea,
+} from "./sorting-areas";
 import {
   clampWorkspaceAnchor,
   defaultSnap,
@@ -71,28 +77,66 @@ export function createTableGroups(
   const areaAt = (point: GroupPoint) =>
     areas().find((area) => !area.collapsed && areaContains(area, point));
 
-  function withoutAnchors(removed: ReadonlySet<number | undefined>) {
+  function areaLayout(
+    removed: ReadonlySet<number | undefined>,
+    retained: ReadonlyMap<PieceGroup, readonly PieceGroup[]> = new Map(),
+  ) {
     const current = areas();
+    if (!current.length) return {};
+    const replacements = new Map<number, readonly PieceGroup[]>();
+    for (const [from, to] of retained) {
+      const anchor = from.members[0];
+      const area = areaOwners.get(anchor);
+      if (area)
+        replacements.set(
+          anchor,
+          to.filter((group) => group.status === "unplaced"),
+        );
+    }
     const touched = new Set(
       [...removed].flatMap((anchor) => {
         const area = anchor === undefined ? undefined : areaOwners.get(anchor);
         return area ? [area] : [];
       }),
     );
-    return touched.size
-      ? current.map((area) =>
-          touched.has(area)
-            ? {
-                ...area,
-                anchors: area.anchors.filter((anchor) => !removed.has(anchor)),
-              }
-            : area,
-        )
+    const updated = touched.size
+      ? current.map((area) => {
+          if (!touched.has(area)) return area;
+          const kept = area.anchors.flatMap(
+            (anchor) => replacements.get(anchor) ?? [],
+          );
+          const bounds = navigatorWorkspace(
+            cut,
+            { positions, staged },
+            kept,
+          ).reduce(
+            (rect, { bounds }) => enclosingArea(rect, bounds),
+            area.bounds,
+          );
+          return {
+            ...area,
+            bounds,
+            anchors: area.anchors.flatMap((anchor) =>
+              removed.has(anchor)
+                ? (replacements.get(anchor)?.map((group) => group.members[0]) ??
+                  [])
+                : [anchor],
+            ),
+          };
+        })
       : current;
-  }
-
-  function areaLayout(areas: readonly SortingArea[]) {
-    return areas.length ? { areas } : {};
+    if (
+      updated.some(
+        (area, index) =>
+          area !== current[index] &&
+          (!validAreaBounds(area.bounds) ||
+            updated.some(
+              (other) => other !== area && overlap(area.bounds, other.bounds),
+            )),
+      )
+    )
+      return null;
+    return { areas: updated };
   }
 
   const onShelf = (piece: number) => {
@@ -143,6 +187,7 @@ export function createTableGroups(
     group: PieceGroup,
     moving = members.get(group.members[0]),
     stationary?: PieceGroup,
+    stayFiled = false,
   ) {
     const layout = extend();
     const removed = new Set([
@@ -161,13 +206,18 @@ export function createTableGroups(
       : placed.has(group.members[0])
         ? attempt.placed
         : [...attempt.placed, ...group.members];
+    const areas = areaLayout(
+      removed,
+      moving && stayFiled ? new Map([[moving, [group]]]) : undefined,
+    );
+    if (!areas) return;
     return {
       ...attempt,
       placed: nextPlaced,
       layout: {
         ...layout,
         groups,
-        ...areaLayout(withoutAnchors(removed)),
+        ...areas,
         shelfTurns: layout.shelfTurns.filter(
           ([piece]) => !group.members.includes(piece),
         ),
@@ -203,14 +253,14 @@ export function createTableGroups(
           neighbour,
           snap(),
         );
-        if (joined && validWorkspaceGroup(joined))
-          return {
-            attempt: changeGroup(joined, existing, stationary),
-            connected: joined.members.length,
-          };
+        if (joined && validWorkspaceGroup(joined)) {
+          const next = changeGroup(joined, existing, stationary);
+          if (next) return { attempt: next, connected: joined.members.length };
+        }
       }
     }
-    return { attempt: changeGroup(moving, existing), connected: 0 };
+    const next = changeGroup(moving, existing);
+    if (next) return { attempt: next, connected: 0 };
   }
 
   function relocate(moves: ReadonlyMap<PieceGroup, GroupPoint>) {
@@ -232,6 +282,7 @@ export function createTableGroups(
   function updateUnits(
     changes: ReadonlyMap<PieceGroup, readonly PieceGroup[]>,
     turns = shelfTurns,
+    stayFiled: ReadonlyMap<PieceGroup, readonly PieceGroup[]> = new Map(),
   ) {
     if (!changes.size && turns === shelfTurns) return;
     const layout = extend();
@@ -255,6 +306,8 @@ export function createTableGroups(
         .flatMap((group) => group.members),
     );
     const staged = new Set(added.flatMap((group) => group.members));
+    const areas = areaLayout(removed, stayFiled);
+    if (!areas) return;
     return {
       ...attempt,
       placed: lifted.size
@@ -263,7 +316,7 @@ export function createTableGroups(
       layout: {
         ...layout,
         groups: nextGroups,
-        ...areaLayout(withoutAnchors(removed)),
+        ...areas,
         shelfTurns: [...turns]
           .filter(([piece]) => !staged.has(piece))
           .sort(([a], [b]) => a - b),
@@ -297,7 +350,14 @@ export function createTableGroups(
     camera: BoardRect,
   ) {
     const existing = "bounds" in destination ? destination : undefined;
-    if (!existing && areas().length >= cut.grid.count) return;
+    if (
+      !existing &&
+      (areas().length >= cut.grid.count ||
+        areas().some(
+          (area) => area.name.toLowerCase() === destination.name.toLowerCase(),
+        ))
+    )
+      return;
     const incoming = unitsFor(selected).filter(
       (group) =>
         group.status !== "locked" &&
@@ -449,7 +509,16 @@ export function createTableGroups(
           ? { ...cluster, position: clampWorkspaceAnchor(cluster.position) }
           : cluster,
       );
-    return updateUnits(new Map([[group, [...clusters, extracted]]]));
+    const area = areaOf(piece);
+    const kept =
+      area && point && areaContains(area, point)
+        ? [...clusters, extracted]
+        : clusters;
+    return updateUnits(
+      new Map([[group, [...clusters, extracted]]]),
+      shelfTurns,
+      new Map([[group, kept]]),
+    );
   }
 
   function batchTurn(selected: ReadonlySet<number>, steps: -1 | 1 | 2) {
@@ -467,7 +536,7 @@ export function createTableGroups(
         turns.delete(piece);
       else turns.set(piece, turned.rotation);
     }
-    return updateUnits(changes, turns);
+    return updateUnits(changes, turns, changes);
   }
 
   function lockSelection(selected: ReadonlySet<number>) {
@@ -536,7 +605,8 @@ export function createTableGroups(
     const group = members.get(piece);
     if (group) {
       const turned = ops().turn(group, piece, steps);
-      if (turned && validWorkspaceGroup(turned)) return changeGroup(turned);
+      if (turned && validWorkspaceGroup(turned))
+        return changeGroup(turned, group, undefined, true);
       return;
     }
     const layout = extend();
