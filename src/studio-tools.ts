@@ -47,6 +47,7 @@ export function studioChoices(area: "board" | "tray") {
   const name = `${area}Zoom`;
   const label = area === "board" ? "Board zoom" : "Tray zoom";
   const zoom = `<div class="studio-zoom" role="group" aria-label="${label}">
+    ${area === "tray" ? '<span class="studio-tray-zoom-label">Tray zoom</span>' : ""}
     <button type="button" data-studio-view data-zoom="${name}" data-step="-25" aria-label="Zoom out ${area}">−</button>
     <output aria-label="${label}" data-zoom-value="${name}"></output>
     <button type="button" data-studio-view data-zoom="${name}" data-step="25" aria-label="Zoom in ${area}">+</button>

@@ -328,6 +328,10 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
   await expect(page.locator("#board-reference")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await capture("studio-default.png");
+  await page.screenshot({
+    path: info.outputPath("studio-viewport.png"),
+    scale: "css",
+  });
   await button(page, "Close reference picture").click();
   await expect(page.locator("#board-reference")).toBeHidden();
   await expect(board).toBeEnabled();
@@ -362,5 +366,16 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  const badge = await page
+    .getByText("Frame locked", { exact: true })
+    .boundingBox();
+  const canvas = await board.boundingBox();
+  expect(badge!.y).toBeGreaterThanOrEqual(canvas!.y);
+  expect(badge!.y + badge!.height).toBeLessThanOrEqual(
+    canvas!.y + canvas!.height,
+  );
   await capture("studio-frame-locked-200.png");
+  await page.keyboard.press("Tab");
+  await page.locator("[data-piece]").first().focus();
+  await capture("studio-tray-focus-200.png");
 });

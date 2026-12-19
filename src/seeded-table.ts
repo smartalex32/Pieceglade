@@ -126,10 +126,12 @@ export function seededTable(
       <div class="seeded-surfaces">
       <div class="seeded-board-frame">
         ${studio ? '<div class="studio-picture-toggle"></div>' : ""}
+        <div class="board-viewport">
         <button type="button" class="seeded-board" disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas><span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
         </button>
         ${playroom ? "" : '<p class="frame-status" role="status" hidden>Frame locked</p>'}
+        </div>
         ${studio ? studioChoices("board") : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
       </div>
@@ -1122,7 +1124,7 @@ export function seededTable(
         picture.focus();
       });
       reference.prepend(header);
-      root.querySelector(".seeded-board-frame")!.append(reference);
+      root.querySelector(".board-viewport")!.append(reference);
     }
     const toggleLock = () => {
       if (gesture.active()) return;
