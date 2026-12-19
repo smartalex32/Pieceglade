@@ -876,3 +876,13 @@
   padding-inline: 4px;
   font-weight: 750;
 }
+
+/* Portrait phones: Peek, Hint and More sit after the tray, so the board and tray keep main's size. */
+@media (orientation: portrait) and (max-width: 699px) {
+  .seeded-playroom .seeded-play-area {
+    position: relative;
+  }
+  .seeded-play-area > .playroom-bar {
+    margin-block-start: 0;
+  }
+}

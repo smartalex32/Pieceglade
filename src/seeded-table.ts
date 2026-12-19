@@ -279,6 +279,22 @@ export function seededTable(
       moreToggle.setAttribute("aria-expanded", String(moreOpen));
       if (moreOpen) more.scrollIntoView({ block: "nearest" });
     });
+    // Portrait phones keep main's board and tray; Peek, Hint and More follow the tray.
+    const bar = root.querySelector<HTMLElement>(".playroom-bar");
+    if (bar) {
+      const anchor = root.querySelector<HTMLElement>("#board-position")!;
+      const phone = matchMedia(
+        "(orientation: portrait) and (max-width: 699px)",
+      );
+      const placeBar = () => {
+        if (!area.isConnected)
+          return phone.removeEventListener("change", placeBar);
+        if (phone.matches) area.append(bar);
+        else anchor.after(bar);
+      };
+      placeBar();
+      phone.addEventListener("change", placeBar);
+    }
     const shelf = root.querySelector<HTMLElement>(".seeded-shelf")!;
     const shelfContent = shelf.querySelector<HTMLElement>(".shelf-content")!;
     const board = root.querySelector<HTMLButtonElement>(".seeded-board")!;
