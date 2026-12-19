@@ -1548,6 +1548,16 @@ export function seededTable(
     table.addEventListener("keydown", (input) => {
       const event = input as KeyboardEvent;
       if (workshopUI?.dialog.open) return;
+      const key = event.key.toLowerCase();
+      if (workshop && key === "escape") {
+        if (gesture.active()) gesture.cancel();
+        else if (navigator?.panel.contains(event.target as Element))
+          navigator.toggle();
+        else if (sorting?.selected.size) select(undefined);
+        else return;
+        event.preventDefault();
+        return;
+      }
       if (
         workshopUI &&
         (event.metaKey || event.ctrlKey) &&
@@ -1570,7 +1580,6 @@ export function seededTable(
         event.target instanceof HTMLSelectElement
       )
         return;
-      const key = event.key.toLowerCase();
       if (
         key === "escape" &&
         navigator?.panel.contains(event.target as Element) &&
@@ -1579,8 +1588,7 @@ export function seededTable(
         navigator.toggle();
       } else if (key === "escape") {
         gesture.cancel();
-        if (selection !== undefined || sorting?.selected.size)
-          select(undefined);
+        if (selection !== undefined) select(undefined);
       } else if (gesture.active()) return;
       else if (key === "n" && navigator) navigator.toggle();
       else if (navigator?.panel.contains(event.target as Element)) return;

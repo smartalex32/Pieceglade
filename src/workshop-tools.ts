@@ -30,6 +30,7 @@ export const workshopTools = `<div class="workshop-tools" aria-label="Workshop s
   <dialog id="workshop-filters" aria-labelledby="workshop-filter-title">
     <header>
       <h2 id="workshop-filter-title">Filters</h2>
+      <span class="workshop-match" role="status">0 match</span>
       <button type="button" data-workshop-height aria-pressed="false">Expand filters</button>
       <form method="dialog"><button type="submit" autofocus>Done</button></form>
     </header>
@@ -118,10 +119,13 @@ export function bindWorkshopTools(
     );
 
   function paint(filters = false) {
-    tools.querySelector(".workshop-selected")!.textContent =
-      `${state.selected.size} selected`;
-    tools.querySelector(".workshop-match")!.textContent =
-      `${state.matches().size} match`;
+    const count = tools.querySelector(".workshop-selected")!;
+    const selection = `${state.selected.size} selected`;
+    if (count.textContent !== selection) count.textContent = selection;
+    for (const count of tools.querySelectorAll(".workshop-match")) {
+      const match = `${state.matches().size} match`;
+      if (count.textContent !== match) count.textContent = match;
+    }
     clear.setAttribute("aria-disabled", String(!state.selected.size));
     matchButtons[0].disabled = !state.matches().size;
     if (!filters) return;

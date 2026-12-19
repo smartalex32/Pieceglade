@@ -17,7 +17,8 @@ import { workshopShapes } from "../src/workshop-selection";
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const selected = (page: Page) => page.locator(".workshop-selected");
-const matches = (page: Page) => page.locator(".workshop-match");
+const matches = (page: Page) =>
+  page.locator(".workshop-filter-bar .workshop-match");
 const work = (page: Page) => button(page, "Work surface");
 const tray = (page: Page) => page.locator(".seeded-shelf [data-piece]");
 const seed = 18467;
@@ -178,6 +179,7 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
     filters.getByRole("button", { name, exact: true });
   await choice("In a group").click();
   await choice("Corner").click();
+  await expect(filters.getByRole("status")).toHaveText("1 match");
   if (await choice("Expand filters").isVisible())
     await choice("Expand filters").tap();
   await capture(page, info, "workshop-filter-options");
@@ -192,6 +194,10 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await button(page, "Remove Edge filter Corner").press("Enter");
   await expect(matches(page)).toHaveText("2 match");
   await expect(button(page, "Remove Status filter In a group")).toBeFocused();
+  await expect(button(page, "Remove Status filter In a group")).toHaveCSS(
+    "outline-color",
+    "rgb(255, 201, 60)",
+  );
   await button(page, "Clear selection").click();
   await expect(selected(page)).toHaveText("0 selected");
   await expect(page.getByText("2 connected off the board")).toBeVisible();

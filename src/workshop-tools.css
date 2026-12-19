@@ -1,4 +1,5 @@
 .workshop-tools {
+  --table-focus: #ffc93c;
   width: min(100%, 74rem);
   margin-inline: auto;
   color: #fffaf1;
