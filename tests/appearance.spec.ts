@@ -174,7 +174,10 @@ test("age suggestions and appearance are editable without replacing a player’s
     .check();
   await savePreferences(page);
   await nav(page).getByRole("button", { name: "Badges" }).click();
-  await expect(page.getByText("Dino Valley badge")).toBeVisible();
+  const dinoReward = page
+    .getByRole("listitem")
+    .filter({ hasText: "Dino Valley" });
+  await expect(dinoReward).toContainText("Earned:");
   await page.screenshot({
     path: info.outputPath("adventure-badges.png"),
     fullPage: true,
@@ -193,7 +196,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     .getByRole("button", { name: /^Rosie/ })
     .click();
   await nav(page).getByRole("button", { name: "Badges" }).click();
-  await expect(page.getByText("Dino Valley badge")).toBeVisible();
+  await expect(dinoReward).toContainText("Earned:");
 });
 
 test("Guest defaults, themes and artwork work offline in the production shell", async ({
@@ -306,7 +309,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await expect(
     page.getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
-  await expect(page.getByText("Dino Valley sticker")).toBeVisible();
+  await expect(page.locator(".reward-stamp")).toContainText("New sticker");
   expect(violations).toEqual([]);
   await page.screenshot({
     path: info.outputPath("playful-finish.png"),

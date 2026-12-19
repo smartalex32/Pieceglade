@@ -472,7 +472,8 @@ export function stepTable(
       return {
         ...tableState(updated, !sealed),
         archived: undefined,
-        recordedFinish: false,
+        completions: undefined,
+        newFinish: undefined,
         historyApplied: result.kind === "applied",
       };
     },
@@ -594,12 +595,14 @@ function updateTable(
         candidate.checksum !== active.checksum
       )
         throw new Error("This puzzle is already finished.");
+      let newFinish: Completion | undefined;
       if (finish && finishes) {
         const existing = finishes.get(finish.attemptId);
         if (existing && !samePuzzle(existing, finish))
           throw new CompletionError();
         if (!existing) {
           finishes.set(finish.attemptId, finish);
+          if (finish.finishedAt !== null) newFinish = finish;
           store.put(
             { schema: schemaVersion, records: Object.fromEntries(finishes) },
             finishKey,
@@ -683,7 +686,8 @@ function updateTable(
           Boolean(finishes) && !finishes?.has(updated.current?.id ?? ""),
         ),
         archived,
-        recordedFinish: Boolean(finish),
+        completions: finish ? finishes : undefined,
+        newFinish,
         historyApplied: false,
       };
     },
