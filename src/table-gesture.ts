@@ -55,6 +55,7 @@ type Gesture = {
 export function bindTableGesture(
   table: HTMLElement,
   actions: {
+    changed?: () => void;
     available: () => boolean;
     hit: (target: Element, at: TablePoint) => Hit | undefined;
     destination: (target: Element) => boolean;
@@ -107,6 +108,7 @@ export function bindTableGesture(
     window.clearTimeout(current.timer);
     current.carry?.canvas.remove();
     current.carry?.restore();
+    actions.changed?.();
   }
 
   function cancelOnEscape(event: KeyboardEvent) {
@@ -145,6 +147,7 @@ export function bindTableGesture(
       hit,
       moved: false,
     };
+    actions.changed?.();
     const current = gesture;
     document.addEventListener("keydown", cancelOnEscape);
     table.setPointerCapture(event.pointerId);

@@ -1,3 +1,8 @@
+import {
+  bindHistoryControls,
+  historyControls,
+  type HistoryDirection,
+} from "./history-controls";
 import { snapStrengths } from "./attempt-layout";
 import { pictureCredit, type Artwork } from "./catalogue";
 import { paintBoard, paintPiece, pieceOutline } from "./cut-canvas";
@@ -84,6 +89,7 @@ export function seededTable(
       <section class="seeded-shelf" aria-label="Loose pieces">${shelfMarkup()}</section>
     </div>
     <div class="group-tools" role="group" aria-label="Piece controls">
+      ${historyControls}
       <button type="button" class="secondary work-toggle" aria-expanded="false" aria-controls="group-work-area">Work area</button>
       ${
         groups.turning
@@ -113,6 +119,10 @@ export function seededTable(
     root: HTMLElement,
     commit: (attempt: SeededAttempt, keyboard: boolean) => Promise<boolean>,
     mixUp: (event: MouseEvent) => void,
+    history: {
+      available: (direction: HistoryDirection) => boolean;
+      step: (direction: HistoryDirection) => Promise<SeededAttempt | undefined>;
+    },
   ) {
     const area = root.querySelector<HTMLElement>(".seeded-play-area")!;
     area.style.setProperty("--piece-width", String(pieceWidth / boardWidth));
@@ -250,6 +260,7 @@ export function seededTable(
         paintBoard(canvas, cut, image, boardPlaced);
         paintShelf();
         select(selection, false);
+        refreshHistory();
       })
       .catch(() => {
         if (board.isConnected) {
@@ -260,7 +271,8 @@ export function seededTable(
       });
 
     async function apply(
-      next: SeededAttempt | undefined,
+      next:
+        SeededAttempt | undefined | (() => Promise<SeededAttempt | undefined>),
       keyboard: boolean,
       options: {
         shelf?: boolean;
@@ -272,11 +284,19 @@ export function seededTable(
     ) {
       if (!next || pending) return;
       pending = true;
+      refreshHistory();
       const previouslyFocused = document.activeElement;
       snap.disabled = picker.disabled = true;
       let focused = options.focus ?? previouslyFocused;
+      const stepping = typeof next === "function";
+      const focusedPiece =
+        previouslyFocused instanceof HTMLButtonElement
+          ? previouslyFocused.dataset.piece
+          : undefined;
       try {
-        if (!(await commit(next, keyboard)) || !board.isConnected) return;
+        if (typeof next === "function") next = await next();
+        else if (!(await commit(next, keyboard))) return;
+        if (!next || !board.isConnected) return;
         const changedBoard = next.placed !== attempt.placed;
         attempt = next;
         groups.update(next);
@@ -309,6 +329,9 @@ export function seededTable(
             );
           }
         }
+        if (stepping && focusedPiece !== undefined)
+          focused =
+            shelf.querySelector(`[data-piece="${focusedPiece}"]`) ?? board;
         if (options.nextShelfFocus && keyboard)
           focused =
             [...shelf.querySelectorAll<HTMLButtonElement>("[data-piece]")].find(
@@ -331,6 +354,13 @@ export function seededTable(
       } finally {
         snap.disabled = picker.disabled = false;
         pending = false;
+        refreshHistory();
+        if (
+          stepping &&
+          document.activeElement === document.body &&
+          previouslyFocused instanceof HTMLElement
+        )
+          previouslyFocused.focus({ preventScroll: true });
       }
     }
 
@@ -453,6 +483,7 @@ export function seededTable(
     });
 
     const gesture = bindTableGesture(table, {
+      changed: () => refreshHistory(),
       available: () => ready && !pending,
       destination: (target) =>
         board.contains(target) || surface.contains(target),
@@ -508,6 +539,19 @@ export function seededTable(
         else if (target && surface.contains(target)) placeOnWork(piece, at);
       },
     });
+
+    const refreshHistory = bindHistoryControls(
+      table,
+      (direction) =>
+        ready && !pending && !gesture.active() && history.available(direction),
+      async (direction) => {
+        await apply(() => history.step(direction), true, {
+          shelf: true,
+          clear: true,
+          message: "",
+        });
+      },
+    );
 
     const turn = (steps: -1 | 1 | 2, keyboard: boolean) => {
       if (ready && !gesture.active() && selection !== undefined)

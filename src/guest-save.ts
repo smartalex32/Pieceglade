@@ -1,4 +1,10 @@
 import {
+  readAttemptHistory,
+  recordAttemptMove,
+  stepAttemptHistory,
+  type AttemptHistory,
+} from "./attempt-history";
+import {
   layoutPayload,
   validAttemptLayout,
   type AttemptLayout,
@@ -43,7 +49,16 @@ export type TableAttempt = TableCut & {
   layout?: AttemptLayout;
 };
 
-type Snapshot = TableAttempt & { checksum: string };
+type Snapshot = TableAttempt & { checksum: string; history?: AttemptHistory };
+type HistoryDirection = "undo" | "redo";
+
+function withoutHistory(snapshot: Snapshot): Snapshot;
+function withoutHistory(snapshot: Snapshot | null): Snapshot | null;
+function withoutHistory(snapshot: Snapshot | null): Snapshot | null {
+  if (!snapshot || !("history" in snapshot)) return snapshot;
+  const { history: _, ...board } = snapshot;
+  return board;
+}
 
 export function pieceCount(attempt: TableAttempt) {
   return findGrid(attempt.grid)!.count;
@@ -251,7 +266,7 @@ function epoch(value: unknown) {
 
 function savedAttempts(pairs: ArchivedPair[]): SavedAttempt[] {
   return pairs.map(({ current, touched, created }) => ({
-    attempt: current,
+    attempt: withoutHistory(current),
     touched: epoch(touched),
     created: epoch(created),
   }));
@@ -277,10 +292,10 @@ function archiveTable(pairs: ArchivedPair[], record: TableRecord | undefined) {
       ? record.previous
       : null;
   if (previous && previous.id !== current.id)
-    pairs.push({ current: previous, previous: null });
+    pairs.push({ current: withoutHistory(previous), previous: null });
   pairs.push({
-    current,
-    previous: previous?.id === current.id ? previous : null,
+    current: current === record?.current ? current : withoutHistory(current),
+    previous: previous?.id === current.id ? withoutHistory(previous) : null,
     touched: record?.touched,
     created: record?.created,
   });
@@ -336,19 +351,25 @@ export async function readOrWrite<T>(
   }
 }
 
-function tableState(value: unknown) {
+function tableState(value: unknown, allowHistory = true) {
   const record = decodeRecord(value);
-  const attempt = latestValid(record);
+  const active = latestValid(record);
+  const history =
+    allowHistory && active && active === record?.current
+      ? readAttemptHistory(active, active.history)
+      : null;
   return {
     revision: record?.revision ?? 0,
-    attempt,
+    attempt: withoutHistory(active),
+    undo: Boolean(history && history.cursor > 0),
+    redo: Boolean(history && history.cursor < history.moves.length),
     touched: epoch(record?.touched),
     created: epoch(record?.created),
     earlier:
-      record?.current === attempt && validSnapshot(record?.previous)
-        ? record.previous
+      record?.current === active && validSnapshot(record?.previous)
+        ? withoutHistory(record.previous)
         : null,
-    damaged: Boolean(record && record.current !== attempt),
+    damaged: Boolean(record && record.current !== active),
   };
 }
 
@@ -363,6 +384,8 @@ function readTable(value: unknown): LoadedTable {
     return {
       revision: undefined,
       attempt: null,
+      undo: false,
+      redo: false,
       earlier: null,
       touched: undefined,
       created: undefined,
@@ -384,16 +407,84 @@ export function writeTable(
   expectedRevision: number,
   next: TableAttempt | null,
   pinRevision?: number,
+  recover = false,
 ) {
-  return updateTable(player, expectedRevision, next, undefined, pinRevision);
+  return updateTable(
+    player,
+    expectedRevision,
+    next,
+    undefined,
+    pinRevision,
+    recover,
+  );
+}
+
+export function stepTable(
+  player: string | null,
+  expectedRevision: number,
+  id: string,
+  direction: HistoryDirection,
+) {
+  const key = tableKey(player);
+  return readOrWrite(
+    "readwrite",
+    [key, completionKey(player)],
+    ([value, journal], store) => {
+      const record = decodeRecord(value);
+      checkRevision(record, expectedRevision);
+      const active = latestValid(record);
+      if (!record || !active || active.id !== id) throw new TableConflict();
+      const sealed = decodeCompletions(journal).has(id);
+      const result =
+        active === record.current && !sealed
+          ? stepAttemptHistory(active, active.history, direction)
+          : ({ kind: "unavailable" } as const);
+
+      let updated = record;
+      if (result.kind === "applied") {
+        const current = {
+          ...result.attempt,
+          checksum: checksum(result.attempt),
+          history: result.history,
+        };
+        if (!validSnapshot(current))
+          throw new Error("Invalid puzzle snapshot.");
+        const previous =
+          validSnapshot(record.previous) && record.previous.id !== id
+            ? record.previous
+            : active;
+        updated = {
+          ...record,
+          revision: expectedRevision + 1,
+          touched: Date.now(),
+          current,
+          previous: withoutHistory(previous),
+        };
+      } else if (result.kind === "invalid") {
+        updated = {
+          ...record,
+          revision: expectedRevision + 1,
+          current: withoutHistory(active),
+        };
+      }
+      if (updated !== record) store.put(updated, key);
+      return {
+        ...tableState(updated, !sealed),
+        archived: undefined,
+        recordedFinish: false,
+        historyApplied: result.kind === "applied",
+      };
+    },
+  );
 }
 
 export function resumeTable(
   player: string | null,
   revision: number,
   id: string,
+  recover = false,
 ) {
-  return updateTable(player, revision, null, id);
+  return updateTable(player, revision, null, id, undefined, recover);
 }
 
 function updateTable(
@@ -402,11 +493,12 @@ function updateTable(
   next: TableAttempt | null,
   resumeId?: string,
   pinRevision?: number,
+  recover = false,
 ) {
   if (next && !validLayout(next)) throw new Error("Invalid puzzle layout.");
   const key = tableKey(player);
   const archive = archiveKey(player);
-  const historyKey = completionKey(player);
+  const finishKey = completionKey(player);
   const keys = pinRevision === undefined ? [key] : [key, pinKey];
   const incomingId = resumeId ?? next?.id;
   const switchesAttempt = (active: Snapshot | null) =>
@@ -438,46 +530,76 @@ function updateTable(
       const revision = expectedRevision + 1;
       const touched = Date.now();
       const active = latestValid(record);
-      if (
-        next &&
-        active?.id === next.id &&
-        (active.layout?.turning ?? false) !== (next.layout?.turning ?? false)
-      )
-        throw new Error("Turning is fixed for this attempt.");
+      const finishValue =
+        values[keys.length + Number(readsArchive(record, active))];
+      let finishes: ReturnType<typeof decodeCompletions> | undefined;
+      const finish = completionToWrite(active, next, resumeId, touched);
+      if (incomingId || finish) {
+        try {
+          finishes = decodeCompletions(finishValue);
+        } catch (error) {
+          // Ordinary saves can continue if the journal is unreadable.
+          if (!(error instanceof CompletionError) || recover || finish)
+            throw error;
+        }
+      }
       const candidate =
-        next && !resumeId ? { ...next, checksum: checksum(next) } : null;
+        next && !resumeId
+          ? withoutHistory({ ...next, checksum: checksum(next) })
+          : null;
       if (candidate && !validSnapshot(candidate))
         throw new Error("Invalid puzzle snapshot.");
-      const finish = completionToWrite(
-        record,
-        active,
-        candidate,
-        resumeId,
-        touched,
-      );
-      if (finish && candidate && active?.id === candidate.id) {
-        if (!completionFor(candidate, null))
-          throw new Error("This puzzle is already finished.");
+      if (
+        recover &&
+        (!validSnapshot(record?.previous) ||
+          record.previous.id !== incomingId ||
+          (candidate && record.previous.checksum !== candidate.checksum))
+      )
+        throw new TableConflict();
+      const existing = candidate && finishes?.get(candidate.id);
+      if (
+        existing &&
+        (active?.id !== candidate.id ||
+          !completionFor(candidate, null) ||
+          !matchesCompletion(existing, candidate))
+      )
+        throw new Error("This puzzle is already finished.");
+      if (
+        candidate &&
+        active?.id === candidate.id &&
+        !completionFor(active, null)
+      ) {
+        const result = recover
+          ? recordAttemptMove(candidate, active)
+          : recordAttemptMove(
+              active,
+              candidate,
+              active === record?.current ? active.history : undefined,
+            );
+        if (result.kind === "invalid") throw new Error("Invalid puzzle move.");
         if (
-          !matchesCompletion(finish, active) ||
-          !matchesCompletion(finish, candidate)
+          !recover &&
+          (result.kind === "recorded" || result.kind === "unchanged") &&
+          result.history
         )
-          throw new Error(
-            "The finish does not match this puzzle’s fixed rules.",
-          );
+          candidate.history = result.history;
       }
-      if (finish) {
-        const saved = decodeCompletions(
-          values[keys.length + Number(readsArchive(record, active))],
-        );
-        const existing = saved.get(finish.attemptId);
+      if (
+        candidate &&
+        active?.id === candidate.id &&
+        completionFor(active, null) &&
+        candidate.checksum !== active.checksum
+      )
+        throw new Error("This puzzle is already finished.");
+      if (finish && finishes) {
+        const existing = finishes.get(finish.attemptId);
         if (existing && !samePuzzle(existing, finish))
           throw new CompletionError();
         if (!existing) {
-          saved.set(finish.attemptId, finish);
+          finishes.set(finish.attemptId, finish);
           store.put(
-            { schema: schemaVersion, records: Object.fromEntries(saved) },
-            historyKey,
+            { schema: schemaVersion, records: Object.fromEntries(finishes) },
+            finishKey,
           );
         }
       }
@@ -494,7 +616,8 @@ function updateTable(
         )
           throw new ArchiveError();
         if (incomingId) archiveTable(pairs, record);
-        else if (legacy) pairs.push({ current: legacy, previous: null });
+        else if (legacy)
+          pairs.push({ current: withoutHistory(legacy), previous: null });
         const index = pairs.findIndex(
           ({ current }) => current.id === incomingId,
         );
@@ -502,6 +625,12 @@ function updateTable(
           if (index < 0) throw new TableConflict();
           const [pair] = pairs.splice(index, 1);
           updated = { ...updated, ...pair, touched };
+          if (
+            finishes?.has(pair.current.id) &&
+            !completionFor(pair.current, null)
+          )
+            throw new Error("This puzzle is already finished.");
+          if (recover) updated.current = withoutHistory(pair.current);
         } else if (next) {
           if (index >= 0) throw new TableConflict();
           updated = {
@@ -515,23 +644,25 @@ function updateTable(
           store.put({ schema: schemaVersion, pairs }, archive);
         archived = savedAttempts(pairs);
       } else if (resumeId) {
+        if (finishes?.has(resumeId) && active && !completionFor(active, null))
+          throw new Error("This puzzle is already finished.");
         updated = { ...record!, touched };
       } else if (next) {
-        let previous = active;
+        let previous = withoutHistory(active);
         if (legacy) {
           try {
             const pairs = decodeArchive(values[keys.length]);
             if (pairs.some(({ current }) => current.id === active?.id))
               throw new ArchiveError();
             if (!pairs.some(({ current }) => current.id === legacy.id)) {
-              pairs.push({ current: legacy, previous: null });
+              pairs.push({ current: withoutHistory(legacy), previous: null });
               store.put({ schema: schemaVersion, pairs }, archive);
             }
             archived = savedAttempts(pairs);
           } catch (error) {
             if (!(error instanceof ArchiveError)) throw error;
             // Keep the older board recoverable while the archive is unreadable.
-            previous = legacy;
+            previous = withoutHistory(legacy);
           }
         }
         updated = {
@@ -544,9 +675,13 @@ function updateTable(
       }
       store.put(updated, key);
       return {
-        ...tableState(updated),
+        ...tableState(
+          updated,
+          Boolean(finishes) && !finishes?.has(updated.current?.id ?? ""),
+        ),
         archived,
         recordedFinish: Boolean(finish),
+        historyApplied: false,
       };
     },
     ([value]) => {
@@ -554,8 +689,8 @@ function updateTable(
       checkRevision(record, expectedRevision);
       const active = latestValid(record);
       const related = readsArchive(record, active) ? [archive] : [];
-      if (completionToWrite(record, active, next, resumeId, null))
-        related.push(historyKey);
+      if (incomingId || completionToWrite(active, next, resumeId, null))
+        related.push(finishKey);
       return related;
     },
   );
@@ -563,7 +698,6 @@ function updateTable(
 
 // A finished board from before the journal schema has no known finish time.
 function completionToWrite(
-  record: TableRecord | undefined,
   active: Snapshot | null,
   next: TableAttempt | null,
   resumeId: string | undefined,
@@ -590,10 +724,15 @@ function playerTable(table: unknown, archive: unknown, history: unknown) {
       ...state,
       completions: completionHistory(new Map(), attempts),
       completionDamaged: true,
+      undo: false,
+      redo: false,
     };
   }
+  const sealed = state.attempt && records.has(state.attempt.id);
   return {
     ...state,
+    undo: !sealed && state.undo,
+    redo: !sealed && state.redo,
     completions: completionHistory(records, attempts),
     completionDamaged: false,
   };
