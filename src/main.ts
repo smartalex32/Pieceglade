@@ -1811,7 +1811,7 @@ function renderTable(workshopTrayPage = 0) {
   status.textContent = `${placed.size} of ${total} pieces placed`;
   if (current.engineVersion === seededEngineVersion) {
     const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
-      <h1 tabindex="-1">${artOf(current).title}</h1>
+      <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
       <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
     </header>`;
     const table = seededTable(
@@ -1875,7 +1875,7 @@ function renderTable(workshopTrayPage = 0) {
   }
   app.innerHTML = `<section class="table">
     <header class="table-header"><button type="button" class="secondary home">Home</button>
-      <h1 tabindex="-1">${artOf(currentAttempt).title}</h1>
+      <h1 id="table-title" tabindex="-1">${artOf(currentAttempt).title}</h1>
       <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div></div>
     </header>
     <div class="play-area">
