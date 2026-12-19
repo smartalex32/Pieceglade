@@ -1,4 +1,5 @@
 import dinoValley from "./dino-valley.svg?url";
+import { photoPuzzle } from "./photo-puzzles";
 import pictureLists from "./picture-lists";
 
 export type Artwork = {
@@ -84,7 +85,7 @@ const pictures = new Map(
 );
 
 export function findArtwork(id: string) {
-  return pictures.get(id);
+  return pictures.get(id) ?? photoPuzzle(id)?.artwork;
 }
 
 export function pictureImage(

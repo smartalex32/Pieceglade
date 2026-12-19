@@ -1,3 +1,6 @@
+import { pieceColours } from "./piece-colours";
+import { idealPhotoWidth } from "./photo-puzzles";
+import type { GridPreset } from "./puzzle-grids";
 import {
   cropFrame,
   drawTurned,
@@ -17,10 +20,20 @@ const animated =
 const tooLarge =
   "This photo is too large to open here. Resize a copy and try again.";
 
-export type PhotoRequest = { file: File } | { crop: Crop; turns: number };
+export type PhotoRequest =
+  | { file: File }
+  | { crop: Crop; turns: number }
+  | { master: Blob; grid: GridPreset; thumbnails: boolean };
+export type PhotoOutput = {
+  board: Blob;
+  colours: number[];
+  thumbnails?: [Blob, Blob];
+};
 export type PhotoResponse =
   | { width: number; height: number; preview: ImageBitmap; suggestion: Point }
   | { jpeg: Blob }
+  | { progress: number; stage: string }
+  | { output: PhotoOutput }
   | { error: string };
 
 function checkDimensions(width: number, height: number) {
@@ -229,6 +242,58 @@ worker.onmessage = async ({ data }: MessageEvent<PhotoRequest>) => {
         { width, height, suggestion, preview } satisfies PhotoResponse,
         [preview],
       );
+    } else if ("master" in data) {
+      const { grid, master } = data;
+      worker.postMessage({ progress: 20, stage: "Opening the master crop" });
+      const bitmap = await createImageBitmap(master);
+      try {
+        async function rendition(width: number, height: number) {
+          const { canvas, context } = artwork(width, height);
+          try {
+            context.drawImage(bitmap, 0, 0, width, height);
+            const encoded = await canvas.convertToBlob({
+              type: "image/webp",
+              quality: 0.85,
+            });
+            return encoded.type === "image/webp"
+              ? encoded
+              : await canvas.convertToBlob({
+                  type: "image/jpeg",
+                  quality: 0.85,
+                });
+          } finally {
+            canvas.width = canvas.height = 1;
+          }
+        }
+        worker.postMessage({
+          progress: 45,
+          stage: "Preparing the puzzle picture",
+        });
+        const width = Math.min(bitmap.width, idealPhotoWidth(grid));
+        const board = await rendition(width, (width * 3) / 4);
+        const sample = artwork(grid.columns * 3, grid.rows * 3);
+        sample.context.drawImage(
+          bitmap,
+          0,
+          0,
+          sample.canvas.width,
+          sample.canvas.height,
+        );
+        const pixels = sample.context.getImageData(
+          0,
+          0,
+          sample.canvas.width,
+          sample.canvas.height,
+        );
+        const colours = pieceColours(pixels.data, grid.columns, grid.count);
+        worker.postMessage({ progress: 75, stage: "Preparing thumbnails" });
+        const thumbnails: PhotoOutput["thumbnails"] = data.thumbnails
+          ? [await rendition(480, 360), await rendition(160, 120)]
+          : undefined;
+        worker.postMessage({ output: { board, colours, thumbnails } });
+      } finally {
+        bitmap.close();
+      }
     } else if (image) {
       const { crop, turns } = data;
       const units = Math.floor(Math.min(1008, crop.width / 4, crop.height / 3));
