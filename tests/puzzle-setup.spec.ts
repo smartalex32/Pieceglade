@@ -496,9 +496,7 @@ test("a seeded Playroom carry and tap share the same placement target", async ({
 
   await source.click();
   await page.mouse.click(wrong.x, wrong.y);
-  await expect(
-    page.getByText("That piece goes in a different space."),
-  ).toBeVisible();
+  await expect(page.locator(".group-feedback")).toBeEmpty();
   expect(await tableRecord(page)).toEqual(before);
   await source.press("Escape");
   await expect(source).toHaveAttribute("aria-pressed", "false");

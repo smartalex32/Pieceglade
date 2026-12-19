@@ -36,7 +36,7 @@ function puzzleDefinition(attempt: TableAttempt): PuzzleDefinition {
     attemptId: attempt.id,
     artwork: attempt.artwork,
     pieces: grid.count,
-    rules: { turning: false },
+    rules: { turning: attempt.layout?.turning ?? false },
   };
 }
 

@@ -1,3 +1,4 @@
+import { emptyLayout } from "./attempt-layout";
 import { showUpdateOnHome } from "./app-update";
 import { holdPlayLock, releasePlayLock } from "./update-lock";
 import { SaveUpdateError } from "./update-storage";
@@ -891,7 +892,7 @@ async function openPicture(
     await start(art, fromKeyboard, source, nextOrder(source));
     return;
   }
-  let cut: TableCut = fixedCut;
+  let cut: TableCut & { layout?: TableAttempt["layout"] } = fixedCut;
   if (entry !== "continue") {
     const last = source
       ? findGrid(source.grid)
@@ -901,7 +902,12 @@ async function openPicture(
     const suggested = gridPresets.find(
       (grid) => grid.count === activePlayer?.help?.pieces,
     );
-    const choice = await chooseCut(art, last ?? suggested ?? defaultGrid, last);
+    const choice = await chooseCut(
+      art,
+      last ?? suggested ?? defaultGrid,
+      last,
+      activePlayer?.help,
+    );
     if (!choice || !isCurrent()) return;
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
@@ -1209,7 +1215,7 @@ function releaseIdlePlayLock() {
 async function start(
   art: Artwork,
   fromKeyboard: boolean,
-  cut: TableCut,
+  cut: TableCut & { layout?: TableAttempt["layout"] },
   order: number[],
 ) {
   if (saving) return;
@@ -1224,7 +1230,7 @@ async function start(
     if (!saving) releaseIdlePlayLock();
     return;
   }
-  const next = {
+  const next: TableAttempt = {
     ...cut,
     id: newId(),
     artwork: art.id,
@@ -1232,6 +1238,8 @@ async function start(
     order,
     sound: defaultSound(),
   };
+  if (cut.layout)
+    next.layout = emptyLayout(cut.layout.turning, cut.layout.snap);
   const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
   const writable = revision !== undefined;
   const saved = (await saveCurrentBoard()) && (await persist(next));
@@ -1268,7 +1276,13 @@ function pieceImage(piece: number, id: string) {
 
 async function mixUp(event: MouseEvent) {
   if (saving || !currentAttempt) return;
-  const order = mixLooseOrder(currentAttempt.order, placed);
+  const unavailable = currentAttempt.layout
+    ? new Set([
+        ...placed,
+        ...currentAttempt.layout.groups.flatMap((group) => group.members),
+      ])
+    : placed;
+  const order = mixLooseOrder(currentAttempt.order, unavailable);
   if (!order) return;
   // Save the permutation with the same attempt and placement snapshot.
   const next = { ...currentAttempt, order, sound: attemptSound() };
@@ -1344,12 +1358,25 @@ function renderTable(justPlaced = false) {
     bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", welcome);
     bindTableAccessibility(grid.mode);
-    table.bind(app, attempt);
-    if (justPlaced)
-      app.querySelector(".placement-cue")!.textContent = voice().placed;
-    app
-      .querySelector<HTMLButtonElement>(".mix-up")
-      ?.addEventListener("click", mixUp);
+    table.bind(
+      app,
+      async (change, fromKeyboard) => {
+        if (saving || currentAttempt?.id !== current.id) return false;
+        const next = { ...change, sound: attemptSound() };
+        if (next.placed.length > placed.size) reportPlacement();
+        hasUnsavedChanges = !(await persist(next));
+        currentAttempt = next;
+        placed = new Set(change.placed);
+        status.textContent = `${placed.size} of ${total} pieces placed`;
+        app.querySelector(".table-player p")!.textContent = status.textContent;
+        const note = app.querySelector(".save-note");
+        if (note) note.textContent = saveMessage();
+        saveAnnouncements.textContent = notice;
+        if (placed.size === total) finish(fromKeyboard, true);
+        return true;
+      },
+      mixUp,
+    );
     return;
   }
   app.innerHTML = `<section class="table">
@@ -1401,12 +1428,7 @@ function renderTable(justPlaced = false) {
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
   if (saving || !currentAttempt) return;
-  const next =
-    currentAttempt.engineVersion === seededEngineVersion
-      ? piece === slot && !placed.has(piece)
-        ? new Set([...placed, piece])
-        : placed
-      : place(placed, piece, slot);
+  const next = place(placed, piece, slot);
   if (next === placed) return;
   reportPlacement();
   const attempt = {
@@ -1557,6 +1579,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
               grid: current.grid,
               artworkVersion: current.artworkVersion,
               seed: current.seed,
+              ...(current.layout ? { layout: current.layout } : {}),
             }
           : fixedCut;
       void start(art, event.detail === 0, cut, nextOrder(current));

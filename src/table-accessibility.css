@@ -19,7 +19,7 @@
 }
 
 .table[data-table-mode]
-  :is(.table-header, .table-player, .seeded-shelf-controls) {
+  :is(.table-header, .table-player, .seeded-shelf-controls, .group-tools) {
   gap: var(--table-control-gap);
 }
 
@@ -33,7 +33,15 @@
 }
 
 .table[data-table-mode]
-  :is(.home, .current-player, .mix-up, .table-control, .preferences-button) {
+  :is(
+    .home,
+    .current-player,
+    .mix-up,
+    .table-control,
+    .preferences-button,
+    .group-tools button,
+    .group-tools select
+  ) {
   min-inline-size: var(--table-target);
   min-block-size: var(--table-target);
   max-inline-size: 100%;
@@ -76,9 +84,11 @@
     .table-header,
     .play-area,
     .seeded-play-area,
+    .seeded-surfaces,
     .shelf,
     .seeded-shelf-pieces,
     .seeded-shelf-controls,
+    .group-tools,
     .table-tools,
     .playroom-listen
   ) {
@@ -89,6 +99,7 @@
   :is(
     .table-header,
     .seeded-play-area,
+    .seeded-surfaces,
     .play-area,
     .playroom-listen,
     .seeded-shelf-controls
