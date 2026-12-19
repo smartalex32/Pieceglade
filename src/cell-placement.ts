@@ -13,12 +13,13 @@ export function cellPlacementMarkup(
   rows: number,
   columns: number,
   turning: boolean,
+  launcherInRegion: boolean,
 ) {
   const options = (count: number) =>
     Array.from({ length: count }, (_, i) => `<option>${i + 1}</option>`).join(
       "",
     );
-  return `<section class="cell-placement-region" aria-label="Cell placement"><details class="cell-placement">
+  return `<section class="cell-placement-region" aria-label="Cell placement">${launcherInRegion ? scanLauncher : ""}<details class="cell-placement">
     <summary class="secondary">Explore and place by cell</summary>
     <form aria-label="Place by cell">
       <p class="cell-picture-description" hidden></p>
@@ -316,6 +317,7 @@ export function bindCellPlacement(
     if (form.parentElement !== dialog || dialog.open) return;
     scanSession++;
     details.append(form);
+    piecePicker.disabled = false;
     [rowPicker.value, columnPicker.value] = exploreCell;
     rowPicker.closest("label")!.hidden =
       columnPicker.closest("label")!.hidden =
@@ -422,6 +424,7 @@ export function bindCellPlacement(
     scanStage = "picker";
     // Share the cell controls while the modal makes the rest of the table inert.
     dialog.insertBefore(form, footer);
+    piecePicker.disabled = true;
     dialog.showModal();
     report();
     picker.regions();
