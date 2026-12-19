@@ -1,0 +1,421 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const nav = (page: Page) =>
+  page.getByRole("navigation", { name: "Main navigation" });
+const preferences = (page: Page) =>
+  page.getByRole("dialog", { name: "Player preferences" });
+
+async function chooseAppearance(
+  page: Page,
+  name: "Classic" | "Playful" | "Adventure",
+) {
+  await page.getByRole("dialog").getByText(name, { exact: true }).click();
+  await expect(
+    page.getByRole("radio", { name: new RegExp(`^${name}`) }),
+  ).toBeChecked();
+}
+
+async function savePreferences(page: Page) {
+  await preferences(page)
+    .getByRole("button", { name: "Save preferences" })
+    .click();
+  await expect(preferences(page)).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Player preferences" }),
+  ).toBeFocused();
+}
+
+async function place(page: Page, name: string, count: number) {
+  await page.getByRole("button", { name: `${name} piece` }).press("Enter");
+  await page.getByRole("button", { name: `${name} space` }).press("Enter");
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText(`${count} of 4 pieces placed`);
+}
+
+test("age suggestions and appearance are editable without replacing a player’s table", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await expect(nav(page).getByRole("button")).toHaveText([
+    "Home",
+    "Pictures",
+    "Make",
+    "Stickers",
+  ]);
+  await page.getByRole("button", { name: "Set up players" }).click();
+  await page.getByRole("button", { name: "Add a player" }).click();
+  const newPlayer = page.getByRole("dialog", { name: "New player" });
+  await expect(newPlayer.getByRole("radio", { name: "Skip" })).toBeChecked();
+  await newPlayer.getByRole("textbox", { name: "Name" }).fill("Rosie");
+  await newPlayer.getByText("5", { exact: true }).click();
+  await expect(newPlayer.getByText(/Suggested for age 5/)).toContainText(
+    "24 pieces",
+  );
+  await expect(
+    newPlayer.getByRole("checkbox", { name: "Show Nubbin" }),
+  ).toBeChecked();
+  await newPlayer
+    .getByRole("combobox", { name: "Snap" })
+    .selectOption("Precise");
+  await newPlayer.getByRole("combobox", { name: "Ghost" }).selectOption("Off");
+  await newPlayer.getByRole("checkbox", { name: "Show Nubbin" }).uncheck();
+  await newPlayer.getByRole("checkbox", { name: "Show stickers" }).uncheck();
+  await newPlayer.getByRole("heading").scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: info.outputPath("new-player.png"),
+  });
+  await newPlayer.getByRole("button", { name: "Create player" }).click();
+  await nav(page).getByRole("button", { name: "Pictures" }).click();
+  await expect(page.getByText("4 pieces · Offline starter")).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("playful-pictures.png"),
+    fullPage: true,
+  });
+  await nav(page).getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await expect(page.getByRole("img", { name: "Nubbin" })).toHaveCount(0);
+  await place(page, "Top left", 1);
+  await expect(page.getByText("Nice fit!")).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await preferences(page).getByText("8–12", { exact: true }).click();
+  await expect(
+    preferences(page).getByText(/Suggested for age 8–12/),
+  ).toContainText("Adventure");
+  await expect(
+    preferences(page).getByRole("radio", { name: /^Playful/ }),
+  ).toBeChecked();
+  await expect(
+    preferences(page).getByRole("combobox", { name: "Snap" }),
+  ).toHaveValue("Precise");
+  await chooseAppearance(page, "Classic");
+  await savePreferences(page);
+
+  await page.reload();
+  await expect(nav(page).getByRole("button")).toHaveText([
+    "Home",
+    "Library",
+    "Create",
+    "Profile",
+  ]);
+  const homeTitle = await page
+    .getByRole("heading", { name: "Your puzzles" })
+    .boundingBox();
+  const homePreview = await page
+    .getByRole("img", { name: "Dino Valley", exact: true })
+    .boundingBox();
+  expect(homeTitle!.y + homeTitle!.height).toBeLessThan(homePreview!.y);
+  await page.screenshot({
+    path: info.outputPath("classic-home.png"),
+    fullPage: true,
+  });
+  await nav(page).getByRole("button", { name: "Profile" }).click();
+  await expect(
+    page.getByText("1 of 4 pieces placed", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await expect(
+    preferences(page).getByRole("radio", { name: "8–12" }),
+  ).toBeChecked();
+  await expect(
+    preferences(page).getByRole("combobox", { name: "Snap" }),
+  ).toHaveValue("Precise");
+  await expect(
+    preferences(page).getByRole("combobox", { name: "Ghost" }),
+  ).toHaveValue("Off");
+  await expect(
+    preferences(page).getByRole("checkbox", { name: "Show rewards" }),
+  ).not.toBeChecked();
+  await preferences(page).getByRole("button", { name: "Cancel" }).click();
+
+  await nav(page).getByRole("button", { name: "Create" }).click();
+  await expect(
+    page.getByText(
+      "Making a puzzle from your photos is unavailable in this build.",
+    ),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Browse puzzles" }).click();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+  await page.getByRole("button", { name: "Continue Dino Valley" }).click();
+  await page.getByRole("button", { name: "Resume attempt 1" }).click();
+  await expect(
+    page.getByRole("button", { name: "Top left space" }),
+  ).toBeDisabled();
+  await page.screenshot({
+    path: info.outputPath("classic-table.png"),
+    fullPage: true,
+  });
+  await place(page, "Top right", 2);
+  await place(page, "Bottom left", 3);
+  await place(page, "Bottom right", 4);
+  await expect(
+    page.getByRole("heading", { name: "Dino Valley" }),
+  ).toBeVisible();
+  await expect(page.getByText("4 pieces · 2 × 2")).toBeVisible();
+  await expect(page.locator(".reward-stamp")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Save image" })).toHaveAttribute(
+    "download",
+    "dino-valley.svg",
+  );
+  await page.screenshot({
+    path: info.outputPath("classic-finish.png"),
+    fullPage: true,
+  });
+
+  await nav(page).getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await chooseAppearance(page, "Adventure");
+  await expect(
+    preferences(page).getByRole("checkbox", { name: "Show badges" }),
+  ).not.toBeChecked();
+  await preferences(page)
+    .getByRole("checkbox", { name: "Show badges" })
+    .check();
+  await savePreferences(page);
+  await nav(page).getByRole("button", { name: "Badges" }).click();
+  const dinoReward = page
+    .getByRole("listitem")
+    .filter({ hasText: "Dino Valley" });
+  await expect(dinoReward).toContainText("Earned:");
+  await page.screenshot({
+    path: info.outputPath("adventure-badges.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: /^Switch player/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Guest/ })
+    .click();
+  await expect(
+    nav(page).getByRole("button", { name: "Stickers" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /^Switch player/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Rosie/ })
+    .click();
+  await nav(page).getByRole("button", { name: "Badges" }).click();
+  await expect(dinoReward).toContainText("Earned:");
+});
+
+test("Guest defaults, themes and artwork work offline in the production shell", async ({
+  page,
+  context,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const violations: string[] = [];
+  await page.exposeFunction("recordViolation", (directive: string) =>
+    violations.push(directive),
+  );
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      void (
+        window as unknown as {
+          recordViolation: (directive: string) => Promise<void>;
+        }
+      ).recordViolation(event.violatedDirective);
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await expect(
+    preferences(page).getByRole("checkbox", { name: "Show Nubbin" }),
+  ).toBeChecked();
+  await expect(
+    preferences(page).getByRole("checkbox", { name: "Show stickers" }),
+  ).toBeChecked();
+  await chooseAppearance(page, "Classic");
+  await expect(
+    preferences(page).getByRole("checkbox", { name: "Show Nubbin" }),
+  ).not.toBeChecked();
+  await expect(
+    preferences(page).getByRole("checkbox", { name: "Show rewards" }),
+  ).not.toBeChecked();
+  await chooseAppearance(page, "Adventure");
+  await expect(
+    preferences(page).getByRole("checkbox", { name: "Show badges" }),
+  ).toBeChecked();
+  await savePreferences(page);
+  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(nav(page).getByRole("button")).toHaveText([
+    "Home",
+    "Explore",
+    "Create",
+    "Badges",
+  ]);
+
+  for (const [theme, family] of [
+    ["Classic", "Fraunces"],
+    ["Playful", "Fredoka"],
+  ] as const) {
+    await page.getByRole("button", { name: "Player preferences" }).click();
+    await chooseAppearance(page, theme);
+    await savePreferences(page);
+    expect(
+      await page.evaluate(
+        async (font) =>
+          (await document.fonts.load(`600 24px ${font}`)).some(
+            (face) => face.status === "loaded",
+          ),
+        family,
+      ),
+    ).toBe(true);
+  }
+  await nav(page).getByRole("button", { name: "Pictures" }).click();
+  const image = page.getByRole("img", { name: "Dino Valley" });
+  await expect
+    .poll(() =>
+      image.evaluate((node) => (node as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await expect(
+    nav(page).getByRole("button", { name: "Stickers" }),
+  ).toBeVisible();
+  await nav(page).getByRole("button", { name: "Home" }).click();
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await expect(
+    preferences(page).getByRole("button", { name: "Save preferences" }),
+  ).toBeVisible();
+  expect(
+    await preferences(page).evaluate(
+      (node) => node.scrollWidth <= node.clientWidth + 1,
+    ),
+  ).toBe(true);
+  await preferences(page).getByRole("button", { name: "Cancel" }).click();
+  await page.evaluate(() =>
+    document.documentElement.style.removeProperty("font-size"),
+  );
+  await page.getByRole("button", { name: "Just play" }).click();
+  await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
+  for (const [index, name] of [
+    "Top left",
+    "Top right",
+    "Bottom left",
+    "Bottom right",
+  ].entries()) {
+    await place(page, name, index + 1);
+  }
+  await expect(
+    page.getByRole("heading", { name: "You did it!" }),
+  ).toBeVisible();
+  await expect(page.locator(".reward-stamp")).toContainText("New sticker");
+  expect(violations).toEqual([]);
+  await page.screenshot({
+    path: info.outputPath("playful-finish.png"),
+    fullPage: true,
+  });
+});
+
+test("saving a look from a stale tab preserves another tab's help and reward edits", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Set up players" }).click();
+  await page.getByRole("button", { name: "Add a player" }).click();
+  const create = page.getByRole("dialog", { name: "New player" });
+  await create.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await create.getByText("5", { exact: true }).click();
+  await create.getByRole("button", { name: "Create player" }).click();
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await other.getByRole("button", { name: "Player preferences" }).click();
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await preferences(page).getByText("8–12", { exact: true }).click();
+  await preferences(page)
+    .getByRole("combobox", { name: "Snap" })
+    .selectOption("Precise");
+  await preferences(page)
+    .getByRole("checkbox", { name: "Show stickers" })
+    .uncheck();
+  await savePreferences(page);
+
+  await chooseAppearance(other, "Adventure");
+  await savePreferences(other);
+  await other.reload();
+  await expect(
+    nav(other).getByRole("button", { name: "Explore" }),
+  ).toBeVisible();
+  await other.getByRole("button", { name: "Player preferences" }).click();
+  await expect(
+    preferences(other).getByRole("radio", { name: "8–12" }),
+  ).toBeChecked();
+  await expect(
+    preferences(other).getByRole("combobox", { name: "Snap" }),
+  ).toHaveValue("Precise");
+  await expect(
+    preferences(other).getByRole("checkbox", { name: "Show badges" }),
+  ).not.toBeChecked();
+});
+
+test("the new player form fits a narrow screen at 200 percent text", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "Checks a 320 pixel viewport at 200% text.",
+  );
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await page.getByRole("button", { name: "Set up players" }).click();
+  await page.getByRole("button", { name: "Add a player" }).click();
+  const form = page.getByRole("dialog", { name: "New player" });
+  await form.getByText("5", { exact: true }).click();
+  expect(
+    await form.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
+  ).toBe(true);
+  await expect(form.getByRole("combobox", { name: "Snap" })).toBeVisible();
+  await expect(
+    form.getByRole("button", { name: "Create player" }),
+  ).toBeVisible();
+});
+
+test("keeping Guest inherits the latest look when age is skipped", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await place(page, "Top left", 1);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(
+    nav(other).getByRole("button", { name: "Pictures" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  await chooseAppearance(page, "Classic");
+  await savePreferences(page);
+
+  await other.getByRole("button", { name: "Keep Guest as a profile" }).click();
+  const keep = other.getByRole("dialog", { name: "Keep Guest as a profile" });
+  await expect(keep.getByRole("radio", { name: /^Classic/ })).toBeChecked();
+  await keep.getByText("5", { exact: true }).click();
+  await keep.getByText("Skip", { exact: true }).click();
+  await expect(keep.getByRole("radio", { name: /^Classic/ })).toBeChecked();
+  await keep.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await keep.getByRole("button", { name: "Keep Guest table" }).click();
+  await expect(
+    nav(other).getByRole("button", { name: "Library" }),
+  ).toBeVisible();
+  await other.getByRole("button", { name: "Continue puzzle" }).click();
+  await expect(
+    other.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+});

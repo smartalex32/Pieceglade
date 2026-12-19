@@ -1,0 +1,96 @@
+.offline-help {
+  margin-top: 16px;
+}
+
+.offline-help .offline-recovery {
+  padding: 12px 16px;
+  background: #fffdf8;
+  border: 1px solid #e8dbc2;
+  border-radius: 16px;
+}
+
+.offline-recovery h2,
+.offline-help-dialog h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.welcome .offline-help p {
+  max-width: none;
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.offline-help-trigger {
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  text-decoration: underline;
+}
+
+.offline-help-dialog {
+  width: min(90vw, 470px);
+  max-height: 90dvh;
+  color: var(--paper);
+  background: var(--ink);
+}
+
+.offline-help-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.offline-help-heading img {
+  flex: none;
+  border-radius: 10px;
+}
+
+.offline-help-heading h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.offline-help-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style-position: inside;
+}
+
+.offline-help-steps li {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #2d3553;
+}
+
+.welcome .offline-help-dialog p {
+  margin-bottom: 12px;
+}
+
+.offline-help-dialog .offline-status {
+  color: #b6e4d5;
+}
+
+.offline-help-dialog .secondary {
+  min-height: 44px;
+  display: block;
+  margin: 4px 0 0 auto;
+  border-color: var(--paper);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.offline-help-dialog button:focus-visible {
+  outline-color: var(--paper);
+}
