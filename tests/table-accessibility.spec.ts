@@ -520,7 +520,7 @@ test("place a real 24-piece puzzle using named cells and hear the outcomes", asy
   await column.selectOption(String(wrongColumn));
   await place.click();
   await expect(announcement).toHaveText(
-    `Row ${Math.floor(staged / 6) + 1}, column ${wrongColumn}. It doesn’t fit there. Back in the tray.`,
+    `It doesn’t fit at row ${Math.floor(staged / 6) + 1}, column ${wrongColumn}. Back in the tray.`,
   );
   await expect(pieceDetails).toContainText("In the tray");
   await capture("wrong-cell");
@@ -538,7 +538,7 @@ test("place a real 24-piece puzzle using named cells and hear the outcomes", asy
     );
     if (id === 1) {
       await expect(boardDetails).toContainText(
-        /Row 1, column 2: placed.*Left: Piece \d+, .*corner piece/,
+        /Row 1, column 2: placed.*Left: placed, [^.]+/,
       );
       await capture("placed-and-neighbours");
     }

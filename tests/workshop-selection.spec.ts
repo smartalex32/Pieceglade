@@ -738,11 +738,11 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
     .selectOption("0");
   const members = cells.getByRole("combobox", { name: "Pieces in group" });
   await expect(members.locator("option")).toHaveCount(3);
-  await expect(members).toHaveAccessibleDescription(
+  await expect(cells.locator("#cell-piece-details")).toContainText(
     /In Sandy bits.*Turned 90 degrees.*Group of 3.*Below: Piece/,
   );
   await members.selectOption("30");
-  await expect(members).toHaveAccessibleDescription(
+  await expect(cells.locator("#cell-piece-details")).toContainText(
     /In Sandy bits.*Group of 3/,
   );
   await capture(page, info, "voiceover-area-group", cells);

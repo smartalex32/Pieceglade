@@ -14,22 +14,22 @@ export function cellPlacementMarkup(
     Array.from({ length: count }, (_, i) => `<option>${i + 1}</option>`).join(
       "",
     );
-  return `<details class="cell-placement">
+  return `<section class="cell-placement-region" aria-label="Cell placement"><details class="cell-placement">
     <summary class="secondary">Explore and place by cell</summary>
     <form aria-label="Place by cell">
       <p class="cell-picture-description" hidden></p>
-      <label>Piece <select name="piece" aria-describedby="cell-piece-details" required><option value="">Choose a piece</option></select></label>
-      <label class="cell-group-members" hidden>Pieces in group <select name="member" aria-describedby="cell-piece-details"></select></label>
+      <label>Piece <select name="piece" required><option value="">Choose a piece</option></select></label>
+      <label class="cell-group-members" hidden>Pieces in group <select name="member"></select></label>
       <p id="cell-piece-details"></p>
       <label>Row <select name="row" required><option value="">Choose a row</option>${options(rows)}</select></label>
-      <label>Column <select name="column" aria-describedby="cell-board-details" required><option value="">Choose a column</option>${options(columns)}</select></label>
+      <label>Column <select name="column" required><option value="">Choose a column</option>${options(columns)}</select></label>
       <p id="cell-board-details"></p>
       ${turning ? '<button class="secondary cell-turn" type="button" aria-disabled="true">Turn piece right</button>' : ""}
       <button class="secondary" type="submit" aria-disabled="true">Place at this cell</button>
       <p class="cell-outcome"></p>
       <p class="visually-hidden cell-announcement" role="status"></p>
     </form>
-  </details>`;
+  </details></section>`;
 }
 
 export function bindCellPlacement(
@@ -72,8 +72,11 @@ export function bindCellPlacement(
   const name = (piece: number) => `Piece ${number.get(piece)}`;
   let colours: number[] | undefined;
 
+  const colourOf = (piece: number) =>
+    workshopOptions.Colour[colours?.[piece] ?? -1]?.label;
+
   function description(piece: number, includeSides = true) {
-    const colour = workshopOptions.Colour[colours?.[piece] ?? -1]?.label;
+    const colour = colourOf(piece);
     const flats = pieceEdges(cut, piece).flatMap((edge, side) =>
       edge === 0 ? [flatSides[(side + groups.rotation(piece)) % 4]] : [],
     );
@@ -85,7 +88,7 @@ export function bindCellPlacement(
   function neighbours(
     piece: number,
     members: ReadonlySet<number>,
-    rotation = 0,
+    rotation?: number,
   ) {
     const col = piece % columns;
     const row = Math.floor(piece / columns);
@@ -97,12 +100,14 @@ export function bindCellPlacement(
     ];
     return directions
       .map((direction, side) => {
-        const near = adjacent[(side + 4 - rotation) % 4];
+        const near = adjacent[(side + 4 - (rotation ?? 0)) % 4];
         const label =
           near === undefined
             ? "outside board"
             : members.has(near)
-              ? `${name(near)}, ${description(near)}`
+              ? rotation === undefined
+                ? ["placed", colourOf(near)].filter(Boolean).join(", ")
+                : `${name(near)}, ${description(near, false)}`
               : "empty";
         return `${direction}: ${label}.`;
       })
@@ -116,37 +121,68 @@ export function bindCellPlacement(
       ? undefined
       : Number(memberPicker.value || piecePicker.value);
 
-  let previousUnits: number[] = [];
+  let previousUnits = "";
   let previousMembers: readonly number[] = [];
 
   function updatePickers(refreshUnits: boolean) {
     const selected = chosenPiece();
     if (refreshUnits) {
-      const units = order.filter(
-        (piece) => (groups.group(piece)?.members[0] ?? piece) === piece,
-      );
-      if (
-        units.length !== previousUnits.length ||
-        units.some((id, index) => id !== previousUnits[index])
-      ) {
-        previousUnits = units;
+      const sections = new Map([
+        ["Tray", [] as number[]],
+        ["Table", [] as number[]],
+        ...groups
+          .areas()
+          .map((area): [string, number[]] => [`Area: ${area.name}`, []]),
+        ["Board", [] as number[]],
+      ]);
+      for (const piece of order) {
+        const group = groups.group(piece);
+        if (group && group.members[0] !== piece) continue;
+        const area = groups.areaOf(piece);
+        const location = placed().has(piece)
+          ? "Board"
+          : area
+            ? `Area: ${area.name}`
+            : groups.onShelf(piece)
+              ? "Tray"
+              : "Table";
+        sections.get(location)!.push(piece);
+      }
+      const signature = JSON.stringify([
+        !!colours,
+        [...sections].map(([location, ids]) => [
+          location,
+          ids.map((id) => [id, groups.group(id)?.members.length ?? 1]),
+        ]),
+      ]);
+      if (signature !== previousUnits) {
+        previousUnits = signature;
+        const options = [];
+        for (const [location, ids] of sections) {
+          if (!ids.length) continue;
+          const optgroup = document.createElement("optgroup");
+          optgroup.label = location;
+          for (const id of ids) {
+            const count = groups.group(id)?.members.length ?? 1;
+            optgroup.append(
+              new Option(
+                count > 1
+                  ? `Group of ${count}, starting with ${optionLabel(id)}`
+                  : optionLabel(id),
+                String(id),
+              ),
+            );
+          }
+          options.push(optgroup);
+        }
         piecePicker.replaceChildren(
           new Option("Choose a piece or group", ""),
-          ...units.map((id) => new Option("", String(id))),
+          ...options,
         );
         if (selected !== undefined)
           piecePicker.value = String(
             groups.group(selected)?.members[0] ?? selected,
           );
-      }
-      for (const option of Array.from(piecePicker.options).slice(1)) {
-        const id = Number(option.value);
-        const count = groups.group(id)?.members.length ?? 1;
-        const label =
-          count > 1
-            ? `Group of ${count}, starting with ${optionLabel(id)}`
-            : optionLabel(id);
-        if (option.text !== label) option.text = label;
       }
     }
     const members =
@@ -198,7 +234,7 @@ export function bindCellPlacement(
           : groups.onShelf(piece)
             ? "In the tray"
             : "On the table";
-      pieceText = `${name(piece)}, ${description(piece)}. ${location}.`;
+      pieceText = `${name(piece)} of ${cut.grid.count}, ${description(piece)}. ${location}.`;
       if (groups.turning)
         pieceText += ` Turned ${groups.rotation(piece) * 90} degrees.`;
       if (group && group.members.length > 1) {
@@ -234,11 +270,13 @@ export function bindCellPlacement(
     if (submit.getAttribute("aria-disabled") === "true") return;
     const piece = chosenPiece();
     const target = chosenCell();
-    if (piece !== undefined && target !== undefined)
+    if (piece !== undefined && target !== undefined) {
+      announcement.textContent = "";
       place(piece, target, (message) => {
         outcome.textContent = message;
         announcement.textContent = message;
       });
+    }
   });
   turnButton?.addEventListener("click", () => {
     const piece = chosenPiece();

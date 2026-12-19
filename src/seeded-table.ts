@@ -168,7 +168,8 @@ export function seededTable(
     return `<div class="shelf-viewport"><div class="seeded-shelf-pieces">
       ${(scatter ? attempt.order : shelf)
         .map((piece) =>
-          groups.onShelf(piece)
+          groups.onShelf(piece) &&
+          (groups.group(piece)?.members[0] ?? piece) === piece
             ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}" type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
             : '<span class="scatter-only" aria-hidden="true"></span>',
         )
@@ -197,7 +198,6 @@ export function seededTable(
     : "";
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${scatter ? " seeded-playroom" : ""}">
     ${header}
-    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning)}
     <div class="seeded-play-area">
       <div class="seeded-surfaces">
       <div class="seeded-board-frame" role="region" aria-label="Board">
@@ -222,6 +222,7 @@ export function seededTable(
       </div>
       <section class="seeded-shelf" aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
+    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning)}
     ${workshop ? workshopTools(turnButtons) : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
@@ -921,23 +922,21 @@ export function seededTable(
         }
 
         const reason = groups.rotation(piece)
-          ? "Turn it upright before placing."
+          ? `Turn it upright before placing at ${cell}.`
           : boardPlaced.has(target)
-            ? "That cell is occupied."
-            : "It doesn’t fit there.";
+            ? `The cell at ${cell} is occupied.`
+            : `It doesn’t fit at ${cell}.`;
         if (!groups.onShelf(piece)) {
           await apply(groups.sendToTray(new Set([piece])), true, {
             shelf: true,
             clear: true,
           });
           if (!groups.onShelf(piece)) {
-            announce(
-              `${position(target)}. ${reason} Couldn’t return it to the tray. Try again.`,
-            );
+            announce(`${reason} Couldn’t return it to the tray. Try again.`);
             return;
           }
         } else select(undefined, false);
-        announce(`${position(target)}. ${reason} Back in the tray.`);
+        announce(`${reason} Back in the tray.`);
       },
       async (piece) => {
         if (ready && !pending && !gesture.active() && !boardPlaced.has(piece)) {

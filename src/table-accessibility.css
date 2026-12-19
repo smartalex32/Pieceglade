@@ -400,8 +400,9 @@
   }
 }
 
-.cell-placement {
-  max-inline-size: min(100%, 74rem);
+.cell-placement-region {
+  inline-size: min(100%, 74rem);
+  margin-inline: auto;
 }
 
 .cell-placement summary {
@@ -442,6 +443,7 @@
 
 .cell-placement [aria-disabled="true"] {
   cursor: default;
+  opacity: 0.66;
 }
 
 .cell-placement p {
