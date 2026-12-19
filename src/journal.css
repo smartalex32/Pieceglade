@@ -375,16 +375,24 @@
 
 @media (max-width: 640px) {
   .appearance-shell:has(.journal) {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .appearance-shell:has(.journal) .appearance-page {
+    grid-row: 1;
+    overflow: auto;
   }
 
   .appearance-shell:has(.journal) .appearance-nav {
-    order: 1;
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    margin-block-start: auto;
+    grid-row: 2;
     padding-block-end: max(8px, env(safe-area-inset-bottom));
   }
+}
+
+.journal-viewer-activity {
+  display: block;
 }

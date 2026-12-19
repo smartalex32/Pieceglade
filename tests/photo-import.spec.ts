@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import type { Completion } from "../src/completions";
 import { placeSeeded, playSetup } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
@@ -930,7 +931,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await button(page, "Home").click();
 
   // The pre-feature update journal included photo assets and table snapshots.
-  await page.evaluate(async () => {
+  await page.evaluate(async (photo) => {
     const db = await new Promise<IDBDatabase>((resolve) => {
       const open = indexedDB.open("pieceglade");
       open.onsuccess = () => resolve(open.result);
@@ -950,6 +951,45 @@ test("shares only after consent and removes photo bytes across profiles and stal
             /^(photo-puzzles|table):/.test(row.key)
           )
             snapshot.push([row.key, row.value]);
+          if (
+            typeof row.key === "string" &&
+            row.key.startsWith("completions:")
+          ) {
+            const records = row.value.records as Record<string, Completion>;
+            const first = Object.values(records).find(
+              ({ artwork }) => artwork === photo,
+            );
+            if (first) {
+              const activity = (
+                activeMs: number,
+              ): NonNullable<Completion["activity"]> => ({
+                fullyTimed: true,
+                highestHelp: "Light",
+                sessions: [
+                  {
+                    startedAt: Date.UTC(2026, 0, 1),
+                    activeMs,
+                    days: { "2026-01-01": activeMs },
+                  },
+                ],
+              });
+              row.update({
+                ...row.value,
+                records: {
+                  ...records,
+                  [first.attemptId]: { ...first, activity: activity(60_000) },
+                  later: {
+                    ...first,
+                    attemptId: "later",
+                    artwork: "dino-valley-1",
+                    artworkVersion: "dino-valley-1",
+                    finishedAt: first.finishedAt! + 120_000,
+                    activity: activity(120_000),
+                  },
+                },
+              });
+            }
+          }
           row.continue();
         }
       };
@@ -957,13 +997,27 @@ test("shares only after consent and removes photo bytes across profiles and stal
       transaction.onabort = () => reject(transaction.error);
     });
     db.close();
-  });
+  }, stored.id);
   await page.reload();
   await expect(button(page, "Play permissions")).toBeVisible();
   const checkpoint = (await databaseRecords(page)).find(
     (row) => row && typeof row === "object" && "snapshot" in row,
   );
   expect(JSON.stringify(checkpoint)).not.toContain(stored.id);
+
+  const expectPictureRecordOnly = async () => {
+    await button(page, "Table").click();
+    const later = journal(page)
+      .getByRole("row")
+      .filter({ hasText: "Dino Valley" });
+    await expect(
+      later.getByRole("cell", { name: "Picture record", exact: true }),
+    ).toBeVisible();
+    await expect(later).not.toContainText("Comparable record");
+  };
+  await openJournal(page);
+  await expectPictureRecordOnly();
+  await button(page, "Stickers").click();
 
   await openPermissions();
   await page.getByLabel("Make photo puzzles").selectOption("off");
@@ -1118,6 +1172,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
     page.getByText(/Photo puzzle \(deleted\) · 4 pieces/),
   ).toBeVisible();
   await openJournal(page);
+  await journal(page).getByLabel("Photos only").check();
   await expect(journal(page).locator(".journal-text-finishes")).toContainText(
     "Photo puzzle (deleted) · 4 pieces",
   );
@@ -1125,6 +1180,8 @@ test("shares only after consent and removes photo bytes across profiles and stal
     journal(page).locator("img, [data-view], .save-picture"),
   ).toHaveCount(0);
   await shot("05-text-only-finish");
+  await journal(page).getByLabel("Photos only").uncheck();
+  await expectPictureRecordOnly();
   expect(
     await page.evaluate(async (id) => {
       for (const key of await caches.keys()) {

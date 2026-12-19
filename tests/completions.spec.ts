@@ -1229,6 +1229,41 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await journal.getByRole("button", { name: "Gallery", exact: true }).click();
   const cards = journal.locator(".journal-gallery > li");
   await expect(cards).toHaveCount(2);
+  if (["phone", "compact-touch"].includes(info.project.name)) {
+    for (const control of [
+      journal.getByLabel("Records only"),
+      journal.getByRole("button", { name: "Gallery", exact: true }),
+      cards.last().getByRole("button"),
+      journal.locator(".journal-text-finishes li").last(),
+    ]) {
+      await control.evaluate((node) =>
+        node.scrollIntoView({ block: "center" }),
+      );
+      await expect
+        .poll(
+          () =>
+            control.evaluate((node) => {
+              const { top, bottom, left, width } = node.getBoundingClientRect();
+              const nav = document
+                .querySelector(".appearance-nav")!
+                .getBoundingClientRect();
+              const y = (top + bottom) / 2;
+              return (
+                y >= 0 &&
+                y < nav.top &&
+                node.contains(document.elementFromPoint(left + width / 2, y))
+              );
+            }),
+          {
+            message: `Journal content can receive input above the navigation: ${control}`,
+          },
+        )
+        .toBe(true);
+    }
+    await journal
+      .getByRole("heading", { name: "Puzzle Journal" })
+      .scrollIntoViewIfNeeded();
+  }
   if (info.project.name === "phone") {
     expect(
       await journal
@@ -1267,6 +1302,15 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await expect(
     viewer.getByRole("link", { name: "Save image" }),
   ).toHaveAttribute("download", "dino-valley.svg");
+  await expect(
+    viewer.getByText("3 m · Light · Picture record · Comparable record", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  if (info.project.name === "tablet")
+    await page.screenshot({
+      path: info.outputPath("journal-ipad-artwork.png"),
+    });
   await viewer.getByRole("button", { name: "Hide details" }).click();
   await expect(viewer.getByRole("link", { name: "Save image" })).toBeHidden();
   await viewer
@@ -1276,6 +1320,9 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
     viewer.getByRole("img", { name: "Cosmic Cliffs" }),
   ).toBeVisible();
   await viewer.getByRole("button", { name: "Show details" }).click();
+  await expect(
+    viewer.getByText("2 m · Not fully timed · Light", { exact: true }),
+  ).toBeVisible();
   await expect(
     viewer.getByRole("option", { name: "4 pieces", exact: true }),
   ).toHaveCount(0);

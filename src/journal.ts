@@ -32,6 +32,14 @@ function finishDate({ finishedAt }: Completion) {
     : "Date unknown";
 }
 
+function finishTiming(finish: Completion) {
+  const active = activeMilliseconds(finish.activity);
+  const timing = active === undefined ? "" : activeTimeLabel(active);
+  return finish.activity?.fullyTimed === false
+    ? [timing, "Not fully timed"].filter(Boolean).join(" · ")
+    : timing;
+}
+
 function journalFinish(
   finish: Completion,
   history: readonly Completion[],
@@ -246,12 +254,10 @@ export function mountJournal(
         <tbody>${matching
           .map((row) => {
             const { finish, art } = row;
-            const active = activeMilliseconds(finish.activity);
-            const timing = active === undefined ? "" : activeTimeLabel(active);
             return `<tr><th scope="row">${title(row)}</th><td>${finishDate(finish)}</td><td>${countLabel(finish.pieces)}</td>
             ${
               art
-                ? `<td>${finish.activity?.fullyTimed === false ? [timing, "Not fully timed"].filter(Boolean).join(" · ") : timing || "—"}</td>
+                ? `<td>${finishTiming(finish) || "—"}</td>
             <td>${finish.activity?.sessions.length ?? "—"}</td><td>${finish.rules.turning ? "On" : "Off"}</td>
             <td>${finish.activity?.highestHelp ?? "—"}</td>${analytics ? `<td>${row.records || "—"}</td>` : ""}`
                 : `<td colspan="${analytics ? 5 : 4}"></td>`
@@ -354,7 +360,9 @@ export function mountJournal(
     const grids = permittedGrids(owner).filter(
       ({ count }) => count >= row.finish.pieces,
     );
-    const { finishes } = pictureAttempts(row);
+    const finishes = rows.filter(
+      (entry) => entry.art && entry.finish.artwork === art.id,
+    );
     viewer.innerHTML = `
       <header class="journal-viewer-controls">
         <form method="dialog"><button autofocus>Back to gallery</button></form>
@@ -369,11 +377,17 @@ export function mountJournal(
         </div>
         <section class="journal-viewer-details" ${detailsHidden ? "hidden" : ""}>
           <small>${row.category ?? ""}</small><h2>${row.title}</h2>${ringText(row)}
-          <ul>${[...finishes]
-            .reverse()
-            .map(
-              (finish) => `<li>${pieces(finish)} · ${finishDate(finish)}</li>`,
-            )
+          <ul>${finishes
+            .map((entry) => {
+              const activity = [
+                finishTiming(entry.finish),
+                entry.finish.activity?.highestHelp,
+                entry.records,
+              ]
+                .filter(Boolean)
+                .join(" · ");
+              return `<li>${summary(entry)}${activity ? `<small class="journal-viewer-activity">${activity}</small>` : ""}</li>`;
+            })
             .join("")}</ul>
           ${
             grids.length
