@@ -1,0 +1,214 @@
+.table-navigator:not([hidden]) {
+  position: fixed;
+  z-index: 9;
+  box-sizing: border-box;
+  display: grid;
+  gap: 0.75rem;
+  width: min(var(--navigator-width, 320px), calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  border: 1px solid #6b718b;
+  border-radius: 1rem;
+  background: #1d223a;
+  color: #fffaf1;
+  box-shadow: 0 8px 24px #15182955;
+}
+
+.table-navigator header,
+.navigator-modes,
+.navigator-strays:not([hidden]),
+.navigator-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.table-navigator header strong {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.table-navigator button {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 44px;
+  border: 1px solid #6b718b;
+  border-radius: 0.5rem;
+  background: #303752;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.studio-table .table-navigator button {
+  min-height: 56px;
+  min-width: 56px;
+}
+
+.table-navigator button[aria-pressed="true"] {
+  background: #fffaf1;
+  color: #1d223a;
+}
+
+.table-navigator button[aria-disabled="true"] {
+  border-style: dashed;
+  cursor: default;
+}
+
+.table-navigator :is(button, input):focus-visible {
+  outline: 3px solid #ffce57;
+  outline-offset: 3px;
+}
+
+.navigator-modes button {
+  flex: 1 0 max-content;
+  white-space: nowrap;
+  padding-inline: 0.25em;
+}
+
+.table-navigator .navigator-map {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border: none;
+  padding: 0;
+  background: #252b46;
+  cursor: grab;
+  touch-action: none;
+}
+
+.navigator-map canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.navigator-viewport {
+  position: absolute;
+  outline: 3px solid #ffce57;
+  box-shadow: 0 0 0 4px #171a2d;
+  pointer-events: none;
+}
+
+.navigator-size input {
+  min-width: 0;
+  flex: 1;
+  accent-color: #ffce57;
+}
+
+.navigator-strays p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.navigator-move {
+  cursor: move;
+  touch-action: none;
+}
+
+.table-navigator .navigator-height {
+  display: none;
+}
+
+@media (max-width: 600px) and (pointer: coarse), (max-width: 480px) {
+  .table-navigator:not([hidden]) {
+    inset: auto 0 0 !important;
+    width: 100%;
+    max-height: 60dvh;
+    border-radius: 1rem 1rem 0 0;
+    padding-block-end: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .table-navigator.navigator-tall {
+    max-height: 88dvh;
+  }
+
+  .table-navigator .navigator-height {
+    display: inline-block;
+  }
+
+  .table-navigator :is(.navigator-move, .navigator-size) {
+    display: none;
+  }
+
+  .table-navigator .navigator-map {
+    justify-self: center;
+  }
+}
+
+.navigator-restore:not([hidden]) {
+  position: fixed;
+  z-index: 9;
+  min-height: 44px;
+  padding-inline: 0.95em;
+  border: 1px solid #6b718b;
+  border-radius: 2rem;
+  background: #1d223a;
+  color: #fffaf1;
+  font: inherit;
+}
+
+.studio-table .navigator-restore:not([hidden]) {
+  min-height: 56px;
+}
+
+.navigator-restore:focus-visible {
+  outline: 3px solid #ffce57;
+  outline-offset: 3px;
+}
+
+:is(.table-navigator, .navigator-restore).navigator-obscured {
+  visibility: hidden;
+}
+
+.table-navigator {
+  container-type: inline-size;
+}
+
+.table-navigator header {
+  position: sticky;
+  z-index: 1;
+  top: -0.75rem;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  background: #1d223a;
+}
+
+@container (max-width: 12em) {
+  .table-navigator header strong {
+    display: none;
+  }
+}
+
+.navigator-map-hint {
+  margin: 0;
+  text-align: center;
+}
+
+@media (max-width: 600px) and (pointer: coarse), (max-width: 480px) {
+  .table-navigator .navigator-map {
+    width: min(100%, 18rem, 25dvh);
+  }
+
+  .table-navigator.navigator-tall .navigator-map {
+    width: min(100%, 22rem, 44dvh);
+  }
+
+  .navigator-height::after {
+    content: " Expand";
+  }
+
+  .navigator-height[aria-pressed="true"]::after {
+    content: " Shorten";
+  }
+
+  @container (max-width: 12em) {
+    .navigator-height::after {
+      content: none;
+    }
+  }
+}

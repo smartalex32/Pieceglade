@@ -365,6 +365,7 @@
 }
 .work-surface {
   display: block;
+  overflow: hidden;
   appearance: none;
   width: 100%;
   padding: 0;

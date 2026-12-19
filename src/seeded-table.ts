@@ -1,3 +1,15 @@
+import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
+import {
+  bindNavigator,
+  navigatorChip,
+  navigatorPanel,
+} from "./table-navigator";
+import {
+  navigatorWorkspace,
+  offScreen,
+  gatherWorkspace,
+  type NavigatorWorkspace,
+} from "./navigator-workspace";
 import {
   bindHistoryControls,
   historyControls,
@@ -59,6 +71,8 @@ export function seededTable(
     effectiveLiveHelp(owner(), mode, boardChoices(attempt));
   const playroom = mode === "Playroom";
   const studio = mode === "Studio";
+  const navigatorOpen =
+    mode === "Workshop" && !matchMedia("(max-width: 600px)").matches;
   const groups = createTableGroups(
     cut,
     initial,
@@ -125,7 +139,7 @@ export function seededTable(
     <div class="seeded-play-area">
       <div class="seeded-surfaces">
       <div class="seeded-board-frame">
-        ${studio ? '<div class="studio-picture-toggle"></div>' : ""}
+        ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}</div>`}
         <div class="board-viewport">
         <button type="button" class="seeded-board" disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas><span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
@@ -170,6 +184,7 @@ export function seededTable(
       ${save}
       ${pictureCredit(art)}
     </div>
+    ${playroom ? "" : navigatorPanel}
   </section>`;
 
   function bind(
@@ -203,6 +218,55 @@ export function seededTable(
     const filterButtons =
       shelf.querySelectorAll<HTMLButtonElement>("[data-filter]");
     let carried: ReadonlySet<number> | undefined;
+    let navigator: ReturnType<typeof bindNavigator> | undefined;
+    let workspace: NavigatorWorkspace[] = [];
+    const camera = () =>
+      view.fit
+        ? cameraRect(1, 0, 0)
+        : cameraRect(view.boardZoom / 100, view.x, view.y);
+    const navigatorSettings = () =>
+      navigatorState(view.navigator, navigatorOpen);
+
+    const sharedWorkspace = () => view.navigator?.mode === "Workspace";
+    const cameraOffset = (x: number, y: number, zoom: number) => {
+      const limit = sharedWorkspace()
+        ? (2.5 * zoom) / 100
+        : Math.max(1, Math.abs(view.x), Math.abs(view.y));
+      return {
+        x: Math.min(limit, Math.max(-limit, x)),
+        y: Math.min(limit, Math.max(-limit, y)),
+      };
+    };
+    function panNavigator(x: number, y: number) {
+      const rect = camera();
+      const boardZoom = view.fit ? 100 : view.boardZoom;
+      adjustView({
+        fit: false,
+        boardZoom,
+        ...cameraOffset(
+          (view.fit ? 0 : view.x) - x / rect.width,
+          (view.fit ? 0 : view.y) - y / rect.height,
+          boardZoom,
+        ),
+      });
+    }
+
+    function paintNavigator() {
+      if (!navigator) return;
+      const rect = camera();
+      navigator.setPieces(
+        boardPlaced,
+        navigatorSettings().open
+          ? workspace.flatMap(({ pieces }) =>
+              pieces.map((piece) => ({
+                ...piece,
+                outside: offScreen(piece, rect),
+              })),
+            )
+          : [],
+      );
+      navigator.paint();
+    }
     let lastTap: { at: TablePoint; time: number } | undefined;
     const boardPoint = (at: TablePoint) => {
       const box = canvas.getBoundingClientRect();
@@ -242,6 +306,9 @@ export function seededTable(
     function adjustView(next: Partial<StudioView>) {
       view = studioView({ ...view, ...next });
       paintView();
+      paintNavigator();
+      if (!panel.hidden && (sharedWorkspace() || next.navigator))
+        work.paint(selection);
     }
 
     const trayViewport = () =>
@@ -347,6 +414,7 @@ export function seededTable(
       cut,
       image,
       groups,
+      () => (sharedWorkspace() ? camera() : undefined),
     );
     let cursor = 0;
     let selection: number | undefined;
@@ -439,6 +507,8 @@ export function seededTable(
     }
 
     function reportGroups() {
+      if (!playroom) workspace = navigatorWorkspace(cut, groups);
+      paintNavigator();
       const { connected: count } = groupProgress(groups.staged());
       const progress = `${count} connected off the board`;
       if (connected.textContent !== progress) connected.textContent = progress;
@@ -464,7 +534,7 @@ export function seededTable(
       if (gesture.active()) return;
       reveal(panel.hidden === true);
       if (!panel.hidden && event.detail === 0) surface.focus();
-      if (studio) {
+      if (!playroom) {
         adjustView({ workOpen: !panel.hidden });
         saveView();
       }
@@ -481,6 +551,7 @@ export function seededTable(
       .then(() => {
         if (!board.isConnected) return;
         ready = true;
+        paintNavigator();
         board.disabled = false;
         repaintBoard();
         paintShelf();
@@ -505,6 +576,7 @@ export function seededTable(
         focus?: HTMLElement;
         nextShelfFocus?: boolean;
         message?: string;
+        gathered?: BoardRect;
       } = {},
     ) {
       if (!next || pending) return;
@@ -537,6 +609,7 @@ export function seededTable(
             ? activeAfterSave.dataset.piece
             : undefined;
         const changedBoard = next.placed !== attempt.placed;
+        if (next.layout !== attempt.layout) work.markGathered(options.gathered);
         attempt = next;
         groups.update(next);
         if (changedBoard) {
@@ -775,7 +848,7 @@ export function seededTable(
             groupProgress(groups.staged()).connected;
         if (panel.hidden) {
           reveal(true);
-          if (studio) adjustView({ workOpen: true });
+          if (!playroom) adjustView({ workOpen: true });
         }
         void apply(result.attempt, keyboard, {
           shelf: groups.onShelf(source),
@@ -791,8 +864,11 @@ export function seededTable(
     });
 
     function navigationArea(target: Element): NavigationArea | undefined {
+      if (navigator?.map.contains(target)) return "navigator";
+      if (navigator?.handle.contains(target)) return "navigator-move";
       if (studio && target.closest(".studio-tray-grip")) return "resize";
       if (board.contains(target)) return "board";
+      if (sharedWorkspace() && surface.contains(target)) return "work";
       if (
         studio &&
         shelfContent.contains(target) &&
@@ -807,6 +883,13 @@ export function seededTable(
       scale: number,
       at: TablePoint,
     ) {
+      if (surface === "navigator" || surface === "navigator-move") {
+        if (scale === 1) {
+          if (surface === "navigator") navigator?.move(delta);
+          else navigator?.movePanel(delta);
+        }
+        return;
+      }
       if (surface === "resize") {
         const direction = getComputedStyle(area).direction === "rtl" ? 1 : -1;
         adjustView({
@@ -821,7 +904,9 @@ export function seededTable(
         else trayViewport().scrollTop -= delta.y;
         return;
       }
-      const box = board.getBoundingClientRect();
+      const box = (
+        surface === "work" ? panel.querySelector("canvas")! : board
+      ).getBoundingClientRect();
       const zoom = view.fit ? 100 : view.boardZoom;
       const next = studioView({ boardZoom: zoom * scale }).boardZoom;
       const ratio = next / zoom;
@@ -830,14 +915,15 @@ export function seededTable(
       adjustView({
         fit: false,
         boardZoom: next,
-        x:
+        ...cameraOffset(
           x * ratio +
-          (delta.x + (at.x - box.left - box.width / 2) * (1 - ratio)) /
-            box.width,
-        y:
+            (delta.x + (at.x - box.left - box.width / 2) * (1 - ratio)) /
+              box.width,
           y * ratio +
-          (delta.y + (at.y - box.top - box.height / 2) * (1 - ratio)) /
-            box.height,
+            (delta.y + (at.y - box.top - box.height / 2) * (1 - ratio)) /
+              box.height,
+          next,
+        ),
       });
     }
 
@@ -857,7 +943,11 @@ export function seededTable(
             (studio && shelf.contains(target) && target.closest(".studio-zoom")
               ? "tray"
               : undefined);
-          if (!area || area === "resize" || !event.deltaY || event.shiftKey)
+          if (
+            (area !== "board" && area !== "tray" && area !== "work") ||
+            !event.deltaY ||
+            event.shiftKey
+          )
             return;
           if (
             area === "tray" &&
@@ -925,11 +1015,23 @@ export function seededTable(
       !playroom &&
       !target.closest("button, input, select, a") &&
       area.contains(target) &&
-      !target.closest(".seeded-shelf, .studio-controls");
+      !target.closest(".seeded-shelf, .studio-controls, .table-navigator");
     const gesture = bindTableGesture(table, {
       navigation: playroom
         ? undefined
-        : { area: navigationArea, move: navigate, edge, finish: saveView },
+        : {
+            area: navigationArea,
+            move: navigate,
+            edge,
+            start: (area) => {
+              if (area === "navigator") navigator?.start();
+            },
+            finish: () => {
+              navigator?.finish();
+              saveView();
+            },
+          },
+      proxyMoved: (proxy) => navigator?.avoid(proxy),
       changed: () => refreshHistory(),
       available: () => ready && !pending,
       destination: (target) =>
@@ -999,7 +1101,9 @@ export function seededTable(
       },
       tap(target, at, piece) {
         if (!ready || pending) return;
-        if (surface.contains(target)) {
+        if (navigator?.map.contains(target)) navigator.tap(at);
+        else if (navigator?.handle.contains(target)) navigator.nextCorner();
+        else if (surface.contains(target)) {
           if (selection !== undefined) placeOnWork(selection, at);
           else if (piece !== undefined) {
             select(piece);
@@ -1039,8 +1143,7 @@ export function seededTable(
           placeOnWork(selection, at);
         }
       },
-      drop(piece, at) {
-        const target = document.elementFromPoint(at.x, at.y);
+      drop(piece, at, target) {
         if (target && board.contains(target)) placeOnBoard(piece, at, true);
         else if (target && surface.contains(target)) placeOnWork(piece, at);
         else if (target && boardPlaced.has(piece) && openWorkspace(target))
@@ -1111,9 +1214,9 @@ export function seededTable(
       const reference = root.querySelector<HTMLElement>("#board-reference")!;
       const picture = root.querySelector<HTMLButtonElement>(".picture-peek")!;
       picture.setAttribute("data-studio-view", "");
-      root
-        .querySelector(".studio-picture-toggle")!
-        .append(root.querySelector(".history-controls")!, picture);
+      const tools = root.querySelector(".studio-picture-toggle")!;
+      tools.prepend(root.querySelector(".history-controls")!);
+      tools.append(picture);
       const header = document.createElement("div");
       header.className = "studio-picture-header";
       header.innerHTML =
@@ -1125,6 +1228,102 @@ export function seededTable(
       });
       reference.prepend(header);
       root.querySelector(".board-viewport")!.append(reference);
+    }
+    if (!playroom) {
+      navigator = bindNavigator(table, cut, image, {
+        state: navigatorSettings,
+        remembered: () => view.navigator !== undefined,
+        camera,
+        available: () => ready && !gesture.active(),
+        update(next) {
+          if (next.mode === "Workspace" && panel.hidden) reveal(true);
+          adjustView({
+            navigator: navigatorState({ ...navigatorSettings(), ...next }),
+            workOpen: !panel.hidden,
+          });
+        },
+        pan: panNavigator,
+        save: saveView,
+        find() {
+          if (pending) return;
+          const rect = camera();
+          const stray = workspace
+            .flatMap(({ pieces }) => pieces)
+            .find((piece) => offScreen(piece, rect));
+          if (!stray) return;
+          panNavigator(
+            stray.x - rect.x - rect.width / 2,
+            stray.y - rect.y - rect.height / 2,
+          );
+          reveal(true);
+          adjustView({
+            workOpen: true,
+            navigator: { ...navigatorSettings(), open: false },
+          });
+          select(stray.piece);
+          work.aim(stray.piece);
+          surface.scrollIntoView({ block: "nearest" });
+          void apply({ ...attempt, studio: view }, true, { focus: surface });
+        },
+        gather() {
+          if (pending) return;
+          const rect = camera();
+          const { moves, count, area, remaining } = gatherWorkspace(
+            cut,
+            workspace,
+            rect,
+          );
+          const next = groups.relocate(moves);
+          if (!next) {
+            feedback.textContent = "There is no room to gather these pieces.";
+            return;
+          }
+          reveal(true);
+          const needsRoom =
+            area &&
+            (area.x < rect.x ||
+              area.y < rect.y ||
+              area.x + area.width > rect.x + rect.width ||
+              area.y + area.height > rect.y + rect.height);
+          if (needsRoom) {
+            const boardZoom = Math.max(
+              75,
+              Math.min(
+                view.fit ? 100 : view.boardZoom,
+                (100 * boardWidth) / (area.width * 1.1),
+                (100 * boardHeight) / (area.height * 1.1),
+              ),
+            );
+            adjustView({
+              fit: false,
+              boardZoom,
+              ...cameraOffset(
+                ((0.5 - (area.x + area.width / 2) / boardWidth) * boardZoom) /
+                  100,
+                ((0.5 - (area.y + area.height / 2) / boardHeight) * boardZoom) /
+                  100,
+                boardZoom,
+              ),
+            });
+          }
+          adjustView({
+            workOpen: true,
+            navigator: { ...navigatorSettings(), open: false },
+          });
+          surface.scrollIntoView({ block: "nearest" });
+          void apply(next, true, {
+            clear: true,
+            focus: surface,
+            gathered: area,
+            message:
+              (count === 1
+                ? "1 stray gathered in the work area."
+                : `${count} strays gathered in the work area.`) +
+              (remaining ? ` ${remaining} could not fit.` : ""),
+          });
+        },
+      });
+      paintNavigator();
     }
     const toggleLock = () => {
       if (gesture.active()) return;
@@ -1148,14 +1347,22 @@ export function seededTable(
       )
         return;
       const key = event.key.toLowerCase();
-      if (key === "escape") {
+      if (
+        key === "escape" &&
+        navigator?.panel.contains(event.target as Element) &&
+        !gesture.active()
+      ) {
+        navigator.toggle();
+      } else if (key === "escape") {
         gesture.cancel();
         if (selection !== undefined) select(undefined);
       } else if (gesture.active()) return;
+      else if (key === "n" && navigator) navigator.toggle();
+      else if (navigator?.panel.contains(event.target as Element)) return;
       else if (key === "w") {
         reveal(true);
         surface.focus();
-        if (studio) {
+        if (!playroom) {
           adjustView({ workOpen: true });
           saveView();
         }
