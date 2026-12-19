@@ -137,8 +137,8 @@ export function mountRewardBook(
     : -1;
   let current =
     finishPage >= 0 ? finishPage : Math.min(lastPage, pages.length - 1);
-  const count = (page: (typeof pages)[number]) =>
-    `${page.slots.filter(({ id }) => rewards.has(id)).length} of ${page.slots.length} earned`;
+  const earnedCount = (page: (typeof pages)[number]) =>
+    page.slots.filter(({ id }) => rewards.has(id)).length;
   book.innerHTML = `
     <header class="reward-pager">
       <button type="button" aria-label="Previous page">‹</button>
@@ -148,7 +148,7 @@ export function mountRewardBook(
       </div>
       <button type="button" aria-label="Next page">›</button>
       <label class="reward-jump">Go to page
-        <select>${pages.map((page, index) => `<option value="${index}">${page.title} · ${count(page)}</option>`).join("")}</select>
+        <select>${pages.map((page, index) => `<option value="${index}">${page.title} · ${earnedCount(page)}/${page.slots.length}</option>`).join("")}</select>
       </label>
     </header>
     <div class="reward-page-status visually-hidden" role="status"></div>
@@ -166,7 +166,7 @@ export function mountRewardBook(
   function renderPage(announce: boolean) {
     rememberPage(current);
     const page = pages[current];
-    const progress = `${count(page)} · Page ${current + 1} of ${pages.length}`;
+    const progress = `${earnedCount(page)} of ${page.slots.length} earned · Page ${current + 1} of ${pages.length}`;
     title.textContent = page.title;
     details.textContent = progress;
     jump.value = String(current);

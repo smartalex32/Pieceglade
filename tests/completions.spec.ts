@@ -209,9 +209,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await expect(dinoCard(page)).toContainText(
     new Date(first.finishedAt!).toLocaleDateString(),
   );
-  await page
-    .getByLabel("Go to page")
-    .selectOption({ label: "Space · 0 of 5 earned" });
+  await page.getByLabel("Go to page").selectOption({ label: "Space · 0/5" });
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
   });
@@ -639,6 +637,8 @@ test("retry saves each placement as a separate undo step", async ({ page }) => {
 test("reward books show the highest ring and its first qualifying finish across appearances", async ({
   page,
 }, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
@@ -701,13 +701,16 @@ test("reward books show the highest ring and its first qualifying finish across 
   await nav(page, "Stickers").click();
   await expect(page.getByText(/^2 earned · \d+ remaining/)).toBeVisible();
   const jump = page.getByLabel("Go to page");
-  await jump.selectOption({ label: "Unavailable pictures · 1 of 1 earned" });
+  await jump.selectOption({ label: "Unavailable pictures · 1/1" });
   const retired = page
     .locator(".reward-card")
     .filter({ hasText: "Unavailable picture" });
   await expect(retired).toContainText("Date unknown");
   await expect(retired).toContainText("Silver ring");
   await expect(retired.getByRole("img")).toHaveCount(0);
+  await page.locator(".reward-pager").screenshot({
+    path: info.outputPath("reward-picker-unavailable.png"),
+  });
   await page.screenshot({
     path: info.outputPath("unavailable-pictures.png"),
     fullPage: true,
@@ -717,7 +720,7 @@ test("reward books show the highest ring and its first qualifying finish across 
   });
   await expect(page.getByRole("heading", { name: "Badges" })).toBeVisible();
   await expect(retired).toContainText("Silver ring");
-  await jump.selectOption({ label: "Dinosaurs · 1 of 5 earned" });
+  await jump.selectOption({ label: "Dinosaurs · 1/5" });
   await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
   await page.screenshot({
     path: info.outputPath("badge-book.png"),
@@ -735,6 +738,11 @@ test("reward books show the highest ring and its first qualifying finish across 
     path: info.outputPath("badge-book-200.png"),
     fullPage: true,
   });
+  await jump.selectOption({ label: "Unavailable pictures · 1/1" });
+  await page.locator(".reward-pager").screenshot({
+    path: info.outputPath("reward-picker-unavailable-200.png"),
+  });
+  await jump.selectOption({ label: "Dinosaurs · 1/5" });
   await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
   });
@@ -802,9 +810,7 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
   test.slow();
   await page.goto("/");
   await nav(page, "Stickers").click();
-  await page
-    .getByLabel("Go to page")
-    .selectOption({ label: "Space · 0 of 5 earned" });
+  await page.getByLabel("Go to page").selectOption({ label: "Space · 0/5" });
   await home(page).click();
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
@@ -903,7 +909,7 @@ test("sticker sheets page in place and fit iPad mini landscape", async ({
     "Space. 0 of 5 earned · Page 2 of 12.",
   );
   await jump.focus();
-  await jump.selectOption({ label: "Photography · 0 of 5 earned" });
+  await jump.selectOption({ label: "Photography · 0/5" });
   await expect(jump).toBeFocused();
   await expect(next).toBeDisabled();
   await next.press("Enter");

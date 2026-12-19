@@ -374,7 +374,7 @@
 }
 
 .reward-jump select {
-  width: min(100%, 14rem);
+  width: min(100%, 18rem);
   padding-inline: 8px;
   font: inherit;
 }
@@ -413,6 +413,7 @@
 }
 
 .illustrated-rewards .reward-book {
+  container-type: inline-size;
   max-width: 596px;
   margin-inline: auto;
 }
@@ -481,9 +482,9 @@
   font-size: 0.875rem;
 }
 
-@media (min-width: 52rem) {
+@container (min-width: 36rem) {
   .illustrated-rewards .reward-pager {
-    grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 15rem);
+    grid-template-columns: 44px minmax(0, 1fr) 44px 18rem;
   }
 
   .illustrated-rewards .reward-jump {
