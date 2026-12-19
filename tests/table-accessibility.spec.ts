@@ -130,7 +130,14 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     path: info.outputPath("switch-control-playroom-200.png"),
     scale: "css",
   });
-  await scan.getByRole("button", { name: "Cancel" }).press("Enter");
+  const cancelScan = scan.getByRole("button", { name: "Cancel" });
+  await cancelScan.scrollIntoViewIfNeeded();
+  await expect(cancelScan).toBeInViewport();
+  await page.screenshot({
+    path: info.outputPath("switch-control-playroom-200-cancel.png"),
+    scale: "css",
+  });
+  await cancelScan.press("Enter");
   await expect(scanLauncher).toBeFocused();
   const explore = page.getByText("Explore and place by cell", { exact: true });
   await explore.click();

@@ -1009,3 +1009,50 @@ test("scan a large tray, sort and place through explicit cell confirmation", asy
   await pick("Cancel");
   await expect(launcher).toBeFocused();
 });
+
+test("scan files an unselected group without replacing an unrelated selection", async ({
+  page,
+}) => {
+  await start(page, true, true);
+  const scan = page.getByRole("dialog", { name: "Scan pieces" });
+  const launch = () => button(page, "Scan pieces").press("Enter");
+  const pick = (name: string | RegExp) =>
+    scan
+      .getByRole("button", { name, exact: typeof name === "string" })
+      .press("Enter");
+
+  await launch();
+  await pick(/^Tray \(/);
+  await pick(/^Corner pieces/);
+  await pick(/^Piece 750,/);
+  await pick("Add to selection");
+  await pick("Cancel");
+  await expect(selected(page)).toHaveText("1 selected");
+
+  await launch();
+  await pick(/^Table \(/);
+  await pick(/^All pieces/);
+  await pick(/^Group of 3, starting with Piece 1,/);
+  await pick("To area… (3 pieces)");
+  const area = page.getByRole("dialog", { name: "Into area" });
+  await area.getByLabel("Name", { exact: true }).fill("Grouped pieces");
+  await area.getByRole("button", { name: "File selection" }).press("Enter");
+  await expect(area).toBeHidden();
+  const savedArea = async () =>
+    ((await table(page)) as { current: { layout: AttemptLayout } }).current
+      .layout.areas?.[0];
+  await expect
+    .poll(savedArea)
+    .toMatchObject({ name: "Grouped pieces", anchors: [0] });
+  await expect(selected(page)).toHaveText("1 selected");
+
+  await launch();
+  await pick(/^Tray \(/);
+  await pick(/^Corner pieces/);
+  await pick(/^Piece 750,/);
+  await pick("To area…");
+  await area.getByRole("combobox", { name: "Destination" }).selectOption("0");
+  await area.getByRole("button", { name: "File selection" }).press("Enter");
+  await expect.poll(savedArea).toMatchObject({ anchors: [0, 749] });
+  await expect(selected(page)).toHaveText("1 selected");
+});
