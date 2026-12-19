@@ -558,6 +558,198 @@ test("Studio reference and More fit the table and preserve focus", async ({
   await capture("05-landscape-200-percent.png", true);
 });
 
+test("fitted Studio confirms committed saves briefly without moving the table", async ({
+  page,
+}, info) => {
+  await page.clock.install();
+  const touch = await startMini108(page, info);
+  test.skip(!touch, "The fitted toolbar requires a coarse pointer");
+  const control = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const titleNote = page.locator(".studio-save-confirmation");
+  const footerNote = page.locator(".table-status .save-note");
+  const live = page.getByRole("status", { name: "Guest save status" });
+  const status = page.locator(".table-status");
+  const capture = (name: string) =>
+    page.screenshot({
+      path: info.outputPath(`studio-save-${name}.png`),
+      scale: "css",
+    });
+  const boxes = () =>
+    Promise.all([
+      page.getByRole("heading", { name: "Dino Valley" }).boundingBox(),
+      board(page).boundingBox(),
+      page.getByRole("region", { name: "Loose pieces" }).boundingBox(),
+      status.boundingBox(),
+      control("Fit board").boundingBox(),
+    ]);
+  const confirm = async () => {
+    await expect(titleNote).toHaveText("Guest table saved.");
+    await expect(titleNote).toBeVisible();
+    await expect(live).toHaveText("Guest table saved.");
+    await expect(footerNote).toBeHidden();
+  };
+
+  await confirm();
+  await control("Close reference picture").click();
+  await page.evaluate(() => document.fonts.ready);
+  const initial = await boxes();
+  await capture("landscape-success");
+  await page.clock.fastForward(3100);
+  await expect(titleNote).toBeEmpty();
+  expect(await boxes()).toEqual(initial);
+
+  const piece = Number(
+    await page
+      .locator(".seeded-shelf [data-piece]")
+      .first()
+      .getAttribute("data-piece"),
+  );
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    // Keep the guest write queued behind a real IndexedDB transaction.
+    const transaction = database.transaction("guest", "readwrite");
+    const store = transaction.objectStore("guest");
+    let held = true;
+    document.addEventListener(
+      "release-studio-write",
+      () => {
+        held = false;
+      },
+      { once: true },
+    );
+    transaction.oncomplete = () => database.close();
+    const keepOpen = () => {
+      if (held) store.get("table").onsuccess = keepOpen;
+    };
+    keepOpen();
+  });
+  try {
+    await placeSeeded(page, piece, 12, 9);
+    await expect(live).toHaveText("Saving Guest table…");
+    expect(await boxes()).toEqual(initial);
+    await page.clock.fastForward(3100);
+    await expect(titleNote).toBeEmpty();
+  } finally {
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("release-studio-write")),
+    );
+  }
+  await confirm();
+  expect((await tableRecord(page)).current.placed).toContain(piece);
+
+  await page.clock.fastForward(2000);
+  await control("Undo").click();
+  await confirm();
+  expect((await tableRecord(page)).current.placed).toEqual([]);
+  await page.clock.fastForward(1100);
+  await confirm();
+  await page.clock.fastForward(2000);
+  await expect(titleNote).toBeEmpty();
+
+  await control("Redo").click();
+  await confirm();
+  expect((await tableRecord(page)).current.placed).toContain(piece);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    let fail = true;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "table" && fail) {
+        fail = false;
+        throw new DOMException(
+          "Test storage write failure",
+          "QuotaExceededError",
+        );
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await control("Undo").click();
+  await expect(titleNote).toBeEmpty();
+  await expect(footerNote).toBeVisible();
+  await expect(live).toContainText("Couldn’t save the history change.");
+  expect((await tableRecord(page)).current.placed).toContain(piece);
+  await page.clock.fastForward(3100);
+  await expect(footerNote).toHaveText(
+    "Couldn’t save the history change. Your saved table is still available.",
+  );
+  await expect(footerNote).toBeInViewport({ ratio: 1 });
+  expect(
+    await footerNote.evaluate((note) => note.scrollHeight <= note.clientHeight),
+  ).toBe(true);
+  await capture("landscape-error");
+  expect(await boxes()).toEqual(initial);
+  await expect(control("Undo")).toBeInViewport({ ratio: 1 });
+  await control("More").click();
+  await control("Reference picture").click();
+  expect(await boxes()).toEqual(initial);
+  await control("Undo").click();
+  await confirm();
+  await expect(control("More")).toHaveAttribute("aria-expanded", "true");
+  await expect(control("Reference picture")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  expect(await boxes()).toEqual(initial);
+  await capture("landscape-retry-with-overlays");
+  await control("Close reference picture").click();
+  await control("Player preferences").click();
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await preferences
+    .getByRole("checkbox", { name: "Mirror table controls" })
+    .check();
+  await preferences.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.locator(".studio-table")).toHaveAttribute(
+    "data-table-mirrored",
+    "",
+  );
+  await control("Close More").click();
+  await control("Redo").click();
+  await confirm();
+  await expect(titleNote).toHaveCSS("text-align", "right");
+  await capture("landscape-mirrored");
+
+  await control("Home").click();
+  await control("Continue Guest table").click();
+  await expect(board(page)).toBeEnabled();
+  await expect(titleNote).toBeEmpty();
+  await expect(footerNote).toBeHidden();
+  await capture("landscape-resume");
+});
+
+test("Studio keeps footer save feedback outside the fitted toolbar", async ({
+  page,
+}, info) => {
+  test.skip(
+    !["tablet", "tablet-portrait", "phone", "desktop"].includes(
+      info.project.name,
+    ),
+  );
+  if (info.project.name === "tablet") {
+    await page.setViewportSize({ width: 1133, height: 654 });
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        document.documentElement.style.fontSize = "200%";
+      });
+    });
+  }
+  await startDino108(page);
+  await expect(page.locator(".studio-save-confirmation")).toBeHidden();
+  await expect(page.locator(".studio-table .save-note")).toHaveText(
+    "Guest table saved.",
+  );
+  await expect(page.locator(".studio-table .save-note")).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("studio-save-reflow.png"),
+    fullPage: true,
+    scale: "css",
+  });
+});
+
 test("Studio board zoom stops at the current viewport Fit", async ({
   page,
 }, info) => {

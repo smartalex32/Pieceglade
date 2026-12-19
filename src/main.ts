@@ -367,19 +367,64 @@ function boardPoint(event: MouseEvent, offset = 0) {
   );
 }
 
+let studioSave:
+  { attemptId: string; timeout: number; announced?: string } | undefined;
+
+function clearStudioSave() {
+  if (!studioSave) return;
+  window.clearTimeout(studioSave.timeout);
+  const titleNote = app.querySelector(".studio-save-confirmation");
+  if (titleNote) titleNote.textContent = "";
+  if (saveAnnouncements.textContent === studioSave.announced)
+    saveAnnouncements.textContent = "";
+  studioSave = undefined;
+}
+
+function syncStudioSave() {
+  if (!studioSave || studioSave.attemptId !== currentAttempt?.id || notice)
+    return;
+  const titleNote = app.querySelector(".studio-save-confirmation");
+  if (!titleNote || getComputedStyle(titleNote).display === "none") return;
+  const message = savedCopy();
+  if (titleNote.textContent !== message) titleNote.textContent = message;
+  if (!studioSave.announced) {
+    studioSave.announced = message;
+    saveAnnouncements.textContent = message;
+  }
+}
+
+function announceSaveNotice() {
+  const message = notice || studioSave?.announced || "";
+  if (saveAnnouncements.textContent !== message)
+    saveAnnouncements.textContent = message;
+}
+
 function saveStatus() {
-  if (saveAnnouncements.textContent !== notice)
-    saveAnnouncements.textContent = notice;
-  return `<p class="save-note" ${notice ? "data-save-warning" : ""}>${saveMessage()}</p>`;
+  announceSaveNotice();
+  return `<p class="save-note" ${notice ? 'data-save-warning tabindex="0"' : "data-save-idle"}>${saveMessage()}</p>`;
+}
+
+function syncSaveStatus() {
+  const note = app.querySelector(".save-note");
+  if (note) {
+    note.textContent = saveMessage();
+    note.toggleAttribute("data-save-idle", !notice);
+    note.toggleAttribute("data-save-warning", !!notice);
+    if (notice) note.setAttribute("tabindex", "0");
+    else note.removeAttribute("tabindex");
+  }
+  announceSaveNotice();
+  syncStudioSave();
+}
+
+function savedCopy() {
+  return activePlayer || look().appearance !== "playful"
+    ? voice().saved
+    : "Guest table saved.";
 }
 
 function saveMessage() {
-  return (
-    notice ||
-    (currentAttempt && !hasUnsavedChanges
-      ? `${activePlayer || look().appearance !== "playful" ? voice().saved : "Guest table saved."}`
-      : "")
-  );
+  return notice || (currentAttempt && !hasUnsavedChanges ? savedCopy() : "");
 }
 
 let tableActivity: ReturnType<typeof bindTableActivity> | undefined;
@@ -418,9 +463,8 @@ async function saveActivity(end = false): Promise<boolean> {
       } else {
         notice = "Couldn’t save active play. Try again.";
       }
-      const note = app.querySelector(".save-note");
-      if (note) note.textContent = notice;
-      saveAnnouncements.textContent = notice;
+      clearStudioSave();
+      syncSaveStatus();
       return false;
     })
     .finally(() => {
@@ -494,7 +538,10 @@ async function persist(
   const saveNote =
     openDialog?.querySelector(".dialog-pending") ??
     app.querySelector(".save-note");
-  if (saveNote) saveNote.textContent = pendingMessage;
+  if (saveNote) {
+    saveNote.removeAttribute("data-save-idle");
+    saveNote.textContent = pendingMessage;
+  }
   saveAnnouncements.textContent = pendingMessage;
   try {
     const saved = history
@@ -550,8 +597,22 @@ async function persist(
         : "";
     hasUnsavedChanges = false;
     needsClear = false;
+    if (
+      !resumeId &&
+      !notice &&
+      saved.attempt &&
+      boardMode(saved.attempt) === "Studio" &&
+      !isFinished(saved.attempt)
+    ) {
+      clearStudioSave();
+      studioSave = {
+        attemptId: saved.attempt.id,
+        timeout: window.setTimeout(clearStudioSave, 3000),
+      };
+    } else if (notice) clearStudioSave();
     return history && !saved.historyApplied ? false : saved;
   } catch (error) {
+    clearStudioSave();
     if (error instanceof TableConflict) {
       revision = undefined;
       notice = `The ${tableLabel()} changed in another tab. Reload to reopen the saved table.`;
@@ -603,6 +664,7 @@ function openDestination(next: Destination) {
 let closePhotoImport: (() => void) | undefined;
 
 function shell(content: string, active: Destination | null) {
+  clearStudioSave();
   if (active !== null && !hasUnsavedChanges) releasePlayLock();
   closePhotoImport?.();
   closePhotoImport = undefined;
@@ -1148,7 +1210,11 @@ async function openSavedBoard(entry: SavedAttempt, fromKeyboard: boolean) {
 
 function showPictureError(message: string) {
   const feedback = app.querySelector(".picture-feedback, .save-note");
-  if (feedback) feedback.textContent = message;
+  clearStudioSave();
+  if (feedback) {
+    feedback.removeAttribute("data-save-idle");
+    feedback.textContent = message;
+  }
   const saveNote = app.querySelector(".save-note");
   if (saveNote && saveNote !== feedback) saveNote.textContent = saveMessage();
   saveAnnouncements.textContent = message;
@@ -1726,8 +1792,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
     sound.setAttribute("aria-pressed", String(next.sound));
     unlockTableSound();
     hasUnsavedChanges = !(await persist(next));
-    app.querySelector(".save-note")!.textContent = saveMessage();
-    saveAnnouncements.textContent = notice;
+    syncSaveStatus();
     refreshTableHistory?.();
     if (focused && document.activeElement === document.body)
       sound.focus({ preventScroll: true });
@@ -1769,9 +1834,7 @@ async function playHistory(direction: HistoryDirection, id: string) {
   if (!canStepHistory(direction) || currentAttempt?.id !== id) return;
   historyAnnouncements.textContent = "";
   const applied = await persist(null, undefined, undefined, { id, direction });
-  const note = app.querySelector(".save-note");
-  if (note) note.textContent = saveMessage();
-  saveAnnouncements.textContent = notice;
+  syncSaveStatus();
   if (!applied || !currentAttempt) return;
   placed = new Set(currentAttempt.placed);
   selected = undefined;
@@ -1790,6 +1853,7 @@ function renderTable(workshopTrayPage = 0) {
   refreshOpenHelp = undefined;
   refreshTableHistory = undefined;
   const current = currentAttempt!;
+  if (studioSave && studioSave.attemptId !== current.id) clearStudioSave();
   if (tableActivity?.id !== current.id) {
     stopTableActivity();
     savedActivity = current.activity;
@@ -1802,9 +1866,7 @@ function renderTable(workshopTrayPage = 0) {
       async () => {
         if (!hasUnsavedChanges) return saveActivity();
         const saved = await saveCurrentBoard();
-        const note = app.querySelector(".save-note");
-        if (note) note.textContent = saveMessage();
-        saveAnnouncements.textContent = notice;
+        syncSaveStatus();
         refreshTableHistory?.();
         return Boolean(saved);
       },
@@ -1816,8 +1878,10 @@ function renderTable(workshopTrayPage = 0) {
   const total = grid.count;
   status.textContent = `${placed.size} of ${total} pieces placed`;
   if (current.engineVersion === seededEngineVersion) {
+    const mode = boardMode(current);
+    const title = `<h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>`;
     const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
-      <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
+      ${mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : title}
       <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
     </header>`;
     const table = seededTable(
@@ -1835,7 +1899,8 @@ function renderTable(workshopTrayPage = 0) {
     bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", leaveTable);
     activity.mount();
-    bindTableAccessibility(boardMode(current));
+    bindTableAccessibility(mode);
+    syncStudioSave();
     const { refreshHelp, refreshHistory } = table.bind(
       app,
       async (change, fromKeyboard, cell) => {
@@ -1855,9 +1920,7 @@ function renderTable(workshopTrayPage = 0) {
         const progress = `${placed.size} of ${total} pieces placed`;
         if (!cell) status.textContent = progress;
         app.querySelector(".table-progress")!.textContent = progress;
-        const note = app.querySelector(".save-note");
-        if (note) note.textContent = saveMessage();
-        saveAnnouncements.textContent = notice;
+        syncSaveStatus();
         if (placedMore) reportPlacement(!hasUnsavedChanges, cell);
         if (placed.size === total) {
           finish(fromKeyboard, saved ? saved.newFinish : undefined);
@@ -2118,6 +2181,7 @@ function lift(event: PointerEvent) {
 }
 
 function finish(fromKeyboard: boolean, newFinish?: Completion) {
+  clearStudioSave();
   if (!hasUnsavedChanges) stopTableActivity();
   clearGesture();
   const style = voice();
@@ -2256,6 +2320,7 @@ function bindPlayerButton() {
 function applyTable(
   loaded: Awaited<ReturnType<typeof loadActiveTable>>["state"],
 ) {
+  clearStudioSave();
   stopTableActivity();
   currentAttempt = loaded.attempt;
   touched = loaded.touched;
@@ -2359,9 +2424,7 @@ async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
     return;
   }
   const saved = await persist(currentAttempt, pinRevision);
-  saveAnnouncements.textContent = notice;
-  const saveNote = app.querySelector(".save-note");
-  if (saveNote) saveNote.textContent = saveMessage();
+  syncSaveStatus();
   if (saved) return;
   if (revision === undefined && !keepingGuest) {
     if (
