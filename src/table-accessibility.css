@@ -249,24 +249,7 @@
 
 @media (orientation: portrait) and (max-width: 699px) {
   .seeded-playroom[data-table-mode] .seeded-play-area {
-    --board-size: min(100cqw, max(160px, calc((100svh - 496px) * 4 / 3)));
-  }
-
-  /* Phones have no spare line: the cue floats over the board's lower edge. */
-  .seeded-playroom[data-table-mode] .seeded-board-frame > .placement-cue {
-    position: absolute;
-    inset-block-start: calc(var(--board-size) * 0.75 - 2.5em);
-    inset-inline: 8px;
-    margin: 0;
-    pointer-events: none;
-  }
-
-  .seeded-playroom[data-table-mode]
-    .seeded-board-frame
-    > .placement-cue:not(:empty) {
-    padding: 4px 8px;
-    border-radius: 1rem;
-    background: #fffaf1;
+    --board-size: min(100cqw, max(160px, calc((100svh - 440px) * 4 / 3)));
   }
 }
 
@@ -306,29 +289,11 @@
       );
     }
 
-    /* No spare row on short phones: Peek, Hint and More sit one row lower. */
+    /* Peek, Hint and More start below the shelf controls row under the board. */
     .seeded-playroom[data-table-mode]:not([data-table-scaled])
       .seeded-play-area:not(:has(#group-work-area:not([hidden])))
       .playroom-bar {
-      position: absolute;
-      inset-block-start: calc(
-        var(--board-size) * 0.75 + var(--table-target) + 24px
-      );
-      inset-inline-start: 0;
-      margin: 0;
-    }
-
-    .seeded-playroom[data-table-mode]:not([data-table-scaled])
-      .seeded-play-area:not(:has(#group-work-area:not([hidden])))
-      .seeded-board-frame {
-      position: static;
-    }
-
-    .seeded-playroom[data-table-mode] .seeded-board-frame > .placement-cue {
-      position: absolute;
-      inset-block-start: calc(
-        var(--board-size) * 0.75 + var(--table-target) * 2 + 36px
-      );
+      margin-block-start: calc(var(--table-target) + 24px);
     }
 
     .seeded-playroom[data-table-mode]:not([data-table-scaled])

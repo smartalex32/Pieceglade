@@ -231,7 +231,7 @@ export function seededTable(
       <section class="seeded-shelf" aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
-    ${playroom ? `<p class="group-feedback visually-hidden" role="status"></p><div id="table-more" class="table-more" ${moreOpen ? "" : "hidden"}>` : ""}
+    ${playroom ? `<div class="playroom-status"><p class="group-feedback visually-hidden" role="status"></p><p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" ${moreOpen ? "" : "hidden"}>` : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
       <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
@@ -239,7 +239,7 @@ export function seededTable(
       ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
 
       ${playroom || workshop ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
-      <p class="connected-count" role="status"></p>
+      ${playroom ? "" : '<p class="connected-count" role="status"></p>'}
       ${workshop || playroom ? "" : '<p class="group-feedback" role="status"></p>'}
     </div>
     <div class="work-details" hidden>
@@ -249,7 +249,7 @@ export function seededTable(
     <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
       <p>${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${playroom ? "" : liveHelpMarkup(art, attempt)}
-      ${save}
+      ${playroom ? "" : save}
       ${pictureCredit(art)}
     </div>
     ${playroom ? "</div>" : navigatorPanel}
@@ -302,8 +302,14 @@ export function seededTable(
       view.fit
         ? cameraRect(1, 0, 0)
         : cameraRect(view.boardZoom / 100, view.x, view.y);
+    // Touch tablets start with a compact card over the board's lower corner, clear of the tray.
     const navigatorSettings = () =>
-      navigatorState(view.navigator, navigatorOpen);
+      navigatorState(
+        matchMedia("(pointer: coarse)").matches
+          ? { width: 240, x: 0, y: 1, ...view.navigator }
+          : view.navigator,
+        navigatorOpen,
+      );
 
     const sharedWorkspace = () => view.navigator?.mode === "Workspace";
     const cameraOffset = (x: number, y: number, zoom: number) => {

@@ -128,7 +128,7 @@
   gap: 12px;
 }
 .seeded-playroom .seeded-play-area {
-  --board-size: min(100cqw, max(200px, calc((100svh - 464px) * 4 / 3)));
+  --board-size: min(100cqw, max(200px, calc((100svh - 380px) * 4 / 3)));
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(12px, 3vw, 32px);
 }
@@ -163,7 +163,7 @@
   .seeded-playroom .seeded-play-area {
     --board-size: min(
       calc(100cqw - 290px),
-      max(180px, calc((100svh - 206px) * 4 / 3))
+      max(180px, calc((100svh - 122px) * 4 / 3))
     );
     grid-template-columns: minmax(0, var(--board-size)) minmax(0, 1fr);
   }
@@ -396,17 +396,23 @@
   box-shadow: 0 4px 16px #40332240;
   pointer-events: none;
 }
-/* Playroom reserves the cue line under the board so a placement never shifts the table. */
-.seeded-board-frame > .placement-cue,
-.seeded-board-frame > .placement-cue:empty {
-  position: static;
-  inline-size: auto;
-  min-block-size: 1.5em;
+.seeded-board-frame > .placement-cue {
   margin-block-start: 8px;
   text-align: center;
 }
+/* Tablets reserve the cue line under the board so a placement never shifts the table. */
+@media (min-width: 700px) and (min-height: 600px) {
+  .seeded-board-frame > .placement-cue,
+  .seeded-board-frame > .placement-cue:empty {
+    position: static;
+    inline-size: auto;
+    min-block-size: 1.5em;
+  }
+}
 .table-more {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 24px;
 }
 .table-more[hidden] {

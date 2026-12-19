@@ -24,10 +24,18 @@ export async function placeSeeded(
 
 /** Playroom keeps grown-up tools behind More; open it when it is collapsed. */
 export async function showMore(page: Page) {
+  await expect(
+    page.getByRole("button", { name: "Puzzle board", exact: true }),
+  ).toBeEnabled();
   const more = page.getByRole("button", { name: "More", exact: true });
   if (
     (await more.count()) &&
     (await more.getAttribute("aria-expanded")) !== "true"
-  )
+  ) {
+    const scroll = await page.evaluate(() => window.scrollY);
     await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    // Opening More reveals the tools; keep the table where the test left it.
+    await page.evaluate((y) => window.scrollTo(0, y), scroll);
+  }
 }
