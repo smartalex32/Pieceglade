@@ -1,0 +1,105 @@
+import { snapStrengths } from "./attempt-layout";
+import { savePlayPermissions, type Profile } from "./guest-save";
+import { gridPresets } from "./puzzle-grids";
+import type { PlayPermissions } from "./play-rules";
+
+export function editPlayPermissions(
+  player: Profile,
+  pinRevision: number,
+  onSaved: (player: Profile) => void,
+) {
+  const initial = player.permissions ?? {};
+  const startingChoices = {
+    ...initial,
+    allowTurning: initial.allowTurning === false ? false : undefined,
+    allowTimer: initial.allowTimer === false ? false : undefined,
+    requireGhost: initial.requireGhost === true ? true : undefined,
+  };
+  const dialog = document.createElement("dialog");
+  dialog.className = "player-dialog";
+  dialog.setAttribute("aria-labelledby", "permissions-title");
+  dialog.innerHTML = `<h2 id="permissions-title">Play permissions</h2>
+    <p class="permissions-player"></p>
+    <form class="player-form">
+      <fieldset class="play-profile-options">
+        <legend>Rules and required help</legend>
+        <label>Maximum pieces <select name="maxPieces">
+          <option value="">All sizes</option>
+          ${gridPresets.map(({ count }) => `<option>${count}</option>`).join("")}
+        </select></label>
+        <label><input type="checkbox" name="allowTurning"> Allow turning on new puzzles</label>
+        <label><input type="checkbox" name="allowTimer"> Allow timer display</label>
+        <label>Minimum snap <select name="minimumSnap">
+          <option value="">Player choice</option>
+          ${snapStrengths.map((snap) => `<option>${snap}</option>`).join("")}
+        </select></label>
+        <label><input type="checkbox" name="requireGhost"> Keep at least a Faint ghost</label>
+        <label>Hints <select name="hints">
+          <option value="">Player choice</option><option value="required">Keep on</option><option value="off">Keep off</option>
+        </select></label>
+      </fieldset>
+      <p>Open puzzles keep their size and turning. Required help applies to open puzzles too.</p>
+      <p class="player-feedback" role="status"></p>
+      <div class="player-actions">
+        <button type="button" class="secondary cancel-permissions">Cancel</button>
+        <button type="submit" class="primary">Save permissions</button>
+      </div>
+    </form>`;
+  dialog.querySelector(".permissions-player")!.textContent = player.name;
+  const form = dialog.querySelector("form")!;
+  const field = (name: string) =>
+    form.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  field("maxPieces").value = initial.maxPieces?.toString() ?? "";
+  field("minimumSnap").value = initial.minimumSnap ?? "";
+  field("hints").value = initial.hints ?? "";
+  field("allowTurning").checked = initial.allowTurning !== false;
+  field("allowTimer").checked = initial.allowTimer !== false;
+  field("requireGhost").checked = initial.requireGhost === true;
+  const controls = form.querySelectorAll<
+    HTMLInputElement | HTMLSelectElement | HTMLButtonElement
+  >("input, select, button");
+  let pending = false;
+  dialog
+    .querySelector(".cancel-permissions")!
+    .addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.addEventListener("cancel", (event) => {
+    if (pending) event.preventDefault();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (pending) return;
+    const edited: PlayPermissions = {
+      maxPieces: Number(field("maxPieces").value) || undefined,
+      minimumSnap: (field("minimumSnap").value ||
+        undefined) as PlayPermissions["minimumSnap"],
+      hints: (field("hints").value || undefined) as PlayPermissions["hints"],
+      allowTurning: field("allowTurning").checked ? undefined : false,
+      allowTimer: field("allowTimer").checked ? undefined : false,
+      requireGhost: field("requireGhost").checked ? true : undefined,
+    };
+    pending = true;
+    controls.forEach((control) => {
+      control.disabled = true;
+    });
+    try {
+      const saved = await savePlayPermissions(
+        player.id,
+        startingChoices,
+        edited,
+        pinRevision,
+      );
+      dialog.close();
+      onSaved(saved);
+    } catch (error) {
+      dialog.querySelector(".player-feedback")!.textContent =
+        error instanceof Error ? error.message : "Could not save permissions.";
+      pending = false;
+      controls.forEach((control) => {
+        control.disabled = false;
+      });
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+}

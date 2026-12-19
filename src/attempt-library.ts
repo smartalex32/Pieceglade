@@ -78,14 +78,18 @@ export function paintPreviews(root: HTMLElement, attempts: SavedAttempt[]) {
   }
 }
 
-export function attemptCards(rows: SavedAttempt[], all: SavedAttempt[]) {
+export function attemptCards(
+  rows: SavedAttempt[],
+  all: SavedAttempt[],
+  exception: (attempt: TableAttempt) => string = () => "",
+) {
   return `<ul class="attempt-cards">${rows
     .map(({ attempt }) => {
       const art = findArtwork(attempt.artwork)!;
       const index = all.findIndex((entry) => entry.attempt.id === attempt.id);
       return `<li><button type="button" data-resume-index="${index}">
       ${boardPreview(attempt, index, true)}
-      <span><strong>${art.title}</strong><small>${progressText(attempt)}</small>
+      <span><strong>${art.title}</strong><small>${progressText(attempt)} ${exception(attempt)}</small>
       <progress aria-hidden="true" value="${attempt.placed.length}" max="${pieceCount(attempt)}"></progress>
       <span class="attempt-action">${isFinished(attempt) ? "View" : "Resume"}</span></span>
     </button>${pictureCredit(art)}</li>`;
@@ -96,6 +100,7 @@ export function attemptCards(rows: SavedAttempt[], all: SavedAttempt[]) {
 export function attemptHistory(
   art: NonNullable<ReturnType<typeof findArtwork>>,
   rows: SavedAttempt[],
+  exception: (attempt: TableAttempt) => string = () => "",
 ) {
   return `<dialog class="attempt-history" aria-labelledby="attempt-history-title">
     <div class="attempt-history-layout">
@@ -112,7 +117,7 @@ export function attemptHistory(
             const grid = findGrid(attempt.grid)!;
             return `<li>
             <div><strong>Attempt ${index + 1}</strong>
-              <small>${progressText(attempt)} · ${grid.columns} × ${grid.rows} · ${grid.mode}${!isFinished(attempt) && isPaused(row) ? " · Paused" : ""}</small>
+              <small>${progressText(attempt)} · ${grid.columns} × ${grid.rows} · ${attempt.boardHelp?.mode ?? grid.mode}${!isFinished(attempt) && isPaused(row) ? " · Paused" : ""} ${exception(attempt)}</small>
             </div>
             <button class="${isFinished(attempt) ? "secondary" : "primary"}" type="button" data-attempt-choice="${index}" aria-label="${isFinished(attempt) ? "View" : "Resume"} attempt ${index + 1}">${isFinished(attempt) ? "View" : "Resume"}</button>
           </li>`;

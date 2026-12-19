@@ -10,8 +10,13 @@ import {
   type PlayerPreferences,
 } from "./guest-save";
 
-const snapOptions = ["Gentle", "Normal", "Precise"] as const;
-const ghostOptions = ["Off", "Faint", "Clear"] as const;
+import { snapStrengths } from "./attempt-layout";
+import { gridPresets, tableModes } from "./puzzle-grids";
+import {
+  ghostLevels,
+  type PlayPermissions,
+  type TableMode,
+} from "./play-rules";
 const sizes = [4, 12, 24, 48, 70, 108, 150] as const;
 
 function suggest(age: PlayerPreferences["age"]) {
@@ -19,12 +24,12 @@ function suggest(age: PlayerPreferences["age"]) {
   const index = ageBands.indexOf(age);
   const appearance: Appearance =
     index <= 3 ? "playful" : index === 4 ? "adventure" : "classic";
-  const help: HelpDefaults = {
+  const help = {
     snap: index <= 3 ? "Gentle" : "Normal",
     ghost: "Faint",
     turning: false,
     pieces: sizes[index],
-  };
+  } as const satisfies HelpDefaults;
   return { appearance, help };
 }
 
@@ -32,7 +37,14 @@ function options(values: readonly (number | string)[]) {
   return values.map((value) => `<option>${value}</option>`).join("");
 }
 
-export function preferencesFields(player: PlayerPreferences, named: boolean) {
+export function preferencesFields(
+  player: PlayerPreferences,
+  named: boolean,
+  permissions?: PlayPermissions,
+  creating = true,
+) {
+  const cap = permissions?.maxPieces;
+  const timer = permissions?.allowTimer !== false;
   return `
     ${
       named
@@ -44,19 +56,24 @@ export function preferencesFields(player: PlayerPreferences, named: boolean) {
         <p class="age-summary" aria-live="polite"></p>
         <button class="secondary" type="button">Use these suggestions</button>
       </div>
-      <fieldset class="help-defaults" hidden>
-        <legend>Starting help preferences</legend>
-        <div class="help-options">
-          <label>Snap <select name="snap">${options(snapOptions)}</select></label>
-          <label>Ghost <select name="ghost">${options(ghostOptions)}</select></label>
-          <label>Turning <select name="turning"><option>Off</option><option>On</option></select></label>
-          <label>Start at <select name="pieces" aria-label="Starting piece count">${options(sizes)}</select></label>
-        </div>
-        <p>Snap and turning prefill puzzle setup. Just play uses the four-piece table.</p>
-      </fieldset>
+
     </div>`
         : ""
     }
+    <fieldset class="play-profile-options help-defaults" ${creating ? "hidden" : ""}>
+      <legend>Starting help preferences</legend>
+      <label>Table mode <select name="pinnedMode"><option value="">By puzzle size</option>${options(tableModes)}</select></label>
+      <label>Snap <select name="snap"><option value="">Table default</option>${options(snapStrengths)}</select></label>
+      <label>Ghost <select name="ghost"><option value="">Table default</option>${options(ghostLevels)}</select></label>
+      <label>Outlines <select name="outlines"><option value="">Table default</option>${options(["On", "Off"])}</select></label>
+      <label>Hints <select name="hints"><option value="">Table default</option>${options(["On", "Off"])}</select></label>
+      <label>Turning <select name="turning" ${permissions?.allowTurning === false ? 'disabled aria-describedby="turning-limit"' : ""}><option>Off</option><option>On</option></select></label>
+      ${permissions?.allowTurning === false ? '<small id="turning-limit">Turning is off for new puzzles.</small>' : ""}
+      <label>Start at <select name="pieces" aria-label="Starting piece count"><option value="">4 pieces</option>${gridPresets.map(({ count }) => `<option ${cap !== undefined && count > cap ? "disabled" : ""}>${count}</option>`).join("")}</select></label>
+      ${cap !== undefined ? `<small>New puzzles can use up to ${cap.toLocaleString("en-US")} pieces.</small>` : ""}
+      <label><input type="checkbox" name="showTimer" ${timer ? "" : 'disabled aria-describedby="timer-limit"'}> Show timer</label>
+      ${timer ? "" : '<small id="timer-limit">Timer display is off for this player.</small>'}
+    </fieldset>
     <div class="look-preferences">
       <fieldset><legend>Look and feel</legend><div class="appearance-options">
         ${Object.entries(appearances)
@@ -87,6 +104,8 @@ export function bindPreferences(
 ) {
   let look = { ...initial.look };
   let help = initial.help;
+  let pinnedMode = initial.pinnedMode;
+  let showTimer = initial.showTimer;
   let appearanceEdited = false;
   let helpEdited = false;
   const appearance = form.elements.namedItem("appearance") as RadioNodeList;
@@ -116,12 +135,19 @@ export function bindPreferences(
 
   function showHelp() {
     if (!helpFields) return;
-    helpFields.hidden = !help;
-    if (!help) return;
-    field("snap").value = help.snap;
-    field("ghost").value = help.ghost;
-    field("turning").value = help.turning ? "On" : "Off";
-    field("pieces").value = String(help.pieces);
+    helpFields.hidden = creating && !help;
+    field("snap").value = help?.snap ?? "";
+    field("ghost").value = help?.ghost ?? "";
+    field("turning").value =
+      help?.turning && !field("turning").disabled ? "On" : "Off";
+    field("pieces").value = help?.pieces?.toString() ?? "";
+    for (const name of ["outlines", "hints"] as const) {
+      const value = help?.[name];
+      field(name).value = value === undefined ? "" : value ? "On" : "Off";
+    }
+    field("pinnedMode").value = pinnedMode ?? "";
+    const timer = form.querySelector<HTMLInputElement>('[name="showTimer"]')!;
+    timer.checked = !timer.disabled && showTimer === true;
   }
 
   function showSuggestion() {
@@ -149,15 +175,23 @@ export function bindPreferences(
   form.addEventListener("change", (event) => {
     const input = event.target;
     if (input instanceof HTMLSelectElement && helpFields?.contains(input)) {
-      helpEdited = true;
-      help = {
-        snap: field("snap").value as HelpDefaults["snap"],
-        ghost: field("ghost").value as HelpDefaults["ghost"],
-        turning: field("turning").value === "On",
-        pieces: Number(field("pieces").value) as HelpDefaults["pieces"],
-      };
+      if (input.name === "pinnedMode")
+        pinnedMode = (input.value || undefined) as TableMode | undefined;
+      else {
+        helpEdited = true;
+        const value =
+          input.name === "pieces"
+            ? Number(input.value) || undefined
+            : ["turning", "outlines", "hints"].includes(input.name)
+              ? input.value
+                ? input.value === "On"
+                : undefined
+              : input.value || undefined;
+        help = { ...help, [input.name]: value };
+      }
     }
     if (!(input instanceof HTMLInputElement)) return;
+    if (input.name === "showTimer") showTimer = input.checked;
     if (input.name === "age") {
       if (creating) {
         const proposal = suggest(currentAge());
@@ -181,5 +215,11 @@ export function bindPreferences(
   showHelp();
   showSuggestion();
 
-  return (): PlayerPreferences => ({ age: currentAge(), look, help });
+  return (): PlayerPreferences => ({
+    age: currentAge(),
+    look,
+    help,
+    pinnedMode,
+    showTimer,
+  });
 }

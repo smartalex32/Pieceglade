@@ -106,7 +106,7 @@ test("three table defaults work without saved preferences or permissions", () =>
       ghost: "Faint",
       outlines: true,
       hints: true,
-      peek: false,
+      peek: true,
     },
   });
   expect(newPlayDefaults(named(), findGrid("30x25")!)).toEqual({
@@ -117,7 +117,7 @@ test("three table defaults work without saved preferences or permissions", () =>
       ghost: "Off",
       outlines: false,
       hints: true,
-      peek: false,
+      peek: true,
     },
   });
 });
@@ -140,7 +140,7 @@ test("Guest can save defaults and a table pin while Just play still starts at fo
       ghost: "Clear",
       outlines: true,
       hints: true,
-      peek: false,
+      peek: true,
     },
   });
   expect(justPlayGrid.id).toBe("2x2");
@@ -181,7 +181,7 @@ test("mandatory aids apply live and reveal the original choices when lifted", ()
     ghost: "Clear",
     outlines: true,
     hints: true,
-    peek: false,
+    peek: true,
   });
   expect(effectiveLiveHelp(named({ hints: "off" }), "Playroom").hints).toBe(
     false,
@@ -210,7 +210,7 @@ test("legacy layout snap supplies a live choice without changing the saved paylo
     ghost: "Off",
     outlines: false,
     hints: true,
-    peek: false,
+    peek: true,
   });
   expect(layoutPayload(layout)).toEqual([1, true, "Precise", [], []]);
   expect(

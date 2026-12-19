@@ -731,3 +731,258 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
     await button(page, "Home").click();
   }
 });
+
+async function openPlayPermissions(page: Page) {
+  await button(page, "Play permissions").click();
+  await button(page, "Start two-second wait").click();
+  const word = await page.locator("#gate-question strong").textContent();
+  const digits: { [word: string]: string } = {
+    two: "2",
+    four: "4",
+    seven: "7",
+    nine: "9",
+  };
+  await button(page, digits[word!]).press("Enter");
+  return page.getByRole("dialog", { name: "Play permissions" });
+}
+
+test("#20 applies current permission floors across tabs and keeps the open cut and choices", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Two open tabs");
+  await page.goto("/");
+  await expect(button(page, "Just play")).toBeVisible();
+  await storage(page, "players", {
+    schema: 1,
+    active: "mia",
+    profiles: [
+      {
+        id: "mia",
+        name: "Mia",
+        avatar: "Rabbit",
+        pinnedMode: "Studio",
+        help: {
+          pieces: 6,
+          turning: true,
+          snap: "Precise",
+          ghost: "Off",
+          hints: false,
+        },
+      },
+    ],
+  });
+  await page.reload();
+  const parent = await context.newPage();
+  await parent.goto("/");
+  await setup(page);
+  await button(page, "Play 6 pieces").click();
+  await expect(board(page)).toBeEnabled();
+  await expect(button(page, "Turn right")).toBeVisible();
+  await expect(button(page, "Hint")).toBeDisabled();
+  const cut = await board(page).getAttribute("data-cut");
+  const key = "table:mia";
+  const original = (await storage<Record>(page, key)).current;
+
+  let permissions = await openPlayPermissions(parent);
+  await permissions.getByLabel("Maximum pieces").selectOption("4");
+  await permissions.getByLabel("Allow turning on new puzzles").uncheck();
+  await permissions.getByLabel("Allow timer display").uncheck();
+  await permissions.getByLabel("Minimum snap").selectOption("Gentle");
+  await permissions.getByLabel("Keep at least a Faint ghost").check();
+  await permissions
+    .getByLabel("Hints", { exact: true })
+    .selectOption("required");
+  await button(parent, "Save permissions").click();
+  await expect(permissions).toBeHidden();
+
+  await expect(
+    page.getByText("Started before the piece limit.", { exact: false }),
+  ).toBeVisible();
+  await expect(page.locator(".effective-help")).toContainText(
+    "Gentle snap · Faint ghost · hints on",
+  );
+  await expect(page.getByLabel("Snap", { exact: true })).toHaveValue("Precise");
+  await expect(button(page, "Hint")).toBeEnabled();
+  await button(page, "Hint").click();
+  await expect(page.locator(".board-hint")).toContainText("Try row");
+  expect((await storage<Record>(page, key)).current).toEqual(original);
+
+  await page.getByText("Help settings", { exact: true }).click();
+  await expect(page.getByLabel("Show timer")).toBeDisabled();
+  await page.getByLabel("Ghost", { exact: true }).selectOption("Clear");
+  await expect(page.locator(".effective-help")).toContainText("Clear ghost");
+  await page.getByLabel("Outlines", { exact: true }).uncheck();
+  await page.getByLabel("Reference picture available").uncheck();
+  await expect(button(page, "Reference picture")).toBeHidden();
+  await button(page, "Mix up").click();
+  await expect
+    .poll(async () => (await storage<Record>(page, key)).current.order)
+    .not.toEqual(original.order);
+
+  await page.reload();
+  await button(page, "Continue puzzle").click();
+  await expect(board(page)).toHaveAttribute("data-cut", cut!);
+  await expect(button(page, "Turn right")).toBeVisible();
+  await expect(button(page, "Reference picture")).toBeHidden();
+  await expect(page.locator(".effective-help")).toContainText(
+    "Gentle snap · Clear ghost · hints on",
+  );
+  expect((await storage<Record>(page, key)).current.id).toBe(original.id);
+
+  await button(page, "Home").click();
+  await button(page, "Puzzle details").click();
+  await button(page, "New shuffle").click();
+  await expect(page.locator(".picture-feedback")).toContainText(
+    "above the current piece limit",
+  );
+  expect((await storage<Record>(page, key)).current.id).toBe(original.id);
+  await button(page, "Choose a puzzle size").click();
+  const setupDialog = page.getByRole("dialog");
+  await expect(
+    setupDialog.getByRole("button", { name: "Play 4 pieces" }),
+  ).toBeEnabled();
+  await expect(
+    setupDialog.getByRole("button", { name: "6 pieces, 3 columns by 2 rows" }),
+  ).toBeDisabled();
+  await setupDialog.getByText("More options").click();
+  await expect(setupDialog.getByLabel(/Turn pieces/)).toBeDisabled();
+  await setupDialog.getByRole("button", { name: "Play 4 pieces" }).click();
+  await expect(button(page, "Turn right")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /Switch player/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Guest/ })
+    .click();
+  await setup(page);
+  await expect(button(page, "6 pieces, 3 columns by 2 rows")).toBeEnabled();
+  await button(page, "6 pieces, 3 columns by 2 rows").click();
+  await button(page, "Play 6 pieces").click();
+  await expect(page.locator(".effective-help")).toContainText(
+    "Gentle snap · Faint ghost · hints on",
+  );
+  expect((await storage<Record>(page, "table")).current.grid).toBe("3x2");
+});
+
+test("#20 rejects stale setup rules and a stale permissions PIN revision", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Two open tabs");
+  await page.goto("/");
+  await expect(button(page, "Just play")).toBeVisible();
+  await storage(page, "players", {
+    schema: 1,
+    active: "mia",
+    profiles: [{ id: "mia", name: "Mia", avatar: "Rabbit" }],
+  });
+  await page.reload();
+  await setup(page);
+  await button(page, "6 pieces, 3 columns by 2 rows").click();
+
+  const parent = await context.newPage();
+  await parent.goto("/");
+  let permissions = await openPlayPermissions(parent);
+  await permissions.getByLabel("Maximum pieces").selectOption("4");
+  await button(parent, "Save permissions").click();
+  await expect(permissions).toBeHidden();
+  await button(page, "Play 6 pieces").click();
+  await expect(page.locator(".picture-feedback")).toContainText(
+    "above the current piece limit",
+  );
+  expect(await storage(page, "table:mia")).toBeUndefined();
+
+  permissions = await openPlayPermissions(parent);
+  await permissions.getByLabel("Maximum pieces").selectOption("12");
+  await storage(page, "household-pin", { version: 1, revision: 1, hash: null });
+  await button(parent, "Save permissions").click();
+  await expect(permissions.locator(".player-feedback")).toContainText(
+    /PIN.*changed/i,
+  );
+  expect(await storage(page, "players")).toMatchObject({
+    profiles: [{ permissions: { maxPieces: 4 } }],
+  });
+});
+
+for (const appearance of ["playful", "adventure", "classic"] as const) {
+  test(`#20 bounds a pinned Playroom shelf at 4,000 pieces at 200% text size in ${appearance}`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "desktop", "Bounded desktop layout check");
+    await page.goto("/");
+    await expect(button(page, "Just play")).toBeVisible();
+    await storage(page, "players", {
+      schema: 1,
+      active: "mia",
+      profiles: [
+        {
+          id: "mia",
+          name: "Mia",
+          avatar: "Rabbit",
+          look: { appearance },
+          pinnedMode: "Playroom",
+          help: { pieces: 4000 },
+        },
+      ],
+    });
+    await page.reload();
+    await setup(page);
+    await button(page, "Play 4,000 pieces").click();
+    await expect(board(page)).toBeEnabled();
+    await expect(page.locator("[data-piece]")).toHaveCount(8);
+    await expect(button(page, "Peek")).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await expect(page.locator(".effective-help")).toContainText("Gentle snap");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  });
+}
+
+test("#20 a finished board opens under its original rules while Again obeys current limits", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Two open tabs");
+  await page.goto("/");
+  await expect(button(page, "Just play")).toBeVisible();
+  await storage(page, "players", {
+    schema: 1,
+    active: "mia",
+    profiles: [
+      { id: "mia", name: "Mia", avatar: "Rabbit", help: { pieces: 6 } },
+    ],
+  });
+  await page.reload();
+  await setup(page);
+  await button(page, "Play 6 pieces").click();
+  await expect(board(page)).toBeEnabled();
+  for (let piece = 0; piece < 6; piece++) {
+    await selectShelf(page, piece);
+    await at(
+      board(page),
+      ((piece % 3) + 0.5) * 400,
+      (Math.floor(piece / 3) + 0.5) * 450,
+    );
+    await expect(placed(page)).toHaveText(`${piece + 1} of 6 pieces placed`);
+  }
+  const original = (await storage<Record>(page, "table:mia")).current;
+  const parent = await context.newPage();
+  await parent.goto("/");
+  const permissions = await openPlayPermissions(parent);
+  await permissions.getByLabel("Maximum pieces").selectOption("4");
+  await button(parent, "Save permissions").click();
+  await expect(permissions).toBeHidden();
+  await button(page, "Again").click();
+  await expect(page.locator(".save-note")).toContainText(
+    "above the current piece limit",
+  );
+  expect((await storage<Record>(page, "table:mia")).current).toEqual(original);
+  await page.reload();
+  await button(page, "Continue puzzle").click();
+  await expect(button(page, "Again")).toBeVisible();
+  expect((await storage<Record>(page, "table:mia")).current).toEqual(original);
+});

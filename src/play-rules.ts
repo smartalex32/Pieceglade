@@ -10,10 +10,11 @@ import {
 export { defaultGrid as justPlayGrid };
 
 export type TableMode = GridPreset["mode"];
+export const ghostLevels = ["Off", "Faint", "Clear"] as const;
 
 export type LiveHelp = Readonly<{
   snap: SnapStrength;
-  ghost: "Off" | "Faint" | "Clear";
+  ghost: (typeof ghostLevels)[number];
   outlines: boolean;
   hints: boolean;
   peek: boolean;
@@ -22,7 +23,7 @@ export type LiveHelp = Readonly<{
 export type PlayPreferences = Readonly<{
   pinnedMode?: TableMode;
   // Existing profile help values can be read directly as defaults.
-  help?: Partial<Omit<LiveHelp, "peek">> & {
+  help?: Partial<LiveHelp> & {
     turning?: boolean;
     pieces?: number;
   };
@@ -80,7 +81,7 @@ function tableHelp(mode: TableMode): LiveHelp {
     ghost: mode === "Workshop" ? "Off" : "Faint",
     outlines: mode !== "Workshop",
     hints: true,
-    peek: mode === "Playroom",
+    peek: true,
   };
 }
 
@@ -94,7 +95,7 @@ export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
     ghost: help?.ghost ?? defaults.ghost,
     outlines: help?.outlines ?? defaults.outlines,
     hints: help?.hints ?? defaults.hints,
-    peek: defaults.peek,
+    peek: help?.peek ?? defaults.peek,
   };
   return {
     mode,

@@ -1,11 +1,12 @@
-import { defaultSnap, emptyLayout, type AttemptLayout } from "./attempt-layout";
-import type { HelpDefaults } from "./guest-save";
+import { emptyLayout, type AttemptLayout } from "./attempt-layout";
+import { newPlayDefaults, permittedGrids, type PlayOwner } from "./play-rules";
 import { pictureCredit, pictureImage, type Artwork } from "./catalogue";
 import { paintBoard } from "./cut-canvas";
 import {
   defaultGrid,
   findGrid,
   gridPresets,
+  tableModes,
   type GridPreset,
 } from "./puzzle-grids";
 import {
@@ -25,8 +26,12 @@ export function chooseCut(
   art: Artwork,
   initialGrid: GridPreset,
   lastGrid?: GridPreset,
-  help?: HelpDefaults,
+  owner: PlayOwner = { kind: "guest" },
 ) {
+  const allowed = permittedGrids(owner);
+  const cap = owner.kind === "named" ? owner.permissions?.maxPieces : undefined;
+  const allowTurning =
+    owner.kind !== "named" || owner.permissions?.allowTurning !== false;
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   let grid = initialGrid;
   const inputs = (): SeededCutInputs => ({
@@ -40,7 +45,7 @@ export function chooseCut(
   dialog.setAttribute("aria-labelledby", "setup-title");
   const quickGrids = [findGrid("3x2")!, findGrid("4x3")!, findGrid("6x4")!];
   const gridButton = (preset: GridPreset, illustrated = false) =>
-    `<button type="button" class="size-choice" data-grid="${preset.id}" aria-label="${countLabel(preset.count)} pieces, ${preset.columns} columns by ${preset.rows} rows" aria-pressed="false">
+    `<button type="button" class="size-choice" data-grid="${preset.id}" aria-label="${countLabel(preset.count)} pieces, ${preset.columns} columns by ${preset.rows} rows" aria-pressed="false" ${allowed.includes(preset) ? "" : 'disabled aria-describedby="size-limit"'}>
       ${illustrated ? `<canvas aria-hidden="true" width="${boardWidth}" height="${boardHeight}"></canvas>` : ""}
       <strong>${countLabel(preset.count)}</strong><small>${gridLabel(preset)}</small>
     </button>`;
@@ -54,8 +59,9 @@ export function chooseCut(
   <section class="setup-options" aria-label="Puzzle size">
     <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
     <fieldset><legend>Or pick how many</legend><div class="size-options">${quickGrids.map((preset) => gridButton(preset, true)).join("")}</div></fieldset>
+    ${cap === undefined ? "" : `<p id="size-limit">New puzzles can use up to ${countLabel(cap)} pieces.</p>`}
     <details><summary>More options</summary>
-      ${(["Playroom", "Studio", "Workshop"] as const)
+      ${tableModes
         .map(
           (mode) =>
             `<fieldset data-mode="${mode}"><legend>${mode}</legend><div class="size-options">${gridPresets
@@ -64,8 +70,9 @@ export function chooseCut(
               .join("")}</div></fieldset>`,
         )
         .join("")}
-      <label class="setup-turning"><input type="checkbox" name="turning" ${help?.turning ? "checked" : ""} /> Turn pieces <small>Fixed when this puzzle starts</small></label>
+      <label class="setup-turning"><input type="checkbox" name="turning" ${newPlayDefaults(owner, grid).turning ? "checked" : ""} ${allowTurning ? "" : "disabled"} /> Turn pieces <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></label>
     </details>
+    <p class="setup-rules"></p>
     <p class="fit-details" role="status"></p>
     <button type="button" class="primary setup-start">Start puzzle</button>
   </section>`;
@@ -77,12 +84,14 @@ export function chooseCut(
   )!;
   const image = dialog.querySelector<HTMLImageElement>(".setup-preview img")!;
   const fit = dialog.querySelector(".fit-details")!;
+  const rules = dialog.querySelector(".setup-rules")!;
   const play = dialog.querySelector(".setup-play small")!;
   const start = dialog.querySelector(".setup-start")!;
   const options = dialog.querySelector("details")!;
   let decoded = false;
   function showFit() {
     const width = preview.getBoundingClientRect().width;
+    rules.textContent = `${owner.preferences?.pinnedMode ?? grid.mode} · Turning ${turning.checked ? "on" : "off"}`;
     fit.textContent = `${countLabel(grid.count)} pieces · ${grid.columns} columns × ${grid.rows} rows · ${Math.round(width / grid.columns)} × ${Math.round((width * 0.75) / grid.rows)} px at preview fit`;
   }
   function update() {
@@ -102,6 +111,8 @@ export function chooseCut(
     preview.dataset.cut = cutDigest(cut);
     if (decoded) paintBoard(preview, cut, image);
   }
+  const turning = dialog.querySelector<HTMLInputElement>('[name="turning"]')!;
+  turning.addEventListener("change", showFit);
   const resize = new ResizeObserver(showFit);
   resize.observe(preview);
   void image
@@ -127,7 +138,6 @@ export function chooseCut(
   update();
 
   type Choice = SeededCutInputs & { layout?: AttemptLayout };
-  const turning = dialog.querySelector<HTMLInputElement>('[name="turning"]')!;
   return new Promise<Choice | undefined>((resolve) => {
     let choice: Choice | undefined;
     dialog.addEventListener(
@@ -149,12 +159,13 @@ export function chooseCut(
         grid = findGrid(button.dataset.grid) ?? defaultGrid;
         update();
       } else if (button?.matches(".setup-play, .setup-start")) {
-        const snap = help?.snap ?? defaultSnap(grid);
+        if (!allowed.includes(grid)) return;
         choice = {
           ...inputs(),
-          ...(turning.checked || snap !== defaultSnap(grid)
-            ? { layout: emptyLayout(turning.checked, snap) }
-            : {}),
+          layout: emptyLayout(
+            turning.checked,
+            newPlayDefaults(owner, grid).choices.snap,
+          ),
         };
         dialog.close();
       } else if (button?.matches(".setup-back")) dialog.close();

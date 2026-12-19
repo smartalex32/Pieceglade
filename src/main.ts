@@ -1,4 +1,4 @@
-import { emptyLayout } from "./attempt-layout";
+import { defaultSnap, emptyLayout } from "./attempt-layout";
 import { showUpdateOnHome } from "./app-update";
 import { holdPlayLock, releasePlayLock } from "./update-lock";
 import { SaveUpdateError } from "./update-storage";
@@ -9,6 +9,24 @@ import "./style.css";
 import "./appearance.css";
 import "./library.css";
 import "./attempt-library.css";
+import "./play-controls.css";
+import {
+  bindLiveHelp,
+  boardChoices,
+  boardException,
+  boardHelpSnapshot,
+  boardMode,
+  liveHelpMarkup,
+} from "./play-controls";
+import { editPlayPermissions } from "./play-permissions";
+import {
+  effectiveLiveHelp,
+  newPlayDefaults,
+  permittedGrids,
+  quickPlayGrid,
+  type PlayOwner,
+  type PlayPreferences,
+} from "./play-rules";
 import {
   attemptCards,
   attemptHistory,
@@ -50,12 +68,14 @@ import {
   ArchiveError,
   TableConflict,
   ProfileError,
+  PlayRuleError,
   createProfile,
   loadPlayers,
   loadActiveTable,
   profileLimit,
   resumeTable,
   type SavedAttempt,
+  type BoardHelp,
   newId,
   pieceCount,
   type TableCut,
@@ -83,7 +103,7 @@ import {
   fitsDrop,
 } from "./puzzle";
 
-import { defaultGrid, findGrid, gridPresets } from "./puzzle-grids";
+import { defaultGrid, findGrid } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
 import { mixLooseOrder, mixUpButton } from "./loose-pieces";
@@ -95,6 +115,10 @@ const brand = `<div class="brand">${mark}<span>Piece<span class="wordmark-end">g
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
+let guestPlay: PlayPreferences | undefined;
+let guestRecentGrids: string[] | undefined;
+let refreshOpenHelp: (() => void) | undefined;
+const playChannel = new BroadcastChannel("pieceglade-play-settings");
 let destination: Destination = 0;
 let collection = collections[0];
 let filters = { ...defaultFilters };
@@ -103,6 +127,69 @@ let favouriteRead = 0;
 const favouriteChannel = new BroadcastChannel("pieceglade-favourites");
 const favouriteWrites = new Set<string>();
 const playerId = () => activePlayer?.id ?? null;
+const owner = (): PlayOwner =>
+  activePlayer
+    ? {
+        kind: "named",
+        preferences: activePlayer,
+        permissions: activePlayer.permissions,
+      }
+    : { kind: "guest", preferences: guestPlay };
+let playRead = 0;
+
+async function refreshPlaySettings() {
+  const id = playerId();
+  const request = ++playRead;
+  const roster = await loadPlayers();
+  if (request !== playRead || id !== playerId()) return;
+  profiles = roster.profiles;
+  if (id === null) {
+    guestPlay = roster.guestPlay;
+    guestRecentGrids = roster.guestRecentGrids;
+  } else {
+    const player = profiles.find((profile) => profile.id === id);
+    if (player && activePlayer) {
+      activePlayer = { ...player, look: activePlayer.look };
+    }
+  }
+  if (app.querySelector(".board-help")) refreshOpenHelp?.();
+}
+
+function syncPlaySettings() {
+  void refreshPlaySettings().catch(() => {});
+}
+playChannel.addEventListener("message", syncPlaySettings);
+window.addEventListener("focus", syncPlaySettings);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) syncPlaySettings();
+});
+
+function acceptProfile(player: Profile) {
+  ++playRead;
+  if (activePlayer?.id === player.id) activePlayer = player;
+  profiles = profiles.map((profile) =>
+    profile.id === player.id ? player : profile,
+  );
+  playChannel.postMessage("changed");
+  if (app.querySelector(".board-help")) refreshOpenHelp?.();
+}
+
+async function saveTimer(visible: boolean) {
+  const initial = { ...owner().preferences, look: look() };
+  const result = await savePlayerPreferences(playerId(), initial, {
+    ...initial,
+    showTimer: visible,
+  });
+  if (result.player) acceptProfile(result.player);
+  else {
+    ++playRead;
+    guestPlay = result.guestPlay;
+    playChannel.postMessage("changed");
+  }
+}
+
+const exceptionLabel = (attempt: TableAttempt) =>
+  boardException(owner(), attempt);
 
 const favouriteMessage = document.createElement("p");
 favouriteMessage.className = "visually-hidden";
@@ -264,7 +351,11 @@ async function persist(
     } else if (error instanceof CompletionError) {
       completionDamaged = true;
       notice = error.message;
-    } else if (error instanceof PinChanged) {
+    } else if (
+      error instanceof PinChanged ||
+      error instanceof PlayRuleError ||
+      error instanceof ProfileError
+    ) {
       notice = error.message;
     } else {
       notice = savingFinish
@@ -311,14 +402,20 @@ function preferencesButton() {
   return '<button type="button" class="secondary preferences-button">Player preferences</button>';
 }
 
+function permissionsButton() {
+  return activePlayer
+    ? '<button class="secondary permissions-button" type="button">Play permissions</button>'
+    : "";
+}
+
 function bindPreferencesButton() {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button");
   button?.addEventListener("click", () => {
     if (saving || document.querySelector("dialog[open]")) return;
     const initial = {
+      ...owner().preferences,
       age: activePlayer?.age,
       look: look(),
-      help: activePlayer?.help,
     };
     appearanceSettings(
       initial,
@@ -327,7 +424,12 @@ function bindPreferencesButton() {
         const result = await changePlayer(() =>
           savePlayerPreferences(activePlayer?.id ?? null, initial, preferences),
         );
-        activePlayer = result.player;
+        if (result.player) acceptProfile(result.player);
+        else {
+          ++playRead;
+          guestPlay = result.guestPlay;
+          playChannel.postMessage("changed");
+        }
         profiles = result.profiles;
         guestLook = result.guestLook ?? defaultLook;
       },
@@ -336,8 +438,30 @@ function bindPreferencesButton() {
         openDestination(destination);
         app.querySelector<HTMLButtonElement>(".preferences-button")?.focus();
       },
+      activePlayer?.permissions,
     );
   });
+  app
+    .querySelector(".permissions-button")
+    ?.addEventListener("click", async () => {
+      if (!activePlayer || saving || document.querySelector("dialog[open]"))
+        return;
+      const id = activePlayer.id;
+      const pinRevision = await grownUpGate("permissions");
+      if (pinRevision === undefined || id !== playerId() || saving) return;
+      try {
+        await refreshPlaySettings();
+        if (activePlayer?.id !== id || document.querySelector("dialog[open]"))
+          return;
+        editPlayPermissions(activePlayer, pinRevision, (player) => {
+          acceptProfile(player);
+          if (app.querySelector(".welcome")) welcome();
+          app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
+        });
+      } catch {
+        showPictureError("Could not open the latest play permissions.");
+      }
+    });
 }
 
 function applyAppearance() {
@@ -369,7 +493,7 @@ function renderDestination(manageOffline = false) {
   shell(
     `<section class="destination">
     <header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${playerButton()}</header>
-    ${profile ? `<p class="profile-name"></p>${preferencesButton()}` : ""}
+    ${profile ? `<p class="profile-name"></p>${preferencesButton()}${permissionsButton()}` : ""}
     ${content}
     ${saveStatus()}
   </section>`,
@@ -715,7 +839,7 @@ function openHistory(
   rows: SavedAttempt[],
 ) {
   const wrapper = document.createElement("div");
-  wrapper.innerHTML = attemptHistory(art, rows);
+  wrapper.innerHTML = attemptHistory(art, rows, exceptionLabel);
   const dialog = wrapper.querySelector("dialog")!;
   const source =
     rows.find(({ attempt }) => attempt.id === currentAttempt?.id)?.attempt ??
@@ -833,26 +957,43 @@ async function openPicture(
     document.querySelector("dialog[open]")
   )
     return;
+  try {
+    await refreshPlaySettings();
+  } catch {
+    if (activePlayer) {
+      showPictureError(
+        "Could not check this player’s current play permissions.",
+      );
+      return;
+    }
+  }
+  if (!isCurrent() || document.querySelector("dialog[open]")) return;
   if (entry === "shuffle" && source) {
     await start(art, fromKeyboard, source, nextOrder(source));
     return;
   }
   let cut: TableCut & { layout?: TableAttempt["layout"] } = fixedCut;
   if (entry !== "continue") {
-    const last = source
-      ? findGrid(source.grid)
-      : previous
-        ? findGrid(previous.grid)
-        : undefined;
-    const suggested = gridPresets.find(
-      (grid) => grid.count === activePlayer?.help?.pieces,
+    const playOwner = owner();
+    const allowed = permittedGrids(playOwner);
+    const recent = activePlayer ? activePlayer.recentGrids : guestRecentGrids;
+    const history = savedBoards().sort(
+      (a, b) => (b.created ?? 0) - (a.created ?? 0),
     );
-    const choice = await chooseCut(
-      art,
-      last ?? suggested ?? defaultGrid,
-      last,
-      activePlayer?.help,
-    );
+    const last = [
+      ...(recent ?? []),
+      ...history.map(({ attempt }) => attempt.grid),
+    ]
+      .map(findGrid)
+      .find((grid) => grid && allowed.includes(grid));
+    const quickGrid = quickPlayGrid(playOwner, last?.id);
+    if (!quickGrid) {
+      showPictureError(
+        "There are no puzzle sizes within this player’s current piece limit.",
+      );
+      return;
+    }
+    const choice = await chooseCut(art, quickGrid, last, playOwner);
     if (!choice || !isCurrent()) return;
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
@@ -906,7 +1047,7 @@ function welcome() {
         viewingPaused
           ? `<p>${paused.length ? "These puzzles have been untouched for at least 90 days. Resume one whenever you’re ready." : "No paused puzzles. Puzzles you haven’t touched for 90 days will wait here."}</p>`
           : hero
-            ? `<h2>${art.title}</h2><p>${progressText(hero.attempt)}</p>`
+            ? `<h2>${art.title}</h2><p>${progressText(hero.attempt)}</p>${exceptionLabel(hero.attempt) ? `<p class="rule-exception">${exceptionLabel(hero.attempt)}</p>` : ""}`
             : settingUp
               ? "<p>A little puzzle with a big picture. Start a guest table and see what fits.</p>"
               : `${voice().nubbin ? nubbin : ""}<h2>No puzzles on the table</h2><p>Pick a picture to start one. Puzzles you start will wait here for you.</p>`
@@ -927,7 +1068,7 @@ function welcome() {
       (viewingPaused ? paused : recent.slice(1)).length
         ? `<section class="home-attempt-list" aria-label="${viewingPaused ? "Paused puzzles" : "More puzzles"}">
       ${!viewingPaused ? "<h2>More puzzles</h2>" : ""}
-      ${attemptCards(viewingPaused ? paused : recent.slice(1), boards)}
+      ${attemptCards(viewingPaused ? paused : recent.slice(1), boards, exceptionLabel)}
     </section>`
         : ""
     }
@@ -947,6 +1088,7 @@ function welcome() {
       !settingUp && !viewingPaused
         ? `<div class="home-save-controls">
       ${preferencesButton()}
+      ${permissionsButton()}
       ${
         keepGuest
           ? profiles.length < profileLimit
@@ -1133,7 +1275,9 @@ async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
     );
     return;
   }
-  if (page !== app.firstElementChild) {
+  // An older tab can resume after the permissions changed elsewhere.
+  await refreshPlaySettings().catch(() => {});
+  if (page !== app.firstElementChild || currentAttempt?.id !== attempt.id) {
     releaseIdlePlayLock();
     return;
   }
@@ -1160,7 +1304,7 @@ function releaseIdlePlayLock() {
 async function start(
   art: Artwork,
   fromKeyboard: boolean,
-  cut: TableCut & { layout?: TableAttempt["layout"] },
+  cut: TableCut & { layout?: TableAttempt["layout"]; boardHelp?: BoardHelp },
   order: number[],
 ) {
   if (saving) return;
@@ -1175,21 +1319,47 @@ async function start(
     if (!saving) releaseIdlePlayLock();
     return;
   }
+  const grid = findGrid(cut.grid) ?? defaultGrid;
+  const savedMode = cut.boardHelp?.mode ?? grid.mode;
+  const defaults = newPlayDefaults(
+    "id" in cut
+      ? { kind: "guest", preferences: { pinnedMode: savedMode } }
+      : owner(),
+    grid,
+  );
+  const definition: TableCut =
+    cut.engineVersion === seededEngineVersion
+      ? {
+          engineVersion: cut.engineVersion,
+          grid: cut.grid,
+          artworkVersion: cut.artworkVersion,
+          seed: cut.seed,
+        }
+      : fixedCut;
   const next: TableAttempt = {
-    ...cut,
+    ...definition,
     id: newId(),
     artwork: art.id,
     placed: [],
     order,
   };
-  if (cut.layout)
-    next.layout = emptyLayout(cut.layout.turning, cut.layout.snap);
+  if (cut.engineVersion === seededEngineVersion) {
+    const snap = cut.layout?.snap ?? defaults.choices.snap;
+    if (cut.layout?.turning || snap !== defaultSnap(grid)) {
+      next.layout = emptyLayout(cut.layout?.turning ?? false, snap);
+    }
+  }
+  next.boardHelp =
+    cut.boardHelp ?? boardHelpSnapshot(next, defaults.choices, defaults.mode);
   const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
   const writable = revision !== undefined;
   const saved = (await saveCurrentBoard()) && (await persist(next));
   if (
     !saved &&
-    (hadSave || archiveDamaged || (writable && revision === undefined))
+    (activePlayer ||
+      hadSave ||
+      archiveDamaged ||
+      (writable && revision === undefined))
   ) {
     showPictureError(
       `Couldn’t start the new attempt. ${notice || "Reload to reopen your saved puzzles."}`,
@@ -1241,6 +1411,7 @@ async function mixUp(event: MouseEvent) {
 function renderTable(justPlaced = false) {
   app.classList.remove("appearance-shell");
   clearGesture();
+  refreshOpenHelp = undefined;
   const current = currentAttempt!;
   const total = pieceCount(current);
   status.textContent = `${placed.size} of ${total} pieces placed`;
@@ -1255,11 +1426,13 @@ function renderTable(justPlaced = false) {
       placed,
       header,
       saveStatus(),
+      owner,
+      saveTimer,
     );
     app.innerHTML = table.markup;
     bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", welcome);
-    table.bind(
+    refreshOpenHelp = table.bind(
       app,
       async (change, fromKeyboard) => {
         if (saving || currentAttempt?.id !== current.id) return false;
@@ -1296,6 +1469,7 @@ function renderTable(justPlaced = false) {
       </div>
     </div>
     <div class="starter-table-tools">${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
+      ${liveHelpMarkup(artOf(currentAttempt), current)}
       ${saveStatus()}
       ${pictureCredit(artOf(currentAttempt))}
     </div>
@@ -1320,6 +1494,40 @@ function renderTable(justPlaced = false) {
     if (point && shape?.isPointInFill(point)) attempt(selected, selected);
   });
   app.querySelectorAll<HTMLButtonElement>("[data-piece]").forEach(bindPiece);
+  const image = app.querySelector<SVGSVGElement>(".board-image")!;
+  let hintTarget: SVGPathElement | null = null;
+  refreshOpenHelp = bindLiveHelp(
+    app,
+    () => currentAttempt!,
+    owner,
+    async (choices) => {
+      if (saving || currentAttempt?.id !== current.id)
+        throw new Error("Wait for the current move to save, then try again.");
+      const next = {
+        ...currentAttempt,
+        boardHelp: boardHelpSnapshot(currentAttempt, choices),
+      };
+      hasUnsavedChanges = !(await persist(next));
+      currentAttempt = next;
+      const note = app.querySelector(".save-note");
+      if (note) note.textContent = saveMessage();
+    },
+    saveTimer,
+    () => {
+      const piece =
+        selected ?? currentAttempt!.order.find((piece) => !placed.has(piece));
+      hintTarget?.classList.remove("hint-target");
+      if (piece === undefined) return "All pieces are in place.";
+      hintTarget = image.querySelector(`[data-shape="${piece}"]`);
+      hintTarget?.classList.add("hint-target");
+      return `Try the ${pieces[piece].toLowerCase()} space.`;
+    },
+    (help) => {
+      image.dataset.ghost = help.ghost;
+      image.dataset.outlines = String(help.outlines);
+      if (!help.hints) hintTarget?.classList.remove("hint-target");
+    },
+  );
 }
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
@@ -1400,7 +1608,13 @@ function bindPiece(button: HTMLButtonElement) {
       return;
     }
     const point = boardPoint(event, lift(event));
-    if (point && fitsDrop(piece, point.x, point.y)) attempt(piece, piece);
+    const current = currentAttempt!;
+    const snap = effectiveLiveHelp(
+      owner(),
+      boardMode(current),
+      boardChoices(current),
+    ).snap;
+    if (point && fitsDrop(piece, point.x, point.y, snap)) attempt(piece, piece);
   });
 
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
@@ -1437,6 +1651,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
       <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
+      ${exceptionLabel(current) ? `<p class="rule-exception">${exceptionLabel(current)}</p>` : ""}
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
       ${reward ? rewardStamp() : ""}
       <div class="finish-actions">
@@ -1446,7 +1661,8 @@ function finish(fromKeyboard: boolean, justFinished = false) {
               ? ""
               : '<button class="primary retry-finish" type="button">Retry saving finish</button>'
             : `<button class="primary finish-browse" type="button">${browse}</button>
-             <button class="secondary again" type="button">${style.replay}</button>`
+             <button class="secondary again" type="button">${style.replay}</button>
+             ${exceptionLabel(current) ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : ""}`
         }
 
         ${favouriteButton(art.title, art.id, favourites.has(art.id), true)}
@@ -1462,18 +1678,15 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   app
     .querySelector<HTMLButtonElement>(".again")
     ?.addEventListener("click", (event) => {
-      const cut =
-        current.engineVersion === seededEngineVersion
-          ? {
-              engineVersion: current.engineVersion,
-              grid: current.grid,
-              artworkVersion: current.artworkVersion,
-              seed: current.seed,
-              ...(current.layout ? { layout: current.layout } : {}),
-            }
-          : fixedCut;
-      void start(art, event.detail === 0, cut, nextOrder(current));
+      void start(art, event.detail === 0, current, nextOrder(current));
     });
+  app
+    .querySelector<HTMLButtonElement>(".finish-size")
+    ?.addEventListener(
+      "click",
+      (event) =>
+        void openPicture(art, event.detail === 0, "change-size", current),
+    );
   app
     .querySelector(".finish-browse")
     ?.addEventListener("click", () => openDestination(1));
@@ -1564,6 +1777,8 @@ async function openPlayers(keepGuest = false) {
         const result = await changePlayer(() => selectPlayer(id));
         profiles = result.profiles;
         guestLook = result.guestLook ?? defaultLook;
+        guestPlay = result.guestPlay;
+        guestRecentGrids = result.guestRecentGrids;
         activePlayer = profiles.find((profile) => profile.id === id) ?? null;
         applyTable(result.state);
         returnHomeAfterSwitch();
@@ -1734,6 +1949,8 @@ async function reopen() {
     profiles = loaded.profiles;
     activePlayer = loaded.player;
     guestLook = loaded.guestLook ?? defaultLook;
+    guestPlay = loaded.guestPlay;
+    guestRecentGrids = loaded.guestRecentGrids;
     applyTable(loaded.state);
   } catch (error) {
     if (error instanceof SaveUpdateError) {

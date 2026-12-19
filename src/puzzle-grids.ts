@@ -46,6 +46,8 @@ export const gridPresets = gridsByMode.flatMap(([mode, sizes]) =>
   })),
 );
 
+export const tableModes = gridsByMode.map(([mode]) => mode);
+
 export type GridPreset = (typeof gridPresets)[number];
 export const defaultGrid = gridPresets[0];
 const grids = new Map(gridPresets.map((grid) => [grid.id, grid]));
