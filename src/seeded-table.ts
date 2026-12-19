@@ -248,6 +248,19 @@ export function seededTable(
     ${workshop ? focusBar : ""}
     ${header}
     <div class="seeded-play-area">
+      ${workshop ? `<button type="button" class="focus-tray" data-studio-view aria-controls="workshop-tray" aria-expanded="false" hidden>Peek at tray</button>` : ""}
+      <section class="seeded-shelf" ${workshop ? 'id="workshop-tray"' : ""} aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${
+        studio
+          ? `<div class="studio-tray-card">
+        ${studioChoices("tray")}
+        <div class="shelf-content">${shelfMarkup()}</div>
+        <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
+      </div>
+      ${studioTrayFilters()}
+      <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
+      <p class="visually-hidden studio-tray-page-status" role="status" aria-label="Tray page"></p>`
+          : `<div class="shelf-content">${shelfMarkup()}</div>`
+      }</section>
       <div class="seeded-surfaces">
       <div class="seeded-board-frame" role="region" aria-label="Board">
         ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}${workshop ? '<button type="button" class="secondary focus-enter" data-studio-view aria-keyshortcuts="F">Enter Focus</button>' : ""}</div>`}
@@ -270,19 +283,6 @@ export function seededTable(
       <p id="work-position" class="visually-hidden" role="status"></p>
       </section>
       </div>
-      ${workshop ? `<button type="button" class="focus-tray" data-studio-view aria-controls="workshop-tray" aria-expanded="false" hidden>Peek at tray</button>` : ""}
-      <section class="seeded-shelf" ${workshop ? 'id="workshop-tray"' : ""} aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${
-        studio
-          ? `<div class="studio-tray-card">
-        ${studioChoices("tray")}
-        <div class="shelf-content">${shelfMarkup()}</div>
-        <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
-      </div>
-      ${studioTrayFilters()}
-      <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
-      <p class="visually-hidden studio-tray-page-status" role="status" aria-label="Tray page"></p>`
-          : `<div class="shelf-content">${shelfMarkup()}</div>`
-      }</section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
     ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio ? '<div class="studio-more-heading"><h2>More</h2>' : ""}<button type="button" class="secondary table-more-close">Close More</button>${studio ? "</div>" : ""}` : ""}

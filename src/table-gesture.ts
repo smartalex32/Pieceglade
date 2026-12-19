@@ -216,30 +216,61 @@ export function bindTableGesture(
   let spaceHeld = false;
   let spacePan = false;
   if (navigation) {
-    table.addEventListener("keydown", (event) => {
-      if (
-        event.code === "Space" &&
-        !event.repeat &&
-        !event.defaultPrevented &&
-        event.target instanceof Element &&
-        !event.target.closest(
-          "input, select, textarea, [contenteditable], dialog",
-        )
-      )
-        spaceHeld = true;
-    });
-    table.addEventListener("keyup", (event) => {
-      if (event.code !== "Space") return;
-      if (spacePan) event.preventDefault();
+    const keys = new AbortController();
+    const { signal } = keys;
+    const resetSpace = () => {
       spaceHeld = spacePan = false;
+    };
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        const target = event.target;
+        if (
+          event.code !== "Space" ||
+          event.repeat ||
+          event.defaultPrevented ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.altKey ||
+          !(target instanceof Element) ||
+          (target !== document.body && !table.contains(target)) ||
+          target.closest("input, select, textarea, [contenteditable]") ||
+          document.querySelector("dialog[open]") ||
+          !actions.available()
+        )
+          return;
+        spaceHeld = true;
+        if (target === document.body) event.preventDefault();
+      },
+      { signal },
+    );
+    document.addEventListener(
+      "keyup",
+      (event) => {
+        if (event.code !== "Space") return;
+        if (spacePan) event.preventDefault();
+        resetSpace();
+      },
+      { signal },
+    );
+    window.addEventListener("blur", resetSpace, { signal });
+    table.addEventListener(
+      "focusout",
+      (event) => {
+        if (
+          !(event.relatedTarget instanceof Node) ||
+          !table.contains(event.relatedTarget)
+        )
+          resetSpace();
+      },
+      { signal },
+    );
+    const removal = new MutationObserver(() => {
+      if (table.isConnected) return;
+      keys.abort();
+      removal.disconnect();
     });
-    table.addEventListener("focusout", (event) => {
-      if (
-        !(event.relatedTarget instanceof Node) ||
-        !table.contains(event.relatedTarget)
-      )
-        spaceHeld = spacePan = false;
-    });
+    removal.observe(table.parentElement!, { childList: true });
   }
 
   table.addEventListener("pointerdown", (event) => {
@@ -289,7 +320,10 @@ export function bindTableGesture(
     const at = point(event);
     const area = navigation?.area(target);
     const panOnly =
-      !touch && spaceHeld && (area === "board" || area === "work");
+      !touch &&
+      spaceHeld &&
+      (area === "board" || area === "work") &&
+      !document.querySelector("dialog[open]");
     const hit = panOnly ? undefined : actions.hit(target, at, event.altKey);
     if (panOnly) {
       spacePan = true;

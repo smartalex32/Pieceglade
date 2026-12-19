@@ -809,6 +809,13 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await expect(
     sortingArea.getByRole("button", { name: /Sandy bits, 3 pieces/ }),
   ).toBeVisible();
+  await board.focus();
+  await page.keyboard.press("Tab");
+  await expect(work(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(button(page, /^Collapse Sandy bits/)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(work(page)).toBeFocused();
   await showMore(page);
   const explore = page.getByText("Explore and place by cell", { exact: true });
   await explore.click();

@@ -226,7 +226,18 @@ test("tap and keyboard placement persist, finish and replay the same cut locally
 test("a beginner can finish a turning puzzle with only the keyboard", async ({
   page,
 }, info) => {
-  await openSetup(page);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Browse all 12 collections" })
+    .press("Enter");
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "Play Fern Creek", exact: true })
+    .press("Enter");
+  await expect(page.getByRole("dialog", { name: "Fern Creek" })).toBeVisible();
   await page
     .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
     .press("Enter");
@@ -242,13 +253,28 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   const tray = page.locator(".seeded-shelf [data-piece]:visible");
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   await toolbar.getByRole("button", { name: "Home", exact: true }).focus();
-  for (let step = 0; step < 30; step++) {
-    if (
-      await tray.first().evaluate((piece) => piece === document.activeElement)
-    )
-      break;
+  await page.keyboard.press("Tab");
+  await expect(
+    toolbar.getByRole("button", { name: /Switch player/ }),
+  ).toBeFocused();
+  for (const piece of await tray.all()) {
     await page.keyboard.press("Tab");
+    await expect(piece).toBeFocused();
   }
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Mix up", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(board(page)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    page.getByRole("button", { name: "Mix up", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(tray.last()).toBeFocused();
+  for (let index = 1; index < (await tray.count()); index++)
+    await page.keyboard.press("ArrowLeft");
   await expect(tray.first()).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(tray.nth(1)).toBeFocused();
