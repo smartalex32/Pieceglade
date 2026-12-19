@@ -1,0 +1,26 @@
+name: Active-play device validation build
+on:
+  push:
+    branches: [t3/active-play-device-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a451dc2ad400b058c4230e0304e94f794b9fa313
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pieceglade-a451dc2-device
+          path: dist/
+          retention-days: 1
+          compression-level: 0
