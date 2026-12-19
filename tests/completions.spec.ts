@@ -956,3 +956,157 @@ test("sticker sheets page in place and fit iPad mini landscape", async ({
     fullPage: info.project.name !== "tablet",
   });
 });
+
+test("Classic records and pace use this player's saved finishes and follow analytics privacy", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByText("Classic", { exact: true }).click();
+    await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
+  });
+  await page.getByRole("button", { name: "Just play" }).click();
+  await solve(page);
+
+  const stored = await read(page, "completions:table");
+  const actual = Object.values(stored.records)[0];
+  const evidence = (minutes: number): NonNullable<Completion["activity"]> => ({
+    fullyTimed: true,
+    highestHelp: "Light",
+    aids: ["Outlines"],
+    sessions: [
+      {
+        startedAt: Date.UTC(2026, 11, 20, 12),
+        activeMs: minutes * 30_000,
+        days: { "2026-12-20": minutes * 30_000 },
+      },
+      {
+        startedAt: Date.UTC(2026, 11, 23, 12),
+        activeMs: minutes * 30_000,
+        days: { "2026-12-23": minutes * 30_000 },
+      },
+    ],
+  });
+  const prior = {
+    ...actual,
+    attemptId: "prior",
+    finishedAt: new Date(2026, 11, 19, 12).getTime(),
+    activity: evidence(4),
+  };
+  const current = { ...actual, activity: evidence(2) };
+  const records = { prior, [actual.attemptId]: current };
+  await replaceHistory(page, { schema: 1, records });
+  await replaceStorage(page, "completions:table:other-player", {
+    schema: 1,
+    records: { other: { ...prior, attemptId: "other", activity: evidence(1) } },
+  });
+  await home(page).click();
+  await page.reload();
+  await openGuestBoard(page);
+
+  const metric = (name: string) =>
+    finish(page)
+      .locator(".finish-activity > div")
+      .filter({
+        has: page.locator("dt").getByText(name, { exact: true }),
+      })
+      .locator("dd");
+  await expect(metric("Active time")).toHaveText("2 m");
+  await expect(metric("Elapsed")).toHaveText("4 calendar days");
+  await expect(metric("Sessions")).toHaveText("2");
+  await expect(metric("Help")).toHaveText("Light · Outlines");
+  await expect(metric("Pace")).toHaveText("2 pieces / min");
+  const conditions = "4 pieces · 2 × 2 · Turning off · Light";
+  const improvement = "2 m faster than 19 Dec 2026";
+  await expect(metric("Picture record")).toContainText(improvement);
+  await expect(metric("Picture record").locator("small")).toHaveText(
+    `This picture · ${conditions}`,
+  );
+  await expect(metric("Comparable record")).toContainText(improvement);
+  await expect(metric("Comparable record").locator("small")).toHaveText(
+    `Any picture · ${conditions}`,
+  );
+  await page.screenshot({
+    path: info.outputPath("classic-comparisons.png"),
+    fullPage: true,
+  });
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(metric("Comparable record")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(
+    (await page.evaluate(() => document.documentElement.clientWidth)) + 1,
+  );
+  await page.screenshot({
+    path: info.outputPath("classic-comparisons-200.png"),
+    fullPage: true,
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
+
+  await home(page).click();
+  await editPreferences(page, async (dialog) => {
+    const field = dialog.getByRole("checkbox", {
+      name: "Performance analytics",
+    });
+    await field.uncheck();
+    await field.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("performance-privacy.png") });
+  });
+  await page.reload();
+  await openGuestBoard(page);
+  await expect(metric("Pace")).toHaveCount(0);
+  await expect(metric("Picture record")).toHaveCount(0);
+  await expect(metric("Comparable record")).toHaveCount(0);
+  await expect(metric("Active time")).toHaveText("2 m");
+  await page.screenshot({
+    path: info.outputPath("classic-analytics-off.png"),
+    fullPage: true,
+  });
+  expect((await read(page, "completions:table")).records).toEqual(records);
+
+  await finish(page)
+    .getByRole("button", { name: "View picture rewards" })
+    .click();
+  await expect(
+    page.locator(".reward-book").getByRole("heading", { level: 2 }),
+  ).toHaveText("Dinosaurs");
+  await expect(dinoCard(page)).toContainText("Earned:");
+  await page.screenshot({
+    path: info.outputPath("classic-reward-sheet.png"),
+    fullPage: true,
+  });
+
+  await home(page).click();
+  await editPreferences(page, async (dialog) => {
+    await dialog
+      .getByRole("checkbox", { name: "Performance analytics" })
+      .check();
+  });
+  await openGuestBoard(page);
+  await expect(metric("Picture record")).toContainText(improvement);
+
+  await replaceHistory(page, {
+    schema: 1,
+    records: { [actual.attemptId]: current },
+  });
+  await home(page).click();
+  await page.reload();
+  await openGuestBoard(page);
+  await expect(metric("Picture record")).toContainText("First record");
+  await expect(metric("Picture record").locator("small")).toHaveText(
+    `This picture · ${conditions}`,
+  );
+  await expect(metric("Comparable record")).toContainText("First record");
+  await expect(metric("Comparable record").locator("small")).toHaveText(
+    `Any picture · ${conditions}`,
+  );
+  await page.screenshot({
+    path: info.outputPath("classic-first-records.png"),
+    fullPage: true,
+  });
+});

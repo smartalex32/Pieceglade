@@ -3,6 +3,15 @@ import type { LiveHelp } from "./play-rules";
 const minute = 60_000;
 const tiers = ["Unassisted", "Light", "Assisted"] as const;
 
+const aids = [
+  "Outlines",
+  "Faint ghost",
+  "Clear ghost",
+  "Gentle snap",
+  "Hint",
+] as const;
+export type Aid = (typeof aids)[number];
+
 export type HelpTier = (typeof tiers)[number];
 
 type Session = {
@@ -15,6 +24,7 @@ export type PlayActivity = {
   sessions: Session[];
   fullyTimed: boolean;
   highestHelp?: HelpTier;
+  aids?: Aid[];
 };
 
 function helpTier(help: Pick<LiveHelp, "snap" | "ghost" | "outlines">) {
@@ -52,7 +62,15 @@ export function activeTimeLabel(duration: number) {
 
 export function activeCalendarDays(activity: PlayActivity) {
   const days = activity.sessions
-    .flatMap(({ days }) => Object.keys(days))
+    .flatMap(({ days, startedAt }) => {
+      const recorded = Object.keys(days);
+      if (recorded.length) return recorded;
+      const date = new Date(startedAt);
+      if (!Number.isFinite(date.getTime())) return [];
+      return [
+        `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`,
+      ];
+    })
     .sort();
   if (!days.length) return;
   const elapsed = Date.parse(days.at(-1)!) - Date.parse(days[0]);
@@ -66,6 +84,9 @@ export function readPlayActivity(value: unknown): PlayActivity | undefined {
     typeof activity.fullyTimed !== "boolean" ||
     (activity.highestHelp !== undefined &&
       !tiers.includes(activity.highestHelp)) ||
+    (activity.aids !== undefined &&
+      (!Array.isArray(activity.aids) ||
+        activity.aids.some((aid) => !aids.includes(aid)))) ||
     !Array.isArray(activity.sessions)
   )
     return;
@@ -103,6 +124,7 @@ export function activePlay(
   const sessions = prior?.sessions.slice() ?? [];
   let session: Session | undefined;
   let highest = prior?.highestHelp ? tiers.indexOf(prior.highestHelp) : -1;
+  const usedAids = new Set(prior?.aids);
   let lastInput: number | undefined;
   let backgroundSince: number | undefined;
   let available = true;
@@ -133,10 +155,15 @@ export function activePlay(
     return at;
   }
 
+  function showAid(help: Pick<LiveHelp, "ghost" | "outlines">) {
+    highest = Math.max(highest, helpTier({ ...help, snap: "Normal" }));
+    if (help.outlines) usedAids.add("Outlines");
+    if (help.ghost === "Faint") usedAids.add("Faint ghost");
+    if (help.ghost === "Clear") usedAids.add("Clear ghost");
+  }
+
   return {
-    showAid(help: Pick<LiveHelp, "ghost" | "outlines">) {
-      highest = Math.max(highest, helpTier({ ...help, snap: "Normal" }));
-    },
+    showAid,
     input(
       at: number,
       help: Pick<LiveHelp, "snap" | "ghost" | "outlines"> | undefined,
@@ -146,6 +173,9 @@ export function activePlay(
       if (!available) return;
       lastInput = at;
       highest = Math.max(highest, options.hint ? 2 : help ? helpTier(help) : 0);
+      if (help) showAid(help);
+      if (help?.snap === "Gentle") usedAids.add("Gentle snap");
+      if (options.hint) usedAids.add("Hint");
       if (!tracking) fullyTimed = false;
       if (tracking && !session) {
         session = { startedAt: at, activeMs: 0, days: {} };
@@ -215,6 +245,7 @@ export function activePlay(
         })),
         fullyTimed,
         highestHelp: tiers[highest],
+        ...(usedAids.size && { aids: aids.filter((aid) => usedAids.has(aid)) }),
       };
     },
   };

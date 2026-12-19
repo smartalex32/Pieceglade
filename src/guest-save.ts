@@ -1178,6 +1178,9 @@ export function createProfile(
           pinnedMode: profile.pinnedMode ?? roster.guestPlay?.pinnedMode,
           showTimer: profile.showTimer ?? roster.guestPlay?.showTimer,
           trackTime: profile.trackTime ?? roster.guestPlay?.trackTime,
+          performanceAnalytics:
+            profile.performanceAnalytics ??
+            roster.guestPlay?.performanceAnalytics,
           recentGrids: roster.guestRecentGrids,
         };
         const record = decodeRecord(guestTable);
@@ -1287,6 +1290,10 @@ export function savePlayerPreferences(
           ? storedPlay?.pinnedMode
           : preferences.pinnedMode,
       trackTime,
+      performanceAnalytics:
+        initial.performanceAnalytics === preferences.performanceAnalytics
+          ? storedPlay?.performanceAnalytics
+          : preferences.performanceAnalytics,
       timeTrackingRevision:
         (storedPlay?.trackTime !== false) === (trackTime !== false)
           ? storedPlay?.timeTrackingRevision
