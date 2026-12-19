@@ -4,13 +4,20 @@ import {
   openingRotation,
   type AttemptLayout,
 } from "../src/attempt-layout";
-import { hashText } from "../src/seeded-cut";
+import {
+  createCut,
+  hashText,
+  seededEngineVersion,
+  units,
+} from "../src/seeded-cut";
+import { createGroupOperations } from "../src/piece-groups";
+import { findGrid } from "../src/puzzle-grids";
 
 type Snapshot = {
   id: string;
   artwork: string;
   grid: string;
-  engineVersion: number;
+  engineVersion: typeof seededEngineVersion;
   placed: number[];
   order: number[];
   artworkVersion: string;
@@ -111,6 +118,186 @@ async function turnShelfTo(page: Page, piece: number, rotation: number) {
     await expect(target).toHaveAccessibleName(new RegExp(`· ${next}°$`));
   }
 }
+
+test("drag joins at the stationary transform and carries a whole group to its board cells", async ({
+  page,
+}, info) => {
+  await startTurning(page);
+  await page.getByLabel("Snap", { exact: true }).selectOption("Precise");
+  await turnShelfTo(page, 1, 0);
+  await button(page, "Work area").click();
+  await at(work(page), 750, 450);
+  await expect(picker(page).locator('option[value="1"]')).toHaveCount(1);
+  const stationary = (await current(page)).layout!.groups[0];
+  await turnShelfTo(page, 0, 0);
+  await button(page, "Clear selection").click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+
+  const workPoint = async (x: number, y: number) => {
+    const box = (await work(page).locator("canvas").boundingBox())!;
+    return {
+      x: box.x + (x * box.width) / 1200,
+      y: box.y + (y * box.height) / 900,
+    };
+  };
+  const boardPoint = async () => {
+    const box = (await board(page).locator("canvas").boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 4 };
+  };
+  const held = page.locator(".seeded-held-piece");
+  const grab = async (
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ) => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y);
+    await expect(held).toBeVisible();
+  };
+
+  const shelfBox = (await page.locator('[data-piece="0"]').boundingBox())!;
+  await grab(
+    { x: shelfBox.x + shelfBox.width / 2, y: shelfBox.y + shelfBox.height / 2 },
+    await workPoint(363, 458),
+  );
+  await page.mouse.up();
+  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  const joined = (await current(page)).layout!.groups[0];
+  const saved = await current(page);
+  const ops = createGroupOperations(
+    createCut(findGrid(saved.grid)!, saved),
+    true,
+  );
+  expect(joined.members).toEqual([0, 1]);
+  expect(ops.memberPosition(joined, 1)).toEqual(stationary.position);
+  expect(joined.rotation).toBe(stationary.rotation);
+
+  const [x, y] = stationary.position.map((value) => value / units);
+  const anchor = await workPoint(x, y);
+  // Off-centre grabs retain their offset from the touched member.
+  await grab(
+    { x: anchor.x + 5, y: anchor.y },
+    { x: anchor.x + 25, y: anchor.y },
+  );
+  expect(
+    await held.evaluate((canvas: HTMLCanvasElement) => {
+      const ctx = canvas.getContext("2d")!;
+      const y = Math.floor(canvas.height / 2);
+      return [canvas.width / 4, (canvas.width * 3) / 4].every(
+        (x) => ctx.getImageData(Math.floor(x), y, 1, 1).data[3] > 0,
+      );
+    }),
+  ).toBe(true);
+  expect(
+    parseFloat(await held.evaluate((canvas) => canvas.style.left)),
+  ).toBeCloseTo(anchor.x + 20, 0);
+  await page.screenshot({
+    path: info.outputPath("connected-group-carry.png"),
+    scale: "css",
+  });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(held).toHaveCount(0);
+  expect((await current(page)).layout!.groups).toEqual([joined]);
+
+  // A slow press and release selects the touched member rather than moving it.
+  const refreshed = await workPoint(x, y);
+  await page.mouse.click(refreshed.x, refreshed.y, { delay: 150 });
+  await expect(picker(page)).toHaveValue("1");
+  await work(page).press("e");
+  await expect(picker(page).locator('option[value="1"]')).toHaveText(/90°/);
+  const turned = (await current(page)).layout!.groups[0];
+  expect(ops.memberPosition(turned, 1)).toEqual(stationary.position);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const cursor = await work(page)
+    .locator(".work-cursor")
+    .evaluate((marker) => ({
+      x: parseFloat((marker as HTMLElement).style.left),
+      y: parseFloat((marker as HTMLElement).style.top),
+    }));
+  await grab(await workPoint(cursor.x * 12, cursor.y * 9), await boardPoint());
+  await page.mouse.up();
+  expect((await current(page)).layout!.groups).toEqual([turned]);
+  await expect(placed(page)).toHaveText("0 of 6 pieces placed");
+
+  await picker(page).selectOption("1");
+  await work(page).press("Shift+E");
+  await expect(picker(page).locator('option[value="1"]')).toHaveText(/270°/);
+  expect(
+    ops.memberPosition((await current(page)).layout!.groups[0], 1),
+  ).toEqual(stationary.position);
+  await work(page).press("e");
+  await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
+  await expect
+    .poll(async () => (await current(page)).layout!.groups)
+    .toEqual([joined]);
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await expect(board(page)).toBeEnabled();
+  await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
+  await expect
+    .poll(async () => (await current(page)).layout!.groups)
+    .toEqual([joined]);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await grab(await workPoint(x, y), await workPoint(x, y + 100));
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await current(page)).layout!.groups[0].position[1])
+    .toBeGreaterThan(joined.position[1] + 90 * units);
+  const moved = (await current(page)).layout!.groups[0];
+  expect(moved.members).toEqual(joined.members);
+  const [movedX, movedY] = ops
+    .memberPosition(moved, 1)!
+    .map((value) => value / units);
+
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await expect(board(page)).toBeEnabled();
+  await expect
+    .poll(async () => (await current(page)).layout!.groups)
+    .toEqual([moved]);
+  const checkpoint = await storage<Record>(page, "table");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const start = await workPoint(movedX, movedY);
+  const end = await boardPoint();
+  if (info.project.name === "compact-touch") {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [start],
+    });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: end.x, y: end.y + 24 }],
+    });
+    await expect(held).toBeVisible();
+    expect(
+      parseFloat(await held.evaluate((canvas) => canvas.style.top)),
+    ).toBeCloseTo(end.y, 0);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await cdp.detach();
+  } else {
+    await grab(start, end);
+    await page.mouse.up();
+  }
+  await expect(placed(page)).toHaveText("2 of 6 pieces placed");
+  await expect.poll(async () => (await current(page)).placed).toEqual([0, 1]);
+  const byDrag = await current(page);
+
+  await storage<Record>(page, "table", checkpoint);
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await expect(board(page)).toBeEnabled();
+  await picker(page).selectOption("1");
+  await at(board(page), 600, 225);
+  await expect(placed(page)).toHaveText("2 of 6 pieces placed");
+  await expect.poll(() => current(page)).toEqual(byDrag);
+});
 
 test("turned neighbours join off-board, survive archive/resume and place intact", async ({
   page,

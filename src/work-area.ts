@@ -1,6 +1,7 @@
-import { paintPieceAt, pieceOutline } from "./cut-canvas";
+import { groupPaths, paintPieceAt, pieceOutline } from "./cut-canvas";
 import type { GroupPoint, PieceGroup } from "./piece-groups";
 import { boardHeight, boardWidth, units, type SeededCut } from "./seeded-cut";
+import { hitPadding, type TablePoint } from "./table-gesture";
 import type { createTableGroups } from "./table-groups";
 
 export function workArea(
@@ -14,6 +15,7 @@ export function workArea(
   const marker = button.querySelector<HTMLElement>(".spatial-cursor")!;
   const ctx = canvas.getContext("2d")!;
   const paths = new Map<number, Path2D>();
+  const outlines = new WeakMap<PieceGroup, ReturnType<typeof groupPaths>>();
   const step = Math.max(
     1,
     Math.floor(
@@ -27,6 +29,7 @@ export function workArea(
     (boardWidth * units) / 2,
     (boardHeight * units) / 2,
   ];
+  let carried: PieceGroup | undefined;
   let visible: {
     group: PieceGroup;
     piece: number;
@@ -70,52 +73,76 @@ export function workArea(
         return { group, piece, x, y, path };
       }),
     );
-    const scale = Math.min(
+    const fit = Math.min(
       boardWidth / (right - left),
       boardHeight / (bottom - top),
     );
-    view = {
-      x: (left + right - boardWidth / scale) / 2,
-      y: (top + bottom - boardHeight / scale) / 2,
-      scale,
-    };
+    if (!carried)
+      view = {
+        x: (left + right - boardWidth / fit) / 2,
+        y: (top + bottom - boardHeight / fit) / 2,
+        scale: fit,
+      };
+    const { scale } = view;
     ctx.clearRect(0, 0, boardWidth, boardHeight);
     ctx.save();
     ctx.scale(scale, scale);
     ctx.translate(-view.x, -view.y);
-    for (const { group, piece, x, y, path } of visible)
-      paintPieceAt(
-        ctx,
-        cut,
-        image,
-        piece,
-        x,
-        y,
-        group.rotation,
-        group === active,
-        path,
-      );
+    for (const { group, piece, x, y, path } of visible) {
+      if (group === carried || piece !== group.members[0]) continue;
+      paintGroup(ctx, group, x, y, group === active, path);
+    }
     ctx.restore();
     showCursor();
   }
 
-  function point(event: MouseEvent): GroupPoint {
+  function paintGroup(
+    context: CanvasRenderingContext2D,
+    group: PieceGroup,
+    x: number,
+    y: number,
+    selected: boolean,
+    path?: Path2D,
+  ) {
+    let shapes = outlines.get(group);
+    if (!shapes && group.members.length > 1) {
+      shapes = groupPaths(cut, group.members);
+      outlines.set(group, shapes);
+    }
+    paintPieceAt(
+      context,
+      cut,
+      image,
+      group.members[0],
+      x,
+      y,
+      group.rotation,
+      selected,
+      shapes?.fill ?? path,
+      shapes?.outline,
+    );
+  }
+
+  function point(at: TablePoint): GroupPoint {
     const box = canvas.getBoundingClientRect();
     return [
       Math.round(
-        (view.x +
-          ((event.clientX - box.left) * boardWidth) / box.width / view.scale) *
+        (view.x + ((at.x - box.left) * boardWidth) / box.width / view.scale) *
           units,
       ),
       Math.round(
-        (view.y +
-          ((event.clientY - box.top) * boardHeight) / box.height / view.scale) *
+        (view.y + ((at.y - box.top) * boardHeight) / box.height / view.scale) *
           units,
       ),
     ];
   }
 
   function hit([x, y]: GroupPoint) {
+    let padded: number | undefined;
+    ctx.save();
+    ctx.lineWidth =
+      (2 * hitPadding * boardWidth) /
+      (canvas.getBoundingClientRect().width * view.scale);
     for (let index = visible.length - 1; index >= 0; index--) {
       const { group, piece, x: px, y: py, path } = visible[index];
       const dx = x / units - px;
@@ -124,8 +151,59 @@ export function workArea(
       const angle = (-group.rotation * Math.PI) / 2;
       const localX = cx + Math.cos(angle) * dx - Math.sin(angle) * dy;
       const localY = cy + Math.sin(angle) * dx + Math.cos(angle) * dy;
-      if (ctx.isPointInPath(path, localX, localY)) return piece;
+      if (ctx.isPointInPath(path, localX, localY)) {
+        ctx.restore();
+        return piece;
+      }
+      if (padded === undefined && ctx.isPointInStroke(path, localX, localY))
+        padded = piece;
     }
+    ctx.restore();
+    return padded;
+  }
+
+  function screenScale() {
+    return (canvas.getBoundingClientRect().width / boardWidth) * view.scale;
+  }
+
+  function lift(piece: number, selected: number | undefined) {
+    const group = groups.group(piece)!;
+    const [cx, cy] = groups
+      .position(group, piece)
+      .map((value) => value / units);
+    const pieces = visible.filter((item) => item.group === group);
+    const margin = Math.max(
+      boardWidth / cut.grid.columns,
+      boardHeight / cut.grid.rows,
+    );
+    const left = Math.floor(Math.min(...pieces.map((item) => item.x)) - margin);
+    const top = Math.floor(Math.min(...pieces.map((item) => item.y)) - margin);
+    const proxy = document.createElement("canvas");
+    proxy.width =
+      Math.ceil(Math.max(...pieces.map((item) => item.x)) + margin) - left;
+    proxy.height =
+      Math.ceil(Math.max(...pieces.map((item) => item.y)) + margin) - top;
+    proxy.style.width = `${proxy.width * screenScale()}px`;
+    proxy.style.transform = `translate(${(-100 * (cx - left)) / proxy.width}%, ${(-100 * (cy - top)) / proxy.height}%)`;
+    const context = proxy.getContext("2d")!;
+    const anchor = pieces[0];
+    paintGroup(
+      context,
+      group,
+      anchor.x - left,
+      anchor.y - top,
+      true,
+      anchor.path,
+    );
+    carried = group;
+    paint(selected);
+    return {
+      canvas: proxy,
+      restore() {
+        carried = undefined;
+        paint(selected);
+      },
+    };
   }
 
   function aim(piece: number) {
@@ -173,5 +251,5 @@ export function workArea(
     if (feedback.textContent !== message) feedback.textContent = message;
   });
 
-  return { aim, paint, hit, point, cursor: () => cursor };
+  return { aim, paint, hit, point, lift, screenScale, cursor: () => cursor };
 }

@@ -1,16 +1,16 @@
-const hitPadding = 12;
+export const hitPadding = 12;
 const touchLift = 24;
 const edgeExclusion = 24;
 const pickupDelay = 120;
 const pickupDistance = 8;
 
-type Point = { x: number; y: number };
+export type TablePoint = { x: number; y: number };
 
-function point(event: PointerEvent): Point {
+function point(event: PointerEvent): TablePoint {
   return { x: event.clientX, y: event.clientY };
 }
 
-function distanceTo(point: Point, box: DOMRect) {
+function distanceTo(point: TablePoint, box: DOMRect) {
   return Math.hypot(
     Math.max(box.left - point.x, 0, point.x - box.right),
     Math.max(box.top - point.y, 0, point.y - box.bottom),
@@ -37,74 +37,64 @@ function eligibleContact(event: PointerEvent) {
   );
 }
 
+type Hit = { piece: number; offset?: TablePoint };
+
+type Carry = { canvas: HTMLCanvasElement; restore: () => void };
+
 type Gesture = {
   id: number;
   touch: boolean;
-  start: Point;
-  last: Point;
-  piece?: HTMLButtonElement;
+  start: TablePoint;
+  last: TablePoint;
+  hit?: Hit;
   timer?: number;
-  proxy?: HTMLCanvasElement;
+  carry?: Carry;
   moved: boolean;
 };
 
 export function bindTableGesture(
   table: HTMLElement,
-  board: HTMLButtonElement,
-  shelf: HTMLElement,
-  pieces: HTMLButtonElement[],
   actions: {
-    select: (piece: HTMLButtonElement) => void;
-    tap: (point: Point) => void;
-    drop: (piece: HTMLButtonElement, point: Point) => void;
+    available: () => boolean;
+    hit: (target: Element, at: TablePoint) => Hit | undefined;
+    destination: (target: Element) => boolean;
+    lift: (piece: number) => Carry;
+    tap: (target: Element, at: TablePoint, piece?: number) => void;
+    drop: (piece: number, at: TablePoint) => void;
   },
 ) {
   let gesture: Gesture | undefined;
   const touchContacts = new Set<number>();
 
-  function pieceAt(target: Element, at: Point) {
-    const direct = target.closest<HTMLButtonElement>("[data-piece]");
-    if (direct) return direct;
-    if (!target.closest(".seeded-shelf-pieces")) return undefined;
-    let nearest: HTMLButtonElement | undefined;
-    let best = hitPadding;
-    for (const piece of pieces) {
-      const box = piece.getBoundingClientRect();
-      if (!box.width || !box.height) continue;
-      const distance = distanceTo(at, box);
-      if (distance > best || (distance === best && nearest)) continue;
-      nearest = piece;
-      best = distance;
-    }
-    return nearest;
-  }
-
   function carriedPoint(current: Gesture) {
     return {
-      x: current.last.x,
-      y: current.last.y - (current.touch ? touchLift : 0),
+      x: current.last.x - (current.hit?.offset?.x ?? 0),
+      y:
+        current.last.y -
+        (current.hit?.offset?.y ?? 0) -
+        (current.touch ? touchLift : 0),
     };
   }
 
   function moveProxy(current: Gesture) {
     const at = carriedPoint(current);
-    current.proxy!.style.left = `${at.x}px`;
-    current.proxy!.style.top = `${at.y}px`;
+    current.carry!.canvas.style.left = `${at.x}px`;
+    current.carry!.canvas.style.top = `${at.y}px`;
   }
 
   function pickUp(current: Gesture) {
-    if (!current.piece || current.proxy || !table.isConnected) return;
+    if (
+      !current.hit ||
+      current.carry ||
+      !table.isConnected ||
+      !actions.available()
+    )
+      return;
     window.clearTimeout(current.timer);
-    const source = current.piece.querySelector("canvas")!;
-    const proxy = document.createElement("canvas");
-    proxy.width = source.width;
-    proxy.height = source.height;
-    proxy.getContext("2d")!.drawImage(source, 0, 0);
-    proxy.style.width = `${(board.clientWidth * source.width) / board.querySelector("canvas")!.width}px`;
+    current.carry = actions.lift(current.hit.piece);
+    const proxy = current.carry.canvas;
     proxy.className = "held-piece seeded-held-piece";
     proxy.setAttribute("aria-hidden", "true");
-    current.proxy = proxy;
-    current.piece.classList.add("carrying");
     moveProxy(current);
     table.append(proxy);
   }
@@ -113,9 +103,14 @@ export function bindTableGesture(
     const current = gesture;
     if (!current) return;
     gesture = undefined;
+    document.removeEventListener("keydown", cancelOnEscape);
     window.clearTimeout(current.timer);
-    current.proxy?.remove();
-    current.piece?.classList.remove("carrying");
+    current.carry?.canvas.remove();
+    current.carry?.restore();
+  }
+
+  function cancelOnEscape(event: KeyboardEvent) {
+    if (event.key === "Escape") cancel();
   }
 
   table.addEventListener("pointerdown", (event) => {
@@ -125,7 +120,7 @@ export function bindTableGesture(
       if (event.pointerId === gesture.id) return;
       if (gesture.touch && touch && eligibleContact(event)) {
         touchContacts.add(event.pointerId);
-        if (!gesture.proxy) cancel();
+        if (!gesture.carry) cancel();
       }
       // The fixed table has no camera. Additional contacts perform no table action.
       event.preventDefault();
@@ -135,25 +130,25 @@ export function bindTableGesture(
     if (
       !eligibleContact(event) ||
       (touch ? touchContacts.size > 0 : !event.isPrimary) ||
-      board.disabled
+      !actions.available()
     )
       return;
     const at = point(event);
-    const onBoard = board.contains(target);
-    const piece = onBoard ? undefined : pieceAt(target, at);
-    if (!piece && !onBoard) return;
+    const hit = actions.hit(target, at);
+    if (!hit && !actions.destination(target)) return;
     if (touch) touchContacts.add(event.pointerId);
     gesture = {
       id: event.pointerId,
       touch,
       start: at,
       last: at,
-      piece,
+      hit,
       moved: false,
     };
     const current = gesture;
+    document.addEventListener("keydown", cancelOnEscape);
     table.setPointerCapture(event.pointerId);
-    if (piece)
+    if (hit)
       current.timer = window.setTimeout(() => pickUp(current), pickupDelay);
   });
 
@@ -165,7 +160,7 @@ export function bindTableGesture(
         current.last.y - current.start.y,
       ) >= pickupDistance;
     if (current.moved) pickUp(current);
-    if (current.proxy) moveProxy(current);
+    if (current.carry) moveProxy(current);
   }
 
   table.addEventListener("pointermove", (event) => {
@@ -177,15 +172,13 @@ export function bindTableGesture(
     if (current?.id !== event.pointerId) return;
     update(current, event);
     cancel();
-    if (current.piece) {
-      const releasedOnPiece =
-        distanceTo(current.last, current.piece.getBoundingClientRect()) <=
-        hitPadding;
-      if (!current.moved && releasedOnPiece) actions.select(current.piece);
-      else if (current.proxy)
-        actions.drop(current.piece, carriedPoint(current));
-    } else if (!current.moved) {
-      actions.tap(current.last);
+    const target = document.elementFromPoint(current.last.x, current.last.y);
+    if (!current.moved && target) {
+      const released = actions.hit(target, current.last);
+      if (released?.piece === current.hit?.piece)
+        actions.tap(target, current.last, current.hit?.piece);
+    } else if (current.hit && current.carry) {
+      actions.drop(current.hit.piece, carriedPoint(current));
     }
   });
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
@@ -194,8 +187,27 @@ export function bindTableGesture(
       if (gesture?.id === event.pointerId) cancel();
     });
   }
-  shelf.addEventListener("contextmenu", (event) => {
-    if (gesture?.piece) event.preventDefault();
+  table.addEventListener("contextmenu", (event) => {
+    if (gesture?.hit) event.preventDefault();
   });
-  return cancel;
+  return { cancel, active: () => gesture !== undefined };
+}
+
+export function shelfHit(shelf: HTMLElement, target: Element, at: TablePoint) {
+  const direct = target.closest<HTMLButtonElement>("[data-piece]");
+  if (direct && shelf.contains(direct)) return direct;
+  if (!target.closest(".seeded-shelf-pieces")) return undefined;
+  let nearest: HTMLButtonElement | undefined;
+  let best = hitPadding;
+  for (const piece of shelf.querySelectorAll<HTMLButtonElement>(
+    "[data-piece]",
+  )) {
+    const box = piece.getBoundingClientRect();
+    if (!box.width || !box.height) continue;
+    const distance = distanceTo(at, box);
+    if (distance > best || (distance === best && nearest)) continue;
+    nearest = piece;
+    best = distance;
+  }
+  return nearest;
 }

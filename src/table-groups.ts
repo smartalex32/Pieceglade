@@ -105,8 +105,7 @@ export function createTableGroups(cut: SeededCut, initial: SeededAttempt) {
     };
   }
 
-  // Shared drop operation for taps and keyboard. Pointer drag can supply its
-  // drop point here once the table gesture owns a group and its touched pivot.
+  // All input methods drop the chosen member at the supplied work position.
   function dropOnWorkArea(piece: number, point: GroupPoint) {
     const existing = members.get(piece);
     const source = existing ?? {
