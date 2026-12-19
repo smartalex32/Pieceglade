@@ -1121,7 +1121,7 @@ export function seededTable(
               (button) => button.getClientRects().length,
             ) ?? board;
         reportGroups();
-        cellPlacement.report();
+        cellPlacement.report(!!options.cell);
         if (sorting && !options.clear) syncWorkshop();
         else select(options.clear ? undefined : selection, false);
         if (options.message !== undefined)

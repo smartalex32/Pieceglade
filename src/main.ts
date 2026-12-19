@@ -1702,7 +1702,7 @@ function renderTable(workshopTrayPage = 0) {
         if (placed.size === total) {
           finish(fromKeyboard, saved ? saved.newFinish : undefined);
           if (cell)
-            status.textContent = `Placed at ${cell}. All ${total} pieces placed.`;
+            status.textContent = `Placed at ${cell}. All ${total} pieces placed.${saved ? "" : " The finish is unsaved."}`;
         }
         return true;
       },

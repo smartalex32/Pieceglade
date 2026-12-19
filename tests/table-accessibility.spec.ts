@@ -114,6 +114,31 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     fullPage: true,
     scale: "css",
   });
+  const explore = page.getByText("Explore and place by cell", { exact: true });
+  await explore.click();
+  const cellForm = page.getByRole("form", { name: "Place by cell" });
+  await cellForm
+    .getByRole("combobox", { name: "Piece", exact: true })
+    .selectOption("0");
+  await cellForm
+    .getByRole("combobox", { name: "Row", exact: true })
+    .selectOption("1");
+  await cellForm
+    .getByRole("combobox", { name: "Column", exact: true })
+    .selectOption("1");
+  await cellForm.getByRole("button", { name: "Place at this cell" }).focus();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: info.outputPath("voiceover-mirrored-contrast-200.png"),
+    fullPage: true,
+    scale: "css",
+  });
+  await explore.click();
+
   const shelfPieces = table.locator(".seeded-shelf [data-piece]:visible");
   await shelfPieces.nth(0).focus();
   await page.keyboard.press(tab);
@@ -502,6 +527,7 @@ test("place a real 24-piece puzzle using named cells and hear the outcomes", asy
 
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(pieceDetails).toContainText("On the table");
+  await expect(outcome).toBeEmpty();
 
   for (let id = 0; id < 24; id++) {
     await choose(id);

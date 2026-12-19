@@ -119,33 +119,35 @@ export function bindCellPlacement(
   let previousUnits: number[] = [];
   let previousMembers: readonly number[] = [];
 
-  function updatePickers() {
+  function updatePickers(refreshUnits: boolean) {
     const selected = chosenPiece();
-    const units = order.filter(
-      (piece) => (groups.group(piece)?.members[0] ?? piece) === piece,
-    );
-    if (
-      units.length !== previousUnits.length ||
-      units.some((id, index) => id !== previousUnits[index])
-    ) {
-      previousUnits = units;
-      piecePicker.replaceChildren(
-        new Option("Choose a piece or group", ""),
-        ...units.map((id) => new Option("", String(id))),
+    if (refreshUnits) {
+      const units = order.filter(
+        (piece) => (groups.group(piece)?.members[0] ?? piece) === piece,
       );
-      if (selected !== undefined)
-        piecePicker.value = String(
-          groups.group(selected)?.members[0] ?? selected,
+      if (
+        units.length !== previousUnits.length ||
+        units.some((id, index) => id !== previousUnits[index])
+      ) {
+        previousUnits = units;
+        piecePicker.replaceChildren(
+          new Option("Choose a piece or group", ""),
+          ...units.map((id) => new Option("", String(id))),
         );
-    }
-    for (const option of Array.from(piecePicker.options).slice(1)) {
-      const id = Number(option.value);
-      const count = groups.group(id)?.members.length ?? 1;
-      const label =
-        count > 1
-          ? `Group of ${count}, starting with ${optionLabel(id)}`
-          : optionLabel(id);
-      if (option.text !== label) option.text = label;
+        if (selected !== undefined)
+          piecePicker.value = String(
+            groups.group(selected)?.members[0] ?? selected,
+          );
+      }
+      for (const option of Array.from(piecePicker.options).slice(1)) {
+        const id = Number(option.value);
+        const count = groups.group(id)?.members.length ?? 1;
+        const label =
+          count > 1
+            ? `Group of ${count}, starting with ${optionLabel(id)}`
+            : optionLabel(id);
+        if (option.text !== label) option.text = label;
+      }
     }
     const members =
       piecePicker.value === ""
@@ -172,9 +174,9 @@ export function bindCellPlacement(
       ? (Number(rowPicker.value) - 1) * columns + Number(columnPicker.value) - 1
       : undefined;
 
-  function report() {
+  function report(refreshUnits = true) {
     if (!details.open) return;
-    updatePickers();
+    updatePickers(refreshUnits);
     const piece = chosenPiece();
     const target = chosenCell();
     const canUsePiece =
@@ -217,11 +219,11 @@ export function bindCellPlacement(
       boardDetails.textContent = boardText;
   }
 
-  details.addEventListener("toggle", report);
+  details.addEventListener("toggle", () => report());
   form.addEventListener("change", (event) => {
     if (event.target === piecePicker) memberPicker.selectedIndex = -1;
     outcome.textContent = "";
-    report();
+    report(false);
     announcement.textContent =
       event.target === piecePicker || event.target === memberPicker
         ? pieceDetails.textContent
@@ -247,7 +249,13 @@ export function bindCellPlacement(
       turn(piece);
   });
   return {
-    report,
+    report(keepOutcome: boolean) {
+      if (!keepOutcome) {
+        outcome.textContent = "";
+        announcement.textContent = "";
+      }
+      report();
+    },
     announcePiece() {
       announcement.textContent = pieceDetails.textContent;
     },
