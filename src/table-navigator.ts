@@ -1,3 +1,4 @@
+import { areaBands, type SortingArea } from "./sorting-areas";
 import { drawArt, pieceOutline } from "./cut-canvas";
 import {
   navigatorModes,
@@ -27,6 +28,7 @@ export const navigatorPanel = `<button type="button" class="navigator-restore" d
   </button>
   <p class="navigator-map-hint" aria-hidden="true">Drag the box</p>
   <span id="navigator-map-help" class="visually-hidden">Drag or tap the map, or use arrow keys to move the board viewport.</span>
+  <section class="sorting-area-list navigator-areas" aria-label="Find sorting areas" hidden></section>
   <div class="navigator-strays" hidden>
     <p role="status"></p>
     <button type="button" class="navigator-find" data-studio-view>Find</button>
@@ -51,6 +53,7 @@ export function bindNavigator(
     available: () => boolean;
     referenceActivity?: () => void;
     find: () => void;
+    findArea: (area: SortingArea) => void;
     gather: () => void;
   },
 ) {
@@ -72,6 +75,8 @@ export function bindNavigator(
   const count = strays.querySelector("p")!;
   const find = panel.querySelector<HTMLButtonElement>(".navigator-find")!;
   const gather = panel.querySelector<HTMLButtonElement>(".navigator-gather")!;
+  const areaList = panel.querySelector<HTMLElement>(".navigator-areas")!;
+  let areas: readonly SortingArea[] = [];
   let dots: MapPiece[] = [];
   let placed: ReadonlySet<number> = new Set();
   let progress: Path2D | undefined;
@@ -97,12 +102,20 @@ export function bindNavigator(
     panel.classList.toggle("navigator-shows-timer", covered);
   }
 
+  // Touch tablets in landscape keep the open card over the board's side, clear of the tray.
+  const boardSide = matchMedia(
+    "(pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px)",
+  );
   function position() {
+    const tray = boardSide.matches
+      ? table.querySelector(".seeded-shelf")?.getBoundingClientRect()
+      : undefined;
+    const right =
+      tray && tray.left > panel.offsetWidth + 24
+        ? tray.left - 12
+        : document.documentElement.clientWidth;
     const travel = {
-      x: Math.max(
-        1,
-        document.documentElement.clientWidth - panel.offsetWidth - 24,
-      ),
+      x: Math.max(1, right - panel.offsetWidth - 24),
       y: Math.max(1, window.innerHeight - panel.offsetHeight - 24),
     };
     const { x, y } = actions.state();
@@ -176,6 +189,8 @@ export function bindNavigator(
       if (!restore.hidden) {
         restore.textContent = `${Math.floor((100 * placed.size) / cut.grid.count)}% · Navigator`;
         positionRestore();
+        // Paint can run before the rest of the table binds; measure the settled controls too.
+        requestAnimationFrame(positionRestore);
       }
       return;
     }
@@ -199,6 +214,12 @@ export function bindNavigator(
     let maxX = Math.max(boardWidth, rect.x + rect.width);
     let maxY = Math.max(boardHeight, rect.y + rect.height);
     if (mode === "Workspace") {
+      for (const { bounds } of areas) {
+        minX = Math.min(minX, bounds.x);
+        minY = Math.min(minY, bounds.y);
+        maxX = Math.max(maxX, bounds.x + bounds.width);
+        maxY = Math.max(maxY, bounds.y + bounds.height);
+      }
       for (const dot of dots) {
         minX = Math.min(minX, dot.x - 20);
         minY = Math.min(minY, dot.y - 20);
@@ -223,6 +244,18 @@ export function bindNavigator(
       context.strokeStyle = "#a6abc1";
       context.lineWidth = 3 / scale;
       context.strokeRect(0, 0, boardWidth, boardHeight);
+      for (const {
+        bounds: { x, y, width, height },
+        band,
+        collapsed,
+      } of areas) {
+        context.fillStyle = areaBands[band];
+        context.globalAlpha = collapsed ? 0.9 : 0.35;
+        context.fillRect(x, y, width, height);
+        context.globalAlpha = 1;
+        context.strokeStyle = areaBands[band];
+        context.strokeRect(x, y, width, height);
+      }
       for (const { x, y, outside } of dots) {
         context.beginPath();
         context.arc(x, y, (outside ? 6 : 4) / scale, 0, 2 * Math.PI);
@@ -266,6 +299,7 @@ export function bindNavigator(
     viewport.style.top = `${(100 * (top + rect.y * scale)) / canvas.height}%`;
     viewport.style.width = `${(100 * rect.width * scale) / canvas.width}%`;
     viewport.style.height = `${(100 * rect.height * scale) / canvas.height}%`;
+    areaList.hidden = mode !== "Workspace" || !areas.length;
     strays.hidden = mode !== "Workspace";
     const outside = dots.filter((dot) => dot.outside).length;
     const message =
@@ -388,6 +422,8 @@ export function bindNavigator(
     positionTimer();
     positionRestore();
   }
+  observer.observe(table);
+  void document.fonts.ready.then(positionRestore);
   window.addEventListener("scroll", positionOnScroll, { passive: true });
   // The table can be replaced on Home or player changes.
   const removal = new MutationObserver(() => {
@@ -407,6 +443,21 @@ export function bindNavigator(
     tap,
     nextCorner,
     movePanel,
+    setAreas(nextAreas: readonly SortingArea[]) {
+      if (areas === nextAreas || (!areas.length && !nextAreas.length)) return;
+      areas = nextAreas;
+      areaList.replaceChildren(
+        ...areas.map((area) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.dataset.studioView = "";
+          button.style.setProperty("--area-band", areaBands[area.band]);
+          button.textContent = `Find ${area.name}`;
+          button.addEventListener("click", () => actions.findArea(area));
+          return button;
+        }),
+      );
+    },
     setPieces(nextPlaced: ReadonlySet<number>, nextDots: MapPiece[]) {
       if (nextPlaced !== placed) progress = undefined;
       placed = nextPlaced;

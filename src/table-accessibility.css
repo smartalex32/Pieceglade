@@ -36,6 +36,7 @@
     .history-controls button,
     .group-tools button,
     .group-tools select,
+    .playroom-bar > button,
     .board-help button,
     .board-help select,
     .staged-picker select
@@ -108,7 +109,9 @@
     .group-tools,
     .table-tools,
     .workshop-tools,
-    .playroom-listen
+    .playroom-listen,
+    .playroom-bar,
+    .playroom-bar .board-help-actions
   ) {
   direction: rtl;
 }

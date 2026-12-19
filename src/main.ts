@@ -1680,13 +1680,18 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   const cue = document.createElement("p");
   cue.className = "placement-cue";
   cue.setAttribute("role", "status");
-  table.querySelector(".seeded-play-area, .play-area")!.after(cue);
+  // Fitted tables keep the cue in reserved space so a placement never scrolls the table.
+  const bar = table.querySelector(".playroom-bar");
+  const status = table.querySelector(".table-status");
+  if (bar) bar.after(cue);
+  else if (status) status.prepend(cue);
+  else table.querySelector(".seeded-play-area, .play-area")!.after(cue);
   tools.innerHTML = `<div class="table-tools">
       ${preferencesButton()}
       <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>
     </div>
     ${mode === "Playroom" ? playroomListenControls() : ""}`;
-  table.append(tools);
+  (table.querySelector("#table-more") ?? table).append(tools);
 
   bindPreferencesButton(() => {
     selected = undefined;

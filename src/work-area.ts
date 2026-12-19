@@ -1,3 +1,4 @@
+import { areaBands, overlap } from "./sorting-areas";
 import { groupPaths, paintPieceAt, pieceOutline } from "./cut-canvas";
 import type { BoardRect } from "./navigator-state";
 import type { GroupPoint, PieceGroup } from "./piece-groups";
@@ -58,25 +59,34 @@ export function workArea(
     const height = boardHeight / cut.grid.rows;
     const padding = Math.ceil(Math.min(width, height) * 0.24) + 3;
     const active = selected === undefined ? undefined : groups.group(selected);
-    visible = groups.staged().flatMap((group) =>
-      Array.from(groups.positions(group), ([piece, [gx, gy]]) => {
-        const x = gx / units;
-        const y = gy / units;
-        const sideways = group.rotation % 2;
-        const halfWidth = (sideways ? height : width) / 2 + padding;
-        const halfHeight = (sideways ? width : height) / 2 + padding;
-        left = Math.min(left, x - halfWidth);
-        top = Math.min(top, y - halfHeight);
-        right = Math.max(right, x + halfWidth);
-        bottom = Math.max(bottom, y + halfHeight);
-        let path = paths.get(piece);
-        if (!path) {
-          path = pieceOutline(cut, piece);
-          paths.set(piece, path);
-        }
-        return { group, piece, x, y, path };
-      }),
-    );
+    for (const { bounds } of groups.areas()) {
+      left = Math.min(left, bounds.x);
+      top = Math.min(top, bounds.y);
+      right = Math.max(right, bounds.x + bounds.width);
+      bottom = Math.max(bottom, bounds.y + bounds.height);
+    }
+    visible = groups
+      .staged()
+      .filter((group) => !groups.areaOf(group.members[0])?.collapsed)
+      .flatMap((group) =>
+        Array.from(groups.positions(group), ([piece, [gx, gy]]) => {
+          const x = gx / units;
+          const y = gy / units;
+          const sideways = group.rotation % 2;
+          const halfWidth = (sideways ? height : width) / 2 + padding;
+          const halfHeight = (sideways ? width : height) / 2 + padding;
+          left = Math.min(left, x - halfWidth);
+          top = Math.min(top, y - halfHeight);
+          right = Math.max(right, x + halfWidth);
+          bottom = Math.max(bottom, y + halfHeight);
+          let path = paths.get(piece);
+          if (!path) {
+            path = pieceOutline(cut, piece);
+            paths.set(piece, path);
+          }
+          return { group, piece, x, y, path };
+        }),
+      );
     const fit = Math.min(
       boardWidth / (right - left),
       boardHeight / (bottom - top),
@@ -115,9 +125,71 @@ export function workArea(
       ctx.strokeRect(gathered.x, gathered.y, gathered.width, gathered.height);
       ctx.restore();
     }
+    for (const area of groups.areas()) {
+      const { x, y, width, height } = area.bounds;
+      const band = areaBands[area.band];
+      ctx.fillStyle = band;
+      ctx.globalAlpha = 0.23;
+      ctx.fillRect(x, y, width, height);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = band;
+      ctx.lineWidth = 3 / scale;
+      ctx.setLineDash([6 / scale, 4 / scale]);
+      ctx.strokeRect(x, y, width, height);
+      ctx.setLineDash([]);
+      if (area.collapsed) {
+        const group = groups.group(area.anchors[0]);
+        if (group) {
+          const piece = group.members[0];
+          const path = paths.get(piece) ?? pieceOutline(cut, piece);
+          for (const offset of [6, 3, 0])
+            paintPieceAt(
+              ctx,
+              cut,
+              image,
+              piece,
+              x + width / 2 + offset,
+              y + height / 2 - offset,
+              group.rotation,
+              false,
+              path,
+            );
+        }
+      }
+    }
     for (const { group, piece, x, y, path } of visible) {
       if (group === carried || piece !== group.members[0]) continue;
       paintGroup(ctx, group, x, y, group === active, path);
+    }
+    const labelScale = (scale * Math.max(1, canvas.clientWidth)) / boardWidth;
+    for (const area of groups.areas()) {
+      const { x, y, height } = area.bounds;
+      const labelHeight = 18 / labelScale;
+      const right = view.x + boardWidth / scale;
+      const bottom = view.y + boardHeight / scale;
+      const left = Math.max(x, view.x);
+      ctx.font = `bold ${12 / labelScale}px system-ui`;
+      const width = Math.min(
+        ctx.measureText(area.name).width + 12 / labelScale,
+        right - left,
+      );
+      const top = y - labelHeight >= view.y ? y - labelHeight : y + height;
+      const labelBounds = { x: left, y: top, width, height: labelHeight };
+      if (
+        width <= 18 / labelScale ||
+        top + labelHeight > bottom ||
+        groups.areas().some((other) => overlap(labelBounds, other.bounds))
+      )
+        continue;
+      ctx.fillStyle = "#232a45";
+      ctx.fillRect(left, top, width, labelHeight);
+      ctx.fillStyle = areaBands[area.band];
+      ctx.fillText(
+        area.name,
+        left + 6 / labelScale,
+        top + 13 / labelScale,
+        width - 12 / labelScale,
+      );
     }
     ctx.restore();
     showCursor();

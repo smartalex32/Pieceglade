@@ -206,7 +206,7 @@
         (100cqw - var(--scatter-gaps)) /
           (var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(340px, 100svh - 305px) / (0.75 + 4 * var(--piece-height)))
+      calc(max(340px, 100svh - 421px) / (0.75 + 4 * var(--piece-height)))
     );
   }
   .seeded-playroom .seeded-shelf {
@@ -254,12 +254,197 @@
         (min(100cqw, 74rem) - var(--scatter-gaps) - 2rem) /
           (1 + var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(320px, 100svh - 305px) / max(0.75, 4 * var(--piece-height)))
+      calc(max(320px, 100svh - 236px) / max(0.75, 4 * var(--piece-height)))
     );
     grid-template-columns: var(--board-size) minmax(0, max-content);
     justify-content: center;
     align-items: center;
   }
+}
+
+/* Fitted landscape: one header row so the board gets the height. */
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  .seeded-table {
+    padding-block: 16px;
+    gap: 12px;
+  }
+  .seeded-table .table-player {
+    grid-auto-flow: column;
+    align-items: center;
+  }
+  .seeded-table .table-player p {
+    order: -1;
+  }
+  /* Studio and Workshop: the fitted board stays within the window height. */
+  :is(.studio-table, .advanced-table) .board-viewport {
+    width: min(100%, calc((100svh - 212px) * 4 / 3));
+    margin-inline: auto;
+  }
+  /* Leave room for the zoom and table colour rows under the Studio board. */
+  .studio-table .board-viewport {
+    width: min(100%, calc((100svh - 364px) * 4 / 3));
+  }
+  .studio-table .seeded-shelf .shelf-viewport {
+    max-block-size: max(160px, calc(100svh - 470px));
+  }
+  .studio-table .studio-tray-zoom-label {
+    flex: 1;
+  }
+  .studio-table .seeded-shelf-controls,
+  .studio-table .tray-pages {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .studio-table .seeded-shelf .mix-up {
+    padding-inline: 0.45em;
+  }
+  .studio-table .tray-pages span {
+    white-space: nowrap;
+  }
+  /* Centre the board between two halves of the scatter (design p. 25). */
+  .seeded-playroom .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
+    --board-size: min(
+      36rem,
+      calc(
+        (min(100cqw, 74rem) - var(--side-columns) * 24px) /
+          (1 + 2 * var(--side-columns) * var(--piece-width))
+      ),
+      calc(max(320px, 100svh - 236px) / max(0.75, 4 * var(--piece-height)))
+    );
+    grid-template-columns: minmax(0, max-content);
+    align-items: start;
+    & > * {
+      grid-area: 1 / 1;
+    }
+    .seeded-surfaces {
+      z-index: 1;
+      align-self: center;
+      justify-self: center;
+    }
+    .seeded-shelf-pieces {
+      grid-template-columns:
+        repeat(
+          var(--side-columns),
+          calc(var(--board-size) * var(--piece-width))
+        )
+        var(--board-size)
+        repeat(
+          var(--side-columns),
+          calc(var(--board-size) * var(--piece-width))
+        );
+    }
+    .seeded-shelf-pieces > * {
+      grid-column: var(--slot);
+    }
+    .playroom-bar {
+      max-width: 100%;
+    }
+  }
+}
+
+.seeded-playroom .seeded-board-frame:has(.playroom-bar) {
+  display: grid;
+  grid-template-columns: 100%;
+}
+.playroom-bar {
+  justify-self: center;
+  width: max-content;
+  max-width: 100cqw;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: start;
+  gap: 12px;
+  margin-block-start: 12px;
+}
+.playroom-bar #turn-instructions {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.playroom-bar .board-help {
+  margin: 0;
+}
+.seeded-table:has(#table-more[hidden])
+  .playroom-bar
+  .board-help
+  > :is(.snap-control, .effective-help, details) {
+  display: none;
+}
+.seeded-playroom .seeded-board-frame:has(.playroom-bar) {
+  position: relative;
+}
+/* Fitted Playroom: one header row so the board gets the height. */
+@media (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom .table-player {
+    grid-auto-flow: column;
+    align-items: center;
+  }
+  .seeded-playroom .table-player p {
+    order: -1;
+  }
+}
+.playroom-bar .board-reference {
+  position: absolute;
+  z-index: 2;
+  top: 8px;
+  inset-inline-end: 8px;
+  width: min(40%, 16rem);
+  padding: 6px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px #40332240;
+  pointer-events: none;
+}
+.seeded-board-frame > .placement-cue {
+  margin-block-start: 8px;
+  text-align: center;
+}
+/* Tablets reserve the cue line under the board so a placement never shifts the table. */
+@media (min-width: 700px) and (min-height: 600px) {
+  /* Save and connected status sit along the table's bottom edge, never adding a row. */
+  .seeded-table:has(.table-status) {
+    position: relative;
+  }
+  .seeded-table .table-status {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    text-align: center;
+    pointer-events: none;
+  }
+  .seeded-table .table-status :is(.save-note, .group-feedback) {
+    margin: 0;
+  }
+  .seeded-board-frame > .placement-cue,
+  .seeded-board-frame > .placement-cue:empty {
+    position: static;
+    inline-size: auto;
+    min-block-size: 1.5em;
+  }
+}
+.table-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 24px;
+}
+.table-more-close {
+  justify-self: center;
+}
+.studio-picture-toggle #turn-instructions {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.table-more[hidden] {
+  display: none;
 }
 
 .group-tools {
@@ -608,7 +793,7 @@
   z-index: 2;
   top: 12px;
   right: 12px;
-  width: min(31%, 11rem);
+  width: clamp(9.5rem, 31%, 11rem);
   padding: 6px;
   background: white;
   color: #272d48;
@@ -704,4 +889,79 @@
   flex-basis: 100%;
   padding-inline: 4px;
   font-weight: 750;
+}
+
+/* Touch tablets in landscape: Studio and Workshop fit play without scrolling. */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  /* Status gets one reserved line rather than floating over controls. */
+  :is(.studio-table, .advanced-table) .table-status {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 1rem;
+    min-block-size: 1.5em;
+  }
+  /* The zoom row also holds Work area; table colour is behind More. */
+  .studio-table .board-viewport {
+    width: min(100%, calc((100svh - 324px) * 4 / 3));
+  }
+  /* Two whole tray rows, so the tray ends above the status line. */
+  .studio-table .seeded-shelf .shelf-viewport {
+    max-block-size: max(136px, calc(100svh - 518px));
+  }
+  .advanced-table .board-viewport {
+    width: min(100%, calc((100svh - 224px) * 4 / 3));
+  }
+  /* The Navigator chip already opens the picture; avoid a second Navigator in More. */
+  .advanced-table .table-more .picture-peek {
+    display: none;
+  }
+  /* Wide enough for a tray column; 200% text keeps the stacked tray below the board. */
+  @container seeded-table (min-width: 40.01rem) {
+    /* Workshop selection and filter tools scroll inside the column under the tray. */
+    .advanced-table .seeded-play-area {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      block-size: calc(100svh - 136px);
+    }
+    .advanced-table .seeded-surfaces {
+      grid-row: 1 / span 2;
+    }
+    .advanced-table .seeded-shelf {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .advanced-table .seeded-play-area > .workshop-tools {
+      grid-column: 2;
+      grid-row: 2;
+      align-self: stretch;
+      min-block-size: 0;
+      max-block-size: 100%;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+  /* More opens as a bounded panel over the board's lower side, above an open
+     Navigator, leaving the header, tray and Workshop tools usable. */
+  :is(.studio-table, .advanced-table) .table-more:not([hidden]) {
+    position: fixed;
+    z-index: 10;
+    inset-block-end: 12px;
+    inset-inline-start: 12px;
+    inline-size: min(28rem, calc(100vw - 24px));
+    max-block-size: calc(100svh - 180px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px;
+    background: #fffaf1;
+    border-radius: 16px;
+    box-shadow: 0 8px 32px #40332255;
+  }
+  :is(.studio-table, .advanced-table) .table-more-close {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    justify-self: end;
+  }
 }

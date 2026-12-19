@@ -1,3 +1,4 @@
+import { validSortingAreas, type SortingArea } from "./sorting-areas";
 import { defaultSnap, emptyLayout, validAttemptLayout } from "./attempt-layout";
 import type { TableAttempt } from "./guest-save";
 import {
@@ -24,11 +25,17 @@ type TurnDelta = readonly [
   before: GroupRotation | null,
   after: GroupRotation | null,
 ];
+type AreaChange = readonly [
+  index: number,
+  before: SortingArea | boolean | null,
+  after: SortingArea | boolean | null,
+];
 type Move = readonly [
   heads: Sides<number>,
   placed: Sides<readonly IndexedPiece[]>,
   groups: GroupDelta,
   turns: readonly TurnDelta[],
+  areas?: readonly AreaChange[],
 ];
 
 export type AttemptHistory = Readonly<{
@@ -39,6 +46,7 @@ export type AttemptHistory = Readonly<{
 }>;
 
 type HistoryBoard = {
+  areas?: readonly SortingArea[];
   groups: readonly PieceGroup[];
   turns: readonly (readonly [number, GroupRotation])[];
 };
@@ -65,7 +73,11 @@ export function sameAttemptRules(
 
 function board(attempt: TableAttempt, grid: GridPreset): HistoryBoard {
   if (attempt.layout)
-    return { groups: attempt.layout.groups, turns: attempt.layout.shelfTurns };
+    return {
+      groups: attempt.layout.groups,
+      turns: attempt.layout.shelfTurns,
+      areas: attempt.layout.areas,
+    };
   if (attempt.engineVersion !== seededEngineVersion || !attempt.placed.length)
     return { groups: [], turns: [] };
   const cut = createCut(grid, attempt);
@@ -91,7 +103,10 @@ function fingerprint(value: unknown) {
   return hashText(JSON.stringify(value));
 }
 
-function head(placed: readonly number[], { groups, turns }: HistoryBoard) {
+function head(
+  placed: readonly number[],
+  { groups, turns, areas }: HistoryBoard,
+) {
   return fingerprint([
     placed,
     groups.map(({ members, position, rotation, status }) => [
@@ -101,6 +116,7 @@ function head(placed: readonly number[], { groups, turns }: HistoryBoard) {
       status,
     ]),
     turns,
+    ...(areas?.length ? [areas] : []),
   ]);
 }
 
@@ -152,8 +168,21 @@ function sortedEntries(
 }
 
 function validMove(move: unknown, count: number): move is Move {
-  if (!tuple(move, 4)) return false;
-  const [heads, placed, groups, turns] = move;
+  if (!tuple(move, 4) && !tuple(move, 5)) return false;
+  const [heads, placed, groups, turns, areas] = move;
+  if (
+    move.length === 5 &&
+    !sortedEntries(areas, 3, count, ([, before, after]) =>
+      typeof before === "boolean" || typeof after === "boolean"
+        ? typeof before === "boolean" &&
+          typeof after === "boolean" &&
+          before !== after
+        : (before !== null || after !== null) &&
+          (before === null || validSortingAreas([before], count)) &&
+          (after === null || validSortingAreas([after], count)),
+    )
+  )
+    return false;
   const piece = (value: unknown) => integer(value, 0, count - 1);
   const rotation = (value: unknown) => value === null || integer(value, 0, 3);
   if (
@@ -352,11 +381,41 @@ export function recordAttemptMove(
   const newHead = head(candidate.placed, after);
   const groups = groupDelta(before.groups, after.groups, grid.count);
   const turns = turnDelta(before, after);
-  if (![...placed, ...groups, turns].some((changes) => changes.length))
+  const oldAreas = before.areas ?? [];
+  const newAreas = after.areas ?? [];
+  const areas: AreaChange[] = [];
+  if (oldAreas !== newAreas) {
+    for (
+      let index = 0;
+      index < Math.max(oldAreas.length, newAreas.length);
+      index++
+    ) {
+      const from = oldAreas[index] ?? null;
+      const to = newAreas[index] ?? null;
+      if (from === to) continue;
+      if (
+        from &&
+        to &&
+        JSON.stringify(from.bounds) === JSON.stringify(to.bounds) &&
+        from.anchors.length === to.anchors.length &&
+        from.anchors.every((anchor, offset) => anchor === to.anchors[offset]) &&
+        from.name === to.name &&
+        from.band === to.band &&
+        from.collapsed !== to.collapsed
+      ) {
+        areas.push([index, from.collapsed, to.collapsed]);
+      } else if (JSON.stringify(from) !== JSON.stringify(to)) {
+        areas.push([index, from, to]);
+      }
+    }
+  }
+  if (![...placed, ...groups, turns, areas].some((changes) => changes.length))
     return { kind: "unchanged", history: existing };
   if (oldHead === newHead) return { kind: "invalid" };
 
-  const move: Move = [[oldHead, newHead], placed, groups, turns];
+  const move: Move = areas.length
+    ? [[oldHead, newHead], placed, groups, turns, areas]
+    : [[oldHead, newHead], placed, groups, turns];
   const moves = existing
     ? existing.moves.slice(
         Math.max(0, existing.cursor - attemptHistoryLimit + 1),
@@ -426,7 +485,7 @@ export function stepAttemptHistory(
   const target: Side = undo ? 0 : 1;
   const move = history.moves[history.cursor - (undo ? 1 : 0)];
   if (!move) return { kind: "unavailable" };
-  const [heads, placement, groupChanges, turns] = move;
+  const [heads, placement, groupChanges, turns, areaChanges] = move;
   const placed = applyPlaced(
     stored.placed,
     placement[source],
@@ -448,14 +507,46 @@ export function stepAttemptHistory(
     ? Array.from(shelf).sort(([a], [b]) => a - b)
     : current.turns;
   const next = { ...stored, placed };
-  if (stored.layout) next.layout = { ...stored.layout, groups, shelfTurns };
+  let areas = current.areas;
+  if (areaChanges) {
+    const nextAreas: (SortingArea | null)[] = [...(areas ?? [])];
+    for (const [index, before, after] of areaChanges) {
+      const from = undo ? after : before;
+      const to = undo ? before : after;
+      if (typeof from === "boolean" && typeof to === "boolean") {
+        const area = nextAreas[index];
+        if (!area || area.collapsed !== from) return { kind: "invalid" };
+        nextAreas[index] = { ...area, collapsed: to };
+        continue;
+      }
+      if (
+        typeof to === "boolean" ||
+        JSON.stringify(nextAreas[index] ?? null) !== JSON.stringify(from) ||
+        index > nextAreas.length
+      )
+        return { kind: "invalid" };
+      nextAreas[index] = to;
+    }
+    while (nextAreas.at(-1) === null) nextAreas.pop();
+    if (nextAreas.some((area) => !area)) return { kind: "invalid" };
+    areas = nextAreas.filter((area) => area !== null);
+  }
+  if (stored.layout) {
+    const { areas: _, ...layout } = stored.layout;
+    next.layout = {
+      ...layout,
+      groups,
+      shelfTurns,
+      ...(areas?.length ? { areas } : {}),
+    };
+  }
   // Legacy boards stay legacy until the first materialization. Every later
   // step retains that layout and its current snap, including undo across it.
   const nextBoard = stored.layout
-    ? { groups, turns: shelfTurns }
+    ? { groups, turns: shelfTurns, areas }
     : board(next, grid);
   if (
-    head(placed, { groups, turns: shelfTurns }) !== heads[target] ||
+    head(placed, { groups, turns: shelfTurns, areas }) !== heads[target] ||
     (!stored.layout &&
       (shelfTurns.length || head(placed, nextBoard) !== heads[target])) ||
     !validBoard(next, grid)

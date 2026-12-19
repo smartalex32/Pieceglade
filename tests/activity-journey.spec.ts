@@ -348,11 +348,38 @@ test("Studio's seeded table times an open reference without raising assistance",
   await pauseActivityClock(page);
   const reference = page.locator(".board-reference");
   await expect(reference).toBeVisible();
+  if (project.name === "tablet") {
+    const more = page.getByRole("button", { name: "More", exact: true });
+    await more.press("Enter");
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expect(time(page)).toBeInViewport();
+    await capture(page, project.name, "studio-more-timer");
+    await page.getByRole("button", { name: "Close More" }).press("Enter");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+  }
   const zoom = page.locator('[data-zoom-value="boardZoom"]');
   await page.locator(".seeded-board").dispatchEvent("wheel", { deltaY: -45 });
   await expect(zoom).toHaveText("125%");
-  await page.clock.runFor(100_000);
+  await page.clock.runFor(95_000);
+  if (project.name === "tablet") {
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+  }
+  await page.clock.runFor(5_000);
   await expect(time(page)).toContainText("1 m");
+  if (project.name === "tablet") {
+    await expect(time(page)).toBeInViewport();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await capture(page, project.name, "studio-timer-200-percent");
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty("font-size");
+    });
+  }
   await capture(page, project.name, "studio-reference-timer");
 
   await page

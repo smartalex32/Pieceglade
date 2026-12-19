@@ -17,13 +17,27 @@ function distanceTo(point: TablePoint, box: DOMRect) {
   );
 }
 
+function hasRoundIPadSafariContact(event: PointerEvent) {
+  if (event.width !== event.height) return false;
+  const { userAgent, platform, maxTouchPoints } = navigator;
+  return (
+    userAgent.includes("AppleWebKit/") &&
+    userAgent.includes("Version/") &&
+    userAgent.includes("Safari/") &&
+    (userAgent.includes("iPad") ||
+      (platform === "MacIntel" && maxTouchPoints > 1))
+  );
+}
+
 function eligibleContact(event: PointerEvent) {
   if (event.button !== 0) return false;
   if (event.pointerType !== "touch") return true;
   // Provisional palm heuristic. Contact sizes depend on the device and browser.
+  // iPad WebKit can project one radius onto both axes. A normal tap measured 77.25 px.
   if (
-    Math.min(event.width, event.height) >= 28 ||
-    Math.max(event.width, event.height) >= 44
+    (Math.min(event.width, event.height) >= 28 ||
+      Math.max(event.width, event.height) >= 44) &&
+    !hasRoundIPadSafariContact(event)
   )
     return false;
   const viewport = window.visualViewport;
