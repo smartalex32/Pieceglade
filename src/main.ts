@@ -1278,7 +1278,8 @@ function renderTable(justPlaced = false) {
       app,
       async (change, fromKeyboard) => {
         if (saving || currentAttempt?.id !== current.id) return false;
-        hasUnsavedChanges = !(await persist(change));
+        const saved = await persist(change);
+        hasUnsavedChanges = !saved;
         currentAttempt = change;
         placed = new Set(change.placed);
         status.textContent = `${placed.size} of ${total} pieces placed`;
@@ -1286,7 +1287,8 @@ function renderTable(justPlaced = false) {
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
-        if (placed.size === total) finish(fromKeyboard, true);
+        if (placed.size === total)
+          finish(fromKeyboard, saved ? saved.newFinish : undefined);
         return true;
       },
       mixUp,
