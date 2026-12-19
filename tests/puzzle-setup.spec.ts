@@ -1963,10 +1963,19 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
   await expect(progress(page)).toHaveText("0 of 12 pieces placed");
   await source.press("Escape");
 
-  // Put the actual loose button under both sides of the exclusion boundary.
+  // The fixture moves a loose piece over the board. Keep the tray above it
+  // so both contacts exercise the same piece at the exclusion boundary.
   await source.evaluate((button, left) => {
+    button.closest<HTMLElement>(".seeded-shelf")!.style.zIndex = "1";
     button.style.transform = `translateX(${left - button.getBoundingClientRect().left}px)`;
   }, 16);
+  expect(
+    await source.evaluate(
+      (button, y) =>
+        [23, 24].every((x) => button.contains(document.elementFromPoint(x, y))),
+      start.y,
+    ),
+  ).toBe(true);
   await touch("touchStart", { ...start, x: 23 });
   await page.clock.runFor(120);
   await expect(held).toHaveCount(0);
@@ -1978,6 +1987,7 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
   await source.press("Escape");
   await source.evaluate((button) => {
     button.style.transform = "";
+    button.closest<HTMLElement>(".seeded-shelf")!.style.zIndex = "";
   });
 
   await touch("touchStart", start);
