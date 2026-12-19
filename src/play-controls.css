@@ -145,6 +145,7 @@
   font-weight: 700;
 }
 
-.table-break {
+dialog.table-break {
+  width: min(calc(100% - 32px), 28rem);
   text-align: center;
 }

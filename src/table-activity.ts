@@ -20,6 +20,7 @@ export function bindTableActivity(
   current: () => TableAttempt | null,
   owner: () => PlayOwner,
   checkpoint: () => Promise<boolean>,
+  saveForBreak: () => Promise<boolean>,
   canTakeBreak: () => boolean,
 ) {
   const tracker = activePlay(
@@ -148,7 +149,7 @@ export function bindTableActivity(
     sync(now());
     const focused = document.activeElement;
     app.inert = true;
-    const saved = await checkpoint();
+    const saved = await saveForBreak();
     app.inert = false;
     if (listeners.signal.aborted) return;
     if (!saved) {

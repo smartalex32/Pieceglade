@@ -295,6 +295,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   await page.clock.runFor(1000);
   const dialog = page.getByRole("dialog", { name: "Time for a break" });
   await expect(dialog).toBeVisible();
+  expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(448);
   const getSave = () =>
     read<{ current: { activity: PlayActivity } }>(page, `table:${id}`);
   const saved = (await getSave()).current.activity.sessions[0].activeMs;

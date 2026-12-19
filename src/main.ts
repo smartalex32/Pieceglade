@@ -1753,10 +1753,16 @@ function renderTable() {
       current,
       () => currentAttempt,
       owner,
-      () =>
-        hasUnsavedChanges
-          ? persist(currentAttempt).then(Boolean)
-          : saveActivity(),
+      saveActivity,
+      async () => {
+        if (!hasUnsavedChanges) return saveActivity();
+        const saved = await saveCurrentBoard();
+        const note = app.querySelector(".save-note");
+        if (note) note.textContent = saveMessage();
+        saveAnnouncements.textContent = notice;
+        refreshTableHistory?.();
+        return Boolean(saved);
+      },
       () => !saving && revision !== undefined,
     );
   }
