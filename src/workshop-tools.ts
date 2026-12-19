@@ -137,12 +137,15 @@ export function bindWorkshopTools(
     state.refresh();
     changed(true);
   };
-  reset.addEventListener("click", () => {
-    if (!available()) return;
+  function resetFilters() {
+    if (!available() || reset.hidden) return false;
     for (const key of workshopCategories) state.filters[key].clear();
     state.refresh();
     changed(true);
-    opener.focus();
+    return true;
+  }
+  reset.addEventListener("click", () => {
+    if (resetFilters()) opener.focus();
   });
   for (const control of options)
     control.addEventListener("click", () =>
@@ -215,6 +218,7 @@ export function bindWorkshopTools(
     dialog,
     paint,
     selectMatches,
+    resetFilters,
     adding: () => pressed(add),
     looping: () => pressed(loop),
   };

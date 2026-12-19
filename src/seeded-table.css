@@ -25,6 +25,9 @@
   gap: clamp(1rem, 3vw, 2rem);
   margin-inline: auto;
 }
+.seeded-play-area > .seeded-surfaces {
+  order: -1;
+}
 .seeded-board {
   display: block;
   width: 100%;

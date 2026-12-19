@@ -223,6 +223,135 @@ test("tap and keyboard placement persist, finish and replay the same cut locally
   );
 });
 
+test("a beginner can finish a turning puzzle with only the keyboard", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Browse all 12 collections" })
+    .press("Enter");
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "Play Fern Creek", exact: true })
+    .press("Enter");
+  await expect(page.getByRole("dialog", { name: "Fern Creek" })).toBeVisible();
+  await page
+    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
+    .press("Enter");
+  await page.getByText("More options", { exact: true }).press("Enter");
+  const turning = page.getByRole("checkbox", { name: /Turn pieces/ });
+  await turning.press("Space");
+  await expect(turning).toBeChecked();
+  await page.keyboard.press("Tab");
+  const start = page.getByRole("button", { name: "Start puzzle · 6 pieces" });
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(board(page)).toBeEnabled();
+  const tray = page.locator(".seeded-shelf [data-piece]:visible");
+  const toolbar = page.getByRole("region", { name: "Toolbar" });
+  await toolbar.getByRole("button", { name: "Home", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    toolbar.getByRole("button", { name: /Switch player/ }),
+  ).toBeFocused();
+  for (const piece of await tray.all()) {
+    await page.keyboard.press("Tab");
+    await expect(piece).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Mix up", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(board(page)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    page.getByRole("button", { name: "Mix up", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(tray.last()).toBeFocused();
+  for (let index = 1; index < (await tray.count()); index++)
+    await page.keyboard.press("ArrowLeft");
+  await expect(tray.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(tray.nth(1)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(tray.first()).toBeFocused();
+  await expect(tray.first()).toHaveCSS("outline-width", "3px");
+  await page.keyboard.press("Space");
+  await expect(board(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tray.first()).toBeFocused();
+  await expect(tray.first()).toHaveAttribute("aria-pressed", "false");
+  const hinted = Number(await tray.first().getAttribute("data-piece"));
+  await page.keyboard.press("h");
+  await expect(page.locator(".board-hint")).toHaveText(
+    `Try row ${Math.floor(hinted / 3) + 1}, column ${(hinted % 3) + 1}.`,
+  );
+  await page.keyboard.press("g");
+  await expect(page.locator(".effective-help")).toContainText("Off ghost");
+  await page.keyboard.press("g");
+  await expect(page.locator(".effective-help")).toContainText("Faint ghost");
+
+  let row = 0;
+  let col = 0;
+  for (let placed = 0; placed < 6; placed++) {
+    const first = tray.first();
+    await expect(first).toBeFocused();
+    const piece = Number(await first.getAttribute("data-piece"));
+    const targetRow = Math.floor(piece / 3);
+    const targetCol = piece % 3;
+    const position = `Row ${targetRow + 1}, column ${targetCol + 1}`;
+    const label = (degrees: number) => `${position} piece · ${degrees}°`;
+    const degrees = Number(
+      (await first.getAttribute("aria-label"))?.match(/(\d+)°/)?.[1],
+    );
+    expect([0, 90, 180, 270]).toContain(degrees);
+    await page.keyboard.press(placed % 2 ? "Enter" : "Space");
+    await expect(board(page)).toBeFocused();
+    await expect(first).toHaveAttribute("aria-pressed", "true");
+    if (placed === 0) {
+      await page.keyboard.press("e");
+      await expect(first).toHaveAccessibleName(label((degrees + 90) % 360));
+      await expect(board(page)).toBeFocused();
+      await page.keyboard.press("q");
+      await expect(first).toHaveAccessibleName(label(degrees));
+      await expect(board(page)).toBeFocused();
+      await page.screenshot({
+        path: info.outputPath("keyboard-board-focus.png"),
+        scale: "css",
+      });
+    }
+    for (let turn = degrees; turn > 0; turn -= 90) {
+      await page.keyboard.press("q");
+      await expect(first).toHaveAccessibleName(label(turn - 90));
+      await expect(board(page)).toBeFocused();
+    }
+    while (row !== targetRow) {
+      await page.keyboard.press(row < targetRow ? "ArrowDown" : "ArrowUp");
+      row += Math.sign(targetRow - row);
+    }
+    while (col !== targetCol) {
+      await page.keyboard.press(col < targetCol ? "ArrowRight" : "ArrowLeft");
+      col += Math.sign(targetCol - col);
+    }
+    await expect(page.locator("#board-position")).toHaveText(position);
+    await page.keyboard.press(placed % 2 ? "Space" : "Enter");
+    if (placed < 5)
+      await expect(progress(page)).toHaveText(
+        `${placed + 1} of 6 pieces placed`,
+      );
+  }
+  await expect(page.getByText("Fern Creek · all 6 pieces")).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("keyboard-completion.png"),
+    scale: "css",
+  });
+});
+
 test("golden schema 1 retains both v1 snapshots and replays the fixed cut", async ({
   page,
 }, info) => {
@@ -1834,10 +1963,19 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
   await expect(progress(page)).toHaveText("0 of 12 pieces placed");
   await source.press("Escape");
 
-  // Put the actual loose button under both sides of the exclusion boundary.
+  // The fixture moves a loose piece over the board. Keep the tray above it
+  // so both contacts exercise the same piece at the exclusion boundary.
   await source.evaluate((button, left) => {
+    button.closest<HTMLElement>(".seeded-shelf")!.style.zIndex = "1";
     button.style.transform = `translateX(${left - button.getBoundingClientRect().left}px)`;
   }, 16);
+  expect(
+    await source.evaluate(
+      (button, y) =>
+        [23, 24].every((x) => button.contains(document.elementFromPoint(x, y))),
+      start.y,
+    ),
+  ).toBe(true);
   await touch("touchStart", { ...start, x: 23 });
   await page.clock.runFor(120);
   await expect(held).toHaveCount(0);
@@ -1849,6 +1987,7 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
   await source.press("Escape");
   await source.evaluate((button) => {
     button.style.transform = "";
+    button.closest<HTMLElement>(".seeded-shelf")!.style.zIndex = "";
   });
 
   await touch("touchStart", start);
