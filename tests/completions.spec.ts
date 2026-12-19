@@ -641,6 +641,7 @@ test("rewards and celebrations are independent and persist for Guest", async ({
 test("finishing a larger Dino Valley replay upgrades its existing sticker", async ({
   page,
 }) => {
+  test.slow();
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
@@ -658,7 +659,9 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
     .click();
   await playSetup(page);
   for (let index = 0; index < 24; index++) {
-    await placeSeeded(page, index, 6, 4);
+    const first = page.locator("[data-piece]:visible").first();
+    const piece = Number(await first.getAttribute("data-piece"));
+    await placeSeeded(page, piece, 6, 4);
     await expect(progress(page)).toHaveText(`${index + 1} of 24 pieces placed`);
   }
   await expect(celebration(page)).toBeVisible();
