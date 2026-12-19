@@ -904,14 +904,17 @@ export function seededTable(
       groups,
       () => boardPlaced,
       pictureMetadata[art.id]?.description,
-      async (piece, target, outcome) => {
+      async (piece, target, announce) => {
         if (!ready || pending || gesture.active() || boardPlaced.has(piece))
           return;
         const next = groups.place(piece, target);
         const cell = position(target).toLowerCase();
-        outcome.textContent = "";
         if (next) {
           await apply(next, true, { shelf: true, clear: true, cell });
+          if (board.isConnected && !boardPlaced.has(piece))
+            announce(
+              "Couldn’t place the piece. Try again after the current move saves.",
+            );
           return;
         }
 
@@ -926,15 +929,23 @@ export function seededTable(
             clear: true,
           });
           if (!groups.onShelf(piece)) {
-            outcome.textContent = `${position(target)}. ${reason} Couldn’t return it to the tray. Try again.`;
+            announce(
+              `${position(target)}. ${reason} Couldn’t return it to the tray. Try again.`,
+            );
             return;
           }
         } else select(undefined, false);
-        outcome.textContent = `${position(target)}. ${reason} Back in the tray.`;
+        announce(`${position(target)}. ${reason} Back in the tray.`);
       },
-      (piece) => {
-        if (ready && !pending && !gesture.active() && !boardPlaced.has(piece))
-          void apply(groups.turn(piece, 1), true, { shelf: true });
+      async (piece) => {
+        if (ready && !pending && !gesture.active() && !boardPlaced.has(piece)) {
+          await apply(groups.turn(piece, 1), true, {
+            shelf: true,
+            clear: true,
+            message: "",
+          });
+          cellPlacement.announcePiece();
+        }
       },
     );
 

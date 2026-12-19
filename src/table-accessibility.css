@@ -452,3 +452,7 @@
 .cell-placement p:empty {
   position: absolute;
 }
+
+.cell-placement label[hidden] {
+  display: none;
+}

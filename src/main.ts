@@ -1600,7 +1600,9 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
 }
 
 function reportPlacement(saved: boolean, cell?: string) {
-  const cue = app.querySelector<HTMLElement>(".placement-cue");
+  const cue = app.querySelector<HTMLElement>(
+    cell ? ".cell-outcome" : ".placement-cue",
+  );
   if (!cue || !currentAttempt) return;
   const progress = `${placed.size} of ${pieceCount(currentAttempt)} pieces placed`;
   const result = cell ? `Placed at ${cell}. ` : "";
@@ -1611,6 +1613,7 @@ function reportPlacement(saved: boolean, cell?: string) {
     ? `${result || voice().placed + " "}${progress}.${remaining}`
     : `${result}${progress} in this tab.${remaining} Changes are unsaved.`;
   showPlacementCue(cue, message, saved && attemptSound(), soundContext);
+  if (cell) status.textContent = message;
 }
 
 let refreshTableHistory: (() => void) | undefined;
@@ -1688,12 +1691,14 @@ function renderTable(workshopTrayPage = 0) {
         hasUnsavedChanges = !saved;
         currentAttempt = next;
         placed = new Set(change.placed);
-        status.textContent = `${placed.size} of ${total} pieces placed`;
-        app.querySelector(".table-player p")!.textContent = status.textContent;
+        const progress = `${placed.size} of ${total} pieces placed`;
+        if (!cell) status.textContent = progress;
+        app.querySelector(".table-player p")!.textContent = progress;
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
-        if (placedMore) reportPlacement(!hasUnsavedChanges, cell);
+        if (placedMore && (!cell || placed.size !== total))
+          reportPlacement(!hasUnsavedChanges, cell);
         if (placed.size === total) {
           finish(fromKeyboard, saved ? saved.newFinish : undefined);
           if (cell)

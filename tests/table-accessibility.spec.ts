@@ -469,51 +469,51 @@ test("place a real 24-piece puzzle using named cells and hear the outcomes", asy
     await column.selectOption(String((id % 6) + 1));
   };
 
+  const pieceDetails = form.locator("#cell-piece-details");
+  const boardDetails = form.locator("#cell-board-details");
+  const outcome = form.locator(".cell-outcome");
+  const announcement = form.getByRole("status");
   await choose(0);
-  await expect(
-    form.getByRole("status").filter({ hasText: "flat top and left" }),
-  ).toContainText("In the tray");
-  await expect(
-    form.getByRole("status").filter({ hasText: /^Row 1, column 1: empty/ }),
-  ).toContainText("Right: empty");
+  await expect(pieceDetails).toContainText(
+    /corner piece, flat top and left.*In the tray/,
+  );
+  await expect(boardDetails).toContainText(
+    /^Row 1, column 1: empty.*Right: empty/,
+  );
   await capture("explore");
 
   // Return a staged piece through the same journalled move that other controls use.
   await page.getByRole("button", { name: "Work area", exact: true }).click();
-  await page.locator('[data-piece="0"]').press("Enter");
+  const tile = page.locator(".seeded-shelf [data-piece]:visible").first();
+  const staged = Number(await tile.getAttribute("data-piece"));
+  await choose(staged);
+  await tile.press("Enter");
   const surface = page.getByRole("button", { name: "Work surface" });
   await surface.press("Enter");
-  await expect(
-    form.getByRole("status").filter({ hasText: "flat top and left" }),
-  ).toContainText("On the table");
-  await column.selectOption("2");
+  await expect(pieceDetails).toContainText("On the table");
+  const wrongColumn = (((staged % 6) + 1) % 6) + 1;
+  await column.selectOption(String(wrongColumn));
   await place.click();
-  await expect(
-    form.getByRole("status").filter({ hasText: "Back in the tray" }),
-  ).toHaveText("Row 1, column 2. It doesn’t fit there. Back in the tray.");
-  await expect(
-    form.getByRole("status").filter({ hasText: "flat top and left" }),
-  ).toContainText("In the tray");
+  await expect(announcement).toHaveText(
+    `Row ${Math.floor(staged / 6) + 1}, column ${wrongColumn}. It doesn’t fit there. Back in the tray.`,
+  );
+  await expect(pieceDetails).toContainText("In the tray");
   await capture("wrong-cell");
 
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(
-    form.getByRole("status").filter({ hasText: "flat top and left" }),
-  ).toContainText("On the table");
+  await expect(pieceDetails).toContainText("On the table");
 
   for (let id = 0; id < 24; id++) {
     await choose(id);
     await place.click();
     if (id === 23) break;
-    await expect(cue(page)).toContainText(
+    await expect(outcome).toContainText(
       `${id + 1} of 24 pieces placed. ${23 - id} remaining.`,
     );
     if (id === 1) {
-      await expect(
-        form
-          .getByRole("status")
-          .filter({ hasText: /^Row 1, column 2: placed/ }),
-      ).toContainText(/Left: Piece \d+, .*corner piece/);
+      await expect(boardDetails).toContainText(
+        /Row 1, column 2: placed.*Left: Piece \d+, .*corner piece/,
+      );
       await capture("placed-and-neighbours");
     }
   }
