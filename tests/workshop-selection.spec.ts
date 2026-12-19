@@ -1,0 +1,476 @@
+import {
+  expect,
+  test,
+  type Page,
+  type Locator,
+  type TestInfo,
+} from "@playwright/test";
+import {
+  emptyLayout,
+  layoutPayload,
+  type AttemptLayout,
+} from "../src/attempt-layout";
+import { findGrid } from "../src/puzzle-grids";
+import {
+  createCut,
+  hashText,
+  pieceEdges,
+  seededEngineVersion,
+  units,
+} from "../src/seeded-cut";
+import { workshopShapes } from "../src/workshop-selection";
+
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: typeof name === "string" });
+const selected = (page: Page) => page.locator(".workshop-selected");
+const matches = (page: Page) =>
+  page.locator(".workshop-filter-bar .workshop-match");
+const work = (page: Page) => button(page, "Work surface");
+const tray = (page: Page) => page.locator(".seeded-shelf [data-piece]");
+const seed = 18467;
+const grid = findGrid("30x25")!;
+
+async function table(page: Page, snapshot?: object) {
+  return page.evaluate(async (snapshot) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("guest", snapshot ? "readwrite" : "readonly");
+        const store = tx.objectStore("guest");
+        const request = store.get("table");
+        request.onsuccess = () => {
+          if (snapshot)
+            store.put({ ...request.result, current: snapshot }, "table");
+        };
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, snapshot);
+}
+
+async function start(page: Page, detail = false) {
+  await page.goto("/");
+  await button(page, "Browse all 12 collections").click();
+  await button(page, "Play Dino Valley").click();
+  await page.getByText("More options", { exact: true }).click();
+  await button(page, "750 pieces, 30 columns by 25 rows").click();
+  await button(page, "Start puzzle · 750 pieces").click();
+  await expect(button(page, "Puzzle board")).toBeEnabled();
+  const { current } = (await table(page)) as {
+    current: {
+      id: string;
+      artwork: string;
+      artworkVersion: string;
+      boardHelp?: {
+        mode: string;
+        snap: string;
+        ghost: string;
+        outlines: boolean;
+        hints: boolean;
+        peek: string;
+      };
+    };
+  };
+  const layout: AttemptLayout = {
+    ...emptyLayout(false, "Normal"),
+    groups: [
+      {
+        members: detail ? [0, 1, 30] : [0, 1],
+        position: [560 * units, 450 * units],
+        rotation: 0,
+        status: "unplaced",
+      },
+      ...(detail
+        ? ([
+            {
+              members: [60, 61, 91],
+              position: [660 * units, 460 * units],
+              rotation: 0,
+              status: "unplaced",
+            },
+            {
+              members: [90],
+              position: [475 * units, 460 * units],
+              rotation: 0,
+              status: "unplaced",
+            },
+            {
+              members: [374],
+              position: [580 * units, 450 * units],
+              rotation: 0,
+              status: "locked",
+            },
+          ] as const)
+        : ([
+            {
+              members: [749],
+              position: [1180 * units, 882 * units],
+              rotation: 0,
+              status: "placed",
+            },
+          ] as const)),
+    ],
+  };
+  const order = Array.from({ length: grid.count }, (_, piece) => piece);
+  const placed = detail ? [374] : [749];
+  const studio = detail
+    ? {
+        boardZoom: 250,
+        workOpen: true,
+        navigator: { mode: "Workspace", open: false, x: 0, y: 0 },
+      }
+    : undefined;
+  const payload: unknown[] = [
+    current.id,
+    current.artwork,
+    grid.id,
+    seededEngineVersion,
+    placed,
+    order,
+    current.artworkVersion,
+    seed,
+    layoutPayload(layout),
+  ];
+  if (current.boardHelp) {
+    const { mode, snap, ghost, outlines, hints, peek } = current.boardHelp;
+    payload.push([mode, snap, ghost, outlines, hints, peek]);
+  }
+  await table(page, {
+    ...current,
+    seed,
+    order,
+    layout,
+    placed,
+    ...(studio ? { studio } : {}),
+    checksum: hashText(JSON.stringify(payload)).toString(16),
+  });
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await expect(matches(page)).toHaveText("749 match");
+  const collapse = button(page, "Collapse navigator");
+  if (await collapse.isVisible()) await collapse.click();
+  await expect(
+    page.getByText(`${detail ? 6 : 2} connected off the board`),
+  ).toBeVisible();
+  return createCut(grid, {
+    engineVersion: seededEngineVersion,
+    artworkVersion: current.artworkVersion,
+    grid: grid.id,
+    seed,
+  });
+}
+
+async function capture(
+  page: Page,
+  info: TestInfo,
+  name: string,
+  region?: Locator,
+) {
+  if (
+    info.project.name === "compact-touch" &&
+    name !== "workshop-phone-landscape"
+  )
+    return;
+  const path = info.outputPath(`${name}.png`);
+  if (region) await region.screenshot({ path, scale: "device" });
+  else await page.screenshot({ path, scale: "css" });
+  await info.attach(name, { path, contentType: "image/png" });
+}
+
+test("Workshop filters and selections keep separate counts and whole joins", async ({
+  page,
+  hasTouch,
+}, info) => {
+  const cut = await start(page);
+  const initialLayout = (
+    (await table(page)) as { current: { layout: unknown } }
+  ).current.layout;
+  const activateTray = async (index: number) => {
+    const target = tray(page).nth(index);
+    if (hasTouch) {
+      await target.evaluate((piece) =>
+        piece.scrollIntoView({ block: "center" }),
+      );
+      await target.tap();
+    } else await target.click();
+  };
+  const more = button(page, "Selection tools");
+  if (await more.isVisible()) await more.click();
+  await activateTray(0);
+  await expect(selected(page)).toHaveText("1 selected");
+  const preset = hasTouch ? button(page, "Add or remove") : tray(page).nth(1);
+  if (hasTouch) {
+    await preset.tap();
+    await activateTray(1);
+    await expect(selected(page)).toHaveText("2 selected");
+    await activateTray(1);
+    await expect(selected(page)).toHaveText("1 selected");
+    await preset.tap();
+  } else {
+    await preset.click({ modifiers: ["Shift"] });
+    await expect(selected(page)).toHaveText("2 selected");
+    await preset.click({ modifiers: ["ControlOrMeta"] });
+    await expect(selected(page)).toHaveText("1 selected");
+  }
+  await button(page, "Next tray page").click();
+  await expect(selected(page)).toHaveText("1 selected");
+  await button(page, "Previous tray page").click();
+  await expect(tray(page).first()).toHaveAttribute("aria-pressed", "true");
+
+  await button(page, "Filters").click();
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  const choice = (name: string) =>
+    filters.getByRole("button", { name, exact: true });
+  await choice("In a group").click();
+  await choice("Corner").click();
+  await expect(filters.getByRole("status")).toHaveText("1 match");
+  if (await choice("Tall").isVisible()) await choice("Tall").tap();
+  await capture(page, info, "workshop-filter-options");
+  await choice("Done").click();
+  await expect(matches(page)).toHaveText("1 match");
+  await expect(selected(page)).toHaveText("1 selected");
+  await button(page, "Add 1 to selection").click();
+  await expect(selected(page)).toHaveText("3 selected");
+  await button(page, "Select only these").click();
+  await expect(selected(page)).toHaveText("2 selected");
+  await capture(page, info, "workshop-selected-and-matches");
+  if (info.project.name === "compact-touch")
+    await capture(
+      page,
+      info,
+      "workshop-phone-landscape",
+      page.locator(".workshop-tools"),
+    );
+  await button(page, "Remove Edge filter Corner").press("Enter");
+  await expect(matches(page)).toHaveText("2 match");
+  await expect(button(page, "Remove Status filter In a group")).toBeFocused();
+  await expect(button(page, "Remove Status filter In a group")).toHaveCSS(
+    "outline-color",
+    "rgb(255, 201, 60)",
+  );
+  await button(page, "Clear selection").click();
+  await expect(selected(page)).toHaveText("0 selected");
+  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  expect(
+    ((await table(page)) as { current: { layout: unknown } }).current.layout,
+  ).toEqual(initialLayout);
+  await button(page, "Clear filters").click();
+  await expect(matches(page)).toHaveText("749 match");
+
+  await button(page, "Filters").click();
+  await choice("Corner").click();
+  await choice("Edge").click();
+  await choice("Loose").click();
+  const shape = workshopShapes(cut, 29).Shape;
+  const shapeLabel = [
+    "0 tabs",
+    "1 tab",
+    "2 opposite",
+    "2 adjacent",
+    "3 tabs",
+    "4 tabs",
+  ][shape];
+  await choice(shapeLabel).click();
+  const expected = Array.from({ length: 747 }, (_, i) => i + 2).filter(
+    (piece) =>
+      pieceEdges(cut, piece).includes(0) &&
+      workshopShapes(cut, piece).Shape === shape,
+  ).length;
+  await choice("Done").click();
+  await expect(matches(page)).toHaveText(`${expected} match`);
+  await button(page, "Clear filters").click();
+
+  await button(page, "Filters").click();
+  await choice("Placed").click();
+  await expect(filters.getByRole("status")).toHaveText("1 match");
+  await choice("In an area").click();
+  await expect(filters.getByRole("status")).toHaveText("3 match");
+  await choice("Middle").click();
+  await expect(filters.getByRole("status")).toHaveText("0 match");
+  await choice("Done").click();
+  await expect(button(page, "Add matches")).toBeDisabled();
+  await button(page, "Clear filters").click();
+
+  await button(page, "Filters").click();
+  await expect(choice("Leaf green").locator(".workshop-glyph")).toHaveCSS(
+    "background-color",
+    "rgb(103, 168, 88)",
+  );
+  await choice("Leaf green").click();
+  await choice("Sky blue").click();
+  await choice("Done").click();
+  await expect(button(page, "Remove Colour filter Leaf green")).toBeVisible();
+  await expect(button(page, "Remove Colour filter Sky blue")).toBeVisible();
+  const colourMatches = Number(
+    (await matches(page).textContent())!.split(" ")[0],
+  );
+  expect(colourMatches).toBeGreaterThan(0);
+  expect(colourMatches).toBeLessThan(749);
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await capture(
+    page,
+    info,
+    "workshop-toolbar-200-percent",
+    page.locator(".workshop-tools"),
+  );
+  await button(page, "Filters · 2").press("Enter");
+  await expect(filters).toBeVisible();
+  await expect(choice("Done")).toBeFocused();
+  await expect(choice("Done")).toHaveCSS("outline-color", "rgb(255, 201, 60)");
+  expect(
+    await filters.evaluate(
+      (dialog) => dialog.scrollWidth <= dialog.clientWidth,
+    ),
+  ).toBe(true);
+  await capture(page, info, "workshop-filters-200-percent");
+  await choice("Loose").scrollIntoViewIfNeeded();
+  await capture(page, info, "workshop-status-200-percent");
+  await choice("Done").click();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("Workshop loops select a whole group and clear on empty felt", async ({
+  page,
+  hasTouch,
+}, info) => {
+  test.skip(
+    info.project.name === "compact-touch",
+    "Short landscape viewport clips the scripted loop",
+  );
+  await start(page);
+  const surface = work(page);
+  const canvas = surface.locator("canvas");
+  await canvas.evaluate((element) =>
+    element.scrollIntoView({ block: "center" }),
+  );
+  const box = (await canvas.boundingBox())!;
+  const points = [
+    [350, 240],
+    [575, 240],
+    [575, 660],
+    [350, 660],
+    [350, 240],
+  ].map(([x, y]) => ({
+    x: box.x + (x * box.width) / 1200,
+    y: box.y + (y * box.height) / 900,
+  }));
+  if (hasTouch) {
+    const contact = async (type: string, { x, y }: (typeof points)[number]) => {
+      await surface.evaluate(
+        (target, { type, x, y }) => {
+          const table = target.closest<HTMLElement>(".seeded-table")!;
+          // Synthetic WebKit touch pointers have no native capture to acquire.
+          const capture = table.setPointerCapture;
+          table.setPointerCapture = () => {};
+          try {
+            target.dispatchEvent(
+              new PointerEvent(type, {
+                bubbles: true,
+                isPrimary: true,
+                pointerId: 99,
+                pointerType: "touch",
+                clientX: x,
+                clientY: y,
+              }),
+            );
+          } finally {
+            table.setPointerCapture = capture;
+          }
+        },
+        { type, x, y },
+      );
+    };
+    await contact("pointerdown", points[0]);
+    await expect(page.locator(".workshop-loop")).toBeVisible();
+    for (const point of points.slice(1)) await contact("pointermove", point);
+    await capture(page, info, "workshop-touch-loop");
+    await contact("pointerup", points[0]);
+  } else {
+    await page.mouse.move(points[0].x, points[0].y);
+    await page.mouse.down();
+    for (const point of points.slice(1))
+      await page.mouse.move(point.x, point.y, { steps: 3 });
+    await capture(page, info, "workshop-pointer-loop");
+    await page.mouse.up();
+  }
+  await expect(selected(page)).toHaveText("2 selected");
+  await capture(page, info, "workshop-loop-result");
+  const position = { x: box.width / 3, y: box.height / 3 };
+  if (hasTouch) await canvas.tap({ position });
+  else await canvas.click({ position });
+  await expect(selected(page)).toHaveText("0 selected");
+  await expect(page.getByText("2 connected off the board")).toBeVisible();
+});
+
+test("Workshop evidence distinguishes single pieces, joins, selection and locks", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name === "compact-touch",
+    "Captures cover the four review viewports",
+  );
+  await start(page, true);
+  await capture(page, info, "workshop-zoomed-joined-and-loose", work(page));
+  const board = button(page, "Puzzle board");
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  await board.click({
+    position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
+  });
+  await expect(button(page, "Unlock placed group")).toBeEnabled();
+  await board.press("Escape");
+  const lockedPath = info.outputPath("workshop-zoomed-locked.png");
+  await page.screenshot({
+    path: lockedPath,
+    scale: "device",
+    clip: {
+      x: box.x + box.width * 0.25,
+      y: box.y + box.height * 0.25,
+      width: box.width * 0.5,
+      height: box.height * 0.5,
+    },
+  });
+  await info.attach("workshop-zoomed-locked", {
+    path: lockedPath,
+    contentType: "image/png",
+  });
+  await capture(
+    page,
+    info,
+    "workshop-lock-control",
+    button(page, "Unlock placed group"),
+  );
+  const staged = page.getByLabel("Piece in work area");
+  await staged.selectOption("0");
+  await expect(staged.locator("option:checked")).toContainText("group of 3");
+  await expect(selected(page)).toHaveText("3 selected");
+  await capture(page, info, "workshop-zoomed-selected-group", work(page));
+  await staged.selectOption("90");
+  await expect(selected(page)).toHaveText("1 selected");
+  await capture(page, info, "workshop-zoomed-selected-piece", work(page));
+  if (info.project.name === "desktop") {
+    await board.press("0");
+    await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
+    const box = (await board.boundingBox())!;
+    await board.click({
+      position: { x: box.width / 60, y: (3.5 * box.height) / 25 },
+    });
+    await expect(
+      page.getByRole("status", { name: "Puzzle progress" }),
+    ).toHaveText("2 of 750 pieces placed");
+  }
+});

@@ -107,6 +107,7 @@
     .seeded-shelf-controls,
     .group-tools,
     .table-tools,
+    .workshop-tools,
     .playroom-listen
   ) {
   direction: rtl;
@@ -122,6 +123,12 @@
     .seeded-shelf-controls
   )
   > :is(h1, p, label, .board, .seeded-board-frame) {
+  direction: ltr;
+}
+
+.table[data-table-mirrored]
+  .workshop-tools
+  :is(button, h2, legend, [role="status"]) {
   direction: ltr;
 }
 
