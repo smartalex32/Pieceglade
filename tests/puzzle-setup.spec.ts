@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
+import type { AttemptLayout } from "../src/attempt-layout";
 import { gridPresets } from "../src/puzzle-grids";
 import { createCut, cutDigest } from "../src/seeded-cut";
 import { placeSeeded, playSetup } from "./seeded-helpers";
@@ -50,6 +51,7 @@ async function tableRecord(page: Page) {
       order: number[];
       checksum: string;
       history?: AttemptHistory;
+      layout?: AttemptLayout;
     };
   }>;
 }
@@ -622,12 +624,24 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   await work.press("Tab");
   await expect(picker).toBeFocused();
   await expect(picker).toBeInViewport({ ratio: 1 });
-  await capture("picker");
   await picker.selectOption({ index: 1 });
+  expect((await picker.boundingBox())!.y).toBeGreaterThanOrEqual(
+    open.surface!.y + open.surface!.height,
+  );
+  await capture("picker");
+  const selected = Number(await picker.inputValue());
+  const position = async () =>
+    (await tableRecord(page)).current.layout?.groups.find(({ members }) =>
+      members.includes(selected),
+    )?.position;
+  const original = await position();
+  expect(original).toBeDefined();
   await work.press("ArrowRight");
   await expect(page.locator("#work-position")).toHaveText(/Work area position/);
   await work.press("Enter");
+  await expect.poll(position).not.toEqual(original);
   await expect(picker.locator("option")).toHaveCount(4);
+  await capture("keyboard-move");
   await board(page).press("ArrowRight");
   await expect(page.locator("#board-position")).not.toBeEmpty();
   await toggle.click();
@@ -654,6 +668,37 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   }
   const [left, right] = [open.puzzle!, open.surface!].sort((a, b) => a.x - b.x);
   expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+
+  async function setTrayWidth(width: string) {
+    await tray
+      .getByRole("slider", { name: "Tray width" })
+      .evaluate((input: HTMLInputElement, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }, width);
+  }
+  for (const width of ["24", "48"]) {
+    await setTrayWidth(width);
+    const footer = await status.boundingBox();
+    const height = await page.evaluate(
+      () => document.documentElement.scrollHeight,
+    );
+    // The narrow tray can already overflow when Work area is closed.
+    // Open without scrolling to the footer so both surfaces can be measured.
+    await toggle.evaluate((button: HTMLButtonElement) => button.click());
+    for (const target of [board(page), work, tray.locator(".shelf-viewport")])
+      await expect(target).toBeInViewport({ ratio: 1 });
+    expect(await status.boundingBox()).toEqual(footer);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBe(height);
+    await page.screenshot({
+      path: info.outputPath(`studio-work-${layout}-tray-${width}.png`),
+      scale: "css",
+    });
+    await toggle.evaluate((button: HTMLButtonElement) => button.click());
+  }
+  await setTrayWidth("28");
 }
 
 test("iPad mini landscape Studio 108 fits play and keeps settings behind More", async ({
@@ -762,43 +807,6 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
   });
 
   await checkStudioWorkArea(page, info, "mirrored");
-
-  const workToggle = statusRow.getByRole("button", { name: "Work area" });
-  async function setTrayWidth(width: string) {
-    await tray
-      .getByRole("slider", { name: "Tray width" })
-      .evaluate((input: HTMLInputElement, value) => {
-        input.value = value;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      }, width);
-  }
-  for (const width of ["24", "48"]) {
-    await setTrayWidth(width);
-    const footer = await statusRow.boundingBox();
-    const height = await page.evaluate(
-      () => document.documentElement.scrollHeight,
-    );
-    // The narrow tray can already overflow when Work area is closed.
-    // Open without scrolling to the footer so both surfaces can be measured.
-    await workToggle.evaluate((button: HTMLButtonElement) => button.click());
-    for (const target of [
-      board(page),
-      page.getByRole("button", { name: "Work surface" }),
-      tray.locator(".shelf-viewport"),
-    ]) {
-      await expect(target).toBeInViewport({ ratio: 1 });
-    }
-    expect(await statusRow.boundingBox()).toEqual(footer);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollHeight),
-    ).toBe(height);
-    await page.screenshot({
-      path: info.outputPath(`studio-work-tray-${width}.png`),
-      scale: "css",
-    });
-    await workToggle.evaluate((button: HTMLButtonElement) => button.click());
-  }
-  await setTrayWidth("28");
 
   await page.setViewportSize({ width: 1024, height: 600 });
   await expect(toolbar.getByRole("button", { name: "More" })).toBeInViewport();

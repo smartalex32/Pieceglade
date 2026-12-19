@@ -45,22 +45,28 @@ export function workArea(
 
   function showCursor() {
     const [col, row] = cursor.map((value) => Math.round(value / units));
-    marker.style.left = `${(100 * (col - view.x) * view.scale) / boardWidth}%`;
+    marker.style.left = `${(100 * (col - view.x) * view.scale) / canvas.width}%`;
     marker.style.top = `${(100 * (row - view.y) * view.scale) / canvas.height}%`;
   }
 
   function paint(selected: number | undefined) {
     if (!image.complete || !image.naturalWidth) return;
+    const tall = getComputedStyle(canvas).getPropertyValue(
+      "--tall-work-surface",
+    );
     const box = canvas.getBoundingClientRect();
+    // The tall surface has two-thirds of the former width. Keep the same
+    // piece scale until staged groups need more room.
+    const viewportWidth = tall ? (boardWidth * 2) / 3 : boardWidth;
     const viewportHeight =
-      box.width &&
-      getComputedStyle(canvas).getPropertyValue("--tall-work-surface")
-        ? Math.round((boardWidth * box.height) / box.width)
+      tall && box.width
+        ? Math.round((viewportWidth * box.height) / box.width)
         : boardHeight;
+    if (canvas.width !== viewportWidth) canvas.width = viewportWidth;
     if (canvas.height !== viewportHeight) canvas.height = viewportHeight;
-    let left = 0,
+    let left = (boardWidth - viewportWidth) / 2,
       top = 0,
-      right = boardWidth,
+      right = left + viewportWidth,
       bottom = boardHeight;
     const width = boardWidth / cut.grid.columns;
     const height = boardHeight / cut.grid.rows;
@@ -95,12 +101,12 @@ export function workArea(
         }),
       );
     const fit = Math.min(
-      boardWidth / (right - left),
+      viewportWidth / (right - left),
       viewportHeight / (bottom - top),
     );
     const shared = camera?.();
     if (shared) {
-      view = { x: shared.x, y: shared.y, scale: boardWidth / shared.width };
+      view = { x: shared.x, y: shared.y, scale: viewportWidth / shared.width };
       const [x, y] = cursor;
       if (
         x < shared.x * units ||
@@ -115,12 +121,12 @@ export function workArea(
       }
     } else if (!carried)
       view = {
-        x: (left + right - boardWidth / fit) / 2,
+        x: (left + right - viewportWidth / fit) / 2,
         y: (top + bottom - viewportHeight / fit) / 2,
         scale: fit,
       };
     const { scale } = view;
-    ctx.clearRect(0, 0, boardWidth, viewportHeight);
+    ctx.clearRect(0, 0, viewportWidth, viewportHeight);
     ctx.save();
     ctx.scale(scale, scale);
     ctx.translate(-view.x, -view.y);
@@ -168,11 +174,12 @@ export function workArea(
       if (group === carried || piece !== group.members[0]) continue;
       paintGroup(ctx, group, x, y, group === active, path);
     }
-    const labelScale = (scale * Math.max(1, canvas.clientWidth)) / boardWidth;
+    const labelScale =
+      (scale * Math.max(1, canvas.clientWidth)) / viewportWidth;
     for (const area of groups.areas()) {
       const { x, y, height } = area.bounds;
       const labelHeight = 18 / labelScale;
-      const right = view.x + boardWidth / scale;
+      const right = view.x + viewportWidth / scale;
       const bottom = view.y + viewportHeight / scale;
       const left = Math.max(x, view.x);
       ctx.font = `bold ${12 / labelScale}px system-ui`;
@@ -234,7 +241,7 @@ export function workArea(
     const box = canvas.getBoundingClientRect();
     return [
       Math.round(
-        (view.x + ((at.x - box.left) * boardWidth) / box.width / view.scale) *
+        (view.x + ((at.x - box.left) * canvas.width) / box.width / view.scale) *
           units,
       ),
       Math.round(
@@ -249,7 +256,7 @@ export function workArea(
     let padded: number | undefined;
     ctx.save();
     ctx.lineWidth =
-      (2 * hitPadding * boardWidth) /
+      (2 * hitPadding * canvas.width) /
       (canvas.getBoundingClientRect().width * view.scale);
     for (let index = visible.length - 1; index >= 0; index--) {
       const { group, piece, x: px, y: py, path } = visible[index];
@@ -271,7 +278,7 @@ export function workArea(
   }
 
   function screenScale() {
-    return (canvas.getBoundingClientRect().width / boardWidth) * view.scale;
+    return (canvas.getBoundingClientRect().width / canvas.width) * view.scale;
   }
 
   function lift(
@@ -358,7 +365,7 @@ export function workArea(
         Math.max(
           view.x * units,
           Math.min(
-            (view.x + boardWidth / view.scale) * units,
+            (view.x + canvas.width / view.scale) * units,
             cursor[0] + dx * distance,
           ),
         ),
@@ -389,7 +396,7 @@ export function workArea(
     cursor: () => cursor,
     piecePoints() {
       const box = canvas.getBoundingClientRect();
-      const scale = (box.width / boardWidth) * view.scale;
+      const scale = (box.width / canvas.width) * view.scale;
       return visible.map(({ piece, x, y }) => ({
         piece,
         x: box.left + (x - view.x) * scale,

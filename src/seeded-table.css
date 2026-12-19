@@ -1044,9 +1044,6 @@
       .seeded-surfaces:has(#group-work-area:not([hidden])) {
         grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
       }
-      #group-work-area {
-        position: relative;
-      }
       .work-surface canvas {
         --tall-work-surface: 1;
         block-size: calc(var(--studio-board-height) - 36px);
@@ -1056,10 +1053,15 @@
         margin: 6px 0 0;
         text-align: center;
         font-size: 0.875rem;
+        direction: ltr;
+      }
+      .work-details {
+        position: relative;
       }
       :is(
         #work-instructions,
         .staged-picker:not(:focus-within),
+        .staged-picker label,
         .connected-count[data-empty]
       ) {
         position: absolute;
@@ -1072,11 +1074,9 @@
       .staged-picker:focus-within {
         position: absolute;
         z-index: 1;
-        inset: 8px 8px auto;
+        inset: 0 0 auto;
         margin: 0;
-        padding: 8px;
-        background: var(--paper, #fffaf1);
-        border-radius: 0.45rem;
+        direction: ltr;
       }
       .staged-picker select {
         inline-size: 100%;
