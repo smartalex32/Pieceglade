@@ -62,7 +62,7 @@ export function liveHelpMarkup(art: Artwork, attempt: TableAttempt) {
   return `<section class="board-help" aria-label="Puzzle help">
     <div class="board-help-actions">
       <button type="button" class="secondary picture-peek" aria-expanded="false" aria-controls="board-reference">${pictureLabel}</button>
-      <button type="button" class="secondary piece-hint">Hint</button>
+      <button type="button" class="secondary piece-hint" aria-keyshortcuts="H">Hint</button>
     </div>
     <div id="board-reference" class="board-reference" hidden>${pictureImage(art, "picture", false, art.title)}${mode === "Workshop" ? '<span class="board-reference-marker" aria-hidden="true"></span>' : ""}</div>
     <p class="board-hint" role="status"></p>
@@ -70,7 +70,7 @@ export function liveHelpMarkup(art: Artwork, attempt: TableAttempt) {
     <p class="effective-help" role="status"></p>
     <details><summary>Help settings</summary>
       <div class="board-help-options">
-        <label>Ghost <select name="ghost">${ghostLevels.map((ghost) => `<option>${ghost}</option>`).join("")}</select></label>
+        <label>Ghost <select name="ghost" aria-keyshortcuts="G">${ghostLevels.map((ghost) => `<option>${ghost}</option>`).join("")}</select></label>
         <label><input type="checkbox" name="outlines"> Outlines</label>
         <label><input type="checkbox" name="hints"> Hints</label>
         <label><input type="checkbox" name="peek"> ${pictureLabel} available</label>
@@ -87,7 +87,7 @@ export function bindLiveHelp(
   owner: () => PlayOwner,
   commit: (choices: LiveHelp) => Promise<void>,
   saveTimer: (visible: boolean) => Promise<void>,
-  hint: () => string | undefined,
+  hint: (focused?: Element) => string | undefined,
   paint: (help: LiveHelp) => void,
   activity?: {
     reference: () => void;
@@ -160,26 +160,21 @@ export function bindLiveHelp(
     activity?.reference();
     referenceView?.change(open);
   });
-  hintButton.addEventListener("click", () => {
+  function showHint(focused?: Element) {
     if (!effective().hints) return;
-    const message = hint();
+    const message = hint(focused);
     if (message) activity?.hint();
     hintText.textContent = message ?? "All pieces are in place.";
-  });
-  panel.addEventListener("change", async (event) => {
-    const input = event.target;
-    if (!(
-      input instanceof HTMLInputElement || input instanceof HTMLSelectElement
-    ))
-      return;
+  }
+  hintButton.addEventListener("click", () => showHint());
+  let lastGhost: LiveHelp["ghost"] = "Faint";
+  async function saveChoice(name: string, choice: string | boolean) {
     if (pending) return;
-    const choice =
-      input instanceof HTMLSelectElement ? input.value : input.checked;
     const before = effective();
     pending = true;
     try {
-      if (input.name === "showTimer") await saveTimer(Boolean(choice));
-      else await commit({ ...boardChoices(attempt()), [input.name]: choice });
+      if (name === "showTimer") await saveTimer(Boolean(choice));
+      else await commit({ ...boardChoices(attempt()), [name]: choice });
     } catch (error) {
       hintText.textContent =
         error instanceof Error ? error.message : "Could not save your choice.";
@@ -190,12 +185,41 @@ export function bindLiveHelp(
     if (!panel.isConnected) return;
     const active = effective();
     if (
-      (input.name === "ghost" &&
+      (name === "ghost" &&
         active.ghost !== "Off" &&
         active.ghost !== before.ghost) ||
-      (input.name === "outlines" && active.outlines && !before.outlines)
+      (name === "outlines" && active.outlines && !before.outlines)
     )
       activity?.showAid(active);
+  }
+  panel.addEventListener("change", (event) => {
+    const input = event.target;
+    if (input instanceof HTMLInputElement)
+      void saveChoice(input.name, input.checked);
+    else if (input instanceof HTMLSelectElement)
+      void saveChoice(input.name, input.value);
+  });
+  panel.closest(".table")?.addEventListener("keydown", (input) => {
+    const event = input as KeyboardEvent;
+    if (
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      !(event.target instanceof Element) ||
+      event.target.closest("input, select, textarea, [contenteditable], dialog")
+    )
+      return;
+    const key = event.key.toLowerCase();
+    if (key !== "g" && key !== "h") return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (key === "h") showHint(event.target);
+    else {
+      const ghost = boardChoices(attempt()).ghost;
+      if (ghost !== "Off") lastGhost = ghost;
+      void saveChoice("ghost", ghost === "Off" ? lastGhost : "Off");
+    }
   });
   refresh();
   return refresh;

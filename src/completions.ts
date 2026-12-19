@@ -1,7 +1,7 @@
 import { readPlayActivity, type PlayActivity } from "./active-play";
 import type { TableAttempt, TableCut } from "./guest-save";
 import { engineVersion } from "./puzzle";
-import { findGrid } from "./puzzle-grids";
+import { findGrid, tableModes, type GridPreset } from "./puzzle-grids";
 import { seededEngineVersion } from "./seeded-cut";
 
 type PuzzleDefinition = TableCut & {
@@ -15,6 +15,8 @@ export type Completion = PuzzleDefinition & {
   finishedAt: number | null;
   photoDeleted?: true;
   activity?: PlayActivity;
+  mode?: GridPreset["mode"];
+  recordsEnabled?: boolean;
 };
 
 export class CompletionError extends Error {
@@ -55,6 +57,7 @@ export function completionFor(
     ...puzzleDefinition(attempt),
     finishedAt,
     ...(activity && { activity }),
+    ...(attempt.boardHelp && { mode: attempt.boardHelp.mode }),
   };
 }
 
@@ -112,9 +115,14 @@ export function decodeCompletions(value: unknown) {
   const records = new Map<string, Completion>();
   for (const [id, row] of Object.entries(saved.records)) {
     if (!validCompletion(id, row)) throw new CompletionError();
-    const { activity: rawActivity, ...record } = row;
+    const { activity: rawActivity, mode, recordsEnabled, ...record } = row;
     const activity = readPlayActivity(rawActivity);
-    records.set(id, activity ? { ...record, activity } : record);
+    records.set(id, {
+      ...record,
+      ...(activity && { activity }),
+      ...(mode && tableModes.includes(mode) && { mode }),
+      ...(recordsEnabled === false && { recordsEnabled }),
+    });
   }
   return records;
 }

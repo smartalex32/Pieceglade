@@ -201,7 +201,31 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   );
   await button(page, "Fit board").click();
   await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
-  await expect(button(page, "Puzzle board")).toBeEnabled();
+  // The camera and board stay interactive while the view saves.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open("pieceglade");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        try {
+          return await new Promise<boolean | undefined>((resolve, reject) => {
+            const request = db
+              .transaction("guest")
+              .objectStore("guest")
+              .get("table");
+            request.onsuccess = () =>
+              resolve(request.result?.current?.studio?.fit);
+            request.onerror = () => reject(request.error);
+          });
+        } finally {
+          db.close();
+        }
+      }),
+    )
+    .toBe(true);
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(button(page, "Restore view")).toBeEnabled();
@@ -511,4 +535,145 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
   await page.keyboard.press("Tab");
   await page.locator("[data-piece]").first().focus();
   await capture("studio-tray-focus-200.png");
+});
+
+test("Space-drag pans the board and the mouse wheel zooms without moving pieces", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Physical mouse input path");
+  await startStudio(page);
+  const board = button(page, "Puzzle board");
+  await button(page, "Close reference picture").click();
+  await expect(board).toBeEnabled();
+  await board.focus();
+  const camera = () =>
+    page.locator(".board-layer").evaluate((layer) => {
+      const { a, e, f } = new DOMMatrixReadOnly(
+        getComputedStyle(layer).transform,
+      );
+      return { scale: a, x: e, y: f };
+    });
+  const before = await camera();
+  const box = (await board.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -100);
+  await expect
+    .poll(async () => (await camera()).scale)
+    .toBeGreaterThan(before.scale);
+  const zoomed = await camera();
+  await page.keyboard.down("Space");
+  await page.mouse.down();
+  await page.mouse.move(x + 45, y + 25, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Space");
+  const panned = await camera();
+  expect(panned.x).toBeGreaterThan(zoomed.x);
+  expect(panned.y).toBeGreaterThan(zoomed.y);
+  expect(panned.scale).toBe(zoomed.scale);
+  await expect(board).toBeFocused();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("0 of 35 pieces placed");
+  await expect(page.locator("[data-piece][aria-pressed=true]")).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("studio-space-drag-camera.png"),
+    scale: "css",
+  });
+  await page.keyboard.press("0");
+  await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
+  await expect(board).toBeFocused();
+  await page.keyboard.press("0");
+  await expect.poll(camera).toEqual(panned);
+  await expect(board).toBeFocused();
+  await page.keyboard.press("-");
+  await expect
+    .poll(async () => (await camera()).scale)
+    .toBeLessThan(panned.scale);
+  const keyboardZoom = await camera();
+  await page.keyboard.press("+");
+  await expect
+    .poll(async () => (await camera()).scale)
+    .toBeGreaterThan(keyboardZoom.scale);
+  const beforeWheelOut = await camera();
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 100);
+  await expect
+    .poll(async () => (await camera()).scale)
+    .toBeLessThan(beforeWheelOut.scale);
+});
+
+test("Space-drag pans from an unlocked piece with focus on the page", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Physical mouse input path");
+  await startStudio(page);
+  await button(page, "Close reference picture").click();
+  const board = button(page, "Puzzle board");
+  const tray = page.locator(".seeded-shelf [data-piece]");
+  const piece = Number(await tray.first().getAttribute("data-piece"));
+  const row = Math.floor(piece / grid.columns);
+  const column = piece % grid.columns;
+  await tray.first().press("Enter");
+  await expect(board).toBeFocused();
+  for (let step = 0; step < row; step++) await page.keyboard.press("ArrowDown");
+  for (let step = 0; step < column; step++)
+    await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  const progress = page.getByRole("status", { name: "Puzzle progress" });
+  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(
+    page.locator(`.seeded-shelf [data-piece="${piece}"]`),
+  ).toHaveCount(0);
+  await expect(button(page, "Lock placed group")).toBeEnabled();
+
+  const layer = page.locator(".board-layer");
+  const matrix = () =>
+    layer.evaluate((element) => getComputedStyle(element).transform);
+  const cellCenter = () =>
+    layer.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const { left, top, width, height } =
+        element.querySelector<HTMLElement>(".board-cursor")!.style;
+      return {
+        x:
+          bounds.left +
+          (bounds.width * (parseFloat(left) + parseFloat(width) / 2)) / 100,
+        y:
+          bounds.top +
+          (bounds.height * (parseFloat(top) + parseFloat(height) / 2)) / 100,
+      };
+    });
+  const { x, y } = await cellCenter();
+  const box = (await board.boundingBox())!;
+  const dx = x < box.x + box.width / 2 ? 45 : -45;
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect(page.locator("body")).toBeFocused();
+  const before = await matrix();
+  await page.keyboard.down("Space");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 4 });
+  await expect.poll(matrix).not.toBe(before);
+  await expect(page.locator(".held-piece")).toHaveCount(0);
+  await page.mouse.up();
+  await page.keyboard.up("Space");
+  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(button(page, "Lock placed group")).toBeEnabled();
+  await page.screenshot({
+    path: info.outputPath("studio-page-focus-pan.png"),
+    scale: "css",
+  });
+
+  // A fresh drag on the same piece can lift it after Space has been released.
+  const moved = await cellCenter();
+  await page.mouse.move(moved.x, moved.y);
+  await page.mouse.down();
+  await page.mouse.move(moved.x + dx / 2, moved.y);
+  await expect(page.locator(".held-piece")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator(".held-piece")).toHaveCount(0);
+  await expect(progress).toHaveText("1 of 35 pieces placed");
 });

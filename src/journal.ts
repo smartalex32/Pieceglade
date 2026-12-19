@@ -84,6 +84,7 @@ function journalTotals(
   history: readonly Completion[],
   attempts: readonly TableAttempt[],
   savedPhotos: number,
+  removedPhotos: number,
 ) {
   const finishes = new Map(history.map((finish) => [finish.attemptId, finish]));
   const finishedPictures = new Set(history.map(({ artwork }) => artwork));
@@ -109,6 +110,7 @@ function journalTotals(
     collections: collections.filter(({ pictures }) =>
       pictures.every(({ id }) => finishedPictures.has(id)),
     ).length,
+    photosCreated: savedPhotos + removedPhotos,
     savedPhotos,
     finishedPhotos: [...finishedPictures].filter(isPhotoId).length,
   };
@@ -121,6 +123,7 @@ export function mountJournal(
   player: string | null,
   owner: PlayOwner,
   rewards: boolean,
+  removedPhotos: number,
   replay: (finish: Completion, grid: GridPreset, fromKeyboard: boolean) => void,
 ) {
   const analytics = owner.preferences?.performanceAnalytics !== false;
@@ -136,6 +139,7 @@ export function mountJournal(
     history,
     attempts,
     photoPuzzles().filter(({ photo }) => photo.owner === player).length,
+    removedPhotos,
   );
   const tabs = analytics
     ? ["Overview", "History", "Records"]
@@ -194,6 +198,7 @@ export function mountJournal(
         totals.mean === undefined ? "—" : countLabel(totals.mean),
       ],
       ["Collections done", `${totals.collections} of ${collections.length}`],
+      ["Photo puzzles created", countLabel(totals.photosCreated)],
       ["Saved photo puzzles", countLabel(totals.savedPhotos)],
       ["Photo puzzles finished", countLabel(totals.finishedPhotos)],
     ];

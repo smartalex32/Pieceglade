@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import type { Completion } from "../src/completions";
+import { completionComparison } from "../src/completion-comparisons";
+import { decodeCompletions, type Completion } from "../src/completions";
 import { placeSeeded, playSetup } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
@@ -916,6 +917,11 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await button(page, "Home").click();
 
   const journal = (tab: Page) => tab.locator(".journal");
+  const journalMetric = (tab: Page, label: string) =>
+    journal(tab)
+      .locator(".journal-metrics div")
+      .filter({ has: tab.getByText(label, { exact: true }) })
+      .locator("dd");
   const openJournal = async (tab: Page) => {
     await button(tab, "Stickers").click();
     await button(tab, "Puzzle Journal").click();
@@ -928,6 +934,9 @@ test("shares only after consent and removes photo bytes across profiles and stal
   };
   await openJournal(page);
   await expect(journal(page).locator(".journal-gallery img")).toHaveCount(1);
+  await button(page, "Overview").click();
+  await expect(journalMetric(page, "Photo puzzles created")).toHaveText("1");
+  await expect(journalMetric(page, "Saved photo puzzles")).toHaveText("1");
   await button(page, "Home").click();
 
   // The pre-feature update journal included photo assets and table snapshots.
@@ -1005,6 +1014,29 @@ test("shares only after consent and removes photo bytes across profiles and stal
   );
   expect(JSON.stringify(checkpoint)).not.toContain(stored.id);
 
+  const expectNoRecordImprovement = async () => {
+    const store = (await databaseRecords(page)).find(
+      (value) =>
+        (value as { records?: Record<string, Completion> })?.records?.later,
+    );
+    const history = [...decodeCompletions(store).values()];
+    expect(history.map(({ artwork }) => artwork)).toEqual([
+      stored.id,
+      "dino-valley-1",
+    ]);
+    expect(
+      completionComparison(history[0], history, true)?.comparableRecord,
+    ).toEqual({ improvementMs: undefined, priorFinishedAt: undefined });
+    expect(
+      completionComparison(history[1], history, true)?.comparableRecord,
+    ).toBeUndefined();
+    const best = page
+      .locator(".achievement-family")
+      .filter({ hasText: "Personal Best" });
+    await expect(best.locator("summary")).toContainText("0 of 1");
+  };
+  await button(page, "Stickers").click();
+  await expectNoRecordImprovement();
   const expectPictureRecordOnly = async () => {
     await button(page, "Table").click();
     const later = journal(page)
@@ -1059,6 +1091,11 @@ test("shares only after consent and removes photo bytes across profiles and stal
   });
   await other.goto("/");
   await switchTo(other, "Noah");
+  await button(other, "Stickers").click();
+  const noahPhotographer = other
+    .locator(".achievement-family")
+    .filter({ hasText: "Photographer" });
+  await expect(noahPhotographer.locator("summary")).toContainText("0 of 1");
   await openJournal(other);
   await expect(
     journal(other)
@@ -1066,6 +1103,8 @@ test("shares only after consent and removes photo bytes across profiles and stal
       .filter({ hasText: "No matching finishes." }),
   ).toBeVisible();
   await expect(journal(other).locator("img")).toHaveCount(0);
+  await button(other, "Overview").click();
+  await expect(journalMetric(other, "Photo puzzles created")).toHaveText("0");
   await button(other, "Pictures").click();
   await expect(
     other.getByRole("heading", { name: "Family photos" }),
@@ -1171,6 +1210,17 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await expect(
     page.getByText(/Photo puzzle \(deleted\) · 4 pieces/),
   ).toBeVisible();
+  const photographer = page
+    .locator(".achievement-family")
+    .filter({ hasText: "Photographer" });
+  await photographer.locator("summary").click();
+  await expect(
+    photographer.getByText(/Earned.*Photo puzzle \(deleted\).*Created/),
+  ).toBeVisible();
+  await expect(
+    photographer.getByText(/Earned.*Photo puzzle \(deleted\).*Attempt 1/),
+  ).toBeVisible();
+  await expectNoRecordImprovement();
   await openJournal(page);
   await journal(page).getByLabel("Photos only").check();
   await expect(journal(page).locator(".journal-text-finishes")).toContainText(
@@ -1182,6 +1232,9 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await shot("05-text-only-finish");
   await journal(page).getByLabel("Photos only").uncheck();
   await expectPictureRecordOnly();
+  await button(page, "Overview").click();
+  await expect(journalMetric(page, "Photo puzzles created")).toHaveText("1");
+  await expect(journalMetric(page, "Saved photo puzzles")).toHaveText("0");
   expect(
     await page.evaluate(async (id) => {
       for (const key of await caches.keys()) {
