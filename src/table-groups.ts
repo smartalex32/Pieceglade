@@ -69,20 +69,26 @@ export function createTableGroups(
   const areaOf = (piece: number) =>
     areaOwners.get(members.get(piece)?.members[0] ?? piece);
   const areaAt = (point: GroupPoint) =>
-    areas()
-      .slice()
-      .reverse()
-      .find((area) => !area.collapsed && areaContains(area, point));
+    areas().find((area) => !area.collapsed && areaContains(area, point));
 
   function withoutAnchors(removed: ReadonlySet<number | undefined>) {
-    return areas().map((area) =>
-      area.anchors.some((anchor) => removed.has(anchor))
-        ? {
-            ...area,
-            anchors: area.anchors.filter((anchor) => !removed.has(anchor)),
-          }
-        : area,
+    const current = areas();
+    const touched = new Set(
+      [...removed].flatMap((anchor) => {
+        const area = anchor === undefined ? undefined : areaOwners.get(anchor);
+        return area ? [area] : [];
+      }),
     );
+    return touched.size
+      ? current.map((area) =>
+          touched.has(area)
+            ? {
+                ...area,
+                anchors: area.anchors.filter((anchor) => !removed.has(anchor)),
+              }
+            : area,
+        )
+      : current;
   }
 
   function areaLayout(areas: readonly SortingArea[]) {
@@ -298,20 +304,23 @@ export function createTableGroups(
         (!existing || areaOf(group.members[0]) !== existing),
     );
     if (!incoming.length) return;
-    const retained =
-      existing?.anchors.map((anchor) => members.get(anchor)!) ?? [];
-    const items = [...retained, ...incoming];
-    const entries = navigatorWorkspace(cut, { positions, staged }, items);
-    const itemAnchors = new Set(items.map((group) => group.members[0]));
-    const ordinary = navigatorWorkspace(cut, { positions, staged }).filter(
-      ({ group }) =>
-        !areaOf(group.members[0]) && !itemAnchors.has(group.members[0]),
+    const entries = navigatorWorkspace(cut, { positions, staged }, incoming);
+    const anchors = new Set(incoming.map((group) => group.members[0]));
+    const occupied = navigatorWorkspace(cut, { positions, staged }).filter(
+      ({ group }) => {
+        if (anchors.has(group.members[0])) return false;
+        const owner = areaOf(group.members[0]);
+        return !owner || owner === existing;
+      },
     );
     const reserved = areas()
       .filter((area) => area !== existing)
       .map(({ bounds }) => bounds);
     const origins = existing
-      ? [existing.bounds]
+      ? [
+          existing.bounds,
+          { ...existing.bounds, y: existing.bounds.y + existing.bounds.height },
+        ]
       : [
           camera,
           ...reserved.map(({ x, y, height }) => ({
@@ -323,15 +332,31 @@ export function createTableGroups(
     for (const origin of origins) {
       const packed = gatherWorkspace(
         cut,
-        [...ordinary, ...entries],
-        { ...camera, x: origin.x, y: origin.y },
-        new Set(items),
+        [...occupied, ...entries],
+        {
+          ...camera,
+          x: origin.x,
+          y: origin.y,
+          width: Math.max(camera.width, existing?.bounds.width ?? 0),
+        },
+        new Set(incoming),
         reserved,
       );
+      if (!packed.area || packed.remaining) continue;
       const bounds = packed.area;
+      if (existing) {
+        const prior = existing.bounds;
+        const right = Math.max(prior.x + prior.width, bounds.x + bounds.width);
+        const bottom = Math.max(
+          prior.y + prior.height,
+          bounds.y + bounds.height,
+        );
+        bounds.x = Math.min(bounds.x, prior.x);
+        bounds.y = Math.min(bounds.y, prior.y);
+        bounds.width = right - bounds.x;
+        bounds.height = bottom - bounds.y;
+      }
       if (
-        !bounds ||
-        packed.remaining ||
         reserved.some(
           (other) =>
             bounds.x < other.x + other.width &&
@@ -342,7 +367,7 @@ export function createTableGroups(
       )
         continue;
       const changes = new Map(
-        items.map((group) => [
+        incoming.map((group) => [
           group,
           [
             {
@@ -359,7 +384,7 @@ export function createTableGroups(
         ...destination,
         bounds,
         collapsed: existing?.collapsed ?? false,
-        anchors: [...itemAnchors],
+        anchors: [...(existing?.anchors ?? []), ...anchors],
       };
       const nextAreas = next.layout.areas ?? [];
       return {

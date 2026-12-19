@@ -1701,7 +1701,9 @@ export function seededTable(
             !additive &&
             (movingSelection || !workshopUI?.adding()) &&
             ((surface.contains(target) &&
-              (movingSelection || selection === undefined)) ||
+              (movingSelection ||
+                selection === undefined ||
+                groups.areaAt(work.point(at)))) ||
               (movingSelection && openWorkspace(target)))
           ) {
             moveSelection(workshopMember, at);

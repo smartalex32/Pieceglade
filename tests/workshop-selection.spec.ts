@@ -778,6 +778,9 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
     .poll(async () => (await layout()).areas?.map(({ anchors }) => anchors))
     .toEqual([[], [60, 0]]);
   const afterTransfer = await layout();
+  expect(afterTransfer.groups.find(({ members }) => members[0] === 60)).toEqual(
+    beforeTransfer.groups.find(({ members }) => members[0] === 60),
+  );
   expect(afterTransfer.groups[0]).toMatchObject({
     members: [0, 1, 30],
     rotation: 1,

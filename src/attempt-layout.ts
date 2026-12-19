@@ -1,4 +1,8 @@
-import { validSortingAreas, type SortingArea } from "./sorting-areas";
+import {
+  areaContains,
+  validSortingAreas,
+  type SortingArea,
+} from "./sorting-areas";
 import {
   createGroupOperations,
   isPlaced,
@@ -90,14 +94,17 @@ export function validAttemptLayout(
   if (layout.areas !== undefined) {
     if (mode !== "Workshop" || !validSortingAreas(layout.areas, grid.count))
       return false;
-    const anchors = new Set(
+    const anchors = new Map(
       groups
         .filter((group) => group.status === "unplaced")
-        .map((group) => group.members[0]),
+        .map((group) => [group.members[0], group.position]),
     );
     if (
       layout.areas.some((area) =>
-        area.anchors.some((anchor) => !anchors.has(anchor)),
+        area.anchors.some((anchor) => {
+          const position = anchors.get(anchor);
+          return !position || !areaContains(area, position);
+        }),
       )
     )
       return false;

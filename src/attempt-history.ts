@@ -25,12 +25,17 @@ type TurnDelta = readonly [
   before: GroupRotation | null,
   after: GroupRotation | null,
 ];
+type AreaChange = readonly [
+  index: number,
+  before: SortingArea | null,
+  after: SortingArea | null,
+];
 type Move = readonly [
   heads: Sides<number>,
   placed: Sides<readonly IndexedPiece[]>,
   groups: GroupDelta,
   turns: readonly TurnDelta[],
-  areas?: Sides<readonly SortingArea[]>,
+  areas?: readonly AreaChange[],
 ];
 
 export type AttemptHistory = Readonly<{
@@ -167,7 +172,15 @@ function validMove(move: unknown, count: number): move is Move {
   const [heads, placed, groups, turns, areas] = move;
   if (
     move.length === 5 &&
-    (!tuple(areas, 2) || !areas.every((side) => validSortingAreas(side, count)))
+    !sortedEntries(
+      areas,
+      3,
+      count,
+      ([, before, after]) =>
+        (before !== null || after !== null) &&
+        (before === null || validSortingAreas([before], count)) &&
+        (after === null || validSortingAreas([after], count)),
+    )
   )
     return false;
   const piece = (value: unknown) => integer(value, 0, count - 1);
@@ -370,30 +383,33 @@ export function recordAttemptMove(
   const turns = turnDelta(before, after);
   const oldAreas = before.areas ?? [];
   const newAreas = after.areas ?? [];
-  const areasChanged =
-    oldAreas !== newAreas &&
-    JSON.stringify(oldAreas) !== JSON.stringify(newAreas);
-  if (
-    !areasChanged &&
-    ![...placed, ...groups, turns].some((changes) => changes.length)
-  )
+  const areas: AreaChange[] = [];
+  if (oldAreas !== newAreas) {
+    for (
+      let index = 0;
+      index < Math.max(oldAreas.length, newAreas.length);
+      index++
+    ) {
+      const from = oldAreas[index] ?? null;
+      const to = newAreas[index] ?? null;
+      if (from !== to && JSON.stringify(from) !== JSON.stringify(to))
+        areas.push([index, from, to]);
+    }
+  }
+  if (![...placed, ...groups, turns, areas].some((changes) => changes.length))
     return { kind: "unchanged", history: existing };
   if (oldHead === newHead) return { kind: "invalid" };
 
-  const move: [Move[0], Move[1], Move[2], Move[3]] = [
-    [oldHead, newHead],
-    placed,
-    groups,
-    turns,
-  ];
-  const action: Move = areasChanged ? [...move, [oldAreas, newAreas]] : move;
+  const move: Move = areas.length
+    ? [[oldHead, newHead], placed, groups, turns, areas]
+    : [[oldHead, newHead], placed, groups, turns];
   const moves = existing
     ? existing.moves.slice(
         Math.max(0, existing.cursor - attemptHistoryLimit + 1),
         existing.cursor,
       )
     : [];
-  moves.push(action);
+  moves.push(move);
   return {
     kind: "recorded",
     history: seal(candidate, moves, moves.length, newHead),
@@ -478,7 +494,23 @@ export function stepAttemptHistory(
     ? Array.from(shelf).sort(([a], [b]) => a - b)
     : current.turns;
   const next = { ...stored, placed };
-  const areas = areaChanges ? areaChanges[target] : current.areas;
+  let areas = current.areas;
+  if (areaChanges) {
+    const nextAreas: (SortingArea | null)[] = [...(areas ?? [])];
+    for (const [index, before, after] of areaChanges) {
+      const from = undo ? after : before;
+      const to = undo ? before : after;
+      if (
+        JSON.stringify(nextAreas[index] ?? null) !== JSON.stringify(from) ||
+        index > nextAreas.length
+      )
+        return { kind: "invalid" };
+      nextAreas[index] = to;
+    }
+    while (nextAreas.at(-1) === null) nextAreas.pop();
+    if (nextAreas.some((area) => !area)) return { kind: "invalid" };
+    areas = nextAreas.filter((area) => area !== null);
+  }
   if (stored.layout) {
     const { areas: _, ...layout } = stored.layout;
     next.layout = {

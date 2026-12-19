@@ -33,13 +33,20 @@ export function validSortingAreas(
       !area.name.trim() ||
       area.name !== area.name.trim() ||
       area.name.length > 48 ||
+      typeof area.band !== "string" ||
       !Object.hasOwn(areaBands, area.band) ||
       typeof area.collapsed !== "boolean" ||
       !Array.isArray(area.anchors) ||
       area.anchors.length > count
     )
       return false;
-    const { x, y, width, height } = area.bounds ?? {};
+    if (
+      !area.bounds ||
+      typeof area.bounds !== "object" ||
+      Object.keys(area.bounds).length !== 4
+    )
+      return false;
+    const { x, y, width, height } = area.bounds;
     if (
       ![x, y, width, height].every(Number.isFinite) ||
       x < -boardWidth ||
