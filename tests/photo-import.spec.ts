@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const button = (page: Page, name: string) =>
@@ -85,12 +85,30 @@ async function taggedPortrait(page: Page) {
       segment(exif),
       segment(xmp),
       pixels.subarray(2),
+      Buffer.alloc(16),
     ]),
   };
 }
 
-async function cropSample(page: Page) {
+async function cropSample(page: Page, hold = false) {
+  if (hold)
+    await page.evaluate(() => Object.assign(window, { holdCrop: true }));
   await button(page, "Preview crop").click();
+  if (hold) {
+    await expect(page.locator(".photo-editor")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    await expect(page.locator(".photo-editor")).toHaveJSProperty("inert", true);
+    await expect(page.getByText("Preparing the crop.")).toBeVisible();
+    const canvas = page.locator(".photo-canvas");
+    await canvas.dispatchEvent("wheel", { deltaY: -100 });
+    await expect(page.getByText("4:3 · 120 × 90 pixels")).toBeVisible();
+    await page.evaluate(() => {
+      const held = window as Window & { releaseCrop?: () => void };
+      held.releaseCrop?.();
+    });
+  }
   const image = page.getByRole("img", { name: "Your cropped photo" });
   await expect(image).toBeVisible();
   const result = await image.evaluate(async (img: HTMLImageElement) => {
@@ -127,7 +145,23 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
   page,
   context,
 }, info) => {
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message: unknown) {
+      const held = window as Window & { holdCrop?: boolean };
+      if (
+        held.holdCrop &&
+        message &&
+        typeof message === "object" &&
+        "crop" in message
+      ) {
+        held.holdCrop = false;
+        Object.assign(window, { releaseCrop: () => send.call(this, message) });
+      } else {
+        send.call(this, message);
+      }
+    };
     const create = URL.createObjectURL;
     URL.createObjectURL = (value) => {
       if (value instanceof Blob && value.type === "image/jpeg") {
@@ -165,7 +199,7 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     [
       "animation.png",
       "image/png",
-      "89504e470d0a1a0a000000006163544c00000000",
+      "89504e470d0a1a0a0000000d4948445200000078000000f0080200000000000000000000006163544c00000000",
       /Animated images/,
     ],
     [
@@ -175,6 +209,30 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
       /Animated images/,
     ],
     ["broken.png", "image/png", "89504e470d0a1a0a", /could not be read/],
+    [
+      "huge.png",
+      "image/png",
+      "89504e470d0a1a0a0000000d4948445200001f4000001388080200000000000000",
+      /too large/,
+    ],
+    [
+      "huge.webp",
+      "image/webp",
+      "524946461600000057454250565038580a000000000000003f1f00871300",
+      /too large/,
+    ],
+    [
+      "huge.jpg",
+      "image/jpeg",
+      "ffd8ffc0000b0813881f4001011100ffda0008010100003f00ffd9",
+      /too large/,
+    ],
+    [
+      "truncated.jpg",
+      "image/jpeg",
+      "ffd8ffc0000b08007800f001011100ffda0008010100003f00ff",
+      /could not be read/,
+    ],
   ] as const) {
     const chooser = page.waitForEvent("filechooser");
     await button(page, "From files").click();
@@ -184,7 +242,7 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
       name,
       mimeType: type || "application/octet-stream",
       buffer:
-        name.endsWith(".png") || name.endsWith(".webp")
+        type === "image/png" || type === "image/webp" || type === "image/jpeg"
           ? Buffer.from(bytes, "hex")
           : Buffer.from(bytes),
     });
@@ -211,7 +269,7 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
   ).toBeFocused();
   await expect(page.getByText("4:3 · 120 × 90 pixels")).toBeVisible();
 
-  const suggested = await cropSample(page);
+  const suggested = await cropSample(page, true);
   expect(suggested.head).toEqual([0xff, 0xd8]);
   expect(suggested.markers).not.toContain(0xe1);
   expect(suggested.markers).not.toContain(0xed);
@@ -268,8 +326,10 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
   ).toBeVisible();
   expect(await databaseRecords(page)).toEqual(before);
 
+  const requestLog = info.outputPath("photo-network.json");
+  writeFileSync(requestLog, JSON.stringify(net, null, 2));
   await info.attach("photo-network.json", {
-    body: JSON.stringify(net, null, 2),
+    path: requestLog,
     contentType: "application/json",
   });
   for (const request of net) {
@@ -277,7 +337,7 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     expect(url.origin).toBe(new URL(page.url()).origin);
     expect(url.search).toBe("");
     expect(url.pathname).toMatch(
-      /^\/(?:assets\/photo-import-worker-[\w-]+\.js|sw\.js)$/,
+      /^\/(?:assets\/photo-import-worker-[\w-]+\.js|icons\/pieceglade-180\.png|sw\.js)$/,
     );
     expect(request.method).toBe("GET");
     expect(request.body).toBeNull();

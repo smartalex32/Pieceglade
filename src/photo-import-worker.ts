@@ -23,6 +23,44 @@ export type PhotoResponse =
   | { jpeg: Blob }
   | { error: string };
 
+function checkDimensions(width: number, height: number) {
+  if (!width || !height) throw new Error(damaged);
+  // Leave room for the decoded bitmap alongside the preview and JPEG buffers.
+  if (width * height > 24_000_000 || Math.max(width, height) > 16_384)
+    throw new Error(tooLarge);
+  if (Math.min(width, height) < 4)
+    throw new Error("Choose a photo at least four pixels wide and tall.");
+}
+
+function checkJpeg(bytes: Uint8Array, view: DataView) {
+  let frame = false;
+  let scan = false;
+  let sawScan = false;
+  let offset = 2;
+  while (offset < bytes.length) {
+    if (scan) offset = bytes.indexOf(255, offset);
+    if (offset < 0 || bytes[offset++] !== 255) break;
+    while (bytes[offset] === 255) offset++;
+    const marker = bytes[offset++];
+    // Entropy data can contain escaped FF bytes and standalone restart markers.
+    if (scan && (marker === 0 || (marker >= 0xd0 && marker <= 0xd7))) continue;
+    if (marker === 0xd9 && sawScan) return;
+    if (marker < 0xc0 || marker === 0xd8 || offset + 2 > bytes.length) break;
+    const length = view.getUint16(offset);
+    if (length < 2 || offset + length > bytes.length) break;
+    if (marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      if (length < 8) break;
+      checkDimensions(view.getUint16(offset + 5), view.getUint16(offset + 3));
+      frame = true;
+    }
+    scan = marker === 0xda;
+    if (scan && !frame) break;
+    sawScan ||= scan;
+    offset += length;
+  }
+  throw new Error(damaged);
+}
+
 async function checkFile(file: File) {
   if (
     /\.(heic|heif|hif)$/i.test(file.name) ||
@@ -51,15 +89,22 @@ async function checkFile(file: File) {
       "HEIC and HEIF are unsupported. Export the photo as JPEG and try again.",
     );
   if (bytes[0] === 255 && bytes[1] === 216) {
-    if (bytes[bytes.length - 2] !== 255 || bytes[bytes.length - 1] !== 217)
-      throw new Error(damaged);
+    checkJpeg(bytes, view);
     return "image/jpeg";
   }
   const png = tag(0, "\x89PNG\r\n\x1a\n");
   const webp = tag(0, "RIFF") && tag(8, "WEBP");
   if (!png && !webp) throw new Error(unsupported);
-  if (webp && view.getUint32(4, true) + 8 !== bytes.length)
+  if (png) {
+    if (bytes.length < 33 || !tag(12, "IHDR") || view.getUint32(8) !== 13)
+      throw new Error(damaged);
+    checkDimensions(view.getUint32(16), view.getUint32(20));
+  } else if (view.getUint32(4, true) + 8 !== bytes.length) {
     throw new Error(damaged);
+  }
+  const uint24 = (at: number) =>
+    bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16);
+  let webpFrame = false;
   let chunk = png ? 8 : 12;
   while (chunk + (png ? 12 : 8) <= bytes.length) {
     const length = view.getUint32(chunk + (png ? 0 : 4), webp);
@@ -73,11 +118,32 @@ async function checkFile(file: File) {
       (tag(kind, "VP8X") && bytes[chunk + 8] & 2)
     )
       throw new Error(animated);
+    if (webp) {
+      const body = chunk + 8;
+      if (tag(kind, "VP8X")) {
+        if (length !== 10) throw new Error(damaged);
+        checkDimensions(uint24(body + 4) + 1, uint24(body + 7) + 1);
+      } else if (tag(kind, "VP8 ")) {
+        if (length < 10 || bytes[body] & 1 || !tag(body + 3, "\x9d\x01\x2a"))
+          throw new Error(damaged);
+        checkDimensions(
+          view.getUint16(body + 6, true) & 0x3fff,
+          view.getUint16(body + 8, true) & 0x3fff,
+        );
+        webpFrame = true;
+      } else if (tag(kind, "VP8L")) {
+        if (length < 5 || bytes[body] !== 0x2f) throw new Error(damaged);
+        const packed = view.getUint32(body + 1, true);
+        if (packed >>> 29) throw new Error(damaged);
+        checkDimensions((packed & 0x3fff) + 1, ((packed >>> 14) & 0x3fff) + 1);
+        webpFrame = true;
+      }
+    }
     if (png && tag(kind, "IEND") && length === 0 && next === bytes.length)
       return "image/png";
     chunk = next;
   }
-  if (webp && chunk === bytes.length) return "image/webp";
+  if (webpFrame && chunk === bytes.length) return "image/webp";
   throw new Error(damaged);
 }
 
@@ -149,9 +215,7 @@ worker.onmessage = async ({ data }: MessageEvent<PhotoRequest>) => {
         throw new Error(damaged);
       }
       const { width, height } = image;
-      if (Math.min(width, height) < 4)
-        throw new Error("Choose a photo at least four pixels wide and tall.");
-      if (width * height > 48_000_000) throw new Error(tooLarge);
+      checkDimensions(width, height);
       const scale = Math.min(1, 900 / Math.max(width, height));
       const size = {
         width: Math.max(1, Math.round(width * scale)),

@@ -330,13 +330,14 @@ export function mountPhotoImport(panel: HTMLElement, player: string | null) {
     canvas.addEventListener(
       "wheel",
       (event) => {
+        if (editor.inert) return;
         event.preventDefault();
         setZoom(zoom * Math.exp(-event.deltaY * 0.002));
       },
       { passive: false },
     );
     canvas.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || pointers.size >= 2) return;
+      if (editor.inert || event.button !== 0 || pointers.size >= 2) return;
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       canvas.setPointerCapture(event.pointerId);
     });
@@ -393,15 +394,20 @@ export function mountPhotoImport(panel: HTMLElement, player: string | null) {
       .querySelector(".photo-replace")!
       .addEventListener("click", () => choose("", true));
     exportButton.addEventListener("click", () => {
-      exportButton.disabled = true;
+      pointers.clear();
+      editor.inert = true;
+      editor.setAttribute("aria-busy", "true");
+      body.querySelector("h2")!.focus();
       message("Preparing the crop.");
       session.postMessage({ crop: frame, turns } satisfies PhotoRequest);
     });
     session.onmessage = ({ data }: MessageEvent<PhotoResponse>) => {
       if (!current() || worker !== session) return;
-      exportButton.disabled = false;
+      editor.inert = false;
+      editor.removeAttribute("aria-busy");
       if ("error" in data) {
         message(data.error);
+        exportButton.focus();
       } else if ("jpeg" in data) {
         url = URL.createObjectURL(data.jpeg);
         result.querySelector("img")!.src = url;
