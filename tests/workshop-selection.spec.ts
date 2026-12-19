@@ -474,6 +474,7 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
 test("Workshop Take out, tray, move and Spread out work with keyboard controls", async ({
   page,
 }, info) => {
+  await page.clock.install();
   await start(page, true);
   const snapshot = async () =>
     (
@@ -520,7 +521,10 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   );
 
   await staged.selectOption("60");
-  await button(page, "To tray").press("Enter");
+  const priorSessions = (await snapshot()).activity!.sessions.length;
+  const currentTime = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(currentTime + 31 * 60_000);
+  await work(page).press("t");
   await expect(tray(page).first()).toHaveAccessibleName(/group of 3/);
   await capture(
     page,
@@ -528,7 +532,9 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
     "workshop-organise-tray",
     page.getByRole("region", { name: "Loose pieces" }),
   );
-  const inTray = await layout();
+  const { layout: inTray, activity: trayActivity } = await snapshot();
+  expect(trayActivity?.sessions).toHaveLength(priorSessions + 1);
+  expect(trayActivity?.highestHelp).toBe("Unassisted");
   expect(inTray.groups.find((group) => group.members[0] === 60)?.status).toBe(
     "tray",
   );

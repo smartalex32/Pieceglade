@@ -1804,6 +1804,7 @@ export function seededTable(
           (piece) => groups.group(piece)?.status === "locked",
         );
         if (next) {
+          activity?.reference();
           workshopPage = 0;
           void apply(next, true, {
             message: "Selection sent to tray." + skipped(ignored, "locked"),
