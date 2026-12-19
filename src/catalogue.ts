@@ -1,0 +1,105 @@
+import dinoValley from "./dino-valley.svg?url";
+import pictureLists from "./picture-lists";
+
+export type Artwork = {
+  id: string;
+  title: string;
+  src: string;
+  thumb: string;
+  filename: string;
+  credit?: string;
+};
+
+export const starter: Artwork = {
+  id: "dino-valley-1",
+  title: "Dino Valley",
+  src: dinoValley,
+  thumb: dinoValley,
+  filename: "dino-valley.svg",
+};
+
+const worlds = [
+  ["dinosaurs", "Dinosaurs", "Prehistoric paths and friendly giants", "mint"],
+  ["space", "Space", "Planets and faraway stars", "lilac"],
+  ["water-life", "Water life", "Fish and plants beneath the surface", "sky"],
+  ["birds", "Birds", "Feathers, families and nests", "peach"],
+  ["garden", "Gardens", "Flowers in bloom", "mint"],
+  ["storybooks", "Storybook", "Castles, cats and fairy tales", "lilac"],
+  ["landscapes", "Landscapes", "Mountains, meadows and coastal paths", "peach"],
+  [
+    "architecture",
+    "Architecture",
+    "Bridges, towers and city details",
+    "butter",
+  ],
+  ["fine-art", "Fine art", "Brushstrokes, prints and bold colours", "lilac"],
+  ["snow", "Snowy places", "Frosty fields and winter skies", "sky"],
+  [
+    "on-the-water",
+    "On the water",
+    "Fishing boats, tall sails and harbours",
+    "mint",
+  ],
+  ["photography", "Photography", "From the ground and from orbit", "butter"],
+] as const;
+
+const earthCredit =
+  "Image courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center";
+const credits: Record<string, string> = {
+  "cosmic-cliffs-1": "NASA, ESA, CSA, and STScI",
+  "pillars-of-creation-1":
+    "NASA, ESA, and the Hubble Heritage Team (STScI/AURA)",
+  "saturn-rings-1": "NASA/JPL/Space Science Institute",
+  "earthrise-1": "NASA/Goddard/Arizona State University",
+  "jupiter-1": "Jason Major, NASA/JPL-Caltech/SwRI/MSSS",
+  "sahara-from-orbit-1": earthCredit,
+  "himalayas-from-orbit-1": earthCredit,
+  "howland-island-1": earthCredit,
+};
+
+export const collections = worlds.map(([id, title, description, tint]) => ({
+  id,
+  title,
+  description,
+  tint,
+  pictures: pictureLists[id].map(([id, title]): Artwork => {
+    if (id === starter.id) return starter;
+    const filename = `${id}.webp`;
+    return {
+      id,
+      title,
+      filename,
+      credit: credits[id],
+      src: `/pictures/${filename}`,
+      thumb: `/pictures/${id}-thumb.webp`,
+    };
+  }),
+}));
+
+export type Collection = (typeof collections)[number];
+const pictures = new Map(
+  collections.flatMap(({ pictures }) =>
+    pictures.map((picture) => [picture.id, picture] as const),
+  ),
+);
+
+export function findArtwork(id: string) {
+  return pictures.get(id);
+}
+
+export function pictureImage(
+  art: Artwork,
+  className: string,
+  thumb = false,
+  alt = art.title,
+) {
+  return `<img class="${className}" src="${thumb ? art.thumb : art.src}" alt="${alt}" width="1200" height="900" draggable="false" />`;
+}
+
+export function pictureCredit(art: Artwork) {
+  if (!art.credit) return "";
+  if (art.id === "cosmic-cliffs-1") {
+    return `<small class="image-credit"><a href="https://esawebb.org/images/weic2205a/" target="_blank" rel="noreferrer">${art.credit}</a> · Cropped · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></small>`;
+  }
+  return `<small class="image-credit">${art.credit}</small>`;
+}
