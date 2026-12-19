@@ -210,6 +210,18 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect(picker(page).locator('option[value="1"]')).toHaveText(/90°/);
   const turned = (await current(page)).layout!.groups[0];
   expect(ops.memberPosition(turned, 1)).toEqual(stationary.position);
+  await button(page, "Undo").press("Enter");
+  await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
+  await expect
+    .poll(async () => (await current(page)).layout!.groups)
+    .toEqual([joined]);
+  await expect(button(page, "Undo")).toBeFocused();
+  await button(page, "Redo").click();
+  await expect(picker(page).locator('option[value="1"]')).toHaveText(/90°/);
+  await expect
+    .poll(async () => (await current(page)).layout!.groups)
+    .toEqual([turned]);
+  await picker(page).selectOption("1");
 
   await page.evaluate(() => window.scrollTo(0, 0));
   const cursor = await work(page)
@@ -294,6 +306,15 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
   await expect.poll(async () => (await current(page)).placed).toEqual([0, 1]);
   const byDrag = await current(page);
+  await button(page, "Undo").press("Enter");
+  await expect(placed(page)).toHaveText("0 of 6 pieces placed");
+  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect
+    .poll(async () => (await current(page)).layout!.groups)
+    .toEqual([moved]);
+  await button(page, "Redo").press("Enter");
+  await expect(placed(page)).toHaveText("2 of 6 pieces placed");
+  await expect.poll(() => current(page)).toEqual(byDrag);
   await page.screenshot({
     path: info.outputPath("connected-group-placed.png"),
     scale: "css",
