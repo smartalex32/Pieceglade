@@ -740,6 +740,11 @@ test("reward books show the highest ring and its first qualifying finish across 
     await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
   });
   await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  await expect(dinoCard(page).locator("img")).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("classic-rewards.png"),
+    fullPage: true,
+  });
   expect((await read(page, "completions:table")).records).toEqual(records);
 });
 
@@ -851,6 +856,10 @@ test("sticker sheets page in place and fit iPad mini landscape", async ({
   await expect(jump).not.toBeFocused();
   await expect(heading).toHaveText("Dinosaurs");
   await expect(book.getByText("Still hiding")).toHaveCount(5);
+  await page.screenshot({
+    path: info.outputPath("empty-sticker-sheet.png"),
+    fullPage: info.project.name !== "tablet",
+  });
   await expect(
     book.getByText(/Finish a picture from this collection/),
   ).toBeVisible();

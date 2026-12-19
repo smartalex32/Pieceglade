@@ -194,8 +194,14 @@ export function mountRewardBook(
     current = page;
     renderPage(true);
   }
-  previous.addEventListener("click", () => goTo(current - 1));
-  next.addEventListener("click", () => goTo(current + 1));
+  previous.addEventListener("click", () => {
+    previous.focus({ preventScroll: true });
+    goTo(current - 1);
+  });
+  next.addEventListener("click", () => {
+    next.focus({ preventScroll: true });
+    goTo(current + 1);
+  });
   jump.addEventListener("change", () => goTo(Number(jump.value)));
   renderPage(false);
 }
