@@ -1,0 +1,169 @@
+import {
+  workshopCategories,
+  workshopOptions,
+  type WorkshopCategory,
+  type workshopSelection,
+} from "./workshop-selection";
+import "./workshop-tools.css";
+
+function option(category: WorkshopCategory, index: number) {
+  const { label, glyph } = workshopOptions[category][index];
+  const colour =
+    category === "Colour" ? workshopOptions.Colour[index].color : "";
+  return `${glyph ? `<span class="workshop-glyph" aria-hidden="true" ${colour ? `style="--swatch:${colour}"` : ""}>${glyph}</span>` : ""}${label}`;
+}
+
+export const workshopTools = `<div class="workshop-tools" aria-label="Workshop selection and filters" role="group">
+  <div class="workshop-selection-bar">
+    <span class="workshop-selected" role="status">0 selected</span>
+    <button type="button" data-workshop-add aria-pressed="false">Add or remove</button>
+    <button type="button" data-workshop-loop aria-pressed="false">Loop select</button>
+    <button type="button" data-workshop-clear>Clear selection</button>
+  </div>
+  <div class="workshop-filter-bar">
+    <button type="button" data-workshop-filters aria-haspopup="dialog" aria-controls="workshop-filters">Filters</button>
+    <div class="workshop-chips" aria-label="Active filters" role="group"></div>
+    <button type="button" data-workshop-reset hidden>Clear filters</button>
+    <span class="workshop-match" role="status">0 match</span>
+    <button type="button" data-workshop-matches="add">Add all matching</button>
+    <button type="button" data-workshop-matches="replace">Select only these</button>
+  </div>
+  <dialog id="workshop-filters" aria-labelledby="workshop-filter-title">
+    <header>
+      <h2 id="workshop-filter-title">Filters</h2>
+      <button type="button" data-workshop-height aria-pressed="false">Expand filters</button>
+      <form method="dialog"><button type="submit" autofocus>Done</button></form>
+    </header>
+    <div class="workshop-options">
+      ${workshopCategories
+        .map(
+          (category) => `<fieldset><legend>${category}</legend>
+        ${workshopOptions[category].map((_, index) => `<button type="button" data-category="${category}" data-option="${index}" aria-pressed="false">${option(category, index)}</button>`).join("")}
+      </fieldset>`,
+        )
+        .join("")}
+    </div>
+  </dialog>
+</div>
+<canvas class="workshop-loop" aria-hidden="true" hidden></canvas>`;
+
+export function bindWorkshopTools(
+  root: HTMLElement,
+  state: ReturnType<typeof workshopSelection>,
+  changed: (filters: boolean) => void,
+  available: () => boolean,
+) {
+  const tools = root.querySelector<HTMLElement>(".workshop-tools")!;
+  const dialog = tools.querySelector("dialog")!;
+  const chips = tools.querySelector<HTMLElement>(".workshop-chips")!;
+  const button = (name: string) =>
+    tools.querySelector<HTMLButtonElement>(`[data-workshop-${name}]`)!;
+  const opener = button("filters");
+  const clear = button("clear");
+  const reset = button("reset");
+  const add = button("add");
+  const loop = button("loop");
+  const height = button("height");
+  const options = [
+    ...dialog.querySelectorAll<HTMLButtonElement>("[data-category]"),
+  ];
+  const pressed = (control: HTMLButtonElement) =>
+    control.getAttribute("aria-pressed") === "true";
+  for (const toggle of [add, loop, height])
+    toggle.addEventListener("click", () =>
+      toggle.setAttribute("aria-pressed", String(!pressed(toggle))),
+    );
+  opener.addEventListener("click", () => {
+    if (available()) dialog.showModal();
+  });
+  height.addEventListener("click", () => {
+    dialog.classList.toggle("workshop-tall", pressed(height));
+    height.textContent = pressed(height) ? "Shorten filters" : "Expand filters";
+  });
+  clear.addEventListener("click", () => {
+    if (!available()) return;
+    state.selected.clear();
+    changed(false);
+  });
+  const removeFilter = (category: WorkshopCategory, index: number) => {
+    const values = state.filters[category];
+    if (!values.delete(index)) values.add(index);
+    state.refresh();
+    changed(true);
+  };
+  reset.addEventListener("click", () => {
+    if (!available()) return;
+    for (const key of workshopCategories) state.filters[key].clear();
+    state.refresh();
+    changed(true);
+    opener.focus();
+  });
+  for (const control of options)
+    control.addEventListener("click", () =>
+      removeFilter(
+        control.dataset.category as WorkshopCategory,
+        Number(control.dataset.option),
+      ),
+    );
+  const matchButtons = Array.from(
+    tools.querySelectorAll<HTMLButtonElement>("[data-workshop-matches]"),
+  );
+  function selectMatches(replace: boolean) {
+    if (!available()) return;
+    state.choose(state.matches(), !replace);
+    changed(false);
+  }
+  for (const control of matchButtons)
+    control.addEventListener("click", () =>
+      selectMatches(control.dataset.workshopMatches === "replace"),
+    );
+
+  function paint(filters = false) {
+    tools.querySelector(".workshop-selected")!.textContent =
+      `${state.selected.size} selected`;
+    tools.querySelector(".workshop-match")!.textContent =
+      `${state.matches().size} match`;
+    clear.setAttribute("aria-disabled", String(!state.selected.size));
+    matchButtons[0].disabled = !state.matches().size;
+    if (!filters) return;
+    const focused = document.activeElement;
+    const focusedIndex = [...chips.children].findIndex(
+      (chip) => chip === focused,
+    );
+    chips.replaceChildren();
+    for (const control of options) {
+      const category = control.dataset.category as WorkshopCategory;
+      const index = Number(control.dataset.option);
+      const checked = state.filters[category].has(index);
+      control.setAttribute("aria-pressed", String(checked));
+      if (!checked) continue;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.setAttribute(
+        "aria-label",
+        `Remove ${category} filter ${workshopOptions[category][index].label}`,
+      );
+      chip.innerHTML = `<span class="workshop-category">${category}</span> ${option(category, index)} <span aria-hidden="true">×</span>`;
+      chip.addEventListener("click", () => {
+        if (available()) removeFilter(category, index);
+      });
+      chips.append(chip);
+    }
+    opener.textContent = chips.childElementCount
+      ? `Filters · ${chips.childElementCount}`
+      : "Filters";
+    reset.hidden = !chips.childElementCount;
+    if (focusedIndex >= 0)
+      (
+        ((chips.children[focusedIndex] ??
+          chips.lastElementChild) as HTMLElement | null) ?? opener
+      ).focus();
+  }
+  return {
+    dialog,
+    paint,
+    selectMatches,
+    adding: () => pressed(add),
+    looping: () => pressed(loop),
+  };
+}
