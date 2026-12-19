@@ -81,7 +81,7 @@ export function bindTableGesture(
     destination: (target: Element) => boolean;
     lift: (piece: number) => Carry;
     tap: (target: Element, at: TablePoint, piece?: number) => void;
-    drop: (piece: number, at: TablePoint) => void;
+    drop: (piece: number, at: TablePoint, target: Element | null) => void;
   },
 ) {
   let gesture: Gesture | undefined;
@@ -275,6 +275,11 @@ export function bindTableGesture(
     }
     if (current?.id !== event.pointerId) return;
     update(current, event);
+    const dropPoint = current.carry ? carriedPoint(current) : undefined;
+    // The navigator can reappear over the drop point when carry cleanup runs.
+    const dropTarget = dropPoint
+      ? document.elementFromPoint(dropPoint.x, dropPoint.y)
+      : null;
     cancel(!current.carry);
     const target = document.elementFromPoint(current.last.x, current.last.y);
     if (!current.moved) {
@@ -283,8 +288,8 @@ export function bindTableGesture(
         if (released?.piece === current.hit?.piece)
           actions.tap(target, current.last, current.hit?.piece);
       }
-    } else if (current.hit && current.carry) {
-      actions.drop(current.hit.piece, carriedPoint(current));
+    } else if (current.hit && dropPoint) {
+      actions.drop(current.hit.piece, dropPoint, dropTarget);
     }
     if (current.carry) navigation?.finish();
   });

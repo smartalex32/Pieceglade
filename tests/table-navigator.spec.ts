@@ -103,7 +103,7 @@ test("navigator tracks the board through zoom and pan and resumes exactly", asyn
     await button(page, "Move navigator").press("ArrowLeft");
     await idle(page);
   } else {
-    await button(page, "Expand navigator drawer").click();
+    await button(page, "Expand navigator drawer").press("Enter");
     await idle(page);
     await expect(button(page, "Shorten navigator drawer")).toBeFocused();
   }

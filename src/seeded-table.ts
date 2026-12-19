@@ -1114,8 +1114,7 @@ export function seededTable(
           placeOnWork(selection, at);
         }
       },
-      drop(piece, at) {
-        const target = document.elementFromPoint(at.x, at.y);
+      drop(piece, at, target) {
         if (target && board.contains(target)) placeOnBoard(piece, at, true);
         else if (target && surface.contains(target)) placeOnWork(piece, at);
         else if (target && boardPlaced.has(piece) && openWorkspace(target))
