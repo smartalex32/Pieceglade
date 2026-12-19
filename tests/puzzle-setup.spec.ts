@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
+import type { AttemptLayout } from "../src/attempt-layout";
 import { gridPresets } from "../src/puzzle-grids";
 import { createCut, cutDigest } from "../src/seeded-cut";
 import { placeSeeded, playSetup } from "./seeded-helpers";
@@ -50,6 +51,7 @@ async function tableRecord(page: Page) {
       order: number[];
       checksum: string;
       history?: AttemptHistory;
+      layout?: AttemptLayout;
     };
   }>;
 }
@@ -720,6 +722,8 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   const status = page.locator(".table-status");
   const toggle = status.getByRole("button", { name: "Work area" });
   const work = page.getByRole("button", { name: "Work surface" });
+  const tray = page.getByRole("region", { name: "Loose pieces" });
+  const picker = page.getByRole("combobox", { name: "Piece in work area" });
 
   async function capture(state: string) {
     const footer = await status.boundingBox();
@@ -747,9 +751,50 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   await expect(
     status.getByRole("button", { name: /^(Fit board|Restore view)$/ }),
   ).toBeInViewport({ ratio: 1 });
-  await expect(status.locator(".connected-count")).toBeInViewport({ ratio: 1 });
+  await expect(status.locator(".connected-count")).toHaveCSS(
+    "clip-path",
+    "inset(50%)",
+  );
+  await expect(
+    page.getByText("Drag pieces here to work on them."),
+  ).toBeVisible();
+  expect(open.surface!.width).toBeCloseTo(241, -1);
+  expect(open.surface!.height).toBeGreaterThan(400);
+  expect(open.puzzle!.width).toBeGreaterThan(450);
+  const occupied = [];
+  for (const [index, fraction] of [0.2, 0.5, 0.8].entries()) {
+    const piece = tray.locator("[data-piece]:visible").first();
+    await piece.dragTo(work, {
+      targetPosition: {
+        x: open.surface!.width * fraction,
+        y: open.surface!.height * fraction,
+      },
+    });
+    await expect(picker.locator("option")).toHaveCount(index + 2);
+    await expect(picker.locator("..")).toHaveCSS("clip-path", "inset(50%)");
+    occupied.push(await capture(`occupied-${index + 1}`));
+  }
+  await work.press("Tab");
+  await expect(picker).toBeFocused();
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  await picker.selectOption({ index: 1 });
+  expect((await picker.boundingBox())!.y).toBeGreaterThanOrEqual(
+    open.surface!.y + open.surface!.height,
+  );
+  await capture("picker");
+  const selected = Number(await picker.inputValue());
+  const position = async () =>
+    (await tableRecord(page)).current.layout?.groups.find(({ members }) =>
+      members.includes(selected),
+    )?.position;
+  const original = await position();
+  expect(original).toBeDefined();
   await work.press("ArrowRight");
   await expect(page.locator("#work-position")).toHaveText(/Work area position/);
+  await work.press("Enter");
+  await expect.poll(position).not.toEqual(original);
+  await expect(picker.locator("option")).toHaveCount(4);
+  await capture("keyboard-move");
   await board(page).press("ArrowRight");
   await expect(page.locator("#board-position")).not.toBeEmpty();
   await toggle.click();
@@ -759,19 +804,54 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
 
   await writeFile(
     info.outputPath(`studio-work-${layout}.json`),
-    JSON.stringify({ before, open, closed }, null, 2),
+    JSON.stringify({ before, open, occupied, closed }, null, 2),
   );
-  for (const state of [open, closed]) {
+  for (const state of [open, ...occupied, closed]) {
     expect.soft(state.footer).toEqual(before.footer);
     expect.soft(state.control).toEqual(before.control);
     expect.soft(state.viewport.scrollHeight).toBe(state.viewport.height);
     expect.soft(state.viewport.scrollY).toBe(0);
+  }
+  for (const state of occupied) {
+    expect(state.surface).toEqual(open.surface);
+    expect(state.puzzle).toEqual(open.puzzle);
   }
   for (const box of [open.puzzle!, open.surface!]) {
     expect(box.y + box.height).toBeLessThanOrEqual(open.footer!.y);
   }
   const [left, right] = [open.puzzle!, open.surface!].sort((a, b) => a.x - b.x);
   expect(left.x + left.width).toBeLessThanOrEqual(right.x);
+
+  async function setTrayWidth(width: string) {
+    await tray
+      .getByRole("slider", { name: "Tray width" })
+      .evaluate((input: HTMLInputElement, value) => {
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }, width);
+  }
+  for (const width of ["24", "48"]) {
+    await setTrayWidth(width);
+    const footer = await status.boundingBox();
+    const height = await page.evaluate(
+      () => document.documentElement.scrollHeight,
+    );
+    // The narrow tray can already overflow when Work area is closed.
+    // Open without scrolling to the footer so both surfaces can be measured.
+    await toggle.evaluate((button: HTMLButtonElement) => button.click());
+    for (const target of [board(page), work, tray.locator(".shelf-viewport")])
+      await expect(target).toBeInViewport({ ratio: 1 });
+    expect(await status.boundingBox()).toEqual(footer);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBe(height);
+    await page.screenshot({
+      path: info.outputPath(`studio-work-${layout}-tray-${width}.png`),
+      scale: "css",
+    });
+    await toggle.evaluate((button: HTMLButtonElement) => button.click());
+  }
+  await setTrayWidth("28");
 }
 
 test("iPad mini landscape Studio 108 fits play and keeps settings behind More", async ({
@@ -830,6 +910,10 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
   await expect(zoom).toHaveText("125%");
   await statusRow.getByRole("button", { name: "Fit board" }).click();
   await checkStudioWorkArea(page, info, "normal");
+  const stagedOptions = page.locator("#staged-piece option");
+  for (let index = 0; index < 4 && (await stagedOptions.count()) > 1; index++)
+    await toolbar.getByRole("button", { name: "Undo" }).click();
+  await expect(stagedOptions).toHaveCount(1);
   await reference.click();
   // The table colour is a More setting on touch tablets.
   await page.getByRole("button", { name: "More", exact: true }).click();
@@ -1450,8 +1534,21 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
 test("Studio 108 Work area reflows outside compact tablet landscape", async ({
   page,
 }, info) => {
-  test.skip(info.project.name === "tablet", "Covered by the iPad mini test");
-  await startDino108(page);
+  if (info.project.name === "tablet") {
+    await startMini108(page, info);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("button", { name: "Player preferences" }).click();
+    const preferences = page.getByRole("dialog", {
+      name: "Player preferences",
+    });
+    await preferences.getByLabel("Table text size").selectOption("200");
+    await preferences.getByRole("button", { name: "Save preferences" }).click();
+    await page.getByRole("button", { name: "Close More" }).click();
+    await expect(page.locator(".studio-table")).toHaveAttribute(
+      "data-table-scaled",
+      "",
+    );
+  } else await startDino108(page);
   const toggle = page.getByRole("button", { name: "Work area", exact: true });
   await expect(toggle).toBeVisible();
   await page.screenshot({
@@ -1462,6 +1559,10 @@ test("Studio 108 Work area reflows outside compact tablet landscape", async ({
   await toggle.press("Enter");
   const work = page.getByRole("button", { name: "Work surface" });
   await expect(work).toBeFocused();
+  await expect(page.locator("#work-instructions")).toHaveCSS(
+    "position",
+    "static",
+  );
   for (const target of [board(page), work]) {
     await target.scrollIntoViewIfNeeded();
     await expect(target).toBeInViewport();
