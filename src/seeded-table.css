@@ -538,6 +538,9 @@
   width: min(100%, 42rem);
   margin-inline: auto;
 }
+.studio-work-cue {
+  display: none;
+}
 .staged-picker[hidden] {
   display: none;
 }
@@ -1037,6 +1040,46 @@
       .board-viewport {
         /* Table padding, header, two grid gaps, board frame and lower controls. */
         width: min(100%, calc(var(--studio-board-height) * 4 / 3));
+      }
+      .seeded-surfaces:has(#group-work-area:not([hidden])) {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      }
+      .work-surface canvas {
+        --tall-work-surface: 1;
+        block-size: calc(var(--studio-board-height) - 36px);
+      }
+      .studio-work-cue {
+        display: block;
+        margin: 6px 0 0;
+        text-align: center;
+        font-size: 0.875rem;
+        direction: ltr;
+      }
+      .work-details {
+        position: relative;
+      }
+      :is(
+        #work-instructions,
+        .staged-picker:not(:focus-within),
+        .staged-picker label,
+        .connected-count[data-empty]
+      ) {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .staged-picker:focus-within {
+        position: absolute;
+        z-index: 1;
+        inset: 0 0 auto;
+        margin: 0;
+        direction: ltr;
+      }
+      .staged-picker select {
+        inline-size: 100%;
       }
       .seeded-shelf .studio-controls {
         gap: 8px;
