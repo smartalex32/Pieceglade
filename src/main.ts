@@ -517,6 +517,8 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
       look: look(),
       accessibility: playerAccessibility(),
     };
+    // Safari can activate a button by touch without focusing it for dialog dismissal.
+    button.focus({ preventScroll: true });
     appearanceSettings(
       initial,
       Boolean(activePlayer),
