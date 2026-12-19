@@ -3,6 +3,7 @@ import {
   cellPlacementMarkup,
   scanLauncher,
 } from "./cell-placement";
+import { homeIcon, pictureIcon } from "./appearance-shell";
 import { areaBands, type SortingArea } from "./sorting-areas";
 import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
 import {
@@ -2128,6 +2129,64 @@ export function seededTable(
           .querySelector(".table-more-close")!
           .after(controls.querySelector(".studio-felts")!);
         controls.append(root.querySelector(".work-toggle")!);
+
+        const header = table.querySelector<HTMLElement>(".table-header")!;
+        const tools = table.querySelector<HTMLElement>(
+          ".studio-picture-toggle",
+        )!;
+        const frame = tools.parentElement!;
+        const status = table.querySelector(".table-status")!;
+        const home = header.querySelector<HTMLButtonElement>(".home")!;
+        const picture =
+          tools.querySelector<HTMLButtonElement>(".picture-peek")!;
+        const icons = [
+          [home, homeIcon],
+          [
+            tools.querySelector('[data-history="undo"]')!,
+            '<path d="m9 6-5 5 5 5M4 11h10a5 5 0 0 1 0 10h-3"/>',
+          ],
+          [
+            tools.querySelector('[data-history="redo"]')!,
+            '<path d="m15 6 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3"/>',
+          ],
+          [picture, pictureIcon],
+        ] as const;
+        for (const [button, path] of icons) {
+          const label = button.textContent!.trim();
+          button.classList.add("studio-icon-button");
+          button.setAttribute("aria-label", label);
+          button.setAttribute("title", label);
+          button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg><span>${label}</span>`;
+        }
+
+        function layoutStudio() {
+          const compact =
+            getComputedStyle(home).getPropertyValue("--studio-compact") === "1";
+          if (compact === header.contains(tools)) return;
+          const focused = document.activeElement as HTMLElement | null;
+          const movingFocus =
+            focused &&
+            [tools, controls, details].some((node) => node.contains(focused));
+          if (compact) {
+            tools.insertBefore(picture, moreToggle);
+            header.insertBefore(tools, header.querySelector(".table-player"));
+            status.prepend(controls);
+            panel.append(details);
+          } else {
+            tools.append(picture);
+            frame.prepend(tools);
+            frame.querySelector(".board-viewport")!.after(controls);
+            more!.before(details);
+          }
+          if (movingFocus) focused.focus({ preventScroll: true });
+        }
+        layoutStudio();
+        // The Home button changes size with the compact layout query.
+        const layoutObserver = new ResizeObserver(() => {
+          if (home.isConnected) layoutStudio();
+          else layoutObserver.disconnect();
+        });
+        layoutObserver.observe(home);
       }
     }
     if (!playroom) {

@@ -430,9 +430,63 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
 }, info) => {
   const touch = await startMini108(page, info);
   await expect(page.locator(".studio-table")).toBeAttached();
-  await page.screenshot({ path: info.outputPath("ipad-mini-studio-108.png") });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-studio-108.png"),
+    scale: "css",
+  });
   await checkFittedTools(page, touch);
   if (!touch) return;
+  const { width, height } = (await board(page).boundingBox())!;
+  expect(width).toBeGreaterThanOrEqual(600);
+  await writeFile(
+    info.outputPath("studio-board-size.json"),
+    JSON.stringify({
+      viewport: page.viewportSize(),
+      board: { width, height },
+    }),
+  );
+
+  const toolbar = page.getByRole("region", { name: "Toolbar" });
+  const statusRow = page.locator(".table-status");
+  for (const [region, names] of [
+    [
+      toolbar,
+      ["Home", "Undo", "Redo", "Navigator", "More", "Reference picture"],
+    ],
+    [statusRow, ["Zoom out board", "Zoom in board", "Fit board", "Work area"]],
+  ] as const) {
+    for (const name of names) {
+      const control = region.getByRole("button", { name, exact: true });
+      await expect(control).toBeInViewport({ ratio: 1 });
+      const box = (await control.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(56);
+      expect(box.height).toBeGreaterThanOrEqual(56);
+    }
+  }
+  const reference = toolbar.getByRole("button", { name: "Reference picture" });
+  await page.getByRole("button", { name: "Close reference picture" }).click();
+  await expect(reference).toBeFocused();
+  await expect(reference).toHaveAttribute("aria-expanded", "false");
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-studio-108-board.png"),
+    scale: "css",
+  });
+  const zoom = statusRow.locator("[data-zoom-value=boardZoom]");
+  await statusRow.getByRole("button", { name: "Zoom in board" }).click();
+  await expect(zoom).toHaveText("125%");
+  await statusRow.getByRole("button", { name: "Fit board" }).click();
+  await expect(zoom).toHaveText("100%");
+  await statusRow.getByRole("button", { name: "Restore view" }).click();
+  await expect(zoom).toHaveText("125%");
+  await statusRow.getByRole("button", { name: "Fit board" }).click();
+  const workArea = statusRow.getByRole("button", { name: "Work area" });
+  await workArea.click();
+  await expect(
+    page.getByRole("button", { name: "Work surface" }),
+  ).toBeInViewport();
+  await workArea.click();
+  await reference.click();
   // The table colour is a More setting on touch tablets.
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("button", { name: "Sage" }).click();
@@ -442,11 +496,60 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
   );
   await page.screenshot({
     path: info.outputPath("ipad-mini-studio-108-more.png"),
+    scale: "css",
   });
   await page.getByRole("button", { name: "Close More" }).click();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await preferences
+    .getByRole("checkbox", { name: "Mirror table controls" })
+    .check();
+  await preferences.getByRole("button", { name: "Save preferences" }).click();
+  await expect(page.locator(".studio-table")).toHaveAttribute(
+    "data-table-mirrored",
+    "",
+  );
+  await page.getByRole("button", { name: "Close More" }).click();
+  await expect(toolbar.getByRole("button", { name: "Home" })).toBeInViewport();
+  expect(
+    await board(page).evaluate(
+      (element) => getComputedStyle(element).direction,
+    ),
+  ).toBe("ltr");
+  const tray = page.getByRole("region", { name: "Loose pieces" });
+  expect((await tray.boundingBox())!.x).toBeLessThan(
+    (await board(page).boundingBox())!.x,
+  );
+  await expect(tray.locator(".studio-tray-count")).toHaveCSS(
+    "direction",
+    "ltr",
+  );
+  await expect(tray.locator(".tray-pages span")).toHaveCSS("direction", "ltr");
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-studio-108-mirrored.png"),
+    scale: "css",
+  });
+
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await expect(toolbar.getByRole("button", { name: "More" })).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "Next tray page" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+    )
+    .toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1133, height: 654 });
+
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
+  await expect(reference).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Reference picture", exact: true }),
+  ).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
