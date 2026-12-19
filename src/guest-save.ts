@@ -540,6 +540,7 @@ function activityForSave(
   if (!activity) return stored;
   if ((preferences?.timeTrackingRevision ?? 0) === trackingRevision)
     return activity;
+  // A stale tab can retain aid evidence, but cannot extend timing after a privacy change.
   return { ...activity, fullyTimed: false, sessions: stored?.sessions ?? [] };
 }
 
@@ -567,7 +568,7 @@ export function checkpointPlayActivity(
       const revision = expectedRevision + 1;
       const accepted = activityForSave(
         activity,
-        current.activity,
+        readPlayActivity(current.activity),
         playOwner(decodePlayers(roster), player).preferences,
         trackingRevision,
       );

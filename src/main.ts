@@ -435,6 +435,7 @@ function stopTableActivity() {
 }
 
 async function leaveTable() {
+  tableActivity?.snapshot(true);
   await saveActivity(true);
   stopTableActivity();
   welcome();
@@ -1742,6 +1743,7 @@ function renderTable() {
       () => currentAttempt,
       owner,
       saveActivity,
+      () => !saving && revision !== undefined,
     );
   }
   const activity = tableActivity!;
@@ -2023,7 +2025,10 @@ function bindPiece(button: HTMLButtonElement) {
       boardMode(current),
       boardChoices(current),
     ).snap;
-    if (point && fitsDrop(piece, point.x, point.y, snap)) attempt(piece, piece);
+    if (point && fitsDrop(piece, point.x, point.y, snap)) {
+      tableActivity?.snap();
+      attempt(piece, piece);
+    }
   });
 
   for (const type of ["pointercancel", "lostpointercapture"] as const) {

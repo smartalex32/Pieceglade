@@ -10,7 +10,7 @@ import { effectiveLiveHelp, timerVisible, type PlayOwner } from "./play-rules";
 
 const boardInput = ".play-area, .seeded-play-area, .group-tools, .work-details";
 const navigationInput =
-  ".work-toggle, .staged-picker, .seeded-shelf-controls, .mix-up, [data-history]";
+  ".work-toggle, .staged-picker, .seeded-shelf-controls, .mix-up, [data-history], .playroom-listen";
 const referenceInput = ".board-reference, .picture-peek";
 const now = () => Math.floor(performance.timeOrigin + performance.now());
 
@@ -20,6 +20,7 @@ export function bindTableActivity(
   current: () => TableAttempt | null,
   owner: () => PlayOwner,
   checkpoint: () => Promise<boolean>,
+  canTakeBreak: () => boolean,
 ) {
   const tracker = activePlay(
     owner().preferences?.trackTime !== false,
@@ -65,15 +66,20 @@ export function bindTableActivity(
     if (leaving && !takingBreak) queueMicrotask(() => void checkpoint());
   }
 
-  function record(kind: "board" | "reference" | "hint") {
+  function record(kind: "board" | "reference" | "hint" | "snap") {
     const at = now();
     sync(at);
     const board = current();
     if (!board || board.id !== attempt.id) return;
+    const help = effectiveLiveHelp(
+      owner(),
+      boardMode(board),
+      boardChoices(board),
+    );
     tracker.input(
       at,
-      kind === "board"
-        ? effectiveLiveHelp(owner(), boardMode(board), boardChoices(board))
+      kind === "board" || kind === "snap"
+        ? { ...help, snap: kind === "snap" ? help.snap : "Normal" }
         : undefined,
       {
         hint: kind === "hint",
@@ -113,13 +119,22 @@ export function bindTableActivity(
     if (target.closest(".picture-peek, .piece-hint")) return;
     if (target.closest(referenceInput) || target.closest(navigationInput))
       record("reference");
-    else if (target.closest(boardInput)) record("board");
+    else if (target.closest(boardInput)) {
+      const navigation =
+        event.type === "wheel" ||
+        (event instanceof KeyboardEvent &&
+          ["Arrow", "Home", "End"].some((key) => event.key.startsWith(key)));
+      record(navigation ? "reference" : "board");
+    }
   }
 
   async function takeBreak() {
     takingBreak = true;
     sync(now());
+    const focused = document.activeElement;
+    app.inert = true;
     const saved = await checkpoint();
+    app.inert = false;
     if (listeners.signal.aborted) return;
     if (!saved) {
       takingBreak = false;
@@ -136,6 +151,8 @@ export function bindTableActivity(
       "close",
       () => {
         dialog.remove();
+        if (focused instanceof HTMLElement && focused.isConnected)
+          focused.focus({ preventScroll: true });
         sync(now());
       },
       { once: true },
@@ -162,7 +179,12 @@ export function bindTableActivity(
     }
     const minutes =
       player.kind === "named" && player.permissions?.breakAfterMinutes;
-    if (!paused && minutes && tracker.minutesUntilBreak(at, minutes) <= 0)
+    if (
+      !paused &&
+      minutes &&
+      canTakeBreak() &&
+      tracker.minutesUntilBreak(at, minutes) <= 0
+    )
       void takeBreak();
     else if (!paused && at - lastCheckpoint >= 15_000) {
       lastCheckpoint = at;
@@ -208,6 +230,7 @@ export function bindTableActivity(
     },
     reference: () => record("reference"),
     hint: () => record("hint"),
+    snap: () => record("snap"),
     update: tick,
     accepted(activity: PlayActivity | undefined) {
       savedActivity = activity;

@@ -38,7 +38,7 @@ export function seededTable(
   save: string,
   owner: () => PlayOwner,
   saveTimer: (visible: boolean) => Promise<void>,
-  activity?: { reference: () => void; hint: () => void },
+  activity?: { reference: () => void; hint: () => void; snap: () => void },
 ) {
   const grid = findGrid(initial.grid)!;
   const cut = createCut(grid, initial);
@@ -468,6 +468,7 @@ export function seededTable(
           ? piece
           : ([Math.round(x * units), Math.round(y * units)] as const);
       const next = groups.place(piece, target);
+      if (next && typeof target !== "number") activity?.snap();
       if (clearOnMiss) select(undefined, false);
       if (!next) feedback.textContent = "";
       void apply(next, keyboard, {
@@ -499,6 +500,7 @@ export function seededTable(
         at ? work.point(at) : work.cursor(),
       );
       if (result) {
+        if (result.connected > 0) activity?.snap();
         const joinedExistingGroups =
           result.connected > 0 &&
           groupProgress(result.attempt.layout?.groups ?? []).connected ===

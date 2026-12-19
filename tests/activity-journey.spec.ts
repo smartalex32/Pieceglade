@@ -149,7 +149,8 @@ test("tracking privacy is independent of timer display and finish evidence survi
   await placement(page, "Top left").press("Enter");
   await page.clock.runFor(10_000);
   await changePrivacy(page, false, true, project.name);
-  const before = (await activity(page))!.sessions;
+  const before = (await activity(page))!;
+  expect(before.highestHelp).toBe("Light");
   await page.locator(".piece-hint").dispatchEvent("click");
   await page.clock.runFor(30_000);
   await expect(time(page)).toContainText("not fully timed");
@@ -181,7 +182,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
   expect((await getFinish()).activity).toEqual({
     fullyTimed: false,
     highestHelp: "Assisted",
-    sessions: before,
+    sessions: before.sessions,
   });
   await page
     .getByRole("navigation")
@@ -196,7 +197,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
   await expect
     .poll(async () => (await read<{ current: unknown }>(page, "table")).current)
     .toBeNull();
-  expect((await getFinish()).activity.sessions).toEqual(before);
+  expect((await getFinish()).activity.sessions).toEqual(before.sessions);
   await page
     .getByRole("button", { name: "Keep Guest as a profile" })
     .press("Enter");
@@ -224,9 +225,10 @@ test("tracking privacy is independent of timer display and finish evidence survi
 
 async function capture(page: Page, project: string, state: string) {
   const directory = process.env.PIECEGLADE_ACTIVITY_CAPTURES;
-  if (!directory) return;
+  if (!directory && !process.env.CI) return;
+  const file = `${project}-${state}.png`;
   await page.screenshot({
-    path: `${directory}/${project}-${state}.png`,
+    path: directory ? `${directory}/${file}` : test.info().outputPath(file),
     fullPage: true,
     animations: "disabled",
   });
