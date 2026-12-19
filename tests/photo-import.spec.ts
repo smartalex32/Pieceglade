@@ -157,6 +157,8 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
 }, info) => {
   test.setTimeout(60_000);
   await page.addInitScript(() => {
+    // Safari on a plain HTTP LAN origin does not expose randomUUID.
+    Object.defineProperty(crypto, "randomUUID", { value: undefined });
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message: unknown) {
       const held = window as Window & { holdCrop?: boolean };
