@@ -42,12 +42,12 @@ A provisional planning ceiling is **512 MiB incremental attributable process foo
 
 ### Evidence to record
 
-| Run | Model, OS and Safari | Build, mode and resolution | Mean FPS / p95 frame ms / worst ms | Startup / exercise memory peak and counter | Crashes or stalls | Trace files |
-| --- | --- | --- | --- | --- | --- | --- |
-| Older, Full | Pending | | | | | |
-| Older, adaptive | Pending | | | | | |
-| Newer, Full | Pending | | | | | |
-| Newer, adaptive | Pending | | | | | |
+| Run             | Model, OS and Safari | Build, mode and resolution | Mean FPS / p95 frame ms / worst ms | Startup / exercise memory peak and counter | Crashes or stalls | Trace files |
+| --------------- | -------------------- | -------------------------- | ---------------------------------- | ------------------------------------------ | ----------------- | ----------- |
+| Older, Full     | Pending              |                            |                                    |                                            |                   |             |
+| Older, adaptive | Pending              |                            |                                    |                                            |                   |             |
+| Newer, Full     | Pending              |                            |                                    |                                            |                   |             |
+| Newer, adaptive | Pending              |                            |                                    |                                            |                   |             |
 
 Add the recommended device floor, renderer settings and memory budget alongside the actual traces. Keep the issue #2 feasibility result separate from A6, which requires a 30-minute production run at 60 FPS within the agreed memory budget on target iPads.
 
