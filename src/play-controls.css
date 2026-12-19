@@ -53,12 +53,15 @@
 
 .play-profile-options {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.6rem;
   min-inline-size: 0;
 }
 
 .play-profile-options label {
   display: flex;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;

@@ -20,6 +20,7 @@ import {
 } from "./play-controls";
 import { editPlayPermissions } from "./play-permissions";
 import {
+  checkNewAttempt,
   effectiveLiveHelp,
   newPlayDefaults,
   permittedGrids,
@@ -1372,10 +1373,21 @@ async function start(
     cut.boardHelp ?? boardHelpSnapshot(next, defaults.choices, defaults.mode);
   const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
   const writable = revision !== undefined;
+  if (!writable && !hadSave) {
+    const rules = checkNewAttempt(playOwner, {
+      grid: next.grid,
+      turning: next.layout?.turning ?? false,
+    });
+    if (!rules.ok) {
+      showPictureError(new PlayRuleError(rules.reasons).message);
+      releaseIdlePlayLock();
+      return;
+    }
+  }
   const saved = (await saveCurrentBoard()) && (await persist(next));
   if (
     !saved &&
-    (activePlayer ||
+    ((activePlayer && writable) ||
       hadSave ||
       archiveDamaged ||
       (writable && revision === undefined))
