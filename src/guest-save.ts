@@ -457,13 +457,7 @@ function updateTable(
         next && !resumeId ? { ...next, checksum: checksum(next) } : null;
       if (candidate && !validSnapshot(candidate))
         throw new Error("Invalid puzzle snapshot.");
-      const finish = completionToWrite(
-        record,
-        active,
-        candidate,
-        resumeId,
-        touched,
-      );
+      const finish = completionToWrite(active, candidate, resumeId, touched);
       if (finish && candidate && active?.id === candidate.id) {
         if (!completionFor(candidate, null))
           throw new Error("This puzzle is already finished.");
@@ -475,17 +469,20 @@ function updateTable(
             "The finish does not match this puzzle’s fixed rules.",
           );
       }
+      let completions: Map<string, Completion> | undefined;
+      let newFinish: Completion | undefined;
       if (finish) {
-        const saved = decodeCompletions(
+        completions = decodeCompletions(
           values[keys.length + Number(readsArchive(record, active))],
         );
-        const existing = saved.get(finish.attemptId);
+        const existing = completions.get(finish.attemptId);
         if (existing && !samePuzzle(existing, finish))
           throw new CompletionError();
         if (!existing) {
-          saved.set(finish.attemptId, finish);
+          completions.set(finish.attemptId, finish);
+          if (finish.finishedAt !== null) newFinish = finish;
           store.put(
-            { schema: schemaVersion, records: Object.fromEntries(saved) },
+            { schema: schemaVersion, records: Object.fromEntries(completions) },
             historyKey,
           );
         }
@@ -555,7 +552,8 @@ function updateTable(
       return {
         ...tableState(updated),
         archived,
-        recordedFinish: Boolean(finish),
+        completions,
+        newFinish,
       };
     },
     ([value]) => {
@@ -563,7 +561,7 @@ function updateTable(
       checkRevision(record, expectedRevision);
       const active = latestValid(record);
       const related = readsArchive(record, active) ? [archive] : [];
-      if (completionToWrite(record, active, next, resumeId, null))
+      if (completionToWrite(active, next, resumeId, null))
         related.push(historyKey);
       return related;
     },
@@ -572,7 +570,6 @@ function updateTable(
 
 // A finished board from before the journal schema has no known finish time.
 function completionToWrite(
-  record: TableRecord | undefined,
   active: Snapshot | null,
   next: TableAttempt | null,
   resumeId: string | undefined,
