@@ -121,6 +121,9 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await solve(page);
   await expect(celebration(page)).toBeVisible();
   await expect(reward(page)).toContainText("New sticker");
+  await expect(
+    page.getByRole("status", { name: "New picture rewards" }),
+  ).toHaveText("Dino Valley. New sticker.");
   await expect(reward(page)).toContainText("Next: Bronze at 24 pieces");
   const initial = await read(page, "completions:table");
   const first = Object.values(initial.records)[0];

@@ -224,7 +224,7 @@
 
 .reward-stamp {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: 12px;
   margin-block-end: 12px;
@@ -240,7 +240,12 @@
 
 .reward-stamp .secondary {
   margin-block-start: 8px;
+  margin-inline-start: 0;
   min-height: 44px;
+}
+
+.reward-stamp + .finish-actions {
+  margin-block-start: 16px;
 }
 
 [data-appearance="adventure"] .reward-stamp {
@@ -279,6 +284,10 @@
 
 .picture-medal[data-ring="Glade"] {
   --ring: #227652;
+  background: repeating-conic-gradient(
+    var(--ring) 0deg 18deg,
+    #fffdf9 18deg 24deg
+  );
 }
 
 .medal-image {
@@ -290,7 +299,7 @@
   border-radius: inherit;
 }
 
-[data-appearance="adventure"] .picture-medal,
+[data-appearance="adventure"] .picture-medal:not(.medal-empty),
 [data-appearance="adventure"] .medal-image {
   border-radius: 0;
   clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%);
@@ -569,7 +578,7 @@
     overflow-wrap: anywhere;
   }
 
-  .appearance-shell:has(.finish) .appearance-nav {
+  .appearance-shell:has(.finish, .reward-book) .appearance-nav {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr));
   }
 

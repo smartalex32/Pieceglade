@@ -174,7 +174,11 @@ const saveAnnouncements = document.createElement("div");
 saveAnnouncements.className = "visually-hidden";
 saveAnnouncements.setAttribute("role", "status");
 saveAnnouncements.setAttribute("aria-label", "Guest save status");
-app.before(status, saveAnnouncements, favouriteMessage);
+const rewardAnnouncements = document.createElement("div");
+rewardAnnouncements.className = "visually-hidden";
+rewardAnnouncements.setAttribute("role", "status");
+rewardAnnouncements.setAttribute("aria-label", "New picture rewards");
+app.before(status, saveAnnouncements, rewardAnnouncements, favouriteMessage);
 
 function progressDots() {
   return `<div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>`;
@@ -1455,6 +1459,12 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
   </section>`,
     null,
   );
+  const earned = Array.from(app.querySelectorAll("[data-new-reward]"), (node) =>
+    node.textContent?.trim(),
+  );
+  rewardAnnouncements.textContent = earned.length
+    ? `${art.title}. ${earned.join(". ")}.`
+    : "";
   app
     .querySelector<HTMLButtonElement>(".again")
     ?.addEventListener("click", (event) => {
