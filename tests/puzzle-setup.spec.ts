@@ -353,15 +353,37 @@ test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tool
   await expect(undo).toBeHidden();
 });
 
-async function startStudio108(page: Page) {
+async function startDino108(page: Page, hasTouch = false) {
   await openSetup(page, "Dino Valley");
   await page.getByText("More options", { exact: true }).click();
   await page
     .getByRole("button", { name: "108 pieces, 12 columns by 9 rows" })
     .click();
-  await page.getByRole("button", { name: "Start puzzle · 108 pieces" }).click();
+  const start = page.getByRole("button", { name: "Start puzzle · 108 pieces" });
+  if (hasTouch) await start.tap();
+  else await start.click();
   await expect(board(page)).toBeEnabled();
 }
+
+test("Studio focuses the static puzzle title without drawing an outline", async ({
+  page,
+  hasTouch,
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await startDino108(page, hasTouch);
+
+  const title = page.getByRole("heading", { name: "Dino Valley", exact: true });
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAttribute("tabindex", "-1");
+  await expect(title).toHaveCSS("outline-style", "none");
+  await page.screenshot({ path: info.outputPath("studio-title-on-entry.png") });
+
+  await page.keyboard.press("Tab");
+  await board(page).focus();
+  await expect(board(page)).toBeFocused();
+  await expect(board(page)).toHaveCSS("outline-style", "solid");
+});
 
 async function startMini108(page: Page, info: TestInfo) {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
@@ -373,7 +395,7 @@ async function startMini108(page: Page, info: TestInfo) {
     type: "pointer",
     description: touch ? "coarse" : "fine",
   });
-  await startStudio108(page);
+  await startDino108(page);
   return touch;
 }
 
@@ -1164,7 +1186,7 @@ test("Studio 108 Work area reflows outside compact tablet landscape", async ({
   page,
 }, info) => {
   test.skip(info.project.name === "tablet", "Covered by the iPad mini test");
-  await startStudio108(page);
+  await startDino108(page);
   const toggle = page.getByRole("button", { name: "Work area", exact: true });
   await expect(toggle).toBeVisible();
   await page.screenshot({
