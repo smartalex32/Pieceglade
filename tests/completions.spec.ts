@@ -269,13 +269,21 @@ test("an aborted final transaction leaves the previous board and retry wins once
     },
   });
   await second.reload();
+  const damagedSave = await read(second, "table");
   await openGuestBoard(second);
-  await expect(second.locator(".save-note")).toContainText(
+  await expect(second.locator(".picture-feedback")).toContainText(
     "This attempt is finished.",
   );
+  await expect(second.getByRole("group", { name: "Puzzle board" })).toHaveCount(
+    0,
+  );
+  await expect(
+    second.getByRole("button", { name: "Use earlier Guest save" }),
+  ).toHaveCount(0);
   await expect(
     second.getByRole("button", { name: "Undo", exact: true }),
   ).toHaveCount(0);
+  expect(await read(second, "table")).toEqual(damagedSave);
   expect(await read(second, "completions:table")).toEqual(history);
 });
 

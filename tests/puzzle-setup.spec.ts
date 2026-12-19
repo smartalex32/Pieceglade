@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
+import type { AttemptHistory } from "../src/attempt-history";
 import { gridPresets } from "../src/puzzle-grids";
 import { createCut, cutDigest } from "../src/seeded-cut";
 import { placeSeeded, playSetup } from "./seeded-helpers";
@@ -48,6 +49,7 @@ async function tableRecord(page: Page) {
       placed: number[];
       order: number[];
       checksum: string;
+      history?: AttemptHistory;
     };
   }>;
 }
@@ -536,6 +538,7 @@ test("a seeded Playroom carry and tap share the same placement target", async ({
     ...before.current,
     placed: [piece],
     checksum: afterDrag.checksum,
+    history: expect.objectContaining({ cursor: 1, moves: [expect.any(Array)] }),
   });
 
   const next = Number(await loose.first().getAttribute("data-piece"));
@@ -546,6 +549,10 @@ test("a seeded Playroom carry and tap share the same placement target", async ({
     ...afterDrag,
     placed: [piece, next],
     checksum: afterTap.checksum,
+    history: expect.objectContaining({
+      cursor: 2,
+      moves: [...afterDrag.history!.moves, expect.any(Array)],
+    }),
   });
 });
 
