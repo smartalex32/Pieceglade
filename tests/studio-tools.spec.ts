@@ -105,8 +105,39 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   const trayViewport = page.locator(".shelf-viewport");
   const trayScroll = () =>
     trayViewport.evaluate((element) => element.scrollTop);
+  await trayViewport.scrollIntoViewIfNeeded();
   await trayViewport.evaluate((element) => {
-    element.scrollTop = 120;
+    const table = element.closest<HTMLElement>(".seeded-table")!;
+    const box = element.getBoundingClientRect();
+    const x = box.right - 12;
+    const y = Math.min(
+      innerHeight - 30,
+      Math.max(30, box.top + box.height / 2),
+    );
+    const capture = table.setPointerCapture;
+    table.setPointerCapture = () => {};
+    try {
+      for (const [type, clientY] of [
+        ["pointerdown", y],
+        ["pointermove", y - 120],
+        ["pointerup", y - 120],
+      ] as const)
+        element.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            pointerType: "touch",
+            pointerId: 22,
+            isPrimary: true,
+            clientX: x,
+            clientY,
+            width: 10,
+            height: 10,
+          }),
+        );
+    } finally {
+      table.setPointerCapture = capture;
+    }
   });
   await expect.poll(trayScroll).toBe(120);
   const before = await visiblePieces();

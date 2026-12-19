@@ -645,8 +645,11 @@
   max-block-size: min(58svh, 32rem);
   overflow-y: auto;
   padding-block: 4px;
-  padding-inline-end: 16px;
+  padding-inline-end: 24px;
   touch-action: none;
+}
+.studio-table .seeded-shelf-pieces::before {
+  inset-inline-end: 0;
 }
 .studio-tray-grip {
   display: none;

@@ -526,6 +526,14 @@ export function seededTable(
         if (typeof next === "function") next = await next();
         else if (!(await commit(next, keyboard))) return;
         if (!next || !board.isConnected) return;
+        const activeAfterSave = document.activeElement;
+        const movedFocus =
+          activeAfterSave !== document.body &&
+          activeAfterSave !== previouslyFocused;
+        const movedToPiece =
+          movedFocus && activeAfterSave instanceof HTMLButtonElement
+            ? activeAfterSave.dataset.piece
+            : undefined;
         const changedBoard = next.placed !== attempt.placed;
         attempt = next;
         groups.update(next);
@@ -575,7 +583,14 @@ export function seededTable(
           feedback.textContent = `${position(selection)} piece${orientation(selection)} selected.`;
         if (changedBoard || lock) reportBoard();
         snap.disabled = picker.disabled = false;
-        if (
+        if (movedFocus) {
+          if (movedToPiece !== undefined && !activeAfterSave?.isConnected)
+            (
+              shelf.querySelector<HTMLButtonElement>(
+                `[data-piece="${movedToPiece}"]`,
+              ) ?? board
+            ).focus({ preventScroll: true });
+        } else if (
           focused instanceof HTMLElement &&
           focused.isConnected &&
           (keyboard || focused === previouslyFocused) &&
@@ -840,7 +855,8 @@ export function seededTable(
             (studio && shelf.contains(target) && target.closest(".studio-zoom")
               ? "tray"
               : undefined);
-          if (!area || area === "resize" || !event.deltaY) return;
+          if (!area || area === "resize" || !event.deltaY || event.shiftKey)
+            return;
           if (
             area === "tray" &&
             target.closest(".shelf-viewport") &&
