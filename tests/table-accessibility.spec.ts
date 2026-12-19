@@ -14,11 +14,12 @@ async function savePreferences(page: Page) {
 
 async function seeded(page: Page, size = 4, title = "Fern Creek") {
   await page.getByRole("button", { name: "Browse all 12 collections" }).click();
-  if (title === "Cosmic Cliffs")
-    await page
-      .getByRole("navigation", { name: "Collections" })
-      .getByRole("button", { name: /^Space/ })
-      .click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", {
+      name: title === "Cosmic Cliffs" ? /^Space/ : /^Dinosaurs/,
+    })
+    .click();
   await page
     .getByRole("button", { name: `Play ${title}`, exact: true })
     .click();

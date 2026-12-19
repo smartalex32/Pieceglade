@@ -70,13 +70,7 @@ test("a chosen picture stays with the board through resume, finish and replay", 
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Browse all 12 collections" }).click();
-  await expect(collection(page, /^Dinosaurs/)).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(
-    page.getByRole("button", { name: "Play Fern Creek" }),
-  ).toBeVisible();
+  await expect(collection(page, /.*/)).toHaveCount(13);
   await collection(page, /^Space/).click();
   await expect(
     page.getByRole("heading", { name: "Space", exact: true }),
@@ -99,6 +93,7 @@ test("a chosen picture stays with the board through resume, finish and replay", 
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "";
   });
+  await page.getByRole("button", { name: "← All collections" }).click();
   await collection(page, /^Dinosaurs/).click();
   await page.getByRole("button", { name: "Play Fern Creek" }).click();
   await playSetup(page);
@@ -122,6 +117,7 @@ test("a chosen picture stays with the board through resume, finish and replay", 
     fullPage: true,
   });
   await picturesNav(page).click();
+  await collection(page, /^Dinosaurs/).click();
   await expect(
     page.getByRole("button", { name: "Continue Fern Creek" }),
   ).toContainText("1 of 4 pieces placed");
@@ -173,7 +169,13 @@ test("Surprise me stays in the selected collection in Adventure and Classic", as
       .getByText(appearance, { exact: true })
       .click();
     await page.getByRole("button", { name: "Save preferences" }).click();
-    await picturesNav(page, label).click();
+    await page
+      .getByRole("button", { name: "Browse all 12 collections" })
+      .click();
+    await expect(picturesNav(page, label)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     const world = appearance === "Adventure" ? pictures.space : pictures.birds;
     await collection(
       page,
@@ -215,6 +217,8 @@ test.describe("when a picture request stalls", () => {
     ).toHaveText("1 of 4 pieces placed");
     await page.getByRole("button", { name: "Home", exact: true }).click();
     await picturesNav(page).click();
+    if (await collection(page, /^Dinosaurs/).count())
+      await collection(page, /^Dinosaurs/).click();
 
     let release!: () => void;
     const blocked = new Promise<void>((resolve) => {
@@ -283,7 +287,7 @@ test("the offline library offers a useful empty state and only promises the star
   ).toBeEnabled();
   await expect(
     page.getByRole("button", { name: "Play Fern Creek" }),
-  ).toHaveCount(0);
+  ).toBeDisabled();
 });
 
 test.describe("when picture selections overlap", () => {
@@ -295,6 +299,7 @@ test.describe("when picture selections overlap", () => {
   }) => {
     await page.goto("/");
     await picturesNav(page).click();
+    await collection(page, /^Dinosaurs/).click();
     await page.getByRole("button", { name: "Play Cliff Flight" }).click();
     await playSetup(page);
     await expect(
@@ -302,6 +307,8 @@ test.describe("when picture selections overlap", () => {
     ).toBeVisible();
     await page.getByRole("button", { name: "Home", exact: true }).click();
     await picturesNav(page).click();
+    if (await collection(page, /^Dinosaurs/).count())
+      await collection(page, /^Dinosaurs/).click();
 
     let release!: () => void;
     const blocked = new Promise<void>((resolve) => {
@@ -358,11 +365,13 @@ test("the library reconciles connectivity once a prompt closes", async ({
   await expect(
     page.getByRole("button", { name: "Play Cosmic Cliffs" }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "← All collections" }).click();
+  const spaceTile = page
+    .locator(".collection-picker .collection-tile")
+    .filter({ hasText: "Space" });
+  await spaceTile.getByText("Image credits", { exact: false }).first().click();
   await expect(
-    page
-      .locator(".collection-picker .collection-tile")
-      .filter({ hasText: "Space" })
-      .getByRole("link", { name: "NASA, ESA, CSA, and STScI" }),
+    spaceTile.getByRole("link", { name: "NASA, ESA, CSA, and STScI" }),
   ).toHaveAttribute("href", "https://esawebb.org/images/weic2205a/");
 });
 
@@ -407,6 +416,7 @@ test("the Parent PIN still protects Clear after starting a second board", async 
     .click();
 
   await picturesNav(page).click();
+  await collection(page, /^Dinosaurs/).click();
   const chooseFern = page.getByRole("button", { name: "Play Fern Creek" });
   await chooseFern.click();
   await playSetup(page);
@@ -432,4 +442,309 @@ test("the Parent PIN still protects Clear after starting a second board", async 
   await expect(
     page.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
+});
+
+test("returns from collection and global search with the previous scroll, focus and collection status", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 580 });
+  await page.goto("/");
+  await picturesNav(page).click();
+  await expect(collection(page, /.*/).first()).toHaveAccessibleName(
+    /^Favourites/,
+  );
+  const farTile = collection(page, /^Photography/);
+  await farTile.scrollIntoViewIfNeeded();
+  const gridScroll = await page.evaluate(() => scrollY);
+  expect(gridScroll).toBeGreaterThan(0);
+  await farTile.press("Enter");
+  const title = page.getByRole("heading", { name: "Photography" });
+  await expect(title).toBeFocused();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Search pictures" });
+  await search.fill("Cosmic Cliffs");
+  await expect(
+    page.getByRole("button", { name: "Play Cosmic Cliffs" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "← Back" }).click();
+  await expect(title).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Done", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await picturesNav(page).click();
+  await expect(title).toBeFocused();
+  await page.getByRole("button", { name: "← All collections" }).click();
+  await expect(farTile).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(gridScroll);
+
+  await farTile.press("Enter");
+  await picturesNav(page).click();
+  await expect(farTile).toBeVisible();
+  const filters = page.getByRole("button", { name: "Filters", exact: true });
+  await filters.click();
+  await search.fill("Fjord");
+  await search.press("Escape");
+  await expect(filters).toBeFocused();
+  await expect(filters).toHaveAttribute("aria-expanded", "false");
+  await filters.press("Escape");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  const offline = page.getByRole("button", { name: "Offline collections" });
+  await offline.click();
+  await page.getByRole("button", { name: "Back to pictures" }).click();
+  await expect(offline).toBeFocused();
+});
+
+test("collection grid and Library states fit each appearance at normal and 200% text", async ({
+  context,
+  page,
+}, info) => {
+  test.skip(
+    info.project.name === "compact-touch",
+    "Uses the four review layouts.",
+  );
+  test.setTimeout(90_000);
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await page.goto("/");
+  for (const [appearance, label] of [
+    ["Playful", "Pictures"],
+    ["Adventure", "Explore"],
+    ["Classic", "Library"],
+  ]) {
+    const capture = async (state: string, fullPage = false) => {
+      if (
+        process.env.CI ||
+        process.env.PIECEGLADE_LIBRARY_CAPTURES ||
+        info.project.name === "tablet"
+      )
+        await page.screenshot({
+          path: info.outputPath(`${appearance.toLowerCase()}-${state}.png`),
+          fullPage,
+          scale: "css",
+        });
+    };
+    if (appearance !== "Playful") {
+      await page.getByRole("button", { name: "Player preferences" }).click();
+      await page
+        .getByRole("dialog")
+        .getByText(appearance, { exact: true })
+        .click();
+      await page.getByRole("button", { name: "Save preferences" }).click();
+    }
+    const nav = picturesNav(page, label);
+    const search = page.getByRole("searchbox", { name: "Search pictures" });
+    const toggle = page.getByRole("button", { name: "Filters", exact: true });
+    const favourites = collection(page, /^Favourites/);
+    await nav.click();
+    await expect(collection(page, /.*/)).toHaveCount(13);
+    if (info.project.name === "tablet") {
+      const rows = await page
+        .locator(".collection-picker .collection-tile")
+        .evaluateAll((tiles) => [
+          ...new Set(
+            tiles
+              .filter(
+                (tile) => tile.getBoundingClientRect().bottom <= innerHeight,
+              )
+              .map((tile) => tile.getBoundingClientRect().top),
+          ),
+        ]);
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      const firstRow = await search.boundingBox();
+      const filterBox = await toggle.boundingBox();
+      expect(firstRow!.y).toBeCloseTo(filterBox!.y, 0);
+    }
+    await expect(
+      page.locator(".collection-picker .library-image:not(.image-ready)"),
+    ).toHaveCount(0);
+    await capture("grid");
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    await capture("grid-200", true);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
+    await favourites.press("Tab");
+    await capture("tile-focus");
+    await favourites.click();
+    await expect(
+      page.getByRole("heading", { name: "No favourites yet" }),
+    ).toBeVisible();
+    await capture("favourites-empty");
+    await page.getByRole("button", { name: "Find a picture" }).click();
+    await collection(page, /^Dinosaurs/).click();
+    if (info.project.name === "phone")
+      await expect(page.locator(".library-image").first()).toBeInViewport();
+    const heart = page.getByRole("button", { name: "Favourite Dino Valley" });
+    await heart.click();
+    await expect(heart).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".library-image:not(.image-ready)")).toHaveCount(
+      0,
+    );
+    await capture("collection", true);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    await capture("collection-200", true);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
+    await page.getByRole("button", { name: "← All collections" }).click();
+    await expect(favourites).toContainText("1 saved");
+    await capture("grid-favourite");
+    await collection(page, /^Dinosaurs/).click();
+    await page
+      .getByRole("button", { name: "Favourites (all collections)" })
+      .click();
+    await expect(heart).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".library-image:not(.image-ready)")).toHaveCount(
+      0,
+    );
+    await capture("favourites");
+    await heart.click();
+    await expect(
+      page.getByRole("heading", { name: "No favourites yet" }),
+    ).toBeVisible();
+    await search.fill("Cosmic Cliffs");
+    await expect(
+      page.getByRole("button", { name: "Play Cosmic Cliffs" }),
+    ).toBeVisible();
+    await expect(page.locator(".library-image:not(.image-ready)")).toHaveCount(
+      0,
+    );
+    await capture("results");
+    await toggle.click();
+    await page.getByLabel("Category", { exact: true }).selectOption("space");
+    await expect(
+      page.getByRole("button", { name: "Remove filter: Space" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Clear all", exact: true }),
+    ).toBeVisible();
+    await capture("filters", true);
+    await search.fill("No such picture");
+    await expect(
+      page.getByRole("heading", {
+        name: "No pictures match “No such picture”",
+      }),
+    ).toBeVisible();
+    await capture("no-results", true);
+    await search.fill("Cosmic Cliffs");
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    await expect(page.getByLabel("Category", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Offline collections" }),
+    ).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+    await capture("filters-200", true);
+    await expect(
+      page.getByRole("button", { name: "Clear search", exact: true }),
+    ).toBeVisible();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
+    await context.setOffline(true);
+    await expect(
+      page.getByRole("button", { name: "Play Cosmic Cliffs" }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Play Cosmic Cliffs" }),
+    ).toContainText("Needs a connection");
+    await capture("offline", true);
+    await toggle.press("Escape");
+    await nav.click();
+    await expect(collection(page, /^Space/)).toContainText(
+      "Needs a connection",
+    );
+    await capture("offline-grid", true);
+    await collection(page, /^Space/).click();
+    await expect(
+      page.getByRole("heading", { name: "No pictures available here offline" }),
+    ).toBeVisible();
+    await capture("offline-collection", true);
+    await page.getByRole("button", { name: "Offline collections" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Offline collections" }),
+    ).toBeFocused();
+    await capture("offline-panel", true);
+    await page.getByRole("button", { name: "Back to pictures" }).click();
+    await context.setOffline(false);
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Browse all 12 collections" })
+      .click();
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+  }
+});
+
+test.describe("collection loading", () => {
+  test.use({ serviceWorkers: "block" });
+  for (const [appearance, label] of [
+    ["Playful", "Pictures"],
+    ["Adventure", "Explore"],
+    ["Classic", "Library"],
+  ]) {
+    test(`reserves artwork space and explains a slow thumbnail load in ${appearance}`, async ({
+      page,
+    }, info) => {
+      let release!: () => void;
+      const stalled = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route("**/pictures/*-thumb.webp", async (route) => {
+        await stalled;
+        await route.continue();
+      });
+      if (info.project.name === "tablet")
+        await page.setViewportSize({ width: 1133, height: 654 });
+      await page.goto("/");
+      if (appearance !== "Playful") {
+        await page.getByRole("button", { name: "Player preferences" }).click();
+        await page
+          .getByRole("dialog")
+          .getByText(appearance, { exact: true })
+          .click();
+        await page.getByRole("button", { name: "Save preferences" }).click();
+      }
+      try {
+        await picturesNav(page, label).click();
+        await expect(
+          page.locator(".collection-picker .collection-cover").first(),
+        ).toBeVisible();
+        await expect(
+          page.getByText("Still loading pictures from this device."),
+        ).toBeVisible();
+        if (
+          process.env.CI ||
+          process.env.PIECEGLADE_LIBRARY_CAPTURES ||
+          info.project.name === "tablet"
+        )
+          await page.screenshot({
+            path: info.outputPath(`${appearance.toLowerCase()}-loading.png`),
+            fullPage: true,
+            scale: "css",
+          });
+      } finally {
+        release();
+      }
+      await expect(
+        page.getByText("Still loading pictures from this device."),
+      ).not.toBeVisible();
+    });
+  }
 });

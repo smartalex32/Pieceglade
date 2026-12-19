@@ -82,6 +82,10 @@ const current = async (page: Page) =>
 
 async function setup(page: Page, picture = "Fern Creek") {
   await button(page, "Browse all 12 collections").click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   await button(page, `Play ${picture}`).click();
 }
 
@@ -439,6 +443,10 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await showMore(page);
   await page.reload();
   await button(page, "Browse all 12 collections").click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   await button(page, "Continue Fern Creek").click();
   await page.getByRole("button", { name: /Resume attempt/ }).click();
   await expect(board(page)).toBeEnabled();
