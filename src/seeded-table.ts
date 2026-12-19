@@ -299,6 +299,11 @@ export function seededTable(
       else moreToggle!.focus();
     };
     moreToggle?.addEventListener("click", () => setMore(!moreOpen));
+    moreToggle?.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !moreOpen) return;
+      event.preventDefault();
+      setMore(false);
+    });
     more
       ?.querySelector(".table-more-close")!
       .addEventListener("click", () => setMore(false));
@@ -1956,6 +1961,23 @@ export function seededTable(
         .querySelector(".studio-picture-toggle")!
         .prepend(root.querySelector(".history-controls")!);
       shelf.after(root.querySelector(".workshop-tools")!);
+      root
+        .querySelector(".studio-picture-toggle")!
+        .append(root.querySelector(".work-toggle")!);
+    }
+    if (toolsMore) {
+      // The staged-piece picker belongs to play, not to More.
+      more!.before(root.querySelector(".work-details")!);
+      if (studio) {
+        // Work area joins the zoom row; the table colour is a setting behind More.
+        const controls = root.querySelector(
+          ".seeded-board-frame .studio-controls",
+        )!;
+        more!
+          .querySelector(".table-more-close")!
+          .after(controls.querySelector(".studio-felts")!);
+        controls.append(root.querySelector(".work-toggle")!);
+      }
     }
     if (!playroom) {
       navigator = bindNavigator(table, cut, image, {

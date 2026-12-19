@@ -39,3 +39,15 @@ export async function showMore(page: Page) {
     await page.evaluate((y) => window.scrollTo(0, y), scroll);
   }
 }
+
+/** Close More so the board and tray take pointer input again. */
+export async function hideMore(page: Page) {
+  const more = page.getByRole("button", { name: "More", exact: true });
+  if (
+    (await more.count()) &&
+    (await more.getAttribute("aria-expanded")) === "true"
+  ) {
+    await page.getByRole("button", { name: "Close More" }).click();
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+  }
+}

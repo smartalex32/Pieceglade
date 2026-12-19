@@ -4,6 +4,7 @@ import { findGrid } from "../src/puzzle-grids";
 import { createCut, seededEngineVersion } from "../src/seeded-cut";
 import { isEdge } from "../src/studio-tools";
 import { createTableGroups, type SeededAttempt } from "../src/table-groups";
+import { hideMore, showMore } from "./seeded-helpers";
 
 const grid = findGrid("7x5")!;
 const order = Array.from({ length: grid.count }, (_, piece) => piece);
@@ -234,8 +235,11 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await board.press("Enter");
   const progress = page.getByRole("status", { name: "Puzzle progress" });
   await expect(progress).toHaveText("1 of 35 pieces placed");
+  // Touch tablets keep Lock behind More; close it again before dragging the board.
+  await showMore(page);
   await button(page, "Lock placed group").click();
   await expect(button(page, "Unlock placed group")).toBeEnabled();
+  await hideMore(page);
   const layer = page.locator(".board-layer");
   const matrix = () =>
     layer.evaluate((element) => getComputedStyle(element).transform);

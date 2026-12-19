@@ -902,33 +902,13 @@
     gap: 0 1rem;
     min-block-size: 1.5em;
   }
+  /* The zoom row also holds Work area; table colour is behind More. */
   .studio-table .board-viewport {
-    width: min(100%, calc((100svh - 400px) * 4 / 3));
+    width: min(100%, calc((100svh - 324px) * 4 / 3));
   }
+  /* Two whole tray rows, so the tray ends above the status line. */
   .studio-table .seeded-shelf .shelf-viewport {
-    max-block-size: max(160px, calc(100svh - 506px));
-  }
-  /* Workshop selection and filter tools scroll inside the column under the tray. */
-  .advanced-table .seeded-play-area {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    block-size: calc(100svh - 136px);
-  }
-  .advanced-table .seeded-surfaces {
-    grid-row: 1 / span 2;
-  }
-  .advanced-table .seeded-shelf {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .advanced-table .seeded-play-area > .workshop-tools {
-    grid-column: 2;
-    grid-row: 2;
-    align-self: stretch;
-    min-block-size: 0;
-    max-block-size: 100%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    max-block-size: max(136px, calc(100svh - 518px));
   }
   .advanced-table .board-viewport {
     width: min(100%, calc((100svh - 224px) * 4 / 3));
@@ -937,14 +917,40 @@
   .advanced-table .table-more .picture-peek {
     display: none;
   }
-  /* More opens as a bounded panel over the tray instead of scrolling the table. */
+  /* Wide enough for a tray column; 200% text keeps the stacked tray below the board. */
+  @container seeded-table (min-width: 40.01rem) {
+    /* Workshop selection and filter tools scroll inside the column under the tray. */
+    .advanced-table .seeded-play-area {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      block-size: calc(100svh - 136px);
+    }
+    .advanced-table .seeded-surfaces {
+      grid-row: 1 / span 2;
+    }
+    .advanced-table .seeded-shelf {
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .advanced-table .seeded-play-area > .workshop-tools {
+      grid-column: 2;
+      grid-row: 2;
+      align-self: stretch;
+      min-block-size: 0;
+      max-block-size: 100%;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+  /* More opens as a bounded panel over the board's lower side, above an open
+     Navigator, leaving the header, tray and Workshop tools usable. */
   :is(.studio-table, .advanced-table) .table-more:not([hidden]) {
     position: fixed;
-    z-index: 8;
-    inset-block-start: 12px;
-    inset-inline-end: 12px;
+    z-index: 10;
+    inset-block-end: 12px;
+    inset-inline-start: 12px;
     inline-size: min(28rem, calc(100vw - 24px));
-    max-block-size: calc(100svh - 24px);
+    max-block-size: calc(100svh - 180px);
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 16px;

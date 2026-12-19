@@ -386,28 +386,37 @@ async function checkFittedTools(page: Page, touch: boolean) {
     ),
   ).toBe(true);
   const more = page.getByRole("button", { name: "More", exact: true });
-  const work = page.getByRole("button", { name: "Work area" });
+  const tool = page.getByRole("button", { name: "Table sound" });
   await expect(more).toBeInViewport();
   await expect(more).toHaveAttribute("aria-expanded", "false");
-  await expect(work).toBeHidden();
+  await expect(tool).toBeHidden();
+  // Play controls stay in view; settings wait behind More.
   await expect(page.getByRole("button", { name: "Undo" })).toBeInViewport();
+  await expect(
+    page.getByRole("button", { name: "Work area" }),
+  ).toBeInViewport();
   await more.click();
-  await expect(work).toBeVisible();
+  await expect(tool).toBeVisible();
   // More opens as a bounded panel; the table itself never scrolls.
   const panel = page.getByRole("region", { name: "More table tools" });
   const box = (await panel.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(654);
   expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(more).toBeInViewport();
   await page.getByRole("button", { name: "Close More" }).click();
   await expect(more).toHaveAttribute("aria-expanded", "false");
   await expect(more).toBeFocused();
-  await expect(work).toBeHidden();
+  await expect(tool).toBeHidden();
   await more.press("Enter");
-  await work.focus();
+  await expect(tool).toBeVisible();
+  await more.press("Escape");
+  await expect(tool).toBeHidden();
+  await more.press("Enter");
+  await tool.focus();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
-  await expect(work).toBeHidden();
+  await expect(tool).toBeHidden();
   if (paged && (await next.isEnabled())) {
     await next.click();
     await expect(
