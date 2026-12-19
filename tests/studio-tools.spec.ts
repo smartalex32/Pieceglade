@@ -106,7 +106,8 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   const trayScroll = () =>
     trayViewport.evaluate((element) => element.scrollTop);
   await trayViewport.scrollIntoViewIfNeeded();
-  await trayViewport.evaluate((element) => {
+  const scrollTarget = await trayViewport.evaluate((element) => {
+    const travel = Math.min(120, element.scrollHeight - element.clientHeight);
     const table = element.closest<HTMLElement>(".seeded-table")!;
     const box = element.getBoundingClientRect();
     const x = box.right - 12;
@@ -119,8 +120,8 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
     try {
       for (const [type, clientY] of [
         ["pointerdown", y],
-        ["pointermove", y - 120],
-        ["pointerup", y - 120],
+        ["pointermove", y - travel],
+        ["pointerup", y - travel],
       ] as const)
         element.dispatchEvent(
           new PointerEvent(type, {
@@ -138,8 +139,10 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
     } finally {
       table.setPointerCapture = capture;
     }
+    return travel;
   });
-  await expect.poll(trayScroll).toBe(120);
+  expect(scrollTarget).toBeGreaterThan(8);
+  await expect.poll(trayScroll).toBe(scrollTarget);
   const before = await visiblePieces();
   expect(before).toHaveLength(grid.count - edges.length);
   expect(before.every((piece) => !edges.includes(piece))).toBe(true);
@@ -157,7 +160,7 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   await expect(width).toHaveValue("48");
   await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
   expect(await visiblePieces()).toEqual(before);
-  await expect.poll(trayScroll).toBe(120);
+  await expect.poll(trayScroll).toBe(scrollTarget);
   await button(page, "Restore view").click();
   await expect(layer).toHaveCSS("transform", restored!);
   await button(page, "Puzzle board").scrollIntoViewIfNeeded();
@@ -169,6 +172,9 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
 }) => {
   await startStudio(page);
   const board = button(page, "Puzzle board");
+  await button(page, "Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
+  await expect(board).toBeEnabled();
   const first = page.locator("[data-piece]").first();
   const piece = Number(await first.getAttribute("data-piece"));
   await first.press("Enter");
@@ -190,9 +196,22 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   const matrix = () =>
     layer.evaluate((element) => getComputedStyle(element).transform);
   const initial = await matrix();
+  const destinationX = x + (x < box.x + box.width / 2 ? 36 : -36);
+  expect(
+    await board.evaluate(
+      (element, points) =>
+        points.every(({ x, y }) =>
+          element.contains(document.elementFromPoint(x, y)),
+        ),
+      [
+        { x, y },
+        { x: destinationX, y },
+      ],
+    ),
+  ).toBe(true);
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + (x < box.x + box.width / 2 ? 36 : -36), y);
+  await page.mouse.move(destinationX, y);
   await expect(page.locator(".held-piece")).toHaveCount(0);
   expect(await matrix()).not.toBe(initial);
   await page.mouse.up();

@@ -397,9 +397,21 @@ test("Studio and Workshop retain their target sizes at 200 percent", async ({
     .getByRole("combobox", { name: "Table text size" })
     .selectOption("200");
   await savePreferences(page);
-  for (const { size, mode, target, title } of [
-    { size: 35, mode: "Studio", target: 56, title: "Fern Creek" },
-    { size: 750, mode: "Workshop", target: 44, title: "Cosmic Cliffs" },
+  for (const { size, mode, target, trayCount, title } of [
+    {
+      size: 35,
+      mode: "Studio",
+      target: 56,
+      trayCount: 18,
+      title: "Fern Creek",
+    },
+    {
+      size: 750,
+      mode: "Workshop",
+      target: 44,
+      trayCount: 8,
+      title: "Cosmic Cliffs",
+    },
   ]) {
     await seeded(page, size, title);
     await expect(page.locator(".table")).toHaveAttribute(
@@ -417,7 +429,7 @@ test("Studio and Workshop retain their target sizes at 200 percent", async ({
         }),
       }));
     expect(metrics).toMatchObject({ overflow: false, gap: "12px" });
-    expect(metrics.targets).toHaveLength(8);
+    expect(metrics.targets).toHaveLength(trayCount);
     expect(Math.min(...metrics.targets)).toBeGreaterThanOrEqual(target);
     await expect(
       page.getByRole("button", { name: "Listen", exact: true }),
