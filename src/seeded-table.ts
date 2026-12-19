@@ -68,7 +68,7 @@ import {
   boardMode,
   liveHelpMarkup,
 } from "./play-controls";
-import { effectiveLiveHelp, type PlayOwner } from "./play-rules";
+import { effectiveLiveHelp, type LiveHelp, type PlayOwner } from "./play-rules";
 
 // Fitted Playroom keeps grown-up tools behind More; stay open across re-renders of one attempt.
 let moreFor: string | undefined;
@@ -86,7 +86,7 @@ export function seededTable(
   initialWorkshopPage = 0,
   activity?: {
     reference: () => void;
-    showAid: () => void;
+    showAid: (help: LiveHelp) => void;
     hint: () => void;
     snap: () => void;
     board: () => void;

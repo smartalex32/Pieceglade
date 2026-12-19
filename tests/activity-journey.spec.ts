@@ -324,8 +324,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
 
 test("Playroom saves revealed aids without treating settings as play", async ({
   page,
-}, { project }) => {
-  test.skip(project.name !== "tablet", "Fitted Playroom settings");
+}) => {
   await open(page);
   await home(page).press("Enter");
   await page
@@ -337,8 +336,12 @@ test("Playroom saves revealed aids without treating settings as play", async ({
   await page.getByRole("button", { name: "Play 6 pieces" }).press("Enter");
   await expect(page.locator(".seeded-board")).toBeEnabled();
   const more = page.getByRole("button", { name: "More", exact: true });
-  await more.press("Enter");
-  await expect(more).toHaveAttribute("aria-expanded", "true");
+  const fitted = (await more.count()) > 0;
+  const closeMore = page.getByRole("button", { name: "Close More" });
+  if (fitted) {
+    await more.press("Enter");
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+  }
   await page.getByText("Help settings", { exact: true }).press("Enter");
   const help = page.getByRole("region", { name: "Puzzle help" });
   const effective = help.locator(".effective-help");
@@ -361,13 +364,36 @@ test("Playroom saves revealed aids without treating settings as play", async ({
   await expect
     .poll(async () => (await activity(page))?.highestHelp)
     .toBe("Assisted");
+  await page.clock.runFor(90_000);
+  expect(await activity(page)).toEqual({
+    highestHelp: "Assisted",
+    fullyTimed: true,
+    sessions: [],
+  });
   await ghost.selectOption("Off");
   await expect(effective).toContainText("Off ghost");
+  if (fitted) await closeMore.press("Enter");
   await home(page).press("Enter");
-  await expect(
-    page.getByRole("button", { name: "Continue Guest table" }),
-  ).toBeVisible();
+  const resume = page.getByRole("button", { name: "Continue Guest table" });
+  await expect(resume).toBeVisible();
   expect((await activity(page))?.highestHelp).toBe("Assisted");
+  expect((await activity(page))?.sessions).toEqual([]);
+
+  if (fitted) {
+    await resume.press("Enter");
+    await page
+      .getByRole("button", { name: "Peek", exact: true })
+      .press("Enter");
+    await page.clock.runFor(5_000);
+    await more.press("Enter");
+    await page.clock.runFor(20_000);
+    await closeMore.press("Enter");
+    await home(page).press("Enter");
+    await expect(resume).toBeVisible();
+    expect(
+      (await activity(page))?.sessions.map(({ activeMs }) => activeMs),
+    ).toEqual([5_000]);
+  }
 });
 
 test("Studio's seeded table times an open reference without raising assistance", async ({

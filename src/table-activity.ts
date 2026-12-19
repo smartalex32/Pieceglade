@@ -6,7 +6,12 @@ import {
 } from "./active-play";
 import type { TableAttempt } from "./guest-save";
 import { boardChoices, boardMode } from "./play-controls";
-import { effectiveLiveHelp, timerVisible, type PlayOwner } from "./play-rules";
+import {
+  effectiveLiveHelp,
+  timerVisible,
+  type LiveHelp,
+  type PlayOwner,
+} from "./play-rules";
 
 const boardInput = ".play-area, .seeded-play-area, .group-tools, .work-details";
 const navigationInput =
@@ -66,12 +71,10 @@ export function bindTableActivity(
       if (gap > 15 * 60_000) tracker.end(lastTick);
     }
     lastTick = at;
-    const more = app.querySelector("#table-more:not([hidden])");
-    const menuOverTable =
-      more !== null && getComputedStyle(more).position === "fixed";
+    const moreOpen = Boolean(app.querySelector("#table-more:not([hidden])"));
     const away = hidden || !document.hasFocus() || takingBreak;
     const dialog = Boolean(document.querySelector("dialog[open]"));
-    const unavailable = away || dialog || menuOverTable;
+    const unavailable = away || dialog || moreOpen;
     if (unavailable) tracker.pause(at, hidden);
     else tracker.resume(at);
     const leaving = (unavailable && !paused) || (hidden && !background);
@@ -88,7 +91,7 @@ export function bindTableActivity(
       timeTrackingRevision = latestRevision;
     }
     if (leaving && !takingBreak) queueMicrotask(() => void checkpoint());
-    return menuOverTable && !away && !dialog;
+    return moreOpen && !away && !dialog;
   }
 
   function record(kind: "board" | "reference" | "hint" | "snap") {
@@ -275,8 +278,9 @@ export function bindTableActivity(
     },
     reference: () => record("reference"),
     board: () => record("board"),
-    showAid() {
-      record("board");
+    showAid(help: Pick<LiveHelp, "ghost" | "outlines">) {
+      if (current()?.id !== attempt.id) return;
+      tracker.showAid(help);
       void checkpoint();
     },
     hint: () => record("hint"),

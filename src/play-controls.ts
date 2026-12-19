@@ -89,7 +89,11 @@ export function bindLiveHelp(
   saveTimer: (visible: boolean) => Promise<void>,
   hint: () => string | undefined,
   paint: (help: LiveHelp) => void,
-  activity?: { reference: () => void; hint: () => void; showAid: () => void },
+  activity?: {
+    reference: () => void;
+    hint: () => void;
+    showAid: (help: LiveHelp) => void;
+  },
   referenceView?: { open?: boolean; change: (open: boolean) => void },
 ) {
   const panel = root.querySelector<HTMLElement>(".board-help")!;
@@ -191,7 +195,7 @@ export function bindLiveHelp(
         active.ghost !== before.ghost) ||
       (input.name === "outlines" && active.outlines && !before.outlines)
     )
-      activity?.showAid();
+      activity?.showAid(active);
   });
   refresh();
   return refresh;

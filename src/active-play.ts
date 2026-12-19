@@ -134,6 +134,9 @@ export function activePlay(
   }
 
   return {
+    showAid(help: Pick<LiveHelp, "ghost" | "outlines">) {
+      highest = Math.max(highest, helpTier({ ...help, snap: "Normal" }));
+    },
     input(
       at: number,
       help: Pick<LiveHelp, "snap" | "ghost" | "outlines"> | undefined,
