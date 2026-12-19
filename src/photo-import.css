@@ -107,9 +107,14 @@
   font: inherit;
 }
 
+.photo-quick-sizes button {
+  display: grid;
+  gap: 0.15rem;
+}
+
 .photo-quick-sizes [aria-pressed="true"] {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
+  color: var(--paper, #fff);
+  background: var(--ink, #181e35);
 }
 
 .photo-space,
@@ -152,5 +157,5 @@
 
 .photo-generating progress {
   width: 100%;
-  accent-color: #17695b;
+  accent-color: var(--teal);
 }

@@ -1,6 +1,7 @@
 import "./photo-import.css";
 import {
   newId,
+  PhotoPermissionChanged,
   readSavedPhotos,
   readPhotoPermission,
   savePhotoPuzzle,
@@ -84,6 +85,7 @@ export function mountPhotoImport(
 
   function choose(text = "", focus = false) {
     clear();
+    panel.insertBefore(status, body);
     body.innerHTML = `
       <h2>Choose a source</h2>
       <p>Choose a still JPEG, PNG or WebP. Photos stay on this device.</p>
@@ -311,8 +313,10 @@ export function mountPhotoImport(
     version: string,
   ) {
     body.innerHTML = `
-      <h2 tabindex="-1">Crop your photo</h2>
-      <p>Location and camera details are removed from the crop. It stays on this device.</p>
+      <div class="photo-crop-intro">
+        <h2 tabindex="-1">Crop your photo</h2>
+        <p>Location and camera details are removed from the crop. It stays on this device.</p>
+      </div>
       <div class="photo-editor">
         <figure class="photo-frame">
           <div class="photo-stage"><canvas class="photo-canvas" role="img" aria-label="Photo with a landscape crop frame"></canvas></div>
@@ -337,7 +341,7 @@ export function mountPhotoImport(
         </div>
       </div>
       <section class="photo-result" aria-labelledby="photo-result-title" hidden>
-        <h3 id="photo-result-title" tabindex="-1">Cropped photo</h3>
+        <h2 id="photo-result-title" tabindex="-1">Choose a puzzle size</h2>
         <div class="photo-result-layout">
           <img alt="Your cropped photo">
           <div class="photo-controls">
@@ -347,6 +351,7 @@ export function mountPhotoImport(
             <p class="photo-space"></p>
             <div class="photo-tools">
               <button class="primary photo-make" type="button">Make puzzle</button>
+              <button class="secondary photo-smaller" type="button" hidden></button>
               <button class="secondary photo-back" type="button">Back to crop</button>
             </div>
           </div>
@@ -373,6 +378,7 @@ export function mountPhotoImport(
           </div>
         </div>
       </section>`;
+    const intro = body.querySelector<HTMLElement>(".photo-crop-intro")!;
     const editor = body.querySelector<HTMLElement>(".photo-editor")!;
     const result = body.querySelector<HTMLElement>(".photo-result")!;
     const canvas = body.querySelector("canvas")!;
@@ -515,6 +521,7 @@ export function mountPhotoImport(
     const sharpness = result.querySelector(".photo-sharpness")!;
     const space = result.querySelector(".photo-space")!;
     const make = result.querySelector<HTMLButtonElement>(".photo-make")!;
+    const smaller = result.querySelector<HTMLButtonElement>(".photo-smaller")!;
     const generating = body.querySelector<HTMLElement>(".photo-generating")!;
     const progress = generating.querySelector("progress")!;
     const cancel = generating.querySelector("button")!;
@@ -525,6 +532,12 @@ export function mountPhotoImport(
     let chosen = quickPlayGrid(owner());
     let free: number | undefined;
     let retry = false;
+    let suggestSmaller = false;
+
+    function phaseStatus(section: HTMLElement) {
+      const controls = section.querySelector(".photo-controls")!;
+      controls.insertBefore(status, controls.lastElementChild);
+    }
     const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
     const estimate = () => master.size + 480 * 360 * 4 + 160 * 120 * 4 + 4096;
 
@@ -553,18 +566,36 @@ export function mountPhotoImport(
       const suggested = allowed
         .filter((grid) => grid.mode === chosen?.mode)
         .slice(0, 3);
+      if (chosen && !suggested.includes(chosen)) suggested[2] = chosen;
       if (sharp && !suggested.includes(sharp)) suggested.push(sharp);
+      suggested.sort((a, b) => a.count - b.count);
+      const fallback =
+        suggestSmaller && chosen
+          ? allowed.filter((grid) => grid.count < chosen!.count).at(-1)
+          : undefined;
+      smaller.hidden = !fallback;
+      if (fallback) {
+        smaller.textContent = `Try ${countLabel(fallback.count)} pieces`;
+        smaller.onclick = () => {
+          chosen = fallback;
+          retry = suggestSmaller = false;
+          showSizes();
+          make.click();
+        };
+      }
       quick.replaceChildren(
         ...suggested.map((grid) => {
           const button = document.createElement("button");
           button.type = "button";
           button.className = "secondary";
-          button.textContent = countLabel(grid.count);
+          const dimensions = document.createElement("small");
+          dimensions.textContent = gridLabel(grid);
+          button.append(countLabel(grid.count), dimensions);
           button.setAttribute("aria-label", `${countLabel(grid.count)} pieces`);
           button.setAttribute("aria-pressed", String(grid === chosen));
           button.addEventListener("click", () => {
             chosen = grid;
-            retry = false;
+            retry = suggestSmaller = false;
             showSizes();
             quick
               .querySelector<HTMLButtonElement>('[aria-pressed="true"]')
@@ -588,13 +619,14 @@ export function mountPhotoImport(
 
     select.addEventListener("change", () => {
       chosen = findGrid(select.value);
-      retry = false;
+      retry = suggestSmaller = false;
       showSizes();
     });
 
     function endGeneration(text: string) {
       generating.hidden = true;
       result.hidden = false;
+      phaseStatus(result);
       showSizes();
       message(text);
       make.focus();
@@ -613,6 +645,7 @@ export function mountPhotoImport(
       generation = run;
       result.hidden = true;
       generating.hidden = false;
+      phaseStatus(generating);
       progress.value = 0;
       cancel.disabled = false;
       cancelNote.textContent = "Cancel keeps your crop and size.";
@@ -624,7 +657,7 @@ export function mountPhotoImport(
       try {
         await checkSpace();
         run.signal.throwIfAborted();
-        if (free !== undefined && free < master.size)
+        if (free !== undefined && free < estimate())
           throw new DOMException("Insufficient space", "QuotaExceededError");
         const output = await renderPhoto(master, grid, {
           thumbnails: true,
@@ -663,9 +696,10 @@ export function mountPhotoImport(
         preview = undefined;
         generating.hidden = true;
         ready.hidden = false;
+        phaseStatus(ready);
         ready.querySelector("img")!.src = url!;
         ready.querySelector(".photo-ready-size")!.textContent =
-          `Photo puzzle · ${countLabel(grid.count)} pieces`;
+          `${photoPuzzles()[0].artwork.title} · ${countLabel(grid.count)} pieces`;
         ready.querySelector<HTMLButtonElement>(".photo-play")!.onclick = (
           event,
         ) => play(photo.id, event.detail === 0, grid, output);
@@ -673,12 +707,18 @@ export function mountPhotoImport(
         ready.querySelector("h3")!.focus();
       } catch (error) {
         if (!current()) return;
+        if (error instanceof PhotoPermissionChanged) {
+          choose(error.message, true);
+          return;
+        }
+        const quota =
+          error instanceof DOMException && error.name === "QuotaExceededError";
         retry = !run.signal.aborted;
+        suggestSmaller = retry && !quota && !cancel.disabled;
         endGeneration(
           run.signal.aborted
             ? "Generation cancelled. Your crop and size are still here."
-            : error instanceof DOMException &&
-                error.name === "QuotaExceededError"
+            : quota
               ? "There is not enough storage. Free some space and try again. Your crop and size are still here."
               : error instanceof Error
                 ? error.message
@@ -721,12 +761,14 @@ export function mountPhotoImport(
         master = data.jpeg;
         url = URL.createObjectURL(master);
         result.querySelector("img")!.src = url;
+        intro.hidden = true;
         editor.hidden = true;
         result.hidden = false;
+        phaseStatus(result);
         showSizes();
         void checkSpace();
         message("");
-        result.querySelector("h3")!.focus();
+        result.querySelector("h2")!.focus();
       }
     };
     body.querySelector(".photo-back")!.addEventListener("click", () => {
@@ -734,6 +776,8 @@ export function mountPhotoImport(
       url = undefined;
       result.querySelector("img")!.removeAttribute("src");
       result.hidden = true;
+      panel.insertBefore(status, body);
+      intro.hidden = false;
       editor.hidden = false;
       exportButton.focus();
     });

@@ -32,7 +32,13 @@ import {
   samePuzzle,
   type Completion,
 } from "./completions";
-import { photoKey, setPhotoPuzzles, type PhotoPuzzle } from "./photo-puzzles";
+import {
+  encodePhoto,
+  photoKey,
+  readPhotoPuzzles,
+  setPhotoPuzzles,
+  type PhotoPuzzle,
+} from "./photo-puzzles";
 import { findArtwork } from "./catalogue";
 import {
   authorizePhotoPicker,
@@ -979,33 +985,45 @@ export function readPhotoPermission(id: string | null, pinRevision?: number) {
   });
 }
 
+export class PhotoPermissionChanged extends Error {
+  constructor() {
+    super("Photo permission changed. Choose a source again.");
+  }
+}
+
 export async function savePhotoPuzzle(
   id: string | null,
   version: string,
   photo: PhotoPuzzle,
 ) {
   const key = photoKey(id);
+  const encoded = await encodePhoto(photo);
   const records = await readOrWrite(
     "readwrite",
     [playersKey, key],
     ([value, stored], store) => {
       const roster = decodePlayers(value);
       if (roster.active !== id || photoPermissionVersion() !== version)
-        throw new Error("Photo permission changed. Choose a source again.");
+        throw new PhotoPermissionChanged();
       const owner = playOwner(roster, id);
       if (owner.kind === "named" && owner.permissions?.photos === "off")
-        throw new Error("Photo puzzles are off for this player.");
+        throw new PhotoPermissionChanged();
       const rules = checkNewAttempt(owner, {
         grid: photo.grid,
         turning: false,
       });
       if (!rules.ok) throw new PlayRuleError(rules.reasons);
-      const records = [...((stored ?? []) as PhotoPuzzle[]), photo];
+      const existing: unknown[] = Array.isArray(stored) ? stored : [];
+      const number = existing.length + 1;
+      const records = [
+        ...existing,
+        { ...encoded, owner: id, visibility: "personal", number },
+      ];
       store.put(records, key);
       return records;
     },
   );
-  return records;
+  return readPhotoPuzzles(records);
 }
 
 export async function readSavedPhotos(id: string | null) {
@@ -1015,9 +1033,9 @@ export async function readSavedPhotos(id: string | null) {
     ([value, records]) => {
       if (decodePlayers(value).active !== id)
         throw new Error("The active player changed. Open Create again.");
-      return (records ?? []) as PhotoPuzzle[];
+      return records;
     },
-  );
+  ).then(readPhotoPuzzles);
 }
 
 export function loadPlayers() {
@@ -1060,15 +1078,21 @@ export function loadActiveTable() {
   return readOrWrite(
     "readonly",
     [playersKey],
-    ([value, table, archive, history, photos]) => {
-      setPhotoPuzzles((photos ?? []) as PhotoPuzzle[]);
-      return { ...roster(value), state: playerTable(table, archive, history) };
-    },
+    ([value, table, archive, history, photos]) => ({
+      player: roster(value),
+      table,
+      archive,
+      history,
+      photos,
+    }),
     ([value]) => {
       const id = roster(value).player?.id ?? null;
       return [tableKey(id), archiveKey(id), completionKey(id), photoKey(id)];
     },
-  );
+  ).then(({ player, table, archive, history, photos }) => {
+    setPhotoPuzzles(readPhotoPuzzles(photos));
+    return { ...player, state: playerTable(table, archive, history) };
+  });
 }
 
 export function selectPlayer(id: string | null) {
@@ -1081,20 +1105,24 @@ export function selectPlayer(id: string | null) {
       if (id !== null && !profiles.some((profile) => profile.id === id)) {
         throw new ProfileError("This player is unavailable.");
       }
-      setPhotoPuzzles((photos ?? []) as PhotoPuzzle[]);
-      const state = playerTable(table, archive, history);
       if (roster.active !== id) invalidatePhotoPermission();
       store.put({ ...roster, schema: schemaVersion, active: id }, playersKey);
       return {
         profiles,
-        state,
+        sources: { table, archive, history, photos },
         guestLook: roster.guestLook,
         guestPlay: roster.guestPlay,
         guestRecentGrids: roster.guestRecentGrids,
         guestAccessibility: roster.guestAccessibility,
       };
     },
-  );
+  ).then(({ sources, ...result }) => {
+    setPhotoPuzzles(readPhotoPuzzles(sources.photos));
+    return {
+      ...result,
+      state: playerTable(sources.table, sources.archive, sources.history),
+    };
+  });
 }
 
 export class ProfileError extends Error {}
@@ -1151,7 +1179,6 @@ export function createProfile(
         };
         const record = decodeRecord(guestTable);
         checkRevision(record, guestRevision);
-        setPhotoPuzzles((photos ?? []) as PhotoPuzzle[]);
         state = playerTable(record, guestArchive, history);
         if (
           !record ||
@@ -1174,8 +1201,11 @@ export function createProfile(
           store.put(history, completionKey(profile.id));
           store.delete(completionKey(null));
         }
-        if (photos !== undefined) {
-          store.put(photos, photoKey(profile.id));
+        if (Array.isArray(photos)) {
+          store.put(
+            photos.map((photo) => ({ ...photo, owner: profile.id })),
+            photoKey(profile.id),
+          );
           store.delete(photoKey(null));
         }
         store.put(emptyTable(record.revision + 1), guestKey);

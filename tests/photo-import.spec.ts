@@ -691,13 +691,14 @@ test("saves before play, then replays a larger photo locally after reload", asyn
   await expect(sizes).toHaveValue("2x2");
   await expect(page.getByText(/Generation cancelled/)).toBeVisible();
   await controls({ hold: false, fail: true });
-  await button(page, "Make 4-piece puzzle").click();
+  await sizes.selectOption("3x2");
+  await button(page, "Make 6-piece puzzle").click();
   await expect(
     page.getByText(/The puzzle could not be prepared/),
   ).toBeVisible();
   await shot("04-retry");
   await controls({ fail: false });
-  await button(page, "Retry 4-piece puzzle").click();
+  await button(page, "Try 4 pieces").click();
   await expect(
     page.getByRole("heading", { name: "Your puzzle is ready" }),
   ).toBeVisible();
@@ -711,7 +712,7 @@ test("saves before play, then replays a larger photo locally after reload", asyn
       open.onsuccess = () => resolve(open.result);
     });
     const photos = await new Promise<
-      import("../src/photo-puzzles").PhotoPuzzle[]
+      import("../src/photo-puzzles").StoredPhoto[]
     >((resolve) => {
       const read = db
         .transaction("guest")
@@ -719,18 +720,29 @@ test("saves before play, then replays a larger photo locally after reload", asyn
         .get("photo-puzzles:guest");
       read.onsuccess = () => resolve(read.result);
     });
+    await new Promise<void>((resolve, reject) => {
+      const write = db.transaction("guest", "readwrite");
+      write
+        .objectStore("guest")
+        .put([...photos, { id: "damaged" }], "photo-puzzles:guest");
+      write.oncomplete = () => resolve();
+      write.onabort = () => reject(write.error);
+    });
     db.close();
     return Promise.all(
-      [photos[0].master, ...photos[0].thumbnails].map(async (blob) => {
-        const bitmap = await createImageBitmap(blob);
-        const size = {
-          type: blob.type,
-          width: bitmap.width,
-          height: bitmap.height,
-        };
-        bitmap.close();
-        return size;
-      }),
+      [photos[0].master, ...photos[0].thumbnails].map(
+        async ({ bytes, type }) => {
+          const blob = new Blob([bytes], { type });
+          const bitmap = await createImageBitmap(blob);
+          const size = {
+            type: blob.type,
+            width: bitmap.width,
+            height: bitmap.height,
+          };
+          bitmap.close();
+          return size;
+        },
+      ),
     );
   });
   expect(saved[0]).toEqual({ type: "image/jpeg", width: 1600, height: 1200 });

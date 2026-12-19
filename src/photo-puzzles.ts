@@ -1,8 +1,11 @@
 import type { Artwork } from "./catalogue";
 import type { Crop, Size } from "./photo-crop";
-import type { GridPreset } from "./puzzle-grids";
+import { findGrid, type GridPreset } from "./puzzle-grids";
 
 export type PhotoPuzzle = {
+  number?: number;
+  owner?: string | null;
+  visibility?: "personal";
   id: string;
   crop: Crop;
   source: Size;
@@ -11,6 +14,87 @@ export type PhotoPuzzle = {
   thumbnails: [Blob, Blob];
   grid: string;
 };
+
+type EncodedImage = { bytes: ArrayBuffer; type: string };
+
+export type StoredPhoto = Omit<PhotoPuzzle, "master" | "thumbnails"> & {
+  master: EncodedImage;
+  thumbnails: [EncodedImage, EncodedImage];
+};
+
+export async function encodePhoto(photo: PhotoPuzzle): Promise<StoredPhoto> {
+  // Ephemeral WebKit sessions reject Blob values in IndexedDB.
+  const encode = async (blob: Blob) => ({
+    bytes: await blob.arrayBuffer(),
+    type: blob.type,
+  });
+  const [master, large, small] = await Promise.all([
+    encode(photo.master),
+    encode(photo.thumbnails[0]),
+    encode(photo.thumbnails[1]),
+  ]);
+  return { ...photo, master, thumbnails: [large, small] };
+}
+
+function readImage(value: unknown, types: string[]) {
+  if (value instanceof Blob)
+    return value.size && types.includes(value.type) ? value : undefined;
+  const image = value as Partial<EncodedImage> | undefined;
+  if (
+    image?.bytes instanceof ArrayBuffer &&
+    image.bytes.byteLength &&
+    typeof image.type === "string" &&
+    types.includes(image.type)
+  )
+    return new Blob([image.bytes], { type: image.type });
+}
+
+function validSize(size: Size | undefined) {
+  return (
+    size &&
+    Number.isFinite(size.width) &&
+    size.width > 0 &&
+    Number.isFinite(size.height) &&
+    size.height > 0
+  );
+}
+
+export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: StoredPhoto | undefined, index) => {
+    if (
+      !entry ||
+      typeof entry.id !== "string" ||
+      !/^photo-[a-f0-9]{32}$/.test(entry.id) ||
+      typeof entry.grid !== "string" ||
+      !findGrid(entry.grid) ||
+      !validSize(entry.source) ||
+      !validSize(entry.crop) ||
+      !Number.isFinite(entry.crop.x) ||
+      entry.crop.x < 0 ||
+      !Number.isFinite(entry.crop.y) ||
+      entry.crop.y < 0 ||
+      ![0, 1, 2, 3].includes(entry.turns) ||
+      !Array.isArray(entry.thumbnails)
+    )
+      return [];
+    const master = readImage(entry.master, ["image/jpeg"]);
+    const large = readImage(entry.thumbnails[0], ["image/webp", "image/jpeg"]);
+    const small = readImage(entry.thumbnails[1], ["image/webp", "image/jpeg"]);
+    if (!master || !large || !small) return [];
+    return [
+      {
+        ...entry,
+        number:
+          Number.isSafeInteger(entry.number) && entry.number! > 0
+            ? entry.number
+            : index + 1,
+        master,
+        thumbnails: [large, small] as [Blob, Blob],
+      },
+    ];
+  });
+}
 
 export const photoKey = (owner: string | null) =>
   `photo-puzzles:${owner ?? "guest"}`;
@@ -30,7 +114,8 @@ export function setPhotoPuzzles(records: PhotoPuzzle[]) {
       photo,
       artwork: {
         id: photo.id,
-        title: "Photo puzzle",
+        title:
+          photo.number === 1 ? "Photo puzzle" : `Photo puzzle ${photo.number}`,
         filename: "photo-puzzle.jpg",
         src: URL.createObjectURL(photo.master),
         thumb: URL.createObjectURL(photo.thumbnails[1]),
