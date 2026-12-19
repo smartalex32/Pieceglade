@@ -871,7 +871,10 @@ async function checkFittedTools(page: Page, touch: boolean) {
   const next = page.getByRole("button", { name: "Next tray page" });
   const paged = (await next.count()) > 0;
   if (paged) await expect(next).toBeInViewport();
-  await expect(page.getByRole("button", { name: "Mix up" })).toBeInViewport();
+  const mix = page.getByRole("button", { name: "Mix up" });
+  const studio = (await page.locator(".studio-table").count()) > 0;
+  if (studio && touch) await expect(mix).toBeHidden();
+  if (!studio) await expect(mix).toBeInViewport();
   if (!touch) return;
   expect(
     await page.evaluate(
@@ -892,6 +895,19 @@ async function checkFittedTools(page: Page, touch: boolean) {
   await expect(tool).toBeVisible();
   // More opens as a bounded panel; the table itself never scrolls.
   const panel = page.getByRole("region", { name: "More table tools" });
+  if (studio)
+    await expect(panel.getByRole("button", { name: "Mix up" })).toBeEnabled();
+  if (studio) {
+    const tray = page.getByRole("region", { name: "Loose pieces" });
+    const before = await tray.boundingBox();
+    await panel
+      .getByRole("button", { name: "Table sound" })
+      .scrollIntoViewIfNeeded();
+    await expect(
+      panel.getByRole("button", { name: "Table sound" }),
+    ).toBeInViewport();
+    expect(await tray.boundingBox()).toEqual(before);
+  }
   const box = (await panel.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(654);
@@ -1022,22 +1038,25 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   const [left, right] = [open.puzzle!, open.surface!].sort((a, b) => a.x - b.x);
   expect(left.x + left.width).toBeLessThanOrEqual(right.x);
 
+  const grip = tray.getByRole("separator", { name: "Resize tray" });
   async function setTrayWidth(width: string) {
-    await tray
-      .getByRole("slider", { name: "Tray width" })
-      .evaluate((input: HTMLInputElement, value) => {
-        input.value = value;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      }, width);
+    await grip.press(width === "48" ? "End" : "Home");
+    if (width === "28") await grip.press("Shift+ArrowUp");
+    await expect(grip).toHaveAttribute("aria-valuenow", width);
+    await expect(grip).toBeFocused();
   }
+  const widths = [];
   for (const width of ["24", "48"]) {
     await setTrayWidth(width);
+    widths.push({
+      width,
+      closed: await board(page).boundingBox(),
+      footer: await status.boundingBox(),
+    });
     const footer = await status.boundingBox();
     const height = await page.evaluate(
       () => document.documentElement.scrollHeight,
     );
-    // The narrow tray can already overflow when Work area is closed.
-    // Open without scrolling to the footer so both surfaces can be measured.
     await toggle.evaluate((button: HTMLButtonElement) => button.click());
     for (const target of [board(page), work, tray.locator(".shelf-viewport")])
       await expect(target).toBeInViewport({ ratio: 1 });
@@ -1051,6 +1070,10 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
     });
     await toggle.evaluate((button: HTMLButtonElement) => button.click());
   }
+  await writeFile(
+    info.outputPath(`studio-tray-widths-${layout}.json`),
+    JSON.stringify(widths),
+  );
   await setTrayWidth("28");
 }
 
@@ -1064,6 +1087,54 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
     path: info.outputPath("ipad-mini-studio-108.png"),
     scale: "css",
   });
+  if (touch) {
+    const tray = page.getByRole("region", { name: "Loose pieces" });
+    const pieces = tray.locator("[data-piece]");
+    const viewport = tray.locator(".shelf-viewport");
+    const next = tray.getByRole("button", { name: "Next tray page" });
+    const previous = tray.getByRole("button", { name: "Previous tray page" });
+    const grip = tray.getByRole("separator", { name: "Resize tray" });
+    const pager = tray.locator(".tray-pages");
+    await expect(pieces).toHaveCount(16);
+    expect(
+      await viewport.evaluate((node) => node.scrollHeight - node.clientHeight),
+    ).toBeLessThanOrEqual(1);
+    await expect(tray.getByRole("slider", { name: "Tray width" })).toHaveCount(
+      0,
+    );
+    await expect(previous).toBeDisabled();
+    const firstPagePager = await pager.boundingBox();
+    await next.press("Enter");
+    const anchor = await pieces.first().getAttribute("data-piece");
+    await grip.press("Home");
+    await expect(grip).toHaveAttribute("aria-valuetext", "24%");
+    await expect(tray.locator(`[data-piece="${anchor}"]`)).toHaveCount(1);
+    await page.screenshot({
+      path: info.outputPath("studio-tray-narrow-divider.png"),
+      scale: "css",
+    });
+    await grip.press("Shift+ArrowUp");
+    await expect(grip).toHaveAttribute("aria-valuetext", "28%");
+    await tray.getByRole("button", { name: "Zoom in tray" }).click();
+    await expect(tray.locator(`[data-piece="${anchor}"]`)).toHaveCount(1);
+    await tray.getByRole("button", { name: "Zoom out tray" }).click();
+    for (let page = 1; page < 7 && (await next.isEnabled()); page++)
+      await next.press("Enter");
+    await expect(previous).toBeFocused();
+    await expect(tray.getByRole("status", { name: "Tray page" })).toHaveText(
+      "Page 7 of 7",
+    );
+    expect(await pager.boundingBox()).toEqual(firstPagePager);
+    await page.screenshot({
+      path: info.outputPath("studio-tray-last-page.png"),
+      scale: "css",
+    });
+    await tray.getByRole("button", { name: "Edges", exact: true }).click();
+    await expect(tray.getByRole("status", { name: "Tray page" })).toHaveText(
+      "Page 1 of 3",
+    );
+    await tray.getByRole("button", { name: "All", exact: true }).click();
+  }
   await checkFittedTools(page, touch);
   if (!touch) return;
   const { width, height } = (await board(page).boundingBox())!;
@@ -1201,6 +1272,89 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
     fullPage: true,
     scale: "css",
   });
+});
+
+test("fitted Studio keeps one pager row for single and empty filters", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
+  await page.setViewportSize({ width: 1133, height: 654 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await preferences.getByLabel("Table mode").selectOption("Studio");
+  await preferences.getByRole("button", { name: "Save preferences" }).click();
+  await expect(preferences).toBeHidden();
+  await openSetup(page, "Dino Valley");
+  await page
+    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+
+  const tray = page.getByRole("region", { name: "Loose pieces" });
+  const pager = tray.getByRole("group", { name: "Tray pages" });
+  await expect(
+    pager.getByRole("button", { name: "Previous tray page" }),
+  ).toBeDisabled();
+  await expect(
+    pager.getByRole("button", { name: "Next tray page" }),
+  ).toBeDisabled();
+  await expect(pager).toHaveText(/1 of 1/);
+  const original = await pager.boundingBox();
+  const middle = tray.getByRole("button", { name: "Middle", exact: true });
+  await middle.press("Enter");
+  await expect(middle).toBeFocused();
+  await expect(middle).toHaveAttribute("aria-pressed", "true");
+  await expect(tray.getByText("No pieces match this filter.")).toBeVisible();
+  await expect(tray.getByRole("status", { name: "Tray page" })).toHaveText(
+    "Page 0 of 0",
+  );
+  expect(await pager.boundingBox()).toEqual(original);
+  await page.screenshot({
+    path: info.outputPath("studio-tray-empty-filter.png"),
+    scale: "css",
+  });
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Mix up" })).toBeDisabled();
+  const range = page.getByRole("slider", { name: "Tray width" });
+  await range.press("End");
+  await expect(range).toHaveValue("48");
+  await page.getByRole("button", { name: "Close More" }).click();
+  const grip = tray.getByRole("separator", { name: "Resize tray" });
+  await expect(grip).toHaveAttribute("aria-valuetext", "48%");
+
+  await grip.evaluate((divider) => {
+    const table = divider.closest<HTMLElement>(".seeded-table")!;
+    const area = divider.closest<HTMLElement>(".seeded-play-area")!;
+    const box = divider.getBoundingClientRect();
+    const x = box.x + box.width / 2;
+    const capture = table.setPointerCapture;
+    table.setPointerCapture = () => {};
+    try {
+      for (const [type, clientX] of [
+        ["pointerdown", x],
+        ["pointermove", x + 0.3 * area.clientWidth],
+        ["pointerup", x + 0.3 * area.clientWidth],
+      ] as const)
+        divider.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            pointerType: "touch",
+            pointerId: 22,
+            isPrimary: true,
+            clientX,
+            clientY: box.y + box.height / 2,
+            width: 10,
+            height: 10,
+          }),
+        );
+    } finally {
+      table.setPointerCapture = capture;
+    }
+  });
+  await expect(grip).toHaveAttribute("aria-valuetext", "24%");
 });
 
 test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Navigator", async ({
