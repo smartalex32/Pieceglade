@@ -184,9 +184,15 @@ test("an aborted final transaction leaves the previous board and retry wins once
   const second = await context.newPage();
   await second.goto("/");
   await openGuestBoard(second);
-  // Opening an unfinished board touches its revision, so reopen the first tab.
+  await expect(
+    second.getByRole("button", { name: "Bottom right piece" }),
+  ).toBeVisible();
   await page.reload();
   await openGuestBoard(page);
+  // Resume persists last activity before opening the table.
+  await expect(
+    page.getByRole("button", { name: "Bottom right piece" }),
+  ).toBeVisible();
   const baseline = await read(page, "table");
   expect(baseline.current).toEqual(before.current);
 
