@@ -405,6 +405,163 @@ async function startMini108(page: Page, info: TestInfo) {
   return touch;
 }
 
+test("Studio reference and More fit the table and preserve focus", async ({
+  page,
+  hasTouch,
+}, info) => {
+  test.skip(info.project.name === "compact-touch", "Covered by phone reflow");
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await startDino108(page, hasTouch);
+  await page.evaluate(() => document.fonts.ready);
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const reference = page.locator("#board-reference");
+  const pictureToggle = button("Reference picture");
+  const pictureClose = button("Close reference picture");
+  const moreToggle = button("More");
+  const moreClose = button("Close More");
+  const more = page.locator("#table-more");
+  const capture = (name: string, fullPage = false) =>
+    page.screenshot({ path: info.outputPath(name), scale: "css", fullPage });
+  const checkWidth = async () =>
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+
+  await expect(reference.locator("img")).toBeVisible();
+  if (info.project.name !== "tablet") {
+    await expect(reference).toHaveCSS("position", "relative");
+    await checkWidth();
+    await capture("studio-reference-in-flow.png", true);
+    await pictureClose.click();
+    await expect(pictureToggle).toBeFocused();
+    return;
+  }
+
+  const layout = () =>
+    page.evaluate(() => [
+      window.scrollY,
+      ...[".seeded-board-frame", ".seeded-shelf", ".table-status"].flatMap(
+        (selector) => {
+          const { x, y, width, height } = document
+            .querySelector(selector)!
+            .getBoundingClientRect();
+          return [x, y, width, height];
+        },
+      ),
+    ]);
+  await expect(moreToggle).toBeInViewport({ ratio: 1 });
+  const baseline = await layout();
+  expect(baseline[0]).toBe(0);
+  const steady = async (before: number[]) => {
+    const after = await layout();
+    after.forEach((value, index) =>
+      expect(Math.abs(value - before[index])).toBeLessThanOrEqual(1),
+    );
+  };
+  const anchored = async (mirrored: boolean) => {
+    const trigger = (await moreToggle.boundingBox())!;
+    const popup = (await more.boundingBox())!;
+    expect(Math.abs(popup.y - (trigger.y + trigger.height) - 8)).toBeLessThan(
+      1,
+    );
+    const edge = mirrored
+      ? popup.x - trigger.x
+      : popup.x + popup.width - trigger.x - trigger.width;
+    expect(Math.abs(edge)).toBeLessThan(1);
+    await expect(more).toBeInViewport({ ratio: 1 });
+  };
+
+  await expect(reference).toHaveCSS("position", "absolute");
+  const image = (await reference.locator("img").boundingBox())!;
+  expect(image.width).toBeGreaterThanOrEqual(280);
+  expect(image.width / image.height).toBeCloseTo(4 / 3);
+  const closeBox = (await pictureClose.boundingBox())!;
+  expect(closeBox.width).toBe(56);
+  expect(closeBox.height).toBe(56);
+  expect(
+    await reference.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return Boolean(
+        document
+          .elementFromPoint(x + width / 2, y + height / 2)
+          ?.closest(".seeded-board"),
+      );
+    }),
+  ).toBe(true);
+  await capture("01-landscape-reference.png");
+  await pictureClose.click();
+  await expect(pictureToggle).toBeFocused();
+  await steady(baseline);
+
+  await moreToggle.press("Enter");
+  await expect(moreClose).toBeFocused();
+  await anchored(false);
+  const swatches = more
+    .getByRole("group", { name: "Table colour" })
+    .getByRole("button");
+  expect(await swatches.count()).toBe(6);
+  expect(
+    await swatches.evaluateAll(
+      (buttons) =>
+        new Set(buttons.map((item) => item.getBoundingClientRect().top)).size,
+    ),
+  ).toBe(1);
+  await capture("02-landscape-more-keyboard-focus.png");
+  await page.keyboard.press("Tab");
+  await expect(button("Sand")).toBeFocused();
+  await steady(baseline);
+  await pictureToggle.click();
+  await expect(reference).toBeVisible();
+  const pictureBox = (await reference.boundingBox())!;
+  expect(pictureBox.x + pictureBox.width).toBeLessThan(
+    (await more.boundingBox())!.x,
+  );
+  await steady(baseline);
+  await capture("03-landscape-both.png");
+  await moreClose.press("Escape");
+  await expect(more).toBeHidden();
+  await expect(moreToggle).toBeFocused();
+  await steady(baseline);
+
+  await moreToggle.press("Enter");
+  await button("Player preferences").click();
+  const settings = page.getByRole("dialog", { name: "Player preferences" });
+  await settings
+    .getByRole("checkbox", { name: "Mirror table controls" })
+    .check();
+  await settings.getByRole("button", { name: "Save preferences" }).click();
+  await expect(settings).toBeHidden();
+  await expect(page.locator(".studio-table")).toHaveAttribute(
+    "data-table-mirrored",
+    "",
+  );
+  await anchored(true);
+  await expect(reference).toBeVisible();
+  const mirroredPopup = (await more.boundingBox())!;
+  expect(mirroredPopup.x + mirroredPopup.width).toBeLessThan(
+    (await reference.boundingBox())!.x,
+  );
+  await capture("04-landscape-mirrored.png");
+  const mirrored = await layout();
+  await moreClose.press("Escape");
+  await steady(mirrored);
+  await pictureClose.click();
+  await steady(mirrored);
+  await pictureToggle.click();
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(reference).toHaveCSS("position", "relative");
+  await moreToggle.click();
+  await expect(more).toHaveCSS("position", "static");
+  await expect(moreClose).toBeVisible();
+  await checkWidth();
+  await capture("05-landscape-200-percent.png", true);
+});
+
 test("fitted Studio confirms committed saves briefly without moving the table", async ({
   page,
 }, info) => {
@@ -531,10 +688,19 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   await capture("landscape-error");
   expect(await boxes()).toEqual(initial);
   await expect(control("Undo")).toBeInViewport({ ratio: 1 });
+  await control("More").click();
+  await control("Reference picture").click();
+  expect(await boxes()).toEqual(initial);
   await control("Undo").click();
   await confirm();
-
-  await control("More").click();
+  await expect(control("More")).toHaveAttribute("aria-expanded", "true");
+  await expect(control("Reference picture")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  expect(await boxes()).toEqual(initial);
+  await capture("landscape-retry-with-overlays");
+  await control("Close reference picture").click();
   await control("Player preferences").click();
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences
