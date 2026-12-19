@@ -149,6 +149,22 @@ export function createTableGroups(
     return { attempt: changeGroup(moving, existing), connected: 0 };
   }
 
+  function relocate(moves: ReadonlyMap<PieceGroup, GroupPoint>) {
+    if (!moves.size) return;
+    const layout = extend();
+    const groups = [];
+    for (const group of layout.groups) {
+      const point = moves.get(group);
+      if (!point) groups.push(group);
+      else {
+        const moved = ops().move(group, group.members[0], point);
+        if (!moved || !validWorkspaceGroup(moved)) return;
+        groups.push(moved);
+      }
+    }
+    return { ...attempt, layout: { ...layout, groups } };
+  }
+
   function turn(piece: number, steps: -1 | 1 | 2) {
     if (!turning || placed.has(piece)) return;
     const group = members.get(piece);
@@ -255,6 +271,7 @@ export function createTableGroups(
     turning,
     turn,
     dropOnWorkArea,
+    relocate,
     place,
     lock,
     placedGroup,

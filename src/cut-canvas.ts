@@ -119,7 +119,10 @@ function guides(cut: SeededCut) {
   return path;
 }
 
-function drawArt(ctx: CanvasRenderingContext2D, image: HTMLImageElement) {
+export function drawArt(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+) {
   const scale = Math.min(
     boardWidth / image.naturalWidth,
     boardHeight / image.naturalHeight,
