@@ -354,6 +354,8 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await page.mouse.up();
   await expect(page.locator(".held-piece")).toHaveCount(0);
   await expect(progress).toHaveText("1 of 35 pieces placed");
+  // Escape saves the edge-scrolled view. The board stays enabled during that write.
+  await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   await expect(board).toBeEnabled();
   await board.press("Enter");
   await expect(page.locator(".group-feedback")).toHaveText(
