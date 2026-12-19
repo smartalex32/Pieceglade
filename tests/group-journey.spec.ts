@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { Completion } from "../src/completions";
 import {
   layoutPayload,
   openingRotation,
@@ -306,6 +307,28 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await at(board(page), 600, 225);
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
   await expect.poll(() => current(page)).toEqual(byDrag);
+
+  for (let piece = 2; piece < 6; piece++) {
+    await turnShelfTo(page, piece, 0);
+    await at(
+      board(page),
+      200 + (piece % 3) * 400,
+      225 + Math.floor(piece / 3) * 450,
+    );
+    await expect(placed(page)).toHaveText(`${piece + 1} of 6 pieces placed`);
+  }
+  await expect(page.locator(".finish")).toBeVisible();
+  const finishes = await storage<{ records: { [id: string]: Completion } }>(
+    page,
+    "completions:table",
+  );
+  expect(Object.values(finishes.records)).toEqual([
+    expect.objectContaining({
+      attemptId: byDrag.id,
+      pieces: 6,
+      rules: { turning: true },
+    }),
+  ]);
 });
 
 test("turned neighbours join off-board, survive archive/resume and place intact", async ({

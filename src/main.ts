@@ -65,6 +65,7 @@ import {
   type Profile,
   type TableAttempt,
 } from "./guest-save";
+import { CompletionError } from "./completions";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
 import { PinChanged } from "./household-pin";
@@ -139,6 +140,8 @@ let touched: number | undefined;
 let created: number | undefined;
 let archived: SavedAttempt[] = [];
 let archiveDamaged = false;
+let hasCompletions = false;
+let completionDamaged = false;
 let viewingPaused = false;
 const savedBoards = () =>
   currentAttempt
@@ -220,8 +223,12 @@ async function persist(
   controls.forEach((button) => {
     button.disabled = true;
   });
-  const pendingMessage =
-    next || resumeId ? `Saving ${tableLabel()}…` : `Clearing ${tableLabel()}…`;
+  const savingFinish = next && !resumeId && isFinished(next);
+  const pendingMessage = savingFinish
+    ? "Saving finish…"
+    : next || resumeId
+      ? `Saving ${tableLabel()}…`
+      : `Clearing ${tableLabel()}…`;
   const saveNote =
     openDialog?.querySelector(".dialog-pending") ??
     app.querySelector(".save-note");
@@ -232,6 +239,10 @@ async function persist(
       ? await resumeTable(playerId(), revision, resumeId)
       : await writeTable(activePlayer?.id ?? null, revision, next, pinRevision);
     revision = saved.revision;
+    if (saved.recordedFinish) {
+      hasCompletions = true;
+      completionDamaged = false;
+    }
     earlierAttempt = saved.earlier;
     touched = saved.touched;
     created = saved.created;
@@ -250,12 +261,17 @@ async function persist(
     } else if (error instanceof ArchiveError) {
       archiveDamaged = true;
       notice = error.message;
+    } else if (error instanceof CompletionError) {
+      completionDamaged = true;
+      notice = error.message;
     } else if (error instanceof PinChanged) {
       notice = error.message;
     } else {
-      notice = next
-        ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
-        : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
+      notice = savingFinish
+        ? "Pieceglade couldn’t save the finish. Your previous saved progress is still available."
+        : next
+          ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
+          : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
     }
     return false;
   } finally {
@@ -860,9 +876,14 @@ function welcome() {
   const paused = boards.filter(isOnHold);
   const hero = viewingPaused ? undefined : recent[0];
   const art = artOf(hero?.attempt ?? null);
+  const keepGuest =
+    !activePlayer &&
+    (boards.length > 0 ||
+      archiveDamaged ||
+      hasCompletions ||
+      completionDamaged);
   const settingUp =
-    !activePlayer && profiles.length === 0 && !boards.length && !viewingPaused;
-  const keepGuest = !activePlayer && (boards.length > 0 || archiveDamaged);
+    !activePlayer && profiles.length === 0 && !keepGuest && !viewingPaused;
   const canRestore =
     earlierAttempt &&
     currentAttempt &&
@@ -933,16 +954,17 @@ function welcome() {
             : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
           : ""
       }
-      ${revision !== undefined && (needsClear || (!activePlayer && currentAttempt)) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
+      ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
       ${canRestore && revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
       ${archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
+      ${completionDamaged ? '<p role="status">Saved finishes could not be opened. Their data is still on this device.</p>' : ""}
     </div>`
         : ""
     }
     <dialog class="clear-dialog" aria-labelledby="clear-title">
       <form method="dialog">
         <h2 id="clear-title">Clear ${tableLabel()}?</h2>
-        <p>This removes the saved ${tableLabel()} and its earlier recovery copy.</p>
+        <p>This removes the saved ${tableLabel()} and its earlier recovery copy.${currentAttempt && isFinished(currentAttempt) ? " Your finish will be kept." : ""}</p>
         <button class="secondary" type="submit" autofocus>Keep playing</button>
         <button class="primary confirm-clear" type="button">Clear table</button>
         <p class="dialog-pending" role="status"></p>
@@ -1038,6 +1060,16 @@ function welcome() {
     .querySelector<HTMLButtonElement>(".confirm-clear")!
     .addEventListener("click", async () => {
       if (saving || clearPinRevision === undefined) return;
+      if (
+        currentAttempt &&
+        isFinished(currentAttempt) &&
+        hasUnsavedChanges &&
+        !(await persist(currentAttempt, clearPinRevision))
+      ) {
+        dialog.querySelector(".dialog-pending")!.textContent =
+          `Finish still pending. ${notice}`;
+        return;
+      }
       if (await persist(null, clearPinRevision)) {
         currentAttempt = null;
         notice = "";
@@ -1389,32 +1421,47 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   const art = artOf(currentAttempt);
   const current = currentAttempt!;
   const grid = findGrid(current.grid)!;
+  const pending = hasUnsavedChanges;
+  const reward = !pending && style.rewards;
+  const browse = classic
+    ? "Browse library"
+    : look().appearance === "playful"
+      ? "Another picture"
+      : "Explore pictures";
   status.textContent = `${placed.size} of ${grid.count} pieces placed`;
   shell(
-    `<section class="finish ${style.rewards ? "with-reward" : ""} ${justFinished ? "just-finished" : ""}">
+    `<section class="finish ${reward ? "with-reward" : ""} ${justFinished && !pending ? "just-finished" : ""}">
     <div class="preview">${pictureImage(art, "picture")}${pictureCredit(art)}</div>
     <div class="finish-copy">
       ${style.nubbin ? nubbin : ""}
-      ${classic ? '<p class="finish-kicker">Complete</p>' : ""}
-      <h1 tabindex="-1">${classic ? art.title : style.finish}</h1>
+      ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
+      <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
-      ${style.rewards ? rewardStamp() : ""}
+      ${reward ? rewardStamp() : ""}
       <div class="finish-actions">
-        <button class="primary again" type="button">${style.replay}</button>
-        <button class="secondary finish-browse" type="button">${classic ? "Browse library" : look().appearance === "playful" ? "Another picture" : "Explore pictures"}</button>
+        ${
+          pending
+            ? revision === undefined
+              ? ""
+              : '<button class="primary retry-finish" type="button">Retry saving finish</button>'
+            : `<button class="primary finish-browse" type="button">${browse}</button>
+             <button class="secondary again" type="button">${style.replay}</button>`
+        }
+
         ${favouriteButton(art.title, art.id, favourites.has(art.id), true)}
         <a class="save-picture" href="${art.src}" download="${art.filename}">${classic ? "Save image" : "Save as a picture"}</a>
       </div>
       ${playerButton()}
+      ${pending ? `<p>${revision === undefined ? "This tab can’t save the final placement. Reload to open the latest saved board." : "Your final placement is only in this tab. Keep it open until the finish is saved."}</p>` : ""}
       ${saveStatus()}
     </div>
   </section>`,
     null,
   );
   app
-    .querySelector<HTMLButtonElement>(".again")!
-    .addEventListener("click", (event) => {
+    .querySelector<HTMLButtonElement>(".again")
+    ?.addEventListener("click", (event) => {
       const cut =
         current.engineVersion === seededEngineVersion
           ? {
@@ -1428,8 +1475,14 @@ function finish(fromKeyboard: boolean, justFinished = false) {
       void start(art, event.detail === 0, cut, nextOrder(current));
     });
   app
-    .querySelector(".finish-browse")!
-    .addEventListener("click", () => openDestination(1));
+    .querySelector(".finish-browse")
+    ?.addEventListener("click", () => openDestination(1));
+  app.querySelector(".retry-finish")?.addEventListener("click", async () => {
+    if (saving) return;
+    const saved = await persist(current);
+    finish(true, saved);
+    if (!saved) app.querySelector<HTMLButtonElement>(".retry-finish")?.focus();
+  });
   bindPlayerButton();
   void refreshFavourites();
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
@@ -1461,6 +1514,8 @@ function applyTable(
   created = loaded.created;
   archived = loaded.archived;
   archiveDamaged = loaded.archiveDamaged;
+  hasCompletions = loaded.completions.length > 0;
+  completionDamaged = loaded.completionDamaged;
   viewingPaused = false;
   earlierAttempt = loaded.earlier;
   revision = loaded.revision;
@@ -1566,7 +1621,8 @@ async function changePlayer<T>(action: () => Promise<T>) {
     if (
       error instanceof ProfileError ||
       error instanceof PinChanged ||
-      error instanceof ArchiveError
+      error instanceof ArchiveError ||
+      error instanceof CompletionError
     )
       throw error;
     if (error instanceof TableConflict) {
