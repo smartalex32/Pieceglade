@@ -580,6 +580,8 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await capture("favourites-empty");
     await page.getByRole("button", { name: "Find a picture" }).click();
     await collection(page, /^Dinosaurs/).click();
+    if (info.project.name === "phone")
+      await expect(page.locator(".library-image").first()).toBeInViewport();
     const heart = page.getByRole("button", { name: "Favourite Dino Valley" });
     await heart.click();
     await expect(heart).toHaveAttribute("aria-pressed", "true");
@@ -605,6 +607,9 @@ test("collection grid and Library states fit each appearance at normal and 200% 
       .getByRole("button", { name: "Favourites (all collections)" })
       .click();
     await expect(heart).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".library-image:not(.image-ready)")).toHaveCount(
+      0,
+    );
     await capture("favourites");
     await heart.click();
     await expect(

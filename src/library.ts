@@ -209,7 +209,7 @@ export function libraryResults(
   if (!collection) {
     return `<nav class="collection-picker" aria-label="Collections">
       <div class="collection-tile"><button type="button" class="collection-choice" data-collection="favourites">
-        <span class="collection-cover favourites-cover" aria-hidden="true">♡</span>
+        <span class="collection-cover favourites-cover" aria-hidden="true">${favourites.size ? "♥" : "♡"}</span>
         <span><strong>Favourites</strong><small>${favourites.size} saved</small></span>
       </button></div>
       ${collections

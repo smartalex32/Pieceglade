@@ -47,17 +47,25 @@
 }
 
 .collection-picker .collection-tile {
+  display: flex;
+  flex-direction: column;
   background: var(--collection);
   border-radius: calc(var(--surface-radius) / 2);
   border: 1px solid #b7ad9c;
 }
 
 .collection-picker .collection-choice {
+  flex: 1;
   display: grid;
   align-content: start;
   gap: 8px;
   padding: 8px;
   border: 0;
+}
+
+[data-appearance="adventure"] .collection-picker .collection-tile {
+  border-width: 2px;
+  border-color: #173c32;
 }
 
 .collection-picker .collection-choice:hover {
@@ -140,8 +148,16 @@
     padding-inline: 8px;
   }
 
+  .library-controls :is([data-manage-offline], [data-toggle-filters]) {
+    overflow-wrap: normal;
+  }
+
   .library-controls [data-manage-offline] {
-    flex-basis: 7.5rem;
+    flex-basis: 8rem;
+  }
+
+  .library-controls .player-switch {
+    max-width: none;
   }
 }
 
@@ -435,6 +451,35 @@
 }
 
 @media (max-width: 540px) {
+  .library-view-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .library-view-actions .collection-heading {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding-block: 10px;
+  }
+
+  .library-view-actions > button {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
+  .collection-statuses {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 6px;
+    margin-inline: -6px;
+  }
+
+  .collection-statuses > button {
+    flex: none;
+  }
+}
+
+@media (max-width: 540px) {
   .library-grid,
   .collection-picker {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
@@ -575,6 +620,21 @@ button.favourite-button {
   position: absolute;
   inset-block-start: 6px;
   inset-inline-end: 6px;
+  border: 0;
+  background: transparent;
+}
+
+.library-card .favourite-button::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--library-target) - 44px) / 2);
+  border: 1px solid #b7ad9c;
+  border-radius: inherit;
+  background: #fffdf9;
+}
+
+.library-card .favourite-button svg {
+  position: relative;
 }
 
 .favourite-button[aria-pressed="true"] {
