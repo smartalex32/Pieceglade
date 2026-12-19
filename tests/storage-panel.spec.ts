@@ -3,7 +3,6 @@ import {
   achievementProgress,
   readAchievementEvidence,
 } from "../src/achievements";
-import { achievementCatalogue } from "../src/catalogue";
 import { completionComparison } from "../src/completion-comparisons";
 import {
   completionHistory,
@@ -297,7 +296,7 @@ test("deleting the qualifying finish retains its achievement and recalculates re
     },
   ]);
   expect(
-    achievementProgress(live, [], earned, achievementCatalogue).families.find(
+    achievementProgress(live, [], earned, []).families.find(
       ({ id }) => id === "mastery",
     )?.tiers[0].earned?.id,
   ).toBe(finishes[0].attemptId);
