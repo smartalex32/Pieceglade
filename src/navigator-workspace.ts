@@ -29,11 +29,12 @@ export type NavigatorWorkspace = {
 export function navigatorWorkspace(
   cut: SeededCut,
   groups: ReturnType<typeof createTableGroups>,
+  entries = groups.staged(),
 ): NavigatorWorkspace[] {
   const width = boardWidth / cut.grid.columns;
   const height = boardHeight / cut.grid.rows;
   const tabs = Math.min(width, height) * 0.24;
-  return groups.staged().map((group) => {
+  return entries.map((group) => {
     const padX = (group.rotation % 2 ? height : width) / 2 + tabs;
     const padY = (group.rotation % 2 ? width : height) / 2 + tabs;
     const pieces = Array.from(groups.positions(group), ([piece, [x, y]]) => ({
@@ -62,12 +63,15 @@ export function gatherWorkspace(
   cut: SeededCut,
   workspace: NavigatorWorkspace[],
   camera: BoardRect,
+  selected?: ReadonlySet<PieceGroup>,
 ) {
   const moves = new Map<PieceGroup, GroupPoint>();
   const gap =
     Math.min(boardWidth / cut.grid.columns, boardHeight / cut.grid.rows) / 8;
-  const strays = workspace.filter(({ pieces }) =>
-    pieces.some((piece) => offScreen(piece, camera)),
+  const strays = workspace.filter(({ group, pieces }) =>
+    selected
+      ? selected.has(group)
+      : pieces.some((piece) => offScreen(piece, camera)),
   );
   const straySet = new Set(strays);
   const occupied = workspace

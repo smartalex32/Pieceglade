@@ -117,9 +117,11 @@ export function seededTable(
         (piece) => {
           const group = groups.group(piece);
           if (group?.status === "unplaced")
-            return group.members.length > 1 ? [1, 2] : [2];
+            return group.members.length > 1 ? [1, 2] : [0, 2];
           return groups.onShelf(piece)
-            ? [0]
+            ? group && group.members.length > 1
+              ? [1]
+              : [0]
             : group && group.members.length > 1
               ? [1, 3]
               : [3];
@@ -130,14 +132,19 @@ export function seededTable(
   sorting?.refresh();
 
   function shelfMarkup() {
-    const loose = attempt.order.filter(
-      (piece) =>
-        groups.onShelf(piece) &&
-        (!sorting || sorting.matches().has(piece)) &&
-        (!studio ||
-          view.filter === "All" ||
-          isEdge(piece, grid.columns, grid.rows) === (view.filter === "Edges")),
-    );
+    const loose = groups
+      .shelfOrder()
+      .filter(
+        (piece) =>
+          (!sorting ||
+            (groups.group(piece)?.members ?? [piece]).some((member) =>
+              sorting.matches().has(member),
+            )) &&
+          (!studio ||
+            view.filter === "All" ||
+            isEdge(piece, grid.columns, grid.rows) ===
+              (view.filter === "Edges")),
+      );
     const pages = Math.ceil(loose.length / capacity);
     const page = Math.min(
       studio ? view.trayPage : workshopPage,
@@ -151,7 +158,7 @@ export function seededTable(
       ${(scatter ? attempt.order : shelf)
         .map((piece) =>
           groups.onShelf(piece)
-            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}" type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas></button>`
+            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}" type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${(groups.group(piece)?.members.length ?? 1) > 1 ? ` · group of ${groups.group(piece)!.members.length}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas></button>`
             : '<span class="scatter-only" aria-hidden="true"></span>',
         )
         .join("")}
@@ -172,6 +179,11 @@ export function seededTable(
     </div>`;
   }
 
+  const turnButtons = groups.turning
+    ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
+        <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
+        <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
+    : "";
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${scatter ? " seeded-playroom" : ""}">
     ${header}
     <div class="seeded-play-area">
@@ -196,22 +208,16 @@ export function seededTable(
       </div>
       <section class="seeded-shelf" aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
-    ${workshop ? workshopTools : ""}
+    ${workshop ? workshopTools(turnButtons) : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
       <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
-      ${
-        groups.turning
-          ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
-        <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
-        <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
-          : ""
-      }
+      ${workshop ? "" : turnButtons}
       ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
 
       ${playroom ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
       <p class="connected-count" role="status"></p>
-      <p class="group-feedback" role="status"></p>
+      ${workshop ? "" : '<p class="group-feedback" role="status"></p>'}
     </div>
     <div class="work-details" hidden>
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
@@ -462,6 +468,13 @@ export function seededTable(
     let pending = false;
     let boardPlaced = placed;
     let hintPiece: number | undefined;
+    let workshopMember: number | undefined;
+    let movingSelection = false;
+    const batch = root.querySelector<HTMLElement>(".workshop-batch");
+    const actionButton = (action: string) =>
+      batch?.querySelector<HTMLButtonElement>(
+        `[data-workshop-action="${action}"]`,
+      );
     const workshopUI =
       sorting &&
       bindWorkshopTools(
@@ -519,14 +532,50 @@ export function seededTable(
     function syncWorkshop(filters = false) {
       if (!sorting) return;
       const first = sorting.selected.values().next().value;
+      if (first === undefined) movingSelection = false;
       const unit =
         first !== undefined &&
         sorting.selected.size === (groups.group(first)?.members.length ?? 1);
-      updateSelectionControls(unit ? first : undefined);
+      if (workshopMember === undefined || !sorting.selected.has(workshopMember))
+        workshopMember = first;
+      updateSelectionControls(unit ? workshopMember : undefined);
+      if (left && right)
+        left.disabled = right.disabled =
+          !ready ||
+          ![...sorting.selected].some((piece) => !boardPlaced.has(piece));
+      if (batch) {
+        batch.hidden = !sorting.selected.size;
+        const member =
+          workshopMember === undefined
+            ? undefined
+            : groups.group(workshopMember);
+        const extract = actionButton("extract")!;
+        extract.setAttribute(
+          "aria-disabled",
+          String(
+            !unit ||
+              !member ||
+              member.members.length < 2 ||
+              member.status === "locked",
+          ),
+        );
+        const lockSelection = actionButton("lock")!;
+        const hasPlaced = [...sorting.selected].some((piece) =>
+          boardPlaced.has(piece),
+        );
+        if (!hasPlaced && document.activeElement === lockSelection)
+          actionButton("move")?.focus();
+        lockSelection.hidden = !hasPlaced;
+        lockSelection.textContent = [...sorting.selected].some(canLiftPlaced)
+          ? "Lock"
+          : "Unlock";
+      }
       paintWorkshopBoard();
       workshopUI?.paint(filters);
     }
     function chooseWorkshop(piece: number, additive = false) {
+      movingSelection = false;
+      workshopMember = piece;
       sorting?.toggle(piece, additive || workshopUI?.adding() === true);
       if (boardPlaced.has(piece)) {
         cursor = piece;
@@ -561,13 +610,28 @@ export function seededTable(
         "[data-piece]",
       )) {
         const piece = Number(button.dataset.piece);
-        paintPiece(
-          button.querySelector("canvas")!,
-          cut,
-          image,
-          piece,
-          groups.rotation(piece),
-        );
+        const group = groups.group(piece);
+        const tile = button.querySelector("canvas")!;
+        if (group?.status === "tray" && group.members.length > 1) {
+          const { canvas } = work.lift(piece, undefined, 1);
+          const scale = Math.min(
+            tile.width / canvas.width,
+            tile.height / canvas.height,
+          );
+          const width = canvas.width * scale;
+          const height = canvas.height * scale;
+          const context = tile.getContext("2d")!;
+          context.clearRect(0, 0, tile.width, tile.height);
+          context.drawImage(
+            canvas,
+            (tile.width - width) / 2,
+            (tile.height - height) / 2,
+            width,
+            height,
+          );
+          continue;
+        }
+        paintPiece(tile, cut, image, piece, groups.rotation(piece));
       }
     }
 
@@ -613,11 +677,16 @@ export function seededTable(
     function reportGroups() {
       if (!playroom) workspace = navigatorWorkspace(cut, groups);
       paintNavigator();
-      const { connected: count } = groupProgress(groups.staged());
+      const { connected: count } = groupProgress(attempt.layout?.groups ?? []);
       const progress = `${count} connected off the board`;
       if (connected.textContent !== progress) connected.textContent = progress;
       picker.replaceChildren(new Option("Choose a piece", ""));
-      for (const group of groups.staged())
+      for (const group of attempt.layout?.groups ?? []) {
+        if (
+          group.status !== "unplaced" &&
+          (group.status !== "tray" || group.members.length === 1)
+        )
+          continue;
         for (const piece of group.members)
           picker.add(
             new Option(
@@ -625,6 +694,7 @@ export function seededTable(
               String(piece),
             ),
           );
+      }
       picker.closest<HTMLElement>(".staged-picker")!.hidden =
         picker.options.length === 1;
     }
@@ -960,18 +1030,80 @@ export function seededTable(
       else select(piece);
       if (piece !== undefined) work.aim(piece);
     });
+    function workspacePoint(at?: TablePoint) {
+      if (!at) return work.cursor();
+      if (!panel.hidden) return work.point(at);
+      const point = boardPoint(at);
+      return [
+        Math.round(point.x * units),
+        Math.round(point.y * units),
+      ] as const;
+    }
+
+    function openWork() {
+      if (!panel.hidden) return;
+      reveal(true);
+      if (!playroom) adjustView({ workOpen: true });
+    }
+
+    function takeOut(piece: number, at?: TablePoint) {
+      const next = groups.takeOut(piece, at && workspacePoint(at));
+      if (!next) return;
+      if (at) openWork();
+      else workshopPage = 0;
+      void apply(next, !at, { message: `${position(piece)} piece taken out.` });
+    }
+
+    function skipped(pieces: number[], reason: string) {
+      if (!pieces.length) return "";
+      const names = pieces.slice(0, 3).map(position).join(", ");
+      return ` Skipped ${names}${pieces.length > 3 ? ` and ${pieces.length - 3} more` : ""} (${reason}).`;
+    }
+
+    function moveSelection(source: number, at?: TablePoint) {
+      if (!sorting?.selected.has(source)) return;
+      const destination = workspacePoint(at);
+      const trayPoints = new Map(
+        [...shelf.querySelectorAll<HTMLButtonElement>("[data-piece]")].map(
+          (button) => {
+            const box = button.getBoundingClientRect();
+            return [
+              Number(button.dataset.piece),
+              workspacePoint({
+                x: box.left + box.width / 2,
+                y: box.top + box.height / 2,
+              }),
+            ];
+          },
+        ),
+      );
+      const ignored = [...sorting.selected].filter(
+        (id) => groups.group(id)?.status === "locked",
+      );
+      const next = groups.translated(
+        sorting.selected,
+        source,
+        destination,
+        trayPoints,
+      );
+      if (!next) {
+        feedback.textContent =
+          ignored.length === sorting.selected.size
+            ? skipped(ignored, "locked").trim()
+            : "The selection does not fit there.";
+        return;
+      }
+      openWork();
+      movingSelection = false;
+      void apply(next, !at, {
+        message: "Selection moved." + skipped(ignored, "locked"),
+      });
+    }
+
     function placeOnWork(source: number, at?: TablePoint) {
       if (!ready || pending) return;
       const keyboard = at === undefined;
-      const point = at && panel.hidden ? boardPoint(at) : undefined;
-      const result = groups.dropOnWorkArea(
-        source,
-        point
-          ? [Math.round(point.x * units), Math.round(point.y * units)]
-          : at
-            ? work.point(at)
-            : work.cursor(),
-      );
+      const result = groups.dropOnWorkArea(source, workspacePoint(at));
       if (result) {
         const joinedExistingGroups =
           result.connected > 0 &&
@@ -990,8 +1122,14 @@ export function seededTable(
       }
     }
     surface.addEventListener("click", (event) => {
-      if (event.detail === 0 && selection !== undefined && !gesture.active())
-        placeOnWork(selection);
+      if (event.detail !== 0 || gesture.active() || !ready || pending) return;
+      if (
+        sorting?.selected.size &&
+        workshopMember !== undefined &&
+        (movingSelection || selection === undefined)
+      )
+        moveSelection(workshopMember);
+      else if (selection !== undefined) placeOnWork(selection);
     });
 
     function navigationArea(target: Element): NavigationArea | undefined {
@@ -1248,7 +1386,9 @@ export function seededTable(
         ((workshop ||
           (selection !== undefined && boardPlaced.has(selection))) &&
           openWorkspace(target)),
-      hit(target, at) {
+      hit(target, at, alt) {
+        const extracting = (piece: number) =>
+          !!(workshop && alt && (groups.group(piece)?.members.length ?? 0) > 1);
         if (surface.contains(target)) {
           const point = work.point(at);
           const piece = work.hit(point);
@@ -1257,6 +1397,7 @@ export function seededTable(
           const scale = work.screenScale() / units;
           return {
             piece,
+            extract: extracting(piece),
             offset: { x: (point[0] - x) * scale, y: (point[1] - y) * scale },
           };
         }
@@ -1269,6 +1410,7 @@ export function seededTable(
           return {
             piece: cell,
             fixed: !canLiftPlaced(cell),
+            extract: canLiftPlaced(cell) && extracting(cell),
             offset: {
               x: (x - cx / units) * scale,
               y: (y - cy / units) * scale,
@@ -1276,13 +1418,18 @@ export function seededTable(
           };
         }
         const button = shelfHit(shelf, target, at);
-        if (button) return { piece: Number(button.dataset.piece) };
+        if (button) {
+          const piece = Number(button.dataset.piece);
+          return { piece, extract: extracting(piece) };
+        }
       },
-      lift(piece) {
+      lift(piece, extract) {
         if (boardPlaced.has(piece)) {
           const scale = canvas.getBoundingClientRect().width / boardWidth;
-          const proxy = work.lift(piece, selection, scale);
-          carried = new Set(groups.placedGroup(piece).members);
+          const proxy = work.lift(piece, selection, scale, extract);
+          carried = new Set(
+            extract ? [piece] : groups.placedGroup(piece).members,
+          );
           repaintBoard();
           return {
             canvas: proxy.canvas,
@@ -1292,7 +1439,23 @@ export function seededTable(
             },
           };
         }
-        if (!groups.onShelf(piece)) return work.lift(piece, selection);
+        if (!groups.onShelf(piece))
+          return work.lift(
+            piece,
+            selection,
+            extract ? work.screenScale() : undefined,
+            extract,
+          );
+        if (
+          groups.group(piece)?.members.length &&
+          groups.group(piece)!.members.length > 1
+        )
+          return work.lift(
+            piece,
+            selection,
+            canvas.getBoundingClientRect().width / boardWidth,
+            extract,
+          );
         const button = shelf.querySelector<HTMLButtonElement>(
           `[data-piece="${piece}"]`,
         )!;
@@ -1308,13 +1471,25 @@ export function seededTable(
           restore: () => button.classList.remove("carrying"),
         };
       },
-      tap(target, at, piece, additive) {
+      tap(target, at, piece, additive, extract) {
         if (!ready || pending) return;
         if (navigator?.map.contains(target)) navigator.tap(at);
         else if (navigator?.handle.contains(target)) navigator.nextCorner();
-        else if (workshop && piece !== undefined)
+        else if (extract && piece !== undefined) takeOut(piece);
+        else if (workshop && piece !== undefined && !movingSelection)
           chooseWorkshop(piece, additive);
         else if (workshop && sorting?.selected.size) {
+          if (
+            workshopMember !== undefined &&
+            !additive &&
+            !workshopUI?.adding() &&
+            ((surface.contains(target) &&
+              (movingSelection || selection === undefined)) ||
+              (movingSelection && openWorkspace(target)))
+          ) {
+            moveSelection(workshopMember, at);
+            return;
+          }
           if (
             board.contains(target) &&
             selection !== undefined &&
@@ -1324,6 +1499,7 @@ export function seededTable(
             placeOnBoard(selection, at)
           )
             return;
+          movingSelection = false;
           sorting.selected.clear();
           syncWorkshop();
         } else if (surface.contains(target)) {
@@ -1366,7 +1542,22 @@ export function seededTable(
           placeOnWork(selection, at);
         }
       },
-      drop(piece, at, target) {
+      drop(piece, at, target, extract) {
+        if (!target) return;
+        const onWork = surface.contains(target) || openWorkspace(target);
+        if (extract) {
+          if (shelf.contains(target)) takeOut(piece);
+          else if (onWork || board.contains(target)) takeOut(piece, at);
+          return;
+        }
+        if (
+          sorting?.selected.has(piece) &&
+          sorting.selected.size > (groups.group(piece)?.members.length ?? 1)
+        ) {
+          if (shelf.contains(target)) organise("tray");
+          else if (onWork || board.contains(target)) moveSelection(piece, at);
+          return;
+        }
         if (target && board.contains(target)) placeOnBoard(piece, at, true);
         else if (target && surface.contains(target)) placeOnWork(piece, at);
         else if (target && boardPlaced.has(piece) && openWorkspace(target))
@@ -1388,7 +1579,10 @@ export function seededTable(
     );
 
     const turn = (steps: -1 | 1 | 2, keyboard: boolean) => {
-      if (ready && !gesture.active() && selection !== undefined)
+      if (!ready || pending || gesture.active()) return;
+      if (sorting?.selected.size) {
+        void apply(groups.batchTurn(sorting.selected, steps), keyboard);
+      } else if (selection !== undefined)
         void apply(groups.turn(selection, steps), keyboard);
     };
     if (left && right) {
@@ -1548,6 +1742,117 @@ export function seededTable(
       });
       paintNavigator();
     }
+    function organise(action: string) {
+      if (!sorting?.selected.size || !ready || pending || gesture.active())
+        return;
+      if (action === "extract") {
+        if (
+          workshopMember !== undefined &&
+          actionButton("extract")?.getAttribute("aria-disabled") === "false"
+        )
+          takeOut(workshopMember);
+      } else if (action === "move") {
+        openWork();
+        saveView();
+        movingSelection = true;
+        surface.focus();
+        feedback.textContent = "Choose a destination on the work surface.";
+      } else if (action === "tray") {
+        const next = groups.sendToTray(sorting.selected);
+        const ignored = [...sorting.selected].filter(
+          (piece) => groups.group(piece)?.status === "locked",
+        );
+        if (next) {
+          workshopPage = 0;
+          void apply(next, true, {
+            message: "Selection sent to tray." + skipped(ignored, "locked"),
+          });
+        } else feedback.textContent = skipped(ignored, "locked").trim();
+      } else if (action === "lock") {
+        const ignored = [...sorting.selected].filter(
+          (piece) => !boardPlaced.has(piece),
+        );
+        const next = groups.lockSelection(sorting.selected);
+        if (next)
+          void apply(next, true, {
+            message:
+              (actionButton("lock")?.textContent === "Unlock"
+                ? "Placed selection unlocked."
+                : "Placed selection locked.") + skipped(ignored, "not placed"),
+          });
+        else feedback.textContent = skipped(ignored, "not placed").trim();
+      } else if (action === "spread") {
+        const items = groups
+          .unitsFor(sorting.selected)
+          .filter(
+            (group) => group.status !== "locked" && group.status !== "placed",
+          );
+        if (!items.length) return;
+        const point = work.cursor();
+        const ignored = [...sorting.selected].filter((piece) =>
+          boardPlaced.has(piece),
+        );
+        const destinations = navigatorWorkspace(
+          cut,
+          groups,
+          items.map((group) =>
+            group.status === "tray" || groups.onShelf(group.members[0])
+              ? { ...group, status: "unplaced", position: point }
+              : group,
+          ),
+        );
+        const occupied = navigatorWorkspace(cut, groups).filter(
+          ({ group }) => !sorting.selected.has(group.members[0]),
+        );
+        const x =
+          destinations.reduce((sum, { bounds }) => sum + bounds.x, 0) /
+          destinations.length;
+        const y =
+          destinations.reduce((sum, { bounds }) => sum + bounds.y, 0) /
+          destinations.length;
+        const result = gatherWorkspace(
+          cut,
+          [...occupied, ...destinations],
+          {
+            x,
+            y,
+            width: Math.min(boardWidth, camera().width),
+            height: camera().height,
+          },
+          new Set(destinations.map(({ group }) => group)),
+        );
+        const changes = new Map(
+          items.flatMap((item, index) => {
+            const position = result.moves.get(destinations[index].group);
+            return position
+              ? [
+                  [
+                    item,
+                    [{ ...item, position, status: "unplaced" as const }],
+                  ] as const,
+                ]
+              : [];
+          }),
+        );
+        const next = groups.updateUnits(changes);
+        if (next) {
+          openWork();
+          void apply(next, true, {
+            message:
+              `${result.count} pieces spread out.${result.remaining ? ` ${result.remaining} could not fit.` : ""}` +
+              skipped(ignored, "on the board"),
+          });
+        } else
+          feedback.textContent = "There is no nearby space for the selection.";
+      }
+    }
+
+    batch?.addEventListener("click", (event) => {
+      const action = (event.target as HTMLElement).closest<HTMLButtonElement>(
+        "[data-workshop-action]",
+      )?.dataset.workshopAction;
+      if (action) organise(action);
+    });
     const toggleLock = () => {
       if (gesture.active()) return;
       const next = groups.lock(cursor);
@@ -1568,8 +1873,10 @@ export function seededTable(
         if (gesture.active()) gesture.cancel();
         else if (navigator?.panel.contains(event.target as Element))
           navigator.toggle();
-        else if (sorting?.selected.size) select(undefined);
-        else return;
+        else if (sorting?.selected.size) {
+          movingSelection = false;
+          select(undefined);
+        } else return;
         event.preventDefault();
         return;
       }
@@ -1634,10 +1941,12 @@ export function seededTable(
         }
         saveView();
       } else if (pending) return;
+      else if (key === "t" && sorting?.selected.size) organise("tray");
+      else if (key === "l" && sorting?.selected.size) organise("lock");
       else if (key === "l" && lock && !lock.disabled) toggleLock();
       else if (
         (key === "q" || key === "e") &&
-        selection !== undefined &&
+        (selection !== undefined || !!sorting?.selected.size) &&
         groups.turning
       ) {
         if (!event.repeat)

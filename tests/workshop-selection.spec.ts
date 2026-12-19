@@ -474,3 +474,99 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
     ).toHaveText("2 of 750 pieces placed");
   }
 });
+
+test("Workshop Take out, tray, move and Spread out work with keyboard controls", async ({
+  page,
+}, info) => {
+  await start(page, true);
+  const layout = async () =>
+    ((await table(page)) as { current: { layout: AttemptLayout } }).current
+      .layout;
+  const original = await layout();
+  const staged = page.getByLabel("Piece in work area");
+  await staged.selectOption("0");
+  const actions = page.getByRole("group", { name: "Organise selection" });
+  const takeOut = button(page, "Take out");
+  await expect(takeOut).toBeEnabled();
+  await actions.screenshot({
+    path: info.outputPath("workshop-organise-selected.png"),
+  });
+  await takeOut.press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: /piece taken out/ }),
+  ).toBeVisible();
+  const split = await layout();
+  expect(
+    split.groups.slice(0, 3).map(({ members, status }) => [members, status]),
+  ).toEqual([
+    [[0], "tray"],
+    [[1], "unplaced"],
+    [[30], "unplaced"],
+  ]);
+
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await button(page, "Undo").press("Enter");
+  await expect.poll(layout).toEqual(original);
+  await button(page, "Redo").press("Enter");
+  await expect.poll(layout).toEqual(split);
+
+  await staged.selectOption("60");
+  await button(page, "To tray").press("Enter");
+  await expect(tray(page).first()).toHaveAccessibleName(/group of 3/);
+  const inTray = await layout();
+  expect(inTray.groups.find((group) => group.members[0] === 60)?.status).toBe(
+    "tray",
+  );
+  await tray(page).first().press("Enter");
+  await button(page, "Move").press("Enter");
+  await expect(work(page)).toBeFocused();
+  await work(page).press("Shift+ArrowRight");
+  await work(page).press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Selection moved." }),
+  ).toBeVisible();
+  const moved = await layout();
+  expect(moved.groups.find((group) => group.members[0] === 60)?.status).toBe(
+    "unplaced",
+  );
+  await button(page, "Spread out").press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: "3 pieces spread out." }),
+  ).toBeVisible();
+  await actions.screenshot({
+    path: info.outputPath("workshop-organise-spread.png"),
+  });
+  await button(page, "Undo").press("Enter");
+  await expect.poll(layout).toEqual(moved);
+});
+
+test("Workshop mixed lock selection announces skipped pieces", async ({
+  page,
+}, info) => {
+  await start(page, true);
+  const board = button(page, "Puzzle board");
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  await board.click({
+    position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
+  });
+  await expect(button(page, "Unlock")).toBeVisible();
+  const more = button(page, "Selection tools");
+  if (await more.isVisible()) await more.click();
+  await button(page, "Add or remove").press("Enter");
+  await tray(page).first().press("Enter");
+  await expect(selected(page)).toHaveText("2 selected");
+  await button(page, "Unlock").press("Enter");
+  const feedback = page.locator(".group-feedback");
+  await expect(feedback).toHaveText(
+    /Placed selection unlocked\. Skipped .* \(not placed\)\./,
+  );
+  await button(page, "Lock").press("Enter");
+  await expect(feedback).toHaveText(
+    /Placed selection locked\. Skipped .* \(not placed\)\./,
+  );
+  await page.getByRole("group", { name: "Organise selection" }).screenshot({
+    path: info.outputPath("workshop-organise-lock.png"),
+  });
+});

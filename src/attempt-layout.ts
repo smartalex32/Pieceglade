@@ -1,5 +1,6 @@
 import {
   createGroupOperations,
+  isPlaced,
   type GroupLayout,
   type GroupRotation,
   type PieceGroup,
@@ -85,6 +86,11 @@ export function validAttemptLayout(
   const onBoard = new Set(placed);
   const staged = new Set<number>();
   for (const group of groups) {
+    if (
+      group.status === "tray" &&
+      (group.position[1] !== 0 || mode !== "Workshop")
+    )
+      return false;
     if (group.status === "unplaced" && !validWorkspaceGroup(group))
       return false;
     if (
@@ -94,7 +100,7 @@ export function validAttemptLayout(
     )
       return false;
     for (const member of group.members) {
-      if (group.status === "unplaced") staged.add(member);
+      if (!isPlaced(group)) staged.add(member);
       else if (!onBoard.delete(member)) return false;
     }
   }

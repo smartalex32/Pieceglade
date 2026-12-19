@@ -12,6 +12,7 @@
 .workshop-selection-bar,
 .workshop-selection-actions,
 .workshop-filter-bar,
+.workshop-batch:not([hidden]),
 .workshop-chips {
   display: flex;
   align-items: center;
@@ -276,4 +277,20 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.workshop-batch:not([hidden]) {
+  margin-block-end: 12px;
+}
+
+.workshop-tools .group-feedback {
+  margin-block: 0 12px;
+}
+
+.workshop-tools .group-feedback:empty {
+  margin: 0;
+}
+
+.workshop-batch #turn-instructions {
+  flex-basis: 100%;
 }
