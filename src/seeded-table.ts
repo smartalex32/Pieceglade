@@ -74,7 +74,7 @@ import {
   boardMode,
   liveHelpMarkup,
 } from "./play-controls";
-import { effectiveLiveHelp, type PlayOwner } from "./play-rules";
+import { effectiveLiveHelp, type LiveHelp, type PlayOwner } from "./play-rules";
 
 // Fitted Playroom keeps grown-up tools behind More; stay open across re-renders of one attempt.
 let moreFor: string | undefined;
@@ -90,6 +90,13 @@ export function seededTable(
   owner: () => PlayOwner,
   saveTimer: (visible: boolean) => Promise<void>,
   initialWorkshopPage = 0,
+  activity?: {
+    reference: () => void;
+    showAid: (help: LiveHelp) => void;
+    hint: () => void;
+    snap: () => void;
+    board: () => void;
+  },
 ) {
   const grid = findGrid(initial.grid)!;
   const cut = createCut(grid, initial);
@@ -1026,6 +1033,7 @@ export function seededTable(
         const next = groups.place(piece, target);
         const cell = position(target).toLowerCase();
         if (next) {
+          activity?.board();
           await apply(next, true, { shelf: true, clear: true, cell });
           if (cellPlacement.scanDialog.open && boardPlaced.has(piece))
             announce();
@@ -1417,6 +1425,10 @@ export function seededTable(
           ? piece
           : ([Math.round(x * units), Math.round(y * units)] as const);
       const next = groups.place(piece, target);
+      if (next) {
+        if (typeof target === "number") activity?.board();
+        else activity?.snap();
+      }
       if (clearOnMiss) select(undefined, false);
       if (!next) feedback.textContent = "";
       void apply(next, keyboard, {
@@ -1549,6 +1561,8 @@ export function seededTable(
       }
       const result = groups.dropOnWorkArea(source, destination);
       if (result) {
+        if (result.connected > 0) activity?.snap();
+        else activity?.board();
         const joinedExistingGroups =
           result.connected > 0 &&
           groupProgress(result.attempt.layout?.groups ?? []).connected ===
@@ -2073,10 +2087,11 @@ export function seededTable(
           groups.staged()[0]?.members[0];
         repaintBoard();
         return hintPiece === undefined
-          ? "All pieces are in place."
+          ? undefined
           : `Try ${position(hintPiece).toLowerCase()}.`;
       },
       repaintBoard,
+      activity,
       studio
         ? {
             open: view.referenceOpen,
@@ -2198,6 +2213,7 @@ export function seededTable(
           ready &&
           !gesture.active() &&
           (!view.focus?.active || view.focus.keepNavigator),
+        referenceActivity: activity?.reference,
         update(next) {
           if (view.focus?.active && next.open !== undefined) {
             focusNavigatorOpen = next.open;
@@ -2323,6 +2339,7 @@ export function seededTable(
           (piece) => groups.group(piece)?.status === "locked",
         );
         if (next) {
+          activity?.reference();
           workshopPage = 0;
           void apply(next, true, {
             message: "Selection sent to tray." + skipped(ignored, "locked"),
@@ -2508,6 +2525,7 @@ export function seededTable(
             y: box.top + box.height / 2,
           });
         }
+        activity?.reference();
         saveView();
       } else if (pending) return;
       else if (key === "t" && sorting?.selected.size) organise("tray");

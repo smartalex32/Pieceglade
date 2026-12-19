@@ -87,8 +87,13 @@ export function bindLiveHelp(
   owner: () => PlayOwner,
   commit: (choices: LiveHelp) => Promise<void>,
   saveTimer: (visible: boolean) => Promise<void>,
-  hint: () => string,
+  hint: () => string | undefined,
   paint: (help: LiveHelp) => void,
+  activity?: {
+    reference: () => void;
+    hint: () => void;
+    showAid: (help: LiveHelp) => void;
+  },
   referenceView?: { open?: boolean; change: (open: boolean) => void },
 ) {
   const panel = root.querySelector<HTMLElement>(".board-help")!;
@@ -151,11 +156,15 @@ export function bindLiveHelp(
 
   toggle.addEventListener("click", () => {
     open = !open;
-    referenceView?.change(open);
     refresh();
+    activity?.reference();
+    referenceView?.change(open);
   });
   hintButton.addEventListener("click", () => {
-    if (effective().hints) hintText.textContent = hint();
+    if (!effective().hints) return;
+    const message = hint();
+    if (message) activity?.hint();
+    hintText.textContent = message ?? "All pieces are in place.";
   });
   panel.addEventListener("change", async (event) => {
     const input = event.target;
@@ -166,6 +175,7 @@ export function bindLiveHelp(
     if (pending) return;
     const choice =
       input instanceof HTMLSelectElement ? input.value : input.checked;
+    const before = effective();
     pending = true;
     try {
       if (input.name === "showTimer") await saveTimer(Boolean(choice));
@@ -177,6 +187,15 @@ export function bindLiveHelp(
       pending = false;
       refresh();
     }
+    if (!panel.isConnected) return;
+    const active = effective();
+    if (
+      (input.name === "ghost" &&
+        active.ghost !== "Off" &&
+        active.ghost !== before.ghost) ||
+      (input.name === "outlines" && active.outlines && !before.outlines)
+    )
+      activity?.showAid(active);
   });
   refresh();
   return refresh;

@@ -1,3 +1,10 @@
+import {
+  activeCalendarDays,
+  activeMilliseconds,
+  activeTimeLabel,
+  type PlayActivity,
+} from "./active-play";
+import { bindTableActivity } from "./table-activity";
 import { defaultSnap, emptyLayout } from "./attempt-layout";
 import { showUpdateOnHome } from "./app-update";
 import { holdPlayLock, releasePlayLock } from "./update-lock";
@@ -68,6 +75,7 @@ import {
 } from "./library";
 import {
   ArchiveError,
+  checkpointPlayActivity,
   TableConflict,
   ProfileError,
   PlayRuleError,
@@ -213,6 +221,7 @@ async function refreshPlaySettings() {
     }
   }
   if (app.querySelector(".board-help")) refreshOpenHelp?.();
+  tableActivity?.update();
 }
 
 function syncPlaySettings() {
@@ -232,6 +241,7 @@ function acceptProfile(player: Profile) {
   );
   playChannel.postMessage("changed");
   if (app.querySelector(".board-help")) refreshOpenHelp?.();
+  tableActivity?.update();
 }
 
 async function saveTimer(visible: boolean) {
@@ -372,6 +382,69 @@ function saveMessage() {
   );
 }
 
+let tableActivity: ReturnType<typeof bindTableActivity> | undefined;
+let activityWrite: Promise<boolean> | undefined;
+let savedActivity: PlayActivity | undefined;
+
+async function saveActivity(end = false): Promise<boolean> {
+  while (activityWrite) await activityWrite;
+  const board = currentAttempt;
+  if (!tableActivity || !board || tableActivity.id !== board.id) return true;
+  if (revision === undefined || saving) return false;
+  if (hasUnsavedChanges) return false;
+  const activity = tableActivity.snapshot(end);
+  const signature = JSON.stringify(activity);
+  if (!activity.highestHelp || signature === JSON.stringify(savedActivity))
+    return true;
+  const tracker = tableActivity;
+  activityWrite = checkpointPlayActivity(
+    playerId(),
+    revision,
+    board.id,
+    activity,
+    tracker.trackingRevision(),
+  )
+    .then((saved) => {
+      revision = saved.revision;
+      tracker.accepted(saved.activity);
+      savedActivity = saved.activity;
+      if (JSON.stringify(savedActivity) !== signature) syncPlaySettings();
+      return true;
+    })
+    .catch((error) => {
+      if (error instanceof TableConflict) {
+        revision = undefined;
+        notice = `The ${tableLabel()} changed in another tab. Reload to reopen the saved table.`;
+      } else {
+        notice = "Couldn’t save active play. Try again.";
+      }
+      const note = app.querySelector(".save-note");
+      if (note) note.textContent = notice;
+      saveAnnouncements.textContent = notice;
+      return false;
+    })
+    .finally(() => {
+      activityWrite = undefined;
+    });
+  return activityWrite;
+}
+
+function stopTableActivity() {
+  if (currentAttempt && currentAttempt.id === tableActivity?.id)
+    currentAttempt = { ...currentAttempt, activity: savedActivity };
+  tableActivity?.dispose();
+  tableActivity = undefined;
+}
+
+async function leaveTable() {
+  if (saving) return;
+  tableActivity?.snapshot(true);
+  await saveActivity(true);
+  if (saving) return;
+  stopTableActivity();
+  welcome();
+}
+
 async function persist(
   next: TableAttempt | null,
   pinRevision?: number,
@@ -381,6 +454,22 @@ async function persist(
 ) {
   if (saving || revision === undefined) return false;
   saving = true;
+  const tracker =
+    tableActivity && tableActivity.id === (history?.id ?? next?.id) && !recover
+      ? tableActivity
+      : undefined;
+  const historyActivity = history && tracker?.snapshot();
+  if (next && tracker) {
+    const activity = tracker.snapshot(isFinished(next));
+    if (activity.highestHelp) next = { ...next, activity };
+    if (isFinished(next)) tracker.dispose();
+  }
+  const trackingRevision = tracker?.trackingRevision();
+  if (activityWrite) await activityWrite;
+  if (revision === undefined) {
+    saving = false;
+    return false;
+  }
   app.querySelectorAll("[data-history]").forEach((button) => {
     button.setAttribute("aria-disabled", "true");
   });
@@ -409,11 +498,34 @@ async function persist(
   saveAnnouncements.textContent = pendingMessage;
   try {
     const saved = history
-      ? await stepTable(playerId(), revision, history.id, history.direction)
+      ? await stepTable(
+          playerId(),
+          revision,
+          history.id,
+          history.direction,
+          historyActivity || undefined,
+          trackingRevision,
+        )
       : resumeId
         ? await resumeTable(playerId(), revision, resumeId, recover)
-        : await writeTable(playerId(), revision, next, pinRevision, recover);
+        : await writeTable(
+            playerId(),
+            revision,
+            next,
+            pinRevision,
+            recover,
+            trackingRevision,
+          );
     revision = saved.revision;
+    if (tracker) {
+      tracker.accepted(saved.attempt?.activity);
+      savedActivity = saved.attempt?.activity;
+      if (
+        JSON.stringify(savedActivity) !==
+        JSON.stringify(historyActivity ?? next?.activity)
+      )
+        syncPlaySettings();
+    }
     historyMoves = { undo: saved.undo, redo: saved.redo };
     if (history && saved.historyApplied && saved.attempt)
       currentAttempt = saved.attempt;
@@ -529,6 +641,7 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
       initial,
       Boolean(activePlayer),
       async (preferences) => {
+        if (tableActivity) await saveActivity();
         const result = await changePlayer(() =>
           savePlayerPreferences(activePlayer?.id ?? null, initial, preferences),
         );
@@ -1658,7 +1771,7 @@ async function playHistory(direction: HistoryDirection, id: string) {
   historyAnnouncements.textContent =
     direction === "undo" ? "Move undone." : "Move redone.";
   status.textContent = progress;
-  const count = app.querySelector(".table-player p");
+  const count = app.querySelector(".table-progress");
   if (count) count.textContent = progress;
   return currentAttempt;
 }
@@ -1669,13 +1782,35 @@ function renderTable(workshopTrayPage = 0) {
   refreshOpenHelp = undefined;
   refreshTableHistory = undefined;
   const current = currentAttempt!;
+  if (tableActivity?.id !== current.id) {
+    stopTableActivity();
+    savedActivity = current.activity;
+    tableActivity = bindTableActivity(
+      app,
+      current,
+      () => currentAttempt,
+      owner,
+      saveActivity,
+      async () => {
+        if (!hasUnsavedChanges) return saveActivity();
+        const saved = await saveCurrentBoard();
+        const note = app.querySelector(".save-note");
+        if (note) note.textContent = saveMessage();
+        saveAnnouncements.textContent = notice;
+        refreshTableHistory?.();
+        return Boolean(saved);
+      },
+      () => !saving && revision !== undefined,
+    );
+  }
+  const activity = tableActivity!;
   const grid = findGrid(current.grid)!;
   const total = grid.count;
   status.textContent = `${placed.size} of ${total} pieces placed`;
   if (current.engineVersion === seededEngineVersion) {
     const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">${artOf(current).title}</h1>
-      <div class="table-player">${playerButton()}<p>${status.textContent}</p></div>
+      <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
     </header>`;
     const table = seededTable(
       current,
@@ -1686,10 +1821,12 @@ function renderTable(workshopTrayPage = 0) {
       owner,
       saveTimer,
       workshopTrayPage,
+      activity,
     );
     app.innerHTML = table.markup;
     bindPlayerButton();
-    app.querySelector(".home")!.addEventListener("click", welcome);
+    app.querySelector(".home")!.addEventListener("click", leaveTable);
+    activity.mount();
     bindTableAccessibility(boardMode(current));
     const { refreshHelp, refreshHistory } = table.bind(
       app,
@@ -1709,7 +1846,7 @@ function renderTable(workshopTrayPage = 0) {
         placed = new Set(change.placed);
         const progress = `${placed.size} of ${total} pieces placed`;
         if (!cell) status.textContent = progress;
-        app.querySelector(".table-player p")!.textContent = progress;
+        app.querySelector(".table-progress")!.textContent = progress;
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
@@ -1758,7 +1895,8 @@ function renderTable(workshopTrayPage = 0) {
     </div>
   </section>`;
   bindPlayerButton();
-  app.querySelector(".home")!.addEventListener("click", welcome);
+  app.querySelector(".home")!.addEventListener("click", leaveTable);
+  activity.mount();
   app
     .querySelector<HTMLButtonElement>(".mix-up")!
     .addEventListener("click", mixUp);
@@ -1801,7 +1939,7 @@ function renderTable(workshopTrayPage = 0) {
       const piece =
         selected ?? currentAttempt!.order.find((piece) => !placed.has(piece));
       hintTarget?.classList.remove("hint-target");
-      if (piece === undefined) return "All pieces are in place.";
+      if (piece === undefined) return;
       hintTarget = image.querySelector(`[data-shape="${piece}"]`);
       hintTarget?.classList.add("hint-target");
       return `Try the ${pieces[piece].toLowerCase()} space.`;
@@ -1811,6 +1949,7 @@ function renderTable(workshopTrayPage = 0) {
       image.dataset.outlines = String(help.outlines);
       if (!help.hints) hintTarget?.classList.remove("hint-target");
     },
+    activity,
   );
   bindTableAccessibility(boardMode(current));
   refreshTableHistory = bindHistoryControls(
@@ -1847,7 +1986,12 @@ function renderTable(workshopTrayPage = 0) {
   );
 }
 
-async function attempt(piece: number, slot: number, fromKeyboard = false) {
+async function attempt(
+  piece: number,
+  slot: number,
+  fromKeyboard = false,
+  snapped = false,
+) {
   if (saving || !currentAttempt) return;
   if (
     hasUnsavedChanges &&
@@ -1859,6 +2003,7 @@ async function attempt(piece: number, slot: number, fromKeyboard = false) {
   }
   const next = place(placed, piece, slot);
   if (next === placed) return;
+  if (snapped) tableActivity?.snap();
   const attempt = {
     ...currentAttempt,
     placed: [...next],
@@ -1948,7 +2093,9 @@ function bindPiece(button: HTMLButtonElement) {
       boardMode(current),
       boardChoices(current),
     ).snap;
-    if (point && fitsDrop(piece, point.x, point.y, snap)) attempt(piece, piece);
+    if (point && fitsDrop(piece, point.x, point.y, snap)) {
+      attempt(piece, piece, false, true);
+    }
   });
 
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
@@ -1963,6 +2110,7 @@ function lift(event: PointerEvent) {
 }
 
 function finish(fromKeyboard: boolean, newFinish?: Completion) {
+  if (!hasUnsavedChanges) stopTableActivity();
   clearGesture();
   const style = voice();
   const classic = look().appearance === "classic";
@@ -1982,6 +2130,21 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
     ({ attemptId, finishedAt }) =>
       attemptId === current.id && finishedAt !== null,
   );
+  const finishActivity =
+    finishIndex >= 0 ? pictureFinishes[finishIndex].activity : undefined;
+  const duration = activeMilliseconds(finishActivity);
+  const days = finishActivity?.fullyTimed
+    ? activeCalendarDays(finishActivity)
+    : undefined;
+  const timing =
+    finishActivity?.fullyTimed === false
+      ? duration === undefined
+        ? "Not fully timed"
+        : `${activeTimeLabel(duration)} · not fully timed`
+      : duration === undefined
+        ? ""
+        : `${activeTimeLabel(duration)}${days && days > 1 ? ` · over ${days} days` : ""}`;
+  const finishHelp = finishActivity?.highestHelp;
   const celebrating = newFinish && !pending && style.celebrations;
   const browse = classic
     ? "Browse library"
@@ -1999,6 +2162,14 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
       ${exception ? `<p class="rule-exception">${exception}</p>` : ""}
       ${!pending && finishIndex >= 0 && pictureFinishes.every(({ finishedAt }) => finishedAt !== null) ? `<p>Attempt ${finishIndex + 1}</p>` : ""}
+      ${
+        !pending && (timing || finishHelp)
+          ? `<dl class="finish-activity">
+        ${timing ? `<div><dt>Active time</dt><dd>${timing}</dd></div>` : ""}
+        ${finishHelp ? `<div><dt>Help</dt><dd>${finishHelp}</dd></div>` : ""}
+      </dl>`
+          : ""
+      }
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
       ${reward ? finishReward(art, reward, look().appearance, style.reward, newFinish) : ""}
       <div class="finish-actions">
@@ -2077,6 +2248,7 @@ function bindPlayerButton() {
 function applyTable(
   loaded: Awaited<ReturnType<typeof loadActiveTable>>["state"],
 ) {
+  stopTableActivity();
   currentAttempt = loaded.attempt;
   touched = loaded.touched;
   created = loaded.created;
@@ -2146,7 +2318,7 @@ async function openPlayers(keepGuest = false) {
       async create(details, converting, pinRevision) {
         if (converting && revision === undefined) {
           throw new Error(
-            "Reload to open the saved Guest table before keeping it.",
+            notice || "Reload to open the saved Guest table before keeping it.",
           );
         }
         await saveBeforeSwitch(converting, pinRevision);
@@ -2170,7 +2342,14 @@ async function openPlayers(keepGuest = false) {
 }
 
 async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
-  if (!hasUnsavedChanges) return;
+  if (!hasUnsavedChanges) {
+    await saveActivity(true);
+    if (keepingGuest && revision === undefined)
+      throw new Error(
+        "Reload to open the saved Guest table before keeping it.",
+      );
+    return;
+  }
   const saved = await persist(currentAttempt, pinRevision);
   saveAnnouncements.textContent = notice;
   const saveNote = app.querySelector(".save-note");

@@ -1,3 +1,4 @@
+import { readPlayActivity, type PlayActivity } from "./active-play";
 import type { TableAttempt, TableCut } from "./guest-save";
 import { engineVersion } from "./puzzle";
 import { findGrid } from "./puzzle-grids";
@@ -10,7 +11,10 @@ type PuzzleDefinition = TableCut & {
   rules: { turning: boolean };
 };
 
-export type Completion = PuzzleDefinition & { finishedAt: number | null };
+export type Completion = PuzzleDefinition & {
+  finishedAt: number | null;
+  activity?: PlayActivity;
+};
 
 export class CompletionError extends Error {
   constructor() {
@@ -45,7 +49,12 @@ export function completionFor(
   finishedAt: number | null,
 ): Completion | undefined {
   if (attempt.placed.length !== findGrid(attempt.grid)?.count) return;
-  return { ...puzzleDefinition(attempt), finishedAt };
+  const activity = readPlayActivity(attempt.activity);
+  return {
+    ...puzzleDefinition(attempt),
+    finishedAt,
+    ...(activity && { activity }),
+  };
 }
 
 export function matchesCompletion(saved: Completion, attempt: TableAttempt) {
@@ -102,7 +111,9 @@ export function decodeCompletions(value: unknown) {
   const records = new Map<string, Completion>();
   for (const [id, row] of Object.entries(saved.records)) {
     if (!validCompletion(id, row)) throw new CompletionError();
-    records.set(id, row);
+    const { activity: rawActivity, ...record } = row;
+    const activity = readPlayActivity(rawActivity);
+    records.set(id, activity ? { ...record, activity } : record);
   }
   return records;
 }

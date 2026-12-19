@@ -30,6 +30,10 @@ export function editPlayPermissions(
         </select></label>
         <label><input type="checkbox" name="allowTurning"> Allow turning on new puzzles</label>
         <label><input type="checkbox" name="allowTimer"> Allow timer display</label>
+        <label>Break reminder <select name="breakAfterMinutes">
+          <option value="">Off</option>
+          ${[15, 30, 60].map((minutes) => `<option value="${minutes}">${minutes} active minutes</option>`).join("")}
+        </select></label>
         <label>Minimum snap <select name="minimumSnap">
           <option value="">Player choice</option>
           ${snapStrengths.map((snap) => `<option>${snap}</option>`).join("")}
@@ -60,6 +64,8 @@ export function editPlayPermissions(
     form.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
   field("photos").value = initial.photos ?? "allow";
   field("maxPieces").value = initial.maxPieces?.toString() ?? "";
+  field("breakAfterMinutes").value =
+    initial.breakAfterMinutes?.toString() ?? "";
   field("minimumSnap").value = initial.minimumSnap ?? "";
   field("hints").value = initial.hints ?? "";
   field("allowTurning").checked = initial.allowTurning !== false;
@@ -80,6 +86,7 @@ export function editPlayPermissions(
     event.preventDefault();
     if (pending) return;
     const edited: PlayPermissions = {
+      breakAfterMinutes: Number(field("breakAfterMinutes").value) || undefined,
       photos: field("photos").value as PlayPermissions["photos"],
       maxPieces: Number(field("maxPieces").value) || undefined,
       minimumSnap: (field("minimumSnap").value ||

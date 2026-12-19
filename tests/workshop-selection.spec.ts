@@ -1,3 +1,4 @@
+import type { PlayActivity } from "../src/active-play";
 import {
   expect,
   test,
@@ -479,10 +480,15 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
 test("Workshop Take out, tray, move and Spread out work with keyboard controls", async ({
   page,
 }, info) => {
+  await page.clock.install();
   await start(page, true);
-  const layout = async () =>
-    ((await table(page)) as { current: { layout: AttemptLayout } }).current
-      .layout;
+  const snapshot = async () =>
+    (
+      (await table(page)) as {
+        current: { layout: AttemptLayout; activity?: PlayActivity };
+      }
+    ).current;
+  const layout = async () => (await snapshot()).layout;
   const original = await layout();
   const staged = page.getByLabel("Piece in work area");
   await staged.selectOption("0");
@@ -499,7 +505,9 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
     page.getByRole("status").filter({ hasText: /piece taken out/ }),
   ).toBeVisible();
   await capture(page, info, "workshop-organise-after-split", work(page));
-  const split = await layout();
+  const { layout: split, activity: batchActivity } = await snapshot();
+  expect(batchActivity?.highestHelp).toBe("Unassisted");
+  expect(batchActivity?.sessions.length).toBeGreaterThan(0);
   expect(
     split.groups.slice(0, 3).map(({ members, status }) => [members, status]),
   ).toEqual([
@@ -514,9 +522,15 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   await expect.poll(layout).toEqual(original);
   await button(page, "Redo").press("Enter");
   await expect.poll(layout).toEqual(split);
+  expect((await snapshot()).activity?.sessions[0].startedAt).toBe(
+    batchActivity!.sessions[0].startedAt,
+  );
 
   await staged.selectOption("60");
-  await button(page, "To tray").press("Enter");
+  const priorSessions = (await snapshot()).activity!.sessions.length;
+  const currentTime = await page.evaluate(() => Date.now());
+  await page.clock.setSystemTime(currentTime + 31 * 60_000);
+  await work(page).press("t");
   await expect(tray(page).first()).toHaveAccessibleName(/group of 3/);
   await capture(
     page,
@@ -524,7 +538,9 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
     "workshop-organise-tray",
     page.getByRole("region", { name: "Loose pieces" }),
   );
-  const inTray = await layout();
+  const { layout: inTray, activity: trayActivity } = await snapshot();
+  expect(trayActivity?.sessions).toHaveLength(priorSessions + 1);
+  expect(trayActivity?.highestHelp).toBe("Unassisted");
   expect(inTray.groups.find((group) => group.members[0] === 60)?.status).toBe(
     "tray",
   );

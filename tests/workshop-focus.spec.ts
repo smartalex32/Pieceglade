@@ -237,7 +237,7 @@ test("Focus options reflow at 200% and persist with the attempt", async ({
   await expect(button(page, "Scan pieces")).toBeVisible();
   if (await more.isVisible()) await button(page, "Close More").click();
   await expect(page.locator(".navigator-chip")).toBeHidden();
-  await expect(page.locator(".table-player p")).toBeHidden();
+  await expect(page.locator(".table-progress")).toBeHidden();
   await expect(page.locator(".workshop-table")).toHaveAttribute(
     "data-focus-dim",
     "",
@@ -267,7 +267,7 @@ test("Focus options reflow at 200% and persist with the attempt", async ({
   await expect(button(page, "Options")).toBeFocused();
   await exit(page).click();
   await expect(page.locator(".navigator-chip")).toBeVisible();
-  await expect(page.locator(".table-player p")).toBeVisible();
+  await expect(page.locator(".table-progress")).toBeVisible();
 });
 
 test("a compact touch player can scroll the peek tray to its paging controls", async ({

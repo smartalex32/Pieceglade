@@ -28,6 +28,8 @@ export type PlayPreferences = Readonly<{
     pieces?: number;
   };
   showTimer?: boolean;
+  trackTime?: boolean;
+  timeTrackingRevision?: number;
 }>;
 
 export type PhotoPermission = "allow" | "ask" | "off";
@@ -37,6 +39,7 @@ export type PlayPermissions = Readonly<{
   maxPieces?: number;
   allowTurning?: boolean;
   allowTimer?: boolean;
+  breakAfterMinutes?: number;
   minimumSnap?: SnapStrength;
   requireGhost?: boolean;
   hints?: "required" | "off";

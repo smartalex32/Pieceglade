@@ -58,7 +58,7 @@ export function bindWorkshopFocus(
   const handle = table.querySelector<HTMLButtonElement>(".focus-tray")!;
   const chip = table.querySelector<HTMLButtonElement>(".navigator-chip")!;
   const navigatorPanel = table.querySelector<HTMLElement>(".table-navigator")!;
-  const headerProgress = table.querySelector<HTMLElement>(".table-player p")!;
+  const headerProgress = table.querySelector<HTMLElement>(".table-progress")!;
   const inputs = [...dialog.querySelectorAll<HTMLInputElement>("input")];
   let peeking = false;
   let previousFocus: HTMLElement | undefined;

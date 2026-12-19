@@ -51,6 +51,7 @@ export function bindNavigator(
     pan: (x: number, y: number) => void;
     save: () => void;
     available: () => boolean;
+    referenceActivity?: () => void;
     find: () => void;
     findArea: (area: SortingArea) => void;
     gather: () => void;
@@ -84,6 +85,23 @@ export function bindNavigator(
   let left = 0;
   let top = 0;
 
+  const timer = table.querySelector<HTMLElement>(".table-timer");
+
+  function positionTimer() {
+    if (!timer) return;
+    const chip = timer.getBoundingClientRect();
+    const overlay = panel.getBoundingClientRect();
+    const covered =
+      !panel.hidden &&
+      !timer.hidden &&
+      chip.top < overlay.bottom &&
+      chip.bottom > overlay.top &&
+      chip.left < overlay.right &&
+      chip.right > overlay.left;
+    timer.classList.toggle("timer-covered", covered);
+    panel.classList.toggle("navigator-shows-timer", covered);
+  }
+
   // Touch tablets in landscape keep the open card over the board's side, clear of the tray.
   const boardSide = matchMedia(
     "(pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px)",
@@ -103,6 +121,7 @@ export function bindNavigator(
     const { x, y } = actions.state();
     panel.style.left = `${12 + x * travel.x}px`;
     panel.style.top = `${12 + y * travel.y}px`;
+    positionTimer();
     return travel;
   }
 
@@ -166,6 +185,7 @@ export function bindNavigator(
     restore.hidden = open || !actions.remembered();
     chip.setAttribute("aria-expanded", String(open));
     if (!open) {
+      positionTimer();
       if (!restore.hidden) {
         restore.textContent = `${Math.floor((100 * placed.size) / cut.grid.count)}% · Navigator`;
         positionRestore();
@@ -293,6 +313,7 @@ export function bindNavigator(
   function update(next: Partial<NavigatorState>) {
     if (!actions.available()) return;
     actions.update(next);
+    actions.referenceActivity?.();
     actions.save();
   }
 
@@ -398,13 +419,18 @@ export function bindNavigator(
   observer.observe(panel);
   observer.observe(restore);
   observer.observe(document.documentElement);
+  if (timer) observer.observe(timer);
+  function positionOnScroll() {
+    positionTimer();
+    positionRestore();
+  }
   observer.observe(table);
   void document.fonts.ready.then(positionRestore);
-  window.addEventListener("scroll", positionRestore, { passive: true });
+  window.addEventListener("scroll", positionOnScroll, { passive: true });
   // The table can be replaced on Home or player changes.
   const removal = new MutationObserver(() => {
     if (table.isConnected) return;
-    window.removeEventListener("scroll", positionRestore);
+    window.removeEventListener("scroll", positionOnScroll);
     observer.disconnect();
     removal.disconnect();
   });
