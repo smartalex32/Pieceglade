@@ -528,15 +528,6 @@ button.favourite-button {
   }
 }
 
-@media (max-width: 640px) {
-  .appearance-shell:has(.library) .appearance-nav {
-    grid-template-columns: repeat(
-      auto-fit,
-      minmax(min(100%, max(24%, 4.5rem)), 1fr)
-    );
-  }
-}
-
 .favourites-error {
   width: min(100% - 2rem, 64rem);
   margin: 1rem auto 0;

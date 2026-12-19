@@ -567,7 +567,7 @@
     position: static;
     height: auto;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
     padding: 8px max(8px, env(safe-area-inset-right)) 8px
       max(8px, env(safe-area-inset-left));
     gap: 4px;
@@ -575,7 +575,7 @@
 
   .appearance-nav button {
     min-height: 52px;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
   }
 
   .appearance-shell:has(.finish, .reward-book) .appearance-nav {

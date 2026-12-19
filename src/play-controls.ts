@@ -89,6 +89,7 @@ export function bindLiveHelp(
   saveTimer: (visible: boolean) => Promise<void>,
   hint: () => string,
   paint: (help: LiveHelp) => void,
+  referenceView?: { open?: boolean; change: (open: boolean) => void },
 ) {
   const panel = root.querySelector<HTMLElement>(".board-help")!;
   const field = (name: string) =>
@@ -101,7 +102,7 @@ export function bindLiveHelp(
   const effectiveText = panel.querySelector(".effective-help")!;
   const summary = panel.querySelector("summary")!;
   let pending = false;
-  let open = boardMode(attempt()) === "Studio";
+  let open = referenceView?.open ?? boardMode(attempt()) === "Studio";
   const effective = () =>
     effectiveLiveHelp(owner(), boardMode(attempt()), boardChoices(attempt()));
 
@@ -150,6 +151,7 @@ export function bindLiveHelp(
 
   toggle.addEventListener("click", () => {
     open = !open;
+    referenceView?.change(open);
     refresh();
   });
   hintButton.addEventListener("click", () => {
