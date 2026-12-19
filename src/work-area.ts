@@ -46,11 +46,18 @@ export function workArea(
   function showCursor() {
     const [col, row] = cursor.map((value) => Math.round(value / units));
     marker.style.left = `${(100 * (col - view.x) * view.scale) / boardWidth}%`;
-    marker.style.top = `${(100 * (row - view.y) * view.scale) / boardHeight}%`;
+    marker.style.top = `${(100 * (row - view.y) * view.scale) / canvas.height}%`;
   }
 
   function paint(selected: number | undefined) {
     if (!image.complete || !image.naturalWidth) return;
+    const box = canvas.getBoundingClientRect();
+    const viewportHeight =
+      box.width &&
+      getComputedStyle(canvas).getPropertyValue("--tall-work-surface")
+        ? Math.round((boardWidth * box.height) / box.width)
+        : boardHeight;
+    if (canvas.height !== viewportHeight) canvas.height = viewportHeight;
     let left = 0,
       top = 0,
       right = boardWidth,
@@ -89,7 +96,7 @@ export function workArea(
       );
     const fit = Math.min(
       boardWidth / (right - left),
-      boardHeight / (bottom - top),
+      viewportHeight / (bottom - top),
     );
     const shared = camera?.();
     if (shared) {
@@ -109,11 +116,11 @@ export function workArea(
     } else if (!carried)
       view = {
         x: (left + right - boardWidth / fit) / 2,
-        y: (top + bottom - boardHeight / fit) / 2,
+        y: (top + bottom - viewportHeight / fit) / 2,
         scale: fit,
       };
     const { scale } = view;
-    ctx.clearRect(0, 0, boardWidth, boardHeight);
+    ctx.clearRect(0, 0, boardWidth, viewportHeight);
     ctx.save();
     ctx.scale(scale, scale);
     ctx.translate(-view.x, -view.y);
@@ -166,7 +173,7 @@ export function workArea(
       const { x, y, height } = area.bounds;
       const labelHeight = 18 / labelScale;
       const right = view.x + boardWidth / scale;
-      const bottom = view.y + boardHeight / scale;
+      const bottom = view.y + viewportHeight / scale;
       const left = Math.max(x, view.x);
       ctx.font = `bold ${12 / labelScale}px system-ui`;
       const width = Math.min(
@@ -231,7 +238,8 @@ export function workArea(
           units,
       ),
       Math.round(
-        (view.y + ((at.y - box.top) * boardHeight) / box.height / view.scale) *
+        (view.y +
+          ((at.y - box.top) * canvas.height) / box.height / view.scale) *
           units,
       ),
     ];
@@ -359,7 +367,7 @@ export function workArea(
         Math.max(
           view.y * units,
           Math.min(
-            (view.y + boardHeight / view.scale) * units,
+            (view.y + canvas.height / view.scale) * units,
             cursor[1] + dy * distance,
           ),
         ),
