@@ -400,6 +400,11 @@ dialog .secondary {
   padding: clamp(16px, 4vw, 40px);
 }
 
+.player-dialog:has(.player-list) {
+  /* The browser's default dialog cap subtracts text-sized side margins. */
+  max-width: 100%;
+}
+
 .player-dialog:has(.player-form) {
   width: min(calc(100% - 32px), 650px);
 }
@@ -414,7 +419,7 @@ dialog .secondary {
 
 .player-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
   gap: 12px;
 }
 
@@ -589,7 +594,7 @@ dialog .secondary {
 
 @media (max-width: 470px) {
   .player-list {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 88px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
   }
 
   .player-card {
