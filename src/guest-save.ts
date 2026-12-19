@@ -1,6 +1,7 @@
 import {
   readAttemptHistory,
   recordAttemptMove,
+  sameAttemptRules,
   stepAttemptHistory,
   type AttemptHistory,
 } from "./attempt-history";
@@ -565,20 +566,22 @@ function updateTable(
       )
         throw new Error("This puzzle is already finished.");
       if (
+        !recover &&
         candidate &&
         active?.id === candidate.id &&
         !completionFor(active, null)
       ) {
-        const result = recover
-          ? recordAttemptMove(candidate, active)
-          : recordAttemptMove(
-              active,
-              candidate,
-              active === record?.current ? active.history : undefined,
-            );
-        if (result.kind === "invalid") throw new Error("Invalid puzzle move.");
         if (
-          !recover &&
+          !sameAttemptRules(active, candidate) ||
+          (active.layout && !candidate.layout)
+        )
+          throw new Error("The puzzle’s fixed rules cannot change.");
+        const result = recordAttemptMove(
+          active,
+          candidate,
+          active === record?.current ? active.history : undefined,
+        );
+        if (
           (result.kind === "recorded" || result.kind === "unchanged") &&
           result.history
         )

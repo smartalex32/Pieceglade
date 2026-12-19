@@ -836,6 +836,14 @@ async function saveCurrentBoard() {
   return !hasUnsavedChanges || (await persist(currentAttempt));
 }
 
+async function saveBeforeNextMove() {
+  if (await saveCurrentBoard()) return true;
+  showPictureError(
+    notice || "Save the previous move before making another move.",
+  );
+  return false;
+}
+
 async function openPicture(
   art: Artwork,
   fromKeyboard: boolean,
@@ -1335,6 +1343,12 @@ function renderTable(justPlaced = false) {
       app,
       async (change, fromKeyboard) => {
         if (saving || currentAttempt?.id !== current.id) return false;
+        if (
+          hasUnsavedChanges &&
+          revision !== undefined &&
+          !(await saveBeforeNextMove())
+        )
+          return false;
         hasUnsavedChanges = !(await persist(change));
         currentAttempt = change;
         placed = new Set(change.placed);
@@ -1435,6 +1449,14 @@ function renderTable(justPlaced = false) {
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
   if (saving || !currentAttempt) return;
+  if (
+    hasUnsavedChanges &&
+    revision !== undefined &&
+    !(await saveBeforeNextMove())
+  ) {
+    refreshLegacyHistory?.();
+    return;
+  }
   const next = place(placed, piece, slot);
   if (next === placed) return;
   const attempt = { ...currentAttempt, placed: [...next] };

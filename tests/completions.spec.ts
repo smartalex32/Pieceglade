@@ -520,3 +520,33 @@ test("an aborted undo leaves both the board and its cursor at the saved state", 
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   expect((await read(page, "table")).current?.history?.cursor).toBe(0);
 });
+
+test("retry saves each placement as a separate undo step", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await expect(
+    page.getByRole("button", { name: "Top left piece" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key);
+      if (key === "table") {
+        IDBObjectStore.prototype.put = put;
+        request.addEventListener("success", () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  await place(page, 0);
+  expect((await read(page, "table")).current?.placed).toEqual([]);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeDisabled();
+
+  await place(page, 1);
+  expect((await read(page, "table")).current?.history?.cursor).toBe(2);
+  await undo.click();
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  await undo.click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+});

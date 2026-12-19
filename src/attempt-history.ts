@@ -56,6 +56,13 @@ function rules(attempt: TableAttempt) {
   ];
 }
 
+export function sameAttemptRules(
+  stored: TableAttempt,
+  candidate: TableAttempt,
+) {
+  return JSON.stringify(rules(stored)) === JSON.stringify(rules(candidate));
+}
+
 function board(attempt: TableAttempt, grid: GridPreset): HistoryBoard {
   if (attempt.layout)
     return { groups: attempt.layout.groups, turns: attempt.layout.shelfTurns };
@@ -317,7 +324,7 @@ export function recordAttemptMove(
   const grid = findGrid(stored.grid);
   if (
     !grid ||
-    JSON.stringify(rules(stored)) !== JSON.stringify(rules(candidate)) ||
+    !sameAttemptRules(stored, candidate) ||
     stored.placed.length >= grid.count ||
     (!!stored.layout && !candidate.layout) ||
     !validBoard(stored, grid) ||
