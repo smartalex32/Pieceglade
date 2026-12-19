@@ -17,9 +17,12 @@ function option(category: WorkshopCategory, index: number) {
 export const workshopTools = `<div class="workshop-tools" aria-label="Workshop selection and filters" role="group">
   <div class="workshop-selection-bar">
     <span class="workshop-selected" role="status">0 selected</span>
+    <button type="button" data-workshop-more aria-expanded="false" aria-controls="workshop-selection-actions workshop-replace">Selection tools</button>
+    <div id="workshop-selection-actions" class="workshop-selection-actions">
     <button type="button" data-workshop-add aria-pressed="false">Add or remove</button>
     <button type="button" data-workshop-loop aria-pressed="false">Loop select</button>
     <button type="button" data-workshop-clear>Clear selection</button>
+    </div>
   </div>
   <div class="workshop-filter-bar">
     <button type="button" data-workshop-filters aria-haspopup="dialog" aria-controls="workshop-filters">Filters</button>
@@ -27,16 +30,16 @@ export const workshopTools = `<div class="workshop-tools" aria-label="Workshop s
     <button type="button" data-workshop-reset hidden>Clear filters</button>
     <span class="workshop-match" role="status">0 match</span>
     <button type="button" data-workshop-matches="add">Add all matching</button>
-    <button type="button" data-workshop-matches="replace">Select only these</button>
+    <button type="button" id="workshop-replace" data-workshop-matches="replace">Select only these</button>
   </div>
   <dialog id="workshop-filters" aria-labelledby="workshop-filter-title">
     <header>
       <h2 id="workshop-filter-title">Filters</h2>
       <span class="workshop-match" role="status">0 match</span>
-      <button type="button" data-workshop-height aria-pressed="false">Expand filters</button>
+      <button type="button" data-workshop-height aria-expanded="false" aria-controls="workshop-options">Tall</button>
       <form method="dialog"><button type="submit" autofocus>Done</button></form>
     </header>
-    <div class="workshop-options">
+    <div id="workshop-options" class="workshop-options">
       ${workshopCategories
         .map(
           (category) => `<fieldset><legend>${category}</legend>
@@ -66,12 +69,13 @@ export function bindWorkshopTools(
   const add = button("add");
   const loop = button("loop");
   const height = button("height");
+  const more = button("more");
   const options = [
     ...dialog.querySelectorAll<HTMLButtonElement>("[data-category]"),
   ];
   const pressed = (control: HTMLButtonElement) =>
     control.getAttribute("aria-pressed") === "true";
-  for (const toggle of [add, loop, height])
+  for (const toggle of [add, loop])
     toggle.addEventListener("click", () =>
       toggle.setAttribute("aria-pressed", String(!pressed(toggle))),
     );
@@ -79,8 +83,14 @@ export function bindWorkshopTools(
     if (available()) dialog.showModal();
   });
   height.addEventListener("click", () => {
-    dialog.classList.toggle("workshop-tall", pressed(height));
-    height.textContent = pressed(height) ? "Shorten filters" : "Expand filters";
+    height.setAttribute(
+      "aria-expanded",
+      String(dialog.classList.toggle("workshop-tall")),
+    );
+  });
+  more.addEventListener("click", () => {
+    const expanded = more.getAttribute("aria-expanded") === "true";
+    more.setAttribute("aria-expanded", String(!expanded));
   });
   clear.addEventListener("click", () => {
     if (!available()) return;
@@ -130,6 +140,9 @@ export function bindWorkshopTools(
     }
     clear.setAttribute("aria-disabled", String(!state.selected.size));
     matchButtons[0].disabled = !state.matches().size;
+    matchButtons[0].textContent = state.matches().size
+      ? `Add ${state.matches().size} to selection`
+      : "Add matches";
     if (!filters) return;
     const focused = document.activeElement;
     const focusedIndex = [...chips.children].findIndex(

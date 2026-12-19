@@ -1,4 +1,10 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Page,
+  type Locator,
+  type TestInfo,
+} from "@playwright/test";
 import {
   emptyLayout,
   layoutPayload,
@@ -49,7 +55,7 @@ async function table(page: Page, snapshot?: object) {
   }, snapshot);
 }
 
-async function start(page: Page) {
+async function start(page: Page, detail = false) {
   await page.goto("/");
   await button(page, "Browse all 12 collections").click();
   await button(page, "Play Dino Valley").click();
@@ -81,16 +87,46 @@ async function start(page: Page) {
         rotation: 0,
         status: "unplaced",
       },
-      {
-        members: [749],
-        position: [1180 * units, 882 * units],
-        rotation: 0,
-        status: "placed",
-      },
+      ...(detail
+        ? ([
+            {
+              members: [60, 61],
+              position: [660 * units, 460 * units],
+              rotation: 0,
+              status: "unplaced",
+            },
+            {
+              members: [90],
+              position: [475 * units, 460 * units],
+              rotation: 0,
+              status: "unplaced",
+            },
+            {
+              members: [374],
+              position: [580 * units, 450 * units],
+              rotation: 0,
+              status: "locked",
+            },
+          ] as const)
+        : ([
+            {
+              members: [749],
+              position: [1180 * units, 882 * units],
+              rotation: 0,
+              status: "placed",
+            },
+          ] as const)),
     ],
   };
   const order = Array.from({ length: grid.count }, (_, piece) => piece);
-  const placed = [749];
+  const placed = detail ? [374] : [749];
+  const studio = detail
+    ? {
+        boardZoom: 250,
+        workOpen: true,
+        navigator: { mode: "Workspace", open: false, x: 0, y: 0 },
+      }
+    : undefined;
   const payload: unknown[] = [
     current.id,
     current.artwork,
@@ -112,6 +148,7 @@ async function start(page: Page) {
     order,
     layout,
     placed,
+    ...(studio ? { studio } : {}),
     checksum: hashText(JSON.stringify(payload)).toString(16),
   });
   await page.reload();
@@ -119,7 +156,9 @@ async function start(page: Page) {
   await expect(matches(page)).toHaveText("749 match");
   const collapse = button(page, "Collapse navigator");
   if (await collapse.isVisible()) await collapse.click();
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(
+    page.getByText(`${detail ? 4 : 2} connected off the board`),
+  ).toBeVisible();
   return createCut(grid, {
     engineVersion: seededEngineVersion,
     artworkVersion: current.artworkVersion,
@@ -128,10 +167,16 @@ async function start(page: Page) {
   });
 }
 
-async function capture(page: Page, info: TestInfo, name: string) {
+async function capture(
+  page: Page,
+  info: TestInfo,
+  name: string,
+  region?: Locator,
+) {
   if (info.project.name === "compact-touch") return;
   const path = info.outputPath(`${name}.png`);
-  await page.screenshot({ path, scale: "css" });
+  if (region) await region.screenshot({ path, scale: "device" });
+  else await page.screenshot({ path, scale: "css" });
   await info.attach(name, { path, contentType: "image/png" });
 }
 
@@ -152,6 +197,8 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
       await target.tap();
     } else await target.click();
   };
+  const more = button(page, "Selection tools");
+  if (await more.isVisible()) await more.click();
   await activateTray(0);
   await expect(selected(page)).toHaveText("1 selected");
   const preset = hasTouch ? button(page, "Add or remove") : tray(page).nth(1);
@@ -180,13 +227,12 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await choice("In a group").click();
   await choice("Corner").click();
   await expect(filters.getByRole("status")).toHaveText("1 match");
-  if (await choice("Expand filters").isVisible())
-    await choice("Expand filters").tap();
+  if (await choice("Tall").isVisible()) await choice("Tall").tap();
   await capture(page, info, "workshop-filter-options");
   await choice("Done").click();
   await expect(matches(page)).toHaveText("1 match");
   await expect(selected(page)).toHaveText("1 selected");
-  await button(page, "Add all matching").click();
+  await button(page, "Add 1 to selection").click();
   await expect(selected(page)).toHaveText("3 selected");
   await button(page, "Select only these").click();
   await expect(selected(page)).toHaveText("2 selected");
@@ -238,7 +284,7 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await choice("Middle").click();
   await expect(filters.getByRole("status")).toHaveText("0 match");
   await choice("Done").click();
-  await expect(button(page, "Add all matching")).toBeDisabled();
+  await expect(button(page, "Add matches")).toBeDisabled();
   await button(page, "Clear filters").click();
 
   await button(page, "Filters").click();
@@ -260,6 +306,7 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
+  await capture(page, info, "workshop-toolbar-200-percent");
   await button(page, "Filters · 2").click();
   await expect(filters).toBeVisible();
   expect(
@@ -268,6 +315,8 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
     ),
   ).toBe(true);
   await capture(page, info, "workshop-filters-200-percent");
+  await choice("Loose").scrollIntoViewIfNeeded();
+  await capture(page, info, "workshop-status-200-percent");
   await choice("Done").click();
   expect(
     await page.evaluate(
@@ -341,9 +390,34 @@ test("Workshop loops select a whole group and clear on empty felt", async ({
     await page.mouse.up();
   }
   await expect(selected(page)).toHaveText("2 selected");
+  await capture(page, info, "workshop-loop-result");
   const position = { x: box.width / 3, y: box.height / 3 };
   if (hasTouch) await canvas.tap({ position });
   else await canvas.click({ position });
   await expect(selected(page)).toHaveText("0 selected");
   await expect(page.getByText("2 connected off the board")).toBeVisible();
+});
+
+test("Workshop evidence distinguishes single pieces, joins, selection and locks", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name === "compact-touch",
+    "Captures cover the four review viewports",
+  );
+  await start(page, true);
+  await capture(page, info, "workshop-zoomed-joined-and-loose", work(page));
+  await capture(
+    page,
+    info,
+    "workshop-zoomed-locked",
+    button(page, "Puzzle board"),
+  );
+  const staged = page.getByLabel("Piece in work area");
+  await staged.selectOption("0");
+  await expect(selected(page)).toHaveText("2 selected");
+  await capture(page, info, "workshop-zoomed-selected-group", work(page));
+  await staged.selectOption("90");
+  await expect(selected(page)).toHaveText("1 selected");
+  await capture(page, info, "workshop-zoomed-selected-piece", work(page));
 });
