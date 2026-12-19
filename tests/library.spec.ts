@@ -366,11 +366,12 @@ test("the library reconciles connectivity once a prompt closes", async ({
     page.getByRole("button", { name: "Play Cosmic Cliffs" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "← All collections" }).click();
+  const spaceTile = page
+    .locator(".collection-picker .collection-tile")
+    .filter({ hasText: "Space" });
+  await spaceTile.getByText("Image credits", { exact: false }).first().click();
   await expect(
-    page
-      .locator(".collection-picker .collection-tile")
-      .filter({ hasText: "Space" })
-      .getByRole("link", { name: "NASA, ESA, CSA, and STScI" }),
+    spaceTile.getByRole("link", { name: "NASA, ESA, CSA, and STScI" }),
   ).toHaveAttribute("href", "https://esawebb.org/images/weic2205a/");
 });
 
@@ -513,13 +514,15 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     ["Adventure", "Explore"],
     ["Classic", "Library"],
   ]) {
-    const capture = async (state: string) => {
+    const capture = async (state: string, fullPage = false) => {
       if (
+        process.env.CI ||
         process.env.PIECEGLADE_LIBRARY_CAPTURES ||
         info.project.name === "tablet"
       )
         await page.screenshot({
           path: info.outputPath(`${appearance.toLowerCase()}-${state}.png`),
+          fullPage,
           scale: "css",
         });
     };
@@ -558,6 +561,18 @@ test("collection grid and Library states fit each appearance at normal and 200% 
       page.locator(".collection-picker .library-image:not(.image-ready)"),
     ).toHaveCount(0);
     await capture("grid");
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    await capture("grid-200", true);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
+    await favourites.press("Tab");
+    await capture("tile-focus");
     await favourites.click();
     await expect(
       page.getByRole("heading", { name: "No favourites yet" }),
@@ -571,8 +586,24 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await expect(page.locator(".library-image:not(.image-ready)")).toHaveCount(
       0,
     );
-    await capture("collection");
-    await page.getByRole("button", { name: "All favourites" }).click();
+    await capture("collection", true);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    await capture("collection-200", true);
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "";
+    });
+    await page.getByRole("button", { name: "← All collections" }).click();
+    await expect(favourites).toContainText("1 saved");
+    await capture("grid-favourite");
+    await collection(page, /^Dinosaurs/).click();
+    await page
+      .getByRole("button", { name: "Favourites (all collections)" })
+      .click();
     await expect(heart).toHaveAttribute("aria-pressed", "true");
     await capture("favourites");
     await heart.click();
@@ -588,7 +619,22 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     );
     await capture("results");
     await toggle.click();
-    await capture("filters");
+    await page.getByLabel("Category", { exact: true }).selectOption("space");
+    await expect(
+      page.getByRole("button", { name: "Remove filter: Space" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Clear all", exact: true }),
+    ).toBeVisible();
+    await capture("filters", true);
+    await search.fill("No such picture");
+    await expect(
+      page.getByRole("heading", {
+        name: "No pictures match “No such picture”",
+      }),
+    ).toBeVisible();
+    await capture("no-results", true);
+    await search.fill("Cosmic Cliffs");
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
@@ -600,7 +646,10 @@ test("collection grid and Library states fit each appearance at normal and 200% 
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
-    await capture("filters-200");
+    await capture("filters-200", true);
+    await expect(
+      page.getByRole("button", { name: "Clear search", exact: true }),
+    ).toBeVisible();
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "";
     });
@@ -611,7 +660,24 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await expect(
       page.getByRole("button", { name: "Play Cosmic Cliffs" }),
     ).toContainText("Needs a connection");
-    await capture("offline");
+    await capture("offline", true);
+    await toggle.press("Escape");
+    await nav.click();
+    await expect(collection(page, /^Space/)).toContainText(
+      "Needs a connection",
+    );
+    await capture("offline-grid", true);
+    await collection(page, /^Space/).click();
+    await expect(
+      page.getByRole("heading", { name: "No pictures available here offline" }),
+    ).toBeVisible();
+    await capture("offline-collection", true);
+    await page.getByRole("button", { name: "Offline collections" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Offline collections" }),
+    ).toBeFocused();
+    await capture("offline-panel", true);
+    await page.getByRole("button", { name: "Back to pictures" }).click();
     await context.setOffline(false);
     await page.getByRole("button", { name: "Home", exact: true }).click();
     await page
@@ -659,11 +725,13 @@ test.describe("collection loading", () => {
           page.getByText("Still loading pictures from this device."),
         ).toBeVisible();
         if (
+          process.env.CI ||
           process.env.PIECEGLADE_LIBRARY_CAPTURES ||
           info.project.name === "tablet"
         )
           await page.screenshot({
             path: info.outputPath(`${appearance.toLowerCase()}-loading.png`),
+            fullPage: true,
             scale: "css",
           });
       } finally {

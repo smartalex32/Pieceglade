@@ -857,7 +857,8 @@ function renderLibraryResults() {
   const liveCount = app.querySelector<HTMLElement>(".library-count")!;
   const count = results.querySelector(".results-count")?.textContent ?? "";
   if (liveCount.textContent !== count) liveCount.textContent = count;
-  const feedback = app.querySelector<HTMLElement>(".picture-feedback")!;
+  const feedback = app.querySelector<HTMLElement>(".library-loading")!;
+  feedback.textContent = "";
   watchThumbnails(html, feedback, filtering || libraryView === "favourites");
 }
 
@@ -866,6 +867,8 @@ function bindLibrary() {
   const search = section.querySelector<HTMLInputElement>(
     'input[type="search"]',
   )!;
+  const clearQuery =
+    section.querySelector<HTMLButtonElement>("[data-clear-query]")!;
   const disclosure = section.querySelector<HTMLButtonElement>(
     "[data-toggle-filters]",
   )!;
@@ -885,6 +888,7 @@ function bindLibrary() {
 
   function syncControls() {
     active.replaceChildren();
+    clearQuery.hidden = !filters.query;
     for (const control of controls) {
       const key = control.dataset.libraryFilter as keyof LibraryFilters;
       const value = filters[key];
@@ -998,7 +1002,10 @@ function bindLibrary() {
     if (!(event.target instanceof Element) || saving) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
-    if (button === disclosure) {
+    if (button === clearQuery) {
+      search.focus({ preventScroll: true });
+      applyFilters({ ...filters, query: "" });
+    } else if (button === disclosure) {
       toggleFilters(!filtersOpen);
     } else if (button.hasAttribute("data-manage-offline")) {
       showOfflineCollections();

@@ -22,11 +22,17 @@ export function progressText(attempt: TableAttempt) {
 export function collectionButton(collection: Collection, summary?: string) {
   const cover = collection.pictures[0];
   const showCover = navigator.onLine || isDownloaded(cover);
-  return `<div class="collection-tile"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}" >
+  return `<div class="collection-tile" data-tint="${collection.tint}"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}">
     ${showCover ? (summary ? `<span class="collection-cover">${pictureImage(cover, "library-image", true, "")}</span>` : pictureImage(cover, "collection-cover", true, "")) : '<span class="collection-cover" aria-hidden="true"></span>'}
     <span><strong>${collection.title}</strong><small>${summary ?? `${collection.pictures.length} pictures`}</small></span>
   </button>
-  ${showCover ? pictureCredit(cover) : ""}</div>`;
+  ${showCover ? (summary ? libraryCredit(cover) : pictureCredit(cover)) : ""}</div>`;
+}
+
+function libraryCredit(art: Artwork) {
+  return art.credit
+    ? `<details class="library-credit"><summary>Image credits<span class="visually-hidden"> for ${art.title}</span></summary>${pictureCredit(art)}</details>`
+    : "";
 }
 
 export function availablePictures(collection: Collection) {
@@ -64,7 +70,10 @@ export function library(title: string, player: string, filtersOpen: boolean) {
   return `<div class="library" data-online="${navigator.onLine}">
     <header class="library-controls">
       <h1 id="library-title" tabindex="-1">${title}</h1>
-      <input aria-label="Search pictures" type="search" autocomplete="off" spellcheck="false" aria-describedby="local-search-note" data-library-filter="query" placeholder="Search pictures">
+      <div class="library-search">
+        <input aria-label="Search pictures" type="search" autocomplete="off" spellcheck="false" aria-describedby="local-search-note" data-library-filter="query" placeholder="Search pictures">
+        <button type="button" data-clear-query aria-label="Clear search" hidden>×</button>
+      </div>
       <small class="visually-hidden" id="local-search-note">Search stays on this device.</small>
       <button type="button" class="secondary" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="library-filters">Filters</button>
       <button type="button" class="secondary" data-manage-offline>Offline collections</button>
@@ -83,6 +92,7 @@ export function library(title: string, player: string, filtersOpen: boolean) {
       <p class="picture-feedback" role="status"></p>
       <p class="library-count visually-hidden" role="status"></p>
       <div class="library-results"></div>
+      <p class="library-loading" role="status"></p>
     </section>
   </div>`;
 }
@@ -232,12 +242,12 @@ export function libraryResults(
   const saved = collection.pictures.filter(({ id }) => started.has(id)).length;
   return `<div class="library-view-actions">
       <button type="button" class="secondary library-back" data-library-back>← All collections</button>
-      <button type="button" class="secondary" data-collection="favourites">All favourites</button>
-    </div>
       <header class="collection-heading" data-tint="${collection.tint}">
         <h2 id="collection-title" tabindex="-1">${collection.title}</h2>
         <p>${collection.description}${saved ? ` · ${saved} with saved attempts` : ""}</p>
       </header>
+      <button type="button" class="secondary" data-collection="favourites">Favourites (all collections)</button>
+    </div>
       <div class="collection-statuses" role="group" aria-label="Collection status">
         ${collectionStatuses.map(([value, label]) => `<button type="button" class="secondary" data-collection-status="${value}" aria-pressed="${value === collectionStatus}">${label}</button>`).join("")}
       </div>
@@ -318,7 +328,7 @@ function card(
     </button>
     ${favouriteButton(art.title, art.id, favourite)}
     ${world ? `<p class="search-detail"><strong>${world.title}</strong>${description ? ` · ${description}` : ""}${artist ? ` · ${artist}` : ""}${place ? ` · ${place}` : ""}</p>` : ""}
-    ${pictureCredit(art)}
+    ${available ? libraryCredit(art) : ""}
   </div>`;
 }
 

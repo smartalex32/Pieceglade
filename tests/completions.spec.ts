@@ -791,6 +791,10 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
 
   await finish(page).getByRole("button", { name: "Another picture" }).click();
   await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
+  await page
     .getByRole("button", { name: "See finished puzzle: Dino Valley" })
     .click();
   await page.getByRole("button", { name: "Change size" }).click();
