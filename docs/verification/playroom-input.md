@@ -6,9 +6,9 @@ Playwright drives the seeded table through Puzzle Setup. Its mouse and touch tes
 
 A carry uses the existing cut outline for placement. A missed carry returns to its original shelf position. The current fixed table has no pan or zoom to hand off to on an early second contact.
 
-## Evidence still required
+## Physical validation tracked in #69
 
-No physical hardware comparison or participant sessions were run for this change. Keep [#17](https://github.com/smartalex32/Pieceglade/issues/17) open and any implementation PR in draft while this evidence is pending.
+The software changes in [#17](https://github.com/smartalex32/Pieceglade/issues/17) use browser tests for verification. Physical hardware comparisons and participant sessions are tracked in [#69](https://github.com/smartalex32/Pieceglade/issues/69) and feed final device verification in [#48](https://github.com/smartalex32/Pieceglade/issues/48).
 
 - **Lift, movement and palms.** On physical iPads, recruit children aged 4–7 and adults. Counterbalance 6 px and 8 px pickup variants with the same 24 px lift and 120 ms hold. Record device, OS, browser/PWA mode, orientation, build, variant, misplacements, accidental pickups and whether participants can see and aim the lifted piece. Include free play with a resting hand and starts near each edge. Measure accidental palm grabs per ten minutes against the target of fewer than one.
 - **Tap completion.** With young and motor-impaired players, time both input methods on comparable 12- and 48-piece cuts. Alternate the input order, record completion and assistance per participant, and report each tap-to-drag time ratio against the under-2× target.
