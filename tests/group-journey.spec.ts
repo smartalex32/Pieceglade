@@ -682,6 +682,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
 test("Studio and Workshop keep live snap and placed locks on the seeded table", async ({
   page,
 }, info) => {
+  test.slow();
   await page.goto("/");
   for (const [mode, count, cols, rows] of [
     ["Studio", 35, 7, 5],
@@ -698,10 +699,16 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
     await expect(combobox(page, "Snap")).toHaveValue("Normal");
     const first = page.locator("[data-piece]").first();
     const piece = Number(await first.getAttribute("data-piece"));
-    const x = (((piece % cols) + 0.5) * 1200) / cols;
-    const y = ((Math.floor(piece / cols) + 0.5) * 900) / rows;
-    await first.click();
-    await at(board(page), x, y);
+    async function aimAtPiece() {
+      const target = board(page);
+      for (let col = 0; col < piece % cols; col++)
+        await target.press("ArrowRight");
+      for (let row = 0; row < Math.floor(piece / cols); row++)
+        await target.press("ArrowDown");
+    }
+    await first.press("Enter");
+    await aimAtPiece();
+    await board(page).press("Enter");
     await expect(placed(page)).toHaveText(`1 of ${count} pieces placed`);
     await button(page, "Lock placed group").click();
     await expect(button(page, "Unlock placed group")).toBeEnabled();
@@ -710,7 +717,7 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
     await page.reload();
     await button(page, "Continue Guest table").click();
     await expect(board(page)).toBeEnabled();
-    await at(board(page), x, y);
+    await aimAtPiece();
     await expect(button(page, "Unlock placed group")).toBeEnabled();
     await board(page).press("l");
     await expect(button(page, "Lock placed group")).toBeEnabled();

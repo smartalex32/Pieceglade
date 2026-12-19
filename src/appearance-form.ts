@@ -93,6 +93,7 @@ export function preferencesFields(
       <div class="appearance-toggles">
         <label><input type="checkbox" name="nubbin" /> Show Nubbin</label>
         <label><input type="checkbox" name="rewards" /> <span class="reward-label">Show rewards</span></label>
+        <label><input type="checkbox" name="celebrations" /> Show celebrations</label>
       </div>
     </div>`;
 }
@@ -112,6 +113,9 @@ export function bindPreferences(
   const age = form.elements.namedItem("age") as RadioNodeList | null;
   const nubbin = form.querySelector<HTMLInputElement>('[name="nubbin"]')!;
   const rewards = form.querySelector<HTMLInputElement>('[name="rewards"]')!;
+  const celebrations = form.querySelector<HTMLInputElement>(
+    '[name="celebrations"]',
+  )!;
   const rewardLabel = form.querySelector(".reward-label")!;
   const suggestion = form.querySelector<HTMLElement>(".age-suggestions");
   const helpFields = form.querySelector<HTMLFieldSetElement>(".help-defaults");
@@ -125,6 +129,7 @@ export function bindPreferences(
     appearance.value = look.appearance;
     nubbin.checked = style.nubbin;
     rewards.checked = style.rewards;
+    celebrations.checked = style.celebrations;
     rewardLabel.textContent =
       look.appearance === "playful"
         ? "Show stickers"
@@ -210,6 +215,7 @@ export function bindPreferences(
     }
     if (input === nubbin) look.nubbin = nubbin.checked;
     if (input === rewards) look.rewards = rewards.checked;
+    if (input === celebrations) look.celebrations = celebrations.checked;
   });
   showLook();
   showHelp();
