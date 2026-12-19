@@ -1,4 +1,8 @@
-import { bindCellPlacement, cellPlacementMarkup } from "./cell-placement";
+import {
+  bindCellPlacement,
+  cellPlacementMarkup,
+  scanLauncher,
+} from "./cell-placement";
 import { areaBands, type SortingArea } from "./sorting-areas";
 import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
 import {
@@ -220,7 +224,7 @@ export function seededTable(
       <p id="work-position" class="visually-hidden" role="status"></p>
       </section>
       </div>
-      <section class="seeded-shelf" aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
+      <section class="seeded-shelf" aria-label="Loose pieces">${scanLauncher}${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
@@ -914,7 +918,11 @@ export function seededTable(
         const cell = position(target).toLowerCase();
         if (next) {
           await apply(next, true, { shelf: true, clear: true, cell });
-          if (board.isConnected && !boardPlaced.has(piece))
+          if (cellPlacement.scanDialog.open && boardPlaced.has(piece))
+            announce(
+              `Placed at ${cell}. ${boardPlaced.size} of ${grid.count} pieces placed.`,
+            );
+          else if (board.isConnected && !boardPlaced.has(piece))
             announce(
               "Couldn’t place the piece. Try again after the current move saves.",
             );
@@ -947,6 +955,31 @@ export function seededTable(
           });
           cellPlacement.announcePiece();
         }
+      },
+      {
+        launcher: table.querySelector<HTMLButtonElement>(".scan-launcher")!,
+        toolbar: () =>
+          table
+            .querySelector<HTMLButtonElement>(".table-header .home")!
+            .focus(),
+        select: (piece) => {
+          if (!ready || pending || gesture.active()) return false;
+          if (sorting) {
+            if (movingSelection) setMovingSelection(false);
+            workshopMember = piece;
+            sorting.choose([piece], true);
+            syncWorkshop();
+          } else select(piece);
+          return true;
+        },
+        toArea: sorting
+          ? (piece) => {
+              if (!ready || pending || gesture.active()) return;
+              cellPlacement.closeScan();
+              if (!sorting.selected.has(piece)) select(piece, false);
+              openAreaDialog();
+            }
+          : undefined,
       },
     );
 
@@ -2178,7 +2211,12 @@ export function seededTable(
     lock?.addEventListener("click", toggleLock);
     table.addEventListener("keydown", (input) => {
       const event = input as KeyboardEvent;
-      if (workshopUI?.dialog.open || areaDialog?.open) return;
+      if (
+        workshopUI?.dialog.open ||
+        areaDialog?.open ||
+        cellPlacement.scanDialog.open
+      )
+        return;
       const key = event.key.toLowerCase();
       if (workshop && key === "escape") {
         if (gesture.active()) gesture.cancel();

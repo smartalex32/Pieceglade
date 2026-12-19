@@ -31,6 +31,7 @@
   :is(
     .home,
     .mix-up,
+    .scan-launcher,
     .table-control,
     .preferences-button,
     .history-controls button,
@@ -415,7 +416,7 @@
   align-content: center;
 }
 
-.cell-placement form {
+:is(.cell-placement, .scan-dialog) form {
   display: flex;
   flex-wrap: wrap;
   gap: var(--table-control-gap);
@@ -423,39 +424,86 @@
   padding-block: 0.75em;
 }
 
-.cell-placement label {
+:is(.cell-placement, .scan-dialog) label {
   display: grid;
   gap: 4px;
   min-inline-size: 0;
   max-inline-size: 100%;
 }
 
-.cell-placement :is(button, select) {
+:is(.cell-placement, .scan-dialog) :is(button, select) {
   min-block-size: var(--table-target);
   min-inline-size: var(--table-target);
   max-inline-size: 100%;
   font: inherit;
 }
 
-.cell-placement select {
+:is(.cell-placement, .scan-dialog) select {
   color: var(--table-line);
   background-color: white;
 }
 
-.cell-placement [aria-disabled="true"] {
+:is(.cell-placement, .scan-dialog) [aria-disabled="true"] {
   cursor: default;
   opacity: 0.66;
 }
 
-.cell-placement p {
+:is(.cell-placement, .scan-dialog) p {
   flex-basis: 100%;
   margin: 0;
 }
 
-.cell-placement p:empty {
+:is(.cell-placement, .scan-dialog) p:empty {
   position: absolute;
 }
 
-.cell-placement label[hidden] {
+:is(.cell-placement, .scan-dialog) label[hidden] {
+  display: none;
+}
+
+.scan-launcher {
+  margin-block-end: var(--table-control-gap);
+}
+
+.scan-dialog {
+  box-sizing: border-box;
+  width: min(calc(100% - 24px), 38rem);
+  max-height: calc(100% - 24px);
+  padding: clamp(16px, 4vw, 28px);
+  border: 2px solid var(--table-line);
+  border-radius: 16px;
+  background: var(--paper, #fffaf1);
+  color: var(--table-line);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.scan-dialog::backdrop {
+  background: #211b27a6;
+}
+
+.scan-dialog :is(h2, h3) {
+  margin-block: 0 0.6em;
+}
+
+.scan-options,
+.scan-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--table-control-gap);
+}
+
+.scan-options:empty {
+  display: none;
+}
+
+.scan-footer {
+  margin-block-start: var(--table-control-gap);
+}
+
+.scan-dialog[data-stage="picker"] form,
+.scan-dialog form :is(label:has([name="piece"], [name="member"]), .cell-turn),
+.scan-dialog:not([data-stage="actions"]) #cell-piece-details,
+.scan-dialog[data-stage="actions"] .cell-picture-description {
   display: none;
 }
