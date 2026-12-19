@@ -112,11 +112,7 @@ export function validAttemptLayout(
   const onBoard = new Set(placed);
   const staged = new Set<number>();
   for (const group of groups) {
-    if (
-      group.status === "tray" &&
-      (group.position[1] !== 0 || mode !== "Workshop")
-    )
-      return false;
+    if (group.status === "tray" && group.position[1] !== 0) return false;
     if (group.status === "unplaced" && !validWorkspaceGroup(group))
       return false;
     if (

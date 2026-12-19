@@ -66,11 +66,12 @@ export function bindTableActivity(
       if (gap > 15 * 60_000) tracker.end(lastTick);
     }
     lastTick = at;
-    const unavailable =
-      hidden ||
-      !document.hasFocus() ||
-      takingBreak ||
-      Boolean(document.querySelector("dialog[open]"));
+    const more = app.querySelector("#table-more:not([hidden])");
+    const menuOverTable =
+      more !== null && getComputedStyle(more).position === "fixed";
+    const away = hidden || !document.hasFocus() || takingBreak;
+    const dialog = Boolean(document.querySelector("dialog[open]"));
+    const unavailable = away || dialog || menuOverTable;
     if (unavailable) tracker.pause(at, hidden);
     else tracker.resume(at);
     const leaving = (unavailable && !paused) || (hidden && !background);
@@ -87,11 +88,12 @@ export function bindTableActivity(
       timeTrackingRevision = latestRevision;
     }
     if (leaving && !takingBreak) queueMicrotask(() => void checkpoint());
+    return menuOverTable && !away && !dialog;
   }
 
   function record(kind: "board" | "reference" | "hint" | "snap") {
     const at = now();
-    sync(at);
+    const menuOnly = sync(at);
     const board = current();
     if (!board || board.id !== attempt.id) return;
     const help = effectiveLiveHelp(
@@ -106,6 +108,7 @@ export function bindTableActivity(
         : undefined,
       {
         hint: kind === "hint",
+        helpWhilePaused: menuOnly && kind !== "reference",
         studyingReference: Boolean(app.querySelector(visibleReference)),
       },
     );
@@ -145,7 +148,7 @@ export function bindTableActivity(
       return;
     if (target.closest(referenceInput) || target.closest(navigationInput))
       record("reference");
-    else if (target.closest(boardInput)) {
+    else if (target.closest(boardInput) && !target.closest(".board-help")) {
       const navigation =
         event.type === "wheel" ||
         (!(event instanceof KeyboardEvent) &&
@@ -257,7 +260,7 @@ export function bindTableActivity(
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["open"],
+    attributeFilter: ["open", "aria-expanded"],
   });
   const heartbeat = window.setInterval(tick, 1000);
 
@@ -272,6 +275,10 @@ export function bindTableActivity(
     },
     reference: () => record("reference"),
     board: () => record("board"),
+    showAid() {
+      record("board");
+      void checkpoint();
+    },
     hint: () => record("hint"),
     snap: () => record("snap"),
     update: tick,

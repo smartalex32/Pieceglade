@@ -322,6 +322,53 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
     .toBe(saved + 20_000);
 });
 
+test("Playroom saves revealed aids without treating settings as play", async ({
+  page,
+}, { project }) => {
+  test.skip(project.name !== "tablet", "Fitted Playroom settings");
+  await open(page);
+  await home(page).press("Enter");
+  await page
+    .getByRole("button", { name: "Choose a puzzle size" })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
+    .press("Enter");
+  await page.getByRole("button", { name: "Play 6 pieces" }).press("Enter");
+  await expect(page.locator(".seeded-board")).toBeEnabled();
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await more.press("Enter");
+  await page.getByText("Help settings", { exact: true }).press("Enter");
+  const help = page.getByRole("region", { name: "Puzzle help" });
+  const effective = help.locator(".effective-help");
+  const snap = help.getByLabel("Snap", { exact: true });
+  const ghost = help.getByLabel("Ghost", { exact: true });
+  await snap.selectOption("Normal");
+  await expect(effective).toContainText("Normal snap");
+  await snap.selectOption("Gentle");
+  await expect(effective).toContainText("Gentle snap");
+  await ghost.selectOption("Off");
+  await expect(effective).toContainText("Off ghost");
+  await page.clock.runFor(16_000);
+  expect(await activity(page)).toBeUndefined();
+
+  await ghost.selectOption("Faint");
+  await expect
+    .poll(async () => (await activity(page))?.highestHelp)
+    .toBe("Light");
+  await ghost.selectOption("Clear");
+  await expect
+    .poll(async () => (await activity(page))?.highestHelp)
+    .toBe("Assisted");
+  await ghost.selectOption("Off");
+  await expect(effective).toContainText("Off ghost");
+  await home(page).press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  expect((await activity(page))?.highestHelp).toBe("Assisted");
+});
+
 test("Studio's seeded table times an open reference without raising assistance", async ({
   page,
 }, { project }) => {
@@ -363,7 +410,17 @@ test("Studio's seeded table times an open reference without raising assistance",
   const zoom = page.locator('[data-zoom-value="boardZoom"]');
   await page.locator(".seeded-board").dispatchEvent("wheel", { deltaY: -45 });
   await expect(zoom).toHaveText("125%");
-  await page.clock.runFor(95_000);
+  await page.clock.runFor(5_000);
+  if (project.name === "tablet") {
+    await page
+      .getByRole("button", { name: "More", exact: true })
+      .press("Enter");
+    await page.clock.runFor(20_000);
+    await expect(time(page)).toHaveText("Active time: 5 s");
+    await page.getByRole("button", { name: "Close More" }).press("Enter");
+    await reference.dispatchEvent("wheel");
+  }
+  await page.clock.runFor(90_000);
   if (project.name === "tablet") {
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";

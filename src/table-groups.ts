@@ -612,6 +612,7 @@ export function createTableGroups(
   function turn(piece: number, steps: -1 | 1 | 2) {
     if (!turning || placed.has(piece)) return;
     const group = members.get(piece);
+    if (group?.status === "tray") return batchTurn(new Set([piece]), steps);
     if (group) {
       const turned = ops().turn(group, piece, steps);
       if (turned && validWorkspaceGroup(turned))

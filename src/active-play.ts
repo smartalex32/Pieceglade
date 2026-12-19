@@ -137,12 +137,17 @@ export function activePlay(
     input(
       at: number,
       help: Pick<LiveHelp, "snap" | "ghost" | "outlines"> | undefined,
-      options: { studyingReference?: boolean; hint?: boolean } = {},
+      options: {
+        studyingReference?: boolean;
+        hint?: boolean;
+        helpWhilePaused?: boolean;
+      } = {},
     ) {
       at = advance(at);
+      if (!available && !options.helpWhilePaused) return;
+      highest = Math.max(highest, options.hint ? 2 : help ? helpTier(help) : 0);
       if (!available) return;
       lastInput = at;
-      highest = Math.max(highest, options.hint ? 2 : help ? helpTier(help) : 0);
       if (!tracking) fullyTimed = false;
       if (tracking && !session) {
         session = { startedAt: at, activeMs: 0, days: {} };

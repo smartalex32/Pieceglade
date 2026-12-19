@@ -89,7 +89,7 @@ export function bindLiveHelp(
   saveTimer: (visible: boolean) => Promise<void>,
   hint: () => string | undefined,
   paint: (help: LiveHelp) => void,
-  activity?: { reference: () => void; hint: () => void },
+  activity?: { reference: () => void; hint: () => void; showAid: () => void },
   referenceView?: { open?: boolean; change: (open: boolean) => void },
 ) {
   const panel = root.querySelector<HTMLElement>(".board-help")!;
@@ -171,6 +171,7 @@ export function bindLiveHelp(
     if (pending) return;
     const choice =
       input instanceof HTMLSelectElement ? input.value : input.checked;
+    const before = effective();
     pending = true;
     try {
       if (input.name === "showTimer") await saveTimer(Boolean(choice));
@@ -182,6 +183,15 @@ export function bindLiveHelp(
       pending = false;
       refresh();
     }
+    if (!panel.isConnected) return;
+    const active = effective();
+    if (
+      (input.name === "ghost" &&
+        active.ghost !== "Off" &&
+        active.ghost !== before.ghost) ||
+      (input.name === "outlines" && active.outlines && !before.outlines)
+    )
+      activity?.showAid();
   });
   refresh();
   return refresh;
