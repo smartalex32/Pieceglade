@@ -1,4 +1,8 @@
-import { bindCellPlacement, cellPlacementMarkup } from "./cell-placement";
+import {
+  bindCellPlacement,
+  cellPlacementMarkup,
+  scanLauncher,
+} from "./cell-placement";
 import { areaBands, type SortingArea } from "./sorting-areas";
 import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
 import {
@@ -248,7 +252,7 @@ export function seededTable(
       <p id="work-position" class="visually-hidden" role="status"></p>
       </section>
       </div>
-      <section class="seeded-shelf" aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
+      <section class="seeded-shelf" aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
     ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}><button type="button" class="secondary table-more-close">Close More</button>` : ""}
@@ -266,7 +270,7 @@ export function seededTable(
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
       <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.</p>
     </div>
-    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning)}
+    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
     <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
       <p>${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${fitted ? "" : liveHelpMarkup(art, attempt)}
@@ -316,7 +320,12 @@ export function seededTable(
       ?.querySelector(".table-more-close")!
       .addEventListener("click", () => setMore(false));
     more?.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        (event.target as Element).closest("dialog[open]")
+      )
+        return;
       event.preventDefault();
       setMore(false);
     });
@@ -901,8 +910,12 @@ export function seededTable(
       return true;
     }
 
-    function openAreaDialog() {
+    let areaPieces: ReadonlySet<number> | undefined;
+    function openAreaDialog(
+      pieces: ReadonlySet<number> | undefined = sorting?.selected,
+    ) {
       if (!areaDialog) return;
+      areaPieces = pieces;
       areaForm.reset();
       areaDialog.classList.remove("workshop-tall");
       areaDialog
@@ -939,7 +952,7 @@ export function seededTable(
       ?.addEventListener("click", () => areaDialog?.close());
     areaForm?.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (!sorting?.selected.size || pending || gesture.active()) return;
+      if (!areaPieces?.size || pending || gesture.active()) return;
       const name = areaName.value.trim();
       const existing =
         areaDestination.value === ""
@@ -961,7 +974,7 @@ export function seededTable(
         return;
       }
       fileSelection(
-        sorting.selected,
+        areaPieces,
         existing ?? { name, band: areaBand.value as SortingArea["band"] },
         true,
       );
@@ -981,7 +994,9 @@ export function seededTable(
         const cell = position(target).toLowerCase();
         if (next) {
           await apply(next, true, { shelf: true, clear: true, cell });
-          if (board.isConnected && !boardPlaced.has(piece))
+          if (cellPlacement.scanDialog.open && boardPlaced.has(piece))
+            announce();
+          else if (board.isConnected && !boardPlaced.has(piece))
             announce(
               "Couldn’t place the piece. Try again after the current move saves.",
             );
@@ -1014,6 +1029,33 @@ export function seededTable(
           });
           cellPlacement.announcePiece();
         }
+      },
+      {
+        launcher: table.querySelector<HTMLButtonElement>(".scan-launcher")!,
+        toolbar: () =>
+          table
+            .querySelector<HTMLButtonElement>(".table-header .home")!
+            .focus(),
+        canAct: () => ready && !pending && !gesture.active(),
+        select: (piece) => {
+          if (sorting) {
+            if (movingSelection) setMovingSelection(false);
+            workshopMember = piece;
+            sorting.choose([piece], true);
+            syncWorkshop();
+          } else select(piece);
+        },
+        area: sorting
+          ? {
+              pieces: (piece) =>
+                new Set(
+                  sorting.selected.has(piece)
+                    ? sorting.selected
+                    : (groups.group(piece)?.members ?? [piece]),
+                ),
+              open: openAreaDialog,
+            }
+          : undefined,
       },
     );
 
@@ -2271,7 +2313,12 @@ export function seededTable(
     lock?.addEventListener("click", toggleLock);
     table.addEventListener("keydown", (input) => {
       const event = input as KeyboardEvent;
-      if (workshopUI?.dialog.open || areaDialog?.open) return;
+      if (
+        workshopUI?.dialog.open ||
+        areaDialog?.open ||
+        cellPlacement.scanDialog.open
+      )
+        return;
       const key = event.key.toLowerCase();
       if (workshop && key === "escape") {
         if (gesture.active()) gesture.cancel();
