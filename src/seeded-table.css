@@ -891,9 +891,71 @@
   font-weight: 750;
 }
 
-/* Touch Workshop keeps its filter bar in view under the fitted board. */
+/* Touch tablets in landscape: Studio and Workshop fit play without scrolling. */
 @media (pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  /* Status gets one reserved line rather than floating over controls. */
+  :is(.studio-table, .advanced-table) .table-status {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 1rem;
+    min-block-size: 1.5em;
+  }
+  .studio-table .board-viewport {
+    width: min(100%, calc((100svh - 400px) * 4 / 3));
+  }
+  .studio-table .seeded-shelf .shelf-viewport {
+    max-block-size: max(160px, calc(100svh - 506px));
+  }
+  /* Workshop selection and filter tools scroll inside the column under the tray. */
+  .advanced-table .seeded-play-area {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    block-size: calc(100svh - 136px);
+  }
+  .advanced-table .seeded-surfaces {
+    grid-row: 1 / span 2;
+  }
+  .advanced-table .seeded-shelf {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .advanced-table .seeded-play-area > .workshop-tools {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: stretch;
+    min-block-size: 0;
+    max-block-size: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .advanced-table .board-viewport {
-    width: min(100%, calc((100svh - 304px) * 4 / 3));
+    width: min(100%, calc((100svh - 224px) * 4 / 3));
+  }
+  /* The Navigator chip already opens the picture; avoid a second Navigator in More. */
+  .advanced-table .table-more .picture-peek {
+    display: none;
+  }
+  /* More opens as a bounded panel over the tray instead of scrolling the table. */
+  :is(.studio-table, .advanced-table) .table-more:not([hidden]) {
+    position: fixed;
+    z-index: 8;
+    inset-block-start: 12px;
+    inset-inline-end: 12px;
+    inline-size: min(28rem, calc(100vw - 24px));
+    max-block-size: calc(100svh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px;
+    background: #fffaf1;
+    border-radius: 16px;
+    box-shadow: 0 8px 32px #40332255;
+  }
+  :is(.studio-table, .advanced-table) .table-more-close {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    justify-self: end;
   }
 }

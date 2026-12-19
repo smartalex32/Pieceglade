@@ -248,7 +248,7 @@ export function seededTable(
       <section class="seeded-shelf" aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
-    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" ${moreOpen ? "" : "hidden"}>` : ""}
+    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}><button type="button" class="secondary table-more-close">Close More</button>` : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
       <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
@@ -269,7 +269,7 @@ export function seededTable(
       ${toolsMore ? "" : save}
       ${pictureCredit(art)}
     </div>
-    ${toolsMore ? '<button type="button" class="secondary table-more-close">Close More</button></div>' : ""}${playroom ? "" : navigatorPanel}
+    ${toolsMore ? "</div>" : ""}${playroom ? "" : navigatorPanel}
   </section>`;
 
   function bind(
@@ -1950,10 +1950,13 @@ export function seededTable(
       root.querySelector(".board-viewport")!.append(reference);
     }
     // Undo stays in reach on a fitted Workshop when the piece controls are behind More.
-    if (workshop && toolsMore)
+    // Its selection and filter tools get their own scrolling panel under the tray.
+    if (workshop && toolsMore) {
       root
         .querySelector(".studio-picture-toggle")!
         .prepend(root.querySelector(".history-controls")!);
+      shelf.after(root.querySelector(".workshop-tools")!);
+    }
     if (!playroom) {
       navigator = bindNavigator(table, cut, image, {
         state: navigatorSettings,

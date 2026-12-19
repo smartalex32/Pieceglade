@@ -393,6 +393,12 @@ async function checkFittedTools(page: Page, touch: boolean) {
   await expect(page.getByRole("button", { name: "Undo" })).toBeInViewport();
   await more.click();
   await expect(work).toBeVisible();
+  // More opens as a bounded panel; the table itself never scrolls.
+  const panel = page.getByRole("region", { name: "More table tools" });
+  const box = (await panel.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(654);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
   await page.getByRole("button", { name: "Close More" }).click();
   await expect(more).toHaveAttribute("aria-expanded", "false");
   await expect(more).toBeFocused();
@@ -443,8 +449,22 @@ test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Naviga
   const piece = page.locator(".seeded-shelf [data-piece]").first();
   await piece.press("Enter");
   await expect(piece).toHaveAttribute("aria-pressed", "true");
+  const fits = () =>
+    page.evaluate(
+      () => document.documentElement.scrollHeight <= innerHeight + 1,
+    );
+  // Selection actions open inside the tools panel, not below the table.
+  if (touch) expect(await fits()).toBe(true);
   if (!(await card.isVisible())) await chip.first().click();
   await expect(card).toBeVisible();
+  if (touch) {
+    // The open card keeps to the board side; the tray stays usable.
+    const cardBox = (await card.boundingBox())!;
+    const tray = (await page.locator(".seeded-shelf").boundingBox())!;
+    expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(tray.x);
+    expect(await fits()).toBe(true);
+    await expect(page.getByRole("button", { name: "Mix up" })).toBeInViewport();
+  }
   await page.screenshot({
     path: info.outputPath("ipad-mini-workshop-108-navigator.png"),
   });
