@@ -144,6 +144,9 @@ p {
   font-size: clamp(1.25rem, 3vw, 2.25rem);
   text-align: center;
 }
+#table-title:focus {
+  outline: none;
+}
 .finish-progress {
   margin-block: -12px 24px;
   width: max-content;
