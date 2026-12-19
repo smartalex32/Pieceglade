@@ -1,8 +1,12 @@
-import { snapStrengths } from "./attempt-layout";
+import {
+  bindHistoryControls,
+  historyControls,
+  type HistoryDirection,
+} from "./history-controls";
 import { pictureCredit, type Artwork } from "./catalogue";
 import { paintBoard, paintPiece, pieceOutline } from "./cut-canvas";
 import { mixUpButton, shelfCapacity } from "./loose-pieces";
-import { groupProgress, type SnapStrength } from "./piece-groups";
+import { groupProgress } from "./piece-groups";
 import { findGrid } from "./puzzle-grids";
 import { gridLabel } from "./puzzle-setup";
 import {
@@ -17,6 +21,14 @@ import { createTableGroups, type SeededAttempt } from "./table-groups";
 import { bindTurnControl } from "./turn-control";
 import { workArea } from "./work-area";
 import "./seeded-table.css";
+import {
+  bindLiveHelp,
+  boardChoices,
+  boardHelpSnapshot,
+  boardMode,
+  liveHelpMarkup,
+} from "./play-controls";
+import { effectiveLiveHelp, type PlayOwner } from "./play-rules";
 
 export function seededTable(
   initial: SeededAttempt,
@@ -24,12 +36,18 @@ export function seededTable(
   placed: ReadonlySet<number>,
   header: string,
   save: string,
+  owner: () => PlayOwner,
+  saveTimer: (visible: boolean) => Promise<void>,
 ) {
   const grid = findGrid(initial.grid)!;
   const cut = createCut(grid, initial);
-  const groups = createTableGroups(cut, initial);
   let attempt = initial;
-  const scatter = grid.mode === "Playroom";
+  const mode = boardMode(initial);
+  const currentHelp = () =>
+    effectiveLiveHelp(owner(), mode, boardChoices(attempt));
+  const groups = createTableGroups(cut, initial, () => currentHelp().snap);
+  const playroom = mode === "Playroom";
+  const scatter = playroom && grid.count <= 24;
   const padding = Math.ceil(
     Math.min(boardWidth / grid.columns, boardHeight / grid.rows) * 0.24 + 2,
   );
@@ -60,7 +78,7 @@ export function seededTable(
     </div>
     <div class="seeded-shelf-controls">
       <p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>
-      ${scatter ? mixUpButton(loose.length) : ""}
+      ${mixUpButton(loose.length)}
     </div>`;
   }
 
@@ -84,6 +102,7 @@ export function seededTable(
       <section class="seeded-shelf" aria-label="Loose pieces">${shelfMarkup()}</section>
     </div>
     <div class="group-tools" role="group" aria-label="Piece controls">
+      ${historyControls}
       <button type="button" class="secondary work-toggle" aria-expanded="false" aria-controls="group-work-area">Work area</button>
       ${
         groups.turning
@@ -93,8 +112,8 @@ export function seededTable(
           : ""
       }
       <button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>
-      <div class="snap-control"><label for="attempt-snap">Snap</label> <select id="attempt-snap" name="snap">${snapStrengths.map((snap) => `<option${groups.snap() === snap ? " selected" : ""}>${snap}</option>`).join("")}</select></div>
-      ${scatter ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
+
+      ${playroom ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
       <p class="connected-count" role="status"></p>
       <p class="group-feedback" role="status"></p>
     </div>
@@ -103,7 +122,8 @@ export function seededTable(
       <p id="work-instructions">Drag a piece or group here, or select it and tap here to set it down. Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.</p>
     </div>
     <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
-      <p>${gridLabel(grid)} · ${grid.mode}</p>
+      <p>${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
+      ${liveHelpMarkup(art, attempt)}
       ${save}
       ${pictureCredit(art)}
     </div>
@@ -113,6 +133,10 @@ export function seededTable(
     root: HTMLElement,
     commit: (attempt: SeededAttempt, keyboard: boolean) => Promise<boolean>,
     mixUp: (event: MouseEvent) => void,
+    history: {
+      available: (direction: HistoryDirection) => boolean;
+      step: (direction: HistoryDirection) => Promise<SeededAttempt | undefined>;
+    },
   ) {
     const area = root.querySelector<HTMLElement>(".seeded-play-area")!;
     area.style.setProperty("--piece-width", String(pieceWidth / boardWidth));
@@ -154,6 +178,15 @@ export function seededTable(
     let ready = false;
     let pending = false;
     let boardPlaced = placed;
+    let hintPiece: number | undefined;
+    const repaintBoard = () => {
+      const help = currentHelp();
+      if (ready)
+        paintBoard(canvas, cut, image, boardPlaced, 1.8, {
+          ...help,
+          hint: help.hints ? hintPiece : undefined,
+        });
+    };
 
     function paintShelf() {
       for (const button of shelf.querySelectorAll<HTMLButtonElement>(
@@ -200,6 +233,15 @@ export function seededTable(
       cursorMarker.style.top = `${(100 * cut.y[row]) / units / boardHeight}%`;
       cursorMarker.style.width = `${(100 * (cut.x[col + 1] - cut.x[col])) / units / boardWidth}%`;
       cursorMarker.style.height = `${(100 * (cut.y[row + 1] - cut.y[row])) / units / boardHeight}%`;
+      const navigator = root.querySelector<HTMLElement>(
+        ".board-reference-marker",
+      );
+      if (navigator) {
+        navigator.style.left = cursorMarker.style.left;
+        navigator.style.top = cursorMarker.style.top;
+        navigator.style.width = cursorMarker.style.width;
+        navigator.style.height = cursorMarker.style.height;
+      }
       const locked = groups.group(cursor)?.status === "locked";
       boardFeedback.textContent = `${position(cursor)}${boardPlaced.has(cursor) ? (locked ? " · locked" : " · placed") : ""}`;
       if (lock) {
@@ -247,9 +289,10 @@ export function seededTable(
         if (!board.isConnected) return;
         ready = true;
         board.disabled = false;
-        paintBoard(canvas, cut, image, boardPlaced);
+        repaintBoard();
         paintShelf();
         select(selection, false);
+        refreshHistory();
       })
       .catch(() => {
         if (board.isConnected) {
@@ -260,7 +303,8 @@ export function seededTable(
       });
 
     async function apply(
-      next: SeededAttempt | undefined,
+      next:
+        SeededAttempt | undefined | (() => Promise<SeededAttempt | undefined>),
       keyboard: boolean,
       options: {
         shelf?: boolean;
@@ -272,17 +316,27 @@ export function seededTable(
     ) {
       if (!next || pending) return;
       pending = true;
+      refreshHistory();
       const previouslyFocused = document.activeElement;
       snap.disabled = picker.disabled = true;
       let focused = options.focus ?? previouslyFocused;
+      const stepping = typeof next === "function";
+      const focusedPiece =
+        previouslyFocused instanceof HTMLButtonElement
+          ? previouslyFocused.dataset.piece
+          : undefined;
       try {
-        if (!(await commit(next, keyboard)) || !board.isConnected) return;
+        if (typeof next === "function") next = await next();
+        else if (!(await commit(next, keyboard))) return;
+        if (!next || !board.isConnected) return;
         const changedBoard = next.placed !== attempt.placed;
         attempt = next;
         groups.update(next);
         if (changedBoard) {
           boardPlaced = new Set(next.placed);
-          paintBoard(canvas, cut, image, boardPlaced);
+          hintPiece = undefined;
+          root.querySelector(".board-hint")!.textContent = "";
+          repaintBoard();
         }
         if (options.shelf) {
           shelf.innerHTML = shelfMarkup();
@@ -309,6 +363,9 @@ export function seededTable(
             );
           }
         }
+        if (stepping && focusedPiece !== undefined)
+          focused =
+            shelf.querySelector(`[data-piece="${focusedPiece}"]`) ?? board;
         if (options.nextShelfFocus && keyboard)
           focused =
             [...shelf.querySelectorAll<HTMLButtonElement>("[data-piece]")].find(
@@ -331,6 +388,13 @@ export function seededTable(
       } finally {
         snap.disabled = picker.disabled = false;
         pending = false;
+        refreshHistory();
+        if (
+          stepping &&
+          document.activeElement === document.body &&
+          previouslyFocused instanceof HTMLElement
+        )
+          previouslyFocused.focus({ preventScroll: true });
       }
     }
 
@@ -390,20 +454,19 @@ export function seededTable(
         reportBoard();
       }
       if (piece === undefined) return;
-      // Old seeded attempts keep their outline hit area. The live snap
-      // setting applies to coordinate drops once an attempt has a layout.
+      // Legacy tap targets keep their cut outline. Dragging always uses
+      // coordinate tolerances, including before a legacy layout is extended.
       const target = keyboard
         ? cursor
-        : !attempt.layout &&
+        : !clearOnMiss &&
+            !attempt.layout &&
+            !attempt.boardHelp &&
             canvas
               .getContext("2d")!
               .isPointInPath(pieceOutline(cut, piece), x, y)
           ? piece
           : ([Math.round(x * units), Math.round(y * units)] as const);
-      const next =
-        attempt.layout || typeof target === "number"
-          ? groups.place(piece, target)
-          : undefined;
+      const next = groups.place(piece, target);
       if (clearOnMiss) select(undefined, false);
       if (!next) feedback.textContent = "";
       void apply(next, keyboard, {
@@ -453,6 +516,7 @@ export function seededTable(
     });
 
     const gesture = bindTableGesture(table, {
+      changed: () => refreshHistory(),
       available: () => ready && !pending,
       destination: (target) =>
         board.contains(target) || surface.contains(target),
@@ -509,6 +573,19 @@ export function seededTable(
       },
     });
 
+    const refreshHistory = bindHistoryControls(
+      table,
+      (direction) =>
+        ready && !pending && !gesture.active() && history.available(direction),
+      async (direction) => {
+        await apply(() => history.step(direction), true, {
+          shelf: true,
+          clear: true,
+          message: "",
+        });
+      },
+    );
+
     const turn = (steps: -1 | 1 | 2, keyboard: boolean) => {
       if (ready && !gesture.active() && selection !== undefined)
         void apply(groups.turn(selection, steps), keyboard);
@@ -517,12 +594,35 @@ export function seededTable(
       bindTurnControl(left, -1, turn);
       bindTurnControl(right, 1, turn);
     }
-    snap.addEventListener("change", () => {
-      if (!pending)
-        void apply(groups.setSnap(snap.value as SnapStrength), true, {
-          message: "",
-        });
-    });
+    const refreshHelp = bindLiveHelp(
+      root,
+      () => attempt,
+      owner,
+      async (choices) => {
+        if (pending)
+          throw new Error("Wait for the current move to save, then try again.");
+        const next =
+          choices.snap === boardChoices(attempt).snap
+            ? attempt
+            : groups.setSnap(choices.snap);
+        await apply(
+          { ...next, boardHelp: boardHelpSnapshot(next, choices) },
+          true,
+        );
+      },
+      saveTimer,
+      () => {
+        hintPiece =
+          selection ??
+          attempt.order.find(groups.onShelf) ??
+          groups.staged()[0]?.members[0];
+        repaintBoard();
+        return hintPiece === undefined
+          ? "All pieces are in place."
+          : `Try ${position(hintPiece).toLowerCase()}.`;
+      },
+      repaintBoard,
+    );
     const toggleLock = () => {
       const next = groups.lock(cursor);
       if (next)
@@ -563,6 +663,8 @@ export function seededTable(
       } else return;
       event.preventDefault();
     });
+    reportBoard();
+    return { refreshHelp, refreshHistory };
   }
   return { markup, bind };
 }

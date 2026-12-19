@@ -1,4 +1,4 @@
-import { emptyLayout } from "./attempt-layout";
+import { defaultSnap, emptyLayout } from "./attempt-layout";
 import { showUpdateOnHome } from "./app-update";
 import { holdPlayLock, releasePlayLock } from "./update-lock";
 import { SaveUpdateError } from "./update-storage";
@@ -9,6 +9,25 @@ import "./style.css";
 import "./appearance.css";
 import "./library.css";
 import "./attempt-library.css";
+import "./play-controls.css";
+import {
+  bindLiveHelp,
+  boardChoices,
+  boardException,
+  boardHelpSnapshot,
+  boardMode,
+  liveHelpMarkup,
+} from "./play-controls";
+import { editPlayPermissions } from "./play-permissions";
+import {
+  checkNewAttempt,
+  effectiveLiveHelp,
+  newPlayDefaults,
+  permittedGrids,
+  quickPlayGrid,
+  type PlayOwner,
+  type PlayPreferences,
+} from "./play-rules";
 import {
   attemptCards,
   attemptHistory,
@@ -50,18 +69,21 @@ import {
   ArchiveError,
   TableConflict,
   ProfileError,
+  PlayRuleError,
   createProfile,
   loadPlayers,
   loadActiveTable,
   profileLimit,
   resumeTable,
   type SavedAttempt,
+  type BoardHelp,
   newId,
   pieceCount,
   type TableCut,
   selectPlayer,
   savePlayerPreferences,
   writeTable,
+  stepTable,
   type Profile,
   type TableAttempt,
 } from "./guest-save";
@@ -88,11 +110,29 @@ import {
   fitsDrop,
 } from "./puzzle";
 
-import { defaultGrid, findGrid, gridPresets } from "./puzzle-grids";
+import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
 import { mixLooseOrder, mixUpButton } from "./loose-pieces";
 import { seededTable } from "./seeded-table";
+import {
+  applyTableAccessibility,
+  readTableAccessibility,
+  resolveTableAccessibility,
+  type TableAccessibility,
+} from "./table-accessibility";
+import {
+  bindPlayroomListen,
+  playroomListenControls,
+  resolveTableSound,
+  showPlacementCue,
+} from "./table-feedback";
+import "./table-accessibility.css";
+import {
+  bindHistoryControls,
+  historyControls,
+  type HistoryDirection,
+} from "./history-controls";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const mark = `<svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="9" r="4.1" fill="#f47b3b" stroke="#1e2440" stroke-width="2.5"/><rect x="5" y="15" width="38" height="28" rx="8" fill="#1e2440"/><path fill="#6cbca5" d="M5 33q11-10 23-3 8 5 15 0v5a8 8 0 0 1-8 8H13a8 8 0 0 1-8-8Z"/><path fill="#157669" d="M5 38q11-8 23-3 8 4 15 1a8 8 0 0 1-8 7H13a8 8 0 0 1-8-5Z"/></svg>`;
@@ -100,6 +140,44 @@ const brand = `<div class="brand">${mark}<span>Piece<span class="wordmark-end">g
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
+let guestPlay: PlayPreferences | undefined;
+let guestRecentGrids: string[] | undefined;
+let refreshOpenHelp: (() => void) | undefined;
+const playChannel = new BroadcastChannel("pieceglade-play-settings");
+let guestAccessibility: TableAccessibility | undefined;
+const playerAccessibility = () =>
+  activePlayer ? activePlayer.accessibility : guestAccessibility;
+const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const tableAccessibility = () =>
+  resolveTableAccessibility(playerAccessibility(), systemMotion.matches);
+function applyMotionPreference() {
+  const reduced = tableAccessibility().reduceMotion;
+  document.documentElement.toggleAttribute(
+    "data-table-reduced-motion",
+    reduced,
+  );
+  app
+    .querySelector(".table")
+    ?.toggleAttribute("data-table-reduced-motion", reduced);
+}
+systemMotion.addEventListener("change", applyMotionPreference);
+const defaultSound = () =>
+  readTableAccessibility(playerAccessibility()).soundDefault;
+const attemptSound = () =>
+  resolveTableSound(currentAttempt?.sound, defaultSound());
+let soundContext: AudioContext | undefined;
+
+function unlockTableSound() {
+  if (!attemptSound()) return;
+  try {
+    if (typeof AudioContext !== "function") return;
+    soundContext ??= new AudioContext();
+    if (soundContext.state !== "running")
+      void soundContext.resume().catch(() => {});
+  } catch {
+    // The visible placement cue also works when audio is unavailable.
+  }
+}
 let destination: Destination = 0;
 let collection = collections[0];
 let filters = { ...defaultFilters };
@@ -108,6 +186,69 @@ let favouriteRead = 0;
 const favouriteChannel = new BroadcastChannel("pieceglade-favourites");
 const favouriteWrites = new Set<string>();
 const playerId = () => activePlayer?.id ?? null;
+const owner = (): PlayOwner =>
+  activePlayer
+    ? {
+        kind: "named",
+        preferences: activePlayer,
+        permissions: activePlayer.permissions,
+      }
+    : { kind: "guest", preferences: guestPlay };
+let playRead = 0;
+
+async function refreshPlaySettings() {
+  const id = playerId();
+  const request = ++playRead;
+  const roster = await loadPlayers();
+  if (request !== playRead || id !== playerId()) return;
+  profiles = roster.profiles;
+  if (id === null) {
+    guestPlay = roster.guestPlay;
+    guestRecentGrids = roster.guestRecentGrids;
+  } else {
+    const player = profiles.find((profile) => profile.id === id);
+    if (player && activePlayer) {
+      activePlayer = { ...player, look: activePlayer.look };
+    }
+  }
+  if (app.querySelector(".board-help")) refreshOpenHelp?.();
+}
+
+function syncPlaySettings() {
+  void refreshPlaySettings().catch(() => {});
+}
+playChannel.addEventListener("message", syncPlaySettings);
+window.addEventListener("focus", syncPlaySettings);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) syncPlaySettings();
+});
+
+function acceptProfile(player: Profile) {
+  ++playRead;
+  if (activePlayer?.id === player.id) activePlayer = player;
+  profiles = profiles.map((profile) =>
+    profile.id === player.id ? player : profile,
+  );
+  playChannel.postMessage("changed");
+  if (app.querySelector(".board-help")) refreshOpenHelp?.();
+}
+
+async function saveTimer(visible: boolean) {
+  const initial = { ...owner().preferences, look: look() };
+  const result = await savePlayerPreferences(playerId(), initial, {
+    ...initial,
+    showTimer: visible,
+  });
+  if (result.player) acceptProfile(result.player);
+  else {
+    ++playRead;
+    guestPlay = result.guestPlay;
+    playChannel.postMessage("changed");
+  }
+}
+
+const exceptionLabel = (attempt: TableAttempt) =>
+  boardException(owner(), attempt);
 
 const favouriteMessage = document.createElement("p");
 favouriteMessage.className = "visually-hidden";
@@ -161,6 +302,8 @@ function nextOrder(attempt: TableAttempt) {
 
 let revision: number | undefined;
 let saving = false;
+let historyMoves = { undo: false, redo: false };
+let sealedAttemptIds = new Set<string>();
 let notice = "";
 let hasUnsavedChanges = false;
 let needsClear = false;
@@ -175,11 +318,21 @@ const saveAnnouncements = document.createElement("div");
 saveAnnouncements.className = "visually-hidden";
 saveAnnouncements.setAttribute("role", "status");
 saveAnnouncements.setAttribute("aria-label", "Guest save status");
+const historyAnnouncements = document.createElement("div");
+historyAnnouncements.className = "visually-hidden";
+historyAnnouncements.setAttribute("role", "status");
+historyAnnouncements.setAttribute("aria-label", "Move history status");
 const rewardAnnouncements = document.createElement("div");
 rewardAnnouncements.className = "visually-hidden";
 rewardAnnouncements.setAttribute("role", "status");
 rewardAnnouncements.setAttribute("aria-label", "New picture rewards");
-app.before(status, saveAnnouncements, rewardAnnouncements, favouriteMessage);
+app.before(
+  status,
+  saveAnnouncements,
+  historyAnnouncements,
+  rewardAnnouncements,
+  favouriteMessage,
+);
 
 function progressDots() {
   return `<div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>`;
@@ -188,6 +341,7 @@ function progressDots() {
 function clearGesture() {
   gesture?.proxy?.remove();
   gesture = undefined;
+  refreshTableHistory?.();
 }
 
 function boardPoint(event: MouseEvent, offset = 0) {
@@ -221,33 +375,47 @@ async function persist(
   next: TableAttempt | null,
   pinRevision?: number,
   resumeId?: string,
+  history?: { direction: HistoryDirection; id: string },
+  recover = false,
 ) {
   if (saving || revision === undefined) return false;
   saving = true;
+  app.querySelectorAll("[data-history]").forEach((button) => {
+    button.setAttribute("aria-disabled", "true");
+  });
   const openDialog = document.querySelector("dialog[open]");
   if (!openDialog) app.setAttribute("aria-busy", "true");
   const controls = app.querySelectorAll<HTMLButtonElement>(
-    "button:not(:disabled)",
+    "button:not(:disabled):not([data-history])",
   );
   controls.forEach((button) => {
     button.disabled = true;
   });
   const savingFinish = next && !resumeId && isFinished(next);
-  const pendingMessage = savingFinish
-    ? "Saving finish…"
-    : next || resumeId
-      ? `Saving ${tableLabel()}…`
-      : `Clearing ${tableLabel()}…`;
+  const pendingMessage = history
+    ? history.direction === "undo"
+      ? "Undoing move…"
+      : "Redoing move…"
+    : savingFinish
+      ? "Saving finish…"
+      : next || resumeId
+        ? `Saving ${tableLabel()}…`
+        : `Clearing ${tableLabel()}…`;
   const saveNote =
     openDialog?.querySelector(".dialog-pending") ??
     app.querySelector(".save-note");
   if (saveNote) saveNote.textContent = pendingMessage;
   saveAnnouncements.textContent = pendingMessage;
   try {
-    const saved = resumeId
-      ? await resumeTable(playerId(), revision, resumeId)
-      : await writeTable(activePlayer?.id ?? null, revision, next, pinRevision);
+    const saved = history
+      ? await stepTable(playerId(), revision, history.id, history.direction)
+      : resumeId
+        ? await resumeTable(playerId(), revision, resumeId, recover)
+        : await writeTable(playerId(), revision, next, pinRevision, recover);
     revision = saved.revision;
+    historyMoves = { undo: saved.undo, redo: saved.redo };
+    if (history && saved.historyApplied && saved.attempt)
+      currentAttempt = saved.attempt;
     earlierAttempt = saved.earlier;
     touched = saved.touched;
     created = saved.created;
@@ -260,12 +428,16 @@ async function persist(
       if (saved.attempt) attempts.push(saved.attempt);
       if (saved.earlier) attempts.push(saved.earlier);
       completions = completionHistory(saved.completions, attempts);
+      sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
       completionDamaged = false;
     }
-    notice = "";
+    notice =
+      history && !saved.historyApplied
+        ? "This move is no longer available."
+        : "";
     hasUnsavedChanges = false;
     needsClear = false;
-    return saved;
+    return history && !saved.historyApplied ? false : saved;
   } catch (error) {
     if (error instanceof TableConflict) {
       revision = undefined;
@@ -276,14 +448,20 @@ async function persist(
     } else if (error instanceof CompletionError) {
       completionDamaged = true;
       notice = error.message;
-    } else if (error instanceof PinChanged) {
+    } else if (
+      error instanceof PinChanged ||
+      error instanceof PlayRuleError ||
+      error instanceof ProfileError
+    ) {
       notice = error.message;
     } else {
-      notice = savingFinish
-        ? "Pieceglade couldn’t save the finish. Your previous saved progress is still available."
-        : next
-          ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
-          : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
+      notice = history
+        ? "Couldn’t save the history change. Your saved table is still available."
+        : savingFinish
+          ? "Pieceglade couldn’t save the finish. Your previous saved progress is still available."
+          : next
+            ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
+            : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
     }
     return false;
   } finally {
@@ -323,14 +501,21 @@ function preferencesButton() {
   return '<button type="button" class="secondary preferences-button">Player preferences</button>';
 }
 
-function bindPreferencesButton() {
+function permissionsButton() {
+  return activePlayer
+    ? '<button class="secondary permissions-button" type="button">Play permissions</button>'
+    : "";
+}
+
+function bindPreferencesButton(onSaved = () => openDestination(destination)) {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button");
   button?.addEventListener("click", () => {
     if (saving || document.querySelector("dialog[open]")) return;
     const initial = {
+      ...owner().preferences,
       age: activePlayer?.age,
       look: look(),
-      help: activePlayer?.help,
+      accessibility: playerAccessibility(),
     };
     appearanceSettings(
       initial,
@@ -339,21 +524,50 @@ function bindPreferencesButton() {
         const result = await changePlayer(() =>
           savePlayerPreferences(activePlayer?.id ?? null, initial, preferences),
         );
-        activePlayer = result.player;
+        if (result.player) acceptProfile(result.player);
+        else {
+          ++playRead;
+          guestPlay = result.guestPlay;
+          playChannel.postMessage("changed");
+        }
         profiles = result.profiles;
         guestLook = result.guestLook ?? defaultLook;
+        guestAccessibility = result.guestAccessibility;
       },
       () => {
         applyAppearance();
-        openDestination(destination);
+        onSaved();
         app.querySelector<HTMLButtonElement>(".preferences-button")?.focus();
       },
+      activePlayer?.permissions,
     );
   });
+  app
+    .querySelector(".permissions-button")
+    ?.addEventListener("click", async () => {
+      if (!activePlayer || saving || document.querySelector("dialog[open]"))
+        return;
+      const id = activePlayer.id;
+      const pinRevision = await grownUpGate("permissions");
+      if (pinRevision === undefined || id !== playerId() || saving) return;
+      try {
+        await refreshPlaySettings();
+        if (activePlayer?.id !== id || document.querySelector("dialog[open]"))
+          return;
+        editPlayPermissions(activePlayer, pinRevision, (player) => {
+          acceptProfile(player);
+          if (app.querySelector(".welcome")) welcome();
+          app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
+        });
+      } catch {
+        showPictureError("Could not open the latest play permissions.");
+      }
+    });
 }
 
 function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
+  applyMotionPreference();
 }
 
 function renderDestination(manageOffline = false) {
@@ -388,7 +602,7 @@ function renderDestination(manageOffline = false) {
   shell(
     `<section class="destination">
     <header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${playerButton()}</header>
-    ${profile ? `<p class="profile-name"></p>${preferencesButton()}` : ""}
+    ${profile ? `<p class="profile-name"></p>${preferencesButton()}${permissionsButton()}` : ""}
     ${content}
     ${saveStatus()}
   </section>`,
@@ -730,7 +944,7 @@ function openHistory(
   rows: SavedAttempt[],
 ) {
   const wrapper = document.createElement("div");
-  wrapper.innerHTML = attemptHistory(art, rows);
+  wrapper.innerHTML = attemptHistory(art, rows, exceptionLabel);
   const dialog = wrapper.querySelector("dialog")!;
   const source =
     rows.find(({ attempt }) => attempt.id === currentAttempt?.id)?.attempt ??
@@ -768,6 +982,12 @@ function openHistory(
 async function openSavedBoard(entry: SavedAttempt, fromKeyboard: boolean) {
   if (saving || needsClear || document.querySelector("dialog[open]")) return;
   const { attempt } = entry;
+  if (sealedAttemptIds.has(attempt.id) && !isFinished(attempt)) {
+    showPictureError(
+      "This attempt is finished. Its complete board could not be read.",
+    );
+    return;
+  }
   const page = app.firstElementChild;
   const request = ++pictureRequest;
   if (
@@ -812,6 +1032,14 @@ async function saveCurrentBoard() {
   return !hasUnsavedChanges || (await persist(currentAttempt));
 }
 
+async function saveBeforeNextMove() {
+  if (await saveCurrentBoard()) return true;
+  showPictureError(
+    notice || "Save the previous move before making another move.",
+  );
+  return false;
+}
+
 async function openPicture(
   art: Artwork,
   fromKeyboard: boolean,
@@ -848,26 +1076,43 @@ async function openPicture(
     document.querySelector("dialog[open]")
   )
     return;
+  try {
+    await refreshPlaySettings();
+  } catch {
+    if (activePlayer) {
+      showPictureError(
+        "Could not check this player’s current play permissions.",
+      );
+      return;
+    }
+  }
+  if (!isCurrent() || document.querySelector("dialog[open]")) return;
   if (entry === "shuffle" && source) {
     await start(art, fromKeyboard, source, nextOrder(source));
     return;
   }
   let cut: TableCut & { layout?: TableAttempt["layout"] } = fixedCut;
   if (entry !== "continue") {
-    const last = source
-      ? findGrid(source.grid)
-      : previous
-        ? findGrid(previous.grid)
-        : undefined;
-    const suggested = gridPresets.find(
-      (grid) => grid.count === activePlayer?.help?.pieces,
+    const playOwner = owner();
+    const allowed = permittedGrids(playOwner);
+    const recent = activePlayer ? activePlayer.recentGrids : guestRecentGrids;
+    const history = savedBoards().sort(
+      (a, b) => (b.created ?? 0) - (a.created ?? 0),
     );
-    const choice = await chooseCut(
-      art,
-      last ?? suggested ?? defaultGrid,
-      last,
-      activePlayer?.help,
-    );
+    const last = [
+      ...(recent ?? []),
+      ...history.map(({ attempt }) => attempt.grid),
+    ]
+      .map(findGrid)
+      .find((grid) => grid && allowed.includes(grid));
+    const quickGrid = quickPlayGrid(playOwner, last?.id);
+    if (!quickGrid) {
+      showPictureError(
+        "There are no puzzle sizes within this player’s current piece limit.",
+      );
+      return;
+    }
+    const choice = await chooseCut(art, quickGrid, last, playOwner);
     if (!choice || !isCurrent()) return;
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
@@ -902,6 +1147,7 @@ function welcome() {
   const canRestore =
     earlierAttempt &&
     currentAttempt &&
+    (!sealedAttemptIds.has(earlierAttempt.id) || isFinished(earlierAttempt)) &&
     (!isFinished(currentAttempt) || earlierAttempt.id !== currentAttempt.id);
   shell(
     `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
@@ -921,7 +1167,7 @@ function welcome() {
         viewingPaused
           ? `<p>${paused.length ? "These puzzles have been untouched for at least 90 days. Resume one whenever you’re ready." : "No paused puzzles. Puzzles you haven’t touched for 90 days will wait here."}</p>`
           : hero
-            ? `<h2>${art.title}</h2><p>${progressText(hero.attempt)}</p>`
+            ? `<h2>${art.title}</h2><p>${progressText(hero.attempt)}</p>${exceptionLabel(hero.attempt) ? `<p class="rule-exception">${exceptionLabel(hero.attempt)}</p>` : ""}`
             : settingUp
               ? "<p>A little puzzle with a big picture. Start a guest table and see what fits.</p>"
               : `${voice().nubbin ? nubbin : ""}<h2>No puzzles on the table</h2><p>Pick a picture to start one. Puzzles you start will wait here for you.</p>`
@@ -942,7 +1188,7 @@ function welcome() {
       (viewingPaused ? paused : recent.slice(1)).length
         ? `<section class="home-attempt-list" aria-label="${viewingPaused ? "Paused puzzles" : "More puzzles"}">
       ${!viewingPaused ? "<h2>More puzzles</h2>" : ""}
-      ${attemptCards(viewingPaused ? paused : recent.slice(1), boards)}
+      ${attemptCards(viewingPaused ? paused : recent.slice(1), boards, exceptionLabel)}
     </section>`
         : ""
     }
@@ -962,6 +1208,7 @@ function welcome() {
       !settingUp && !viewingPaused
         ? `<div class="home-save-controls">
       ${preferencesButton()}
+      ${permissionsButton()}
       ${
         keepGuest
           ? profiles.length < profileLimit
@@ -990,7 +1237,7 @@ function welcome() {
         ? `<dialog class="earlier-dialog" aria-labelledby="earlier-title">
       <form method="dialog">
         <h2 id="earlier-title">Use the earlier ${activePlayer ? "puzzle" : "Guest"} save?</h2>
-        <p>${artOf(earlierAttempt).title} · ${progressText(earlierAttempt)}. Your current saved board stays available as the earlier copy.</p>
+        <p>${artOf(earlierAttempt).title} · ${progressText(earlierAttempt)}. Your current saved board stays available as the earlier copy. The earlier copy has no undo history.</p>
         <button class="secondary" type="submit" autofocus>Keep current table</button>
         <button class="primary confirm-earlier" type="button">Use earlier save</button>
         <p class="dialog-pending" role="status"></p>
@@ -1117,9 +1364,9 @@ function welcome() {
       }
       const wasUnsaved = hasUnsavedChanges;
       const legacyId = chosen.id !== currentAttempt?.id ? chosen.id : undefined;
-      if (await persist(chosen, undefined, legacyId)) {
+      if (await persist(chosen, undefined, legacyId, undefined, true)) {
         currentAttempt = chosen;
-        notice = `Earlier ${activePlayer ? "puzzle" : "Guest"} save opened. More recent moves may be missing from this board.`;
+        notice = `Earlier ${activePlayer ? "puzzle" : "Guest"} save opened. More recent moves may be missing from this board. The earlier copy has no undo history.`;
         showAttempt(chosen, true);
       } else {
         if (revision !== undefined) {
@@ -1148,7 +1395,9 @@ async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
     );
     return;
   }
-  if (page !== app.firstElementChild) {
+  // An older tab can resume after the permissions changed elsewhere.
+  await refreshPlaySettings().catch(() => {});
+  if (page !== app.firstElementChild || currentAttempt?.id !== attempt.id) {
     releaseIdlePlayLock();
     return;
   }
@@ -1175,7 +1424,7 @@ function releaseIdlePlayLock() {
 async function start(
   art: Artwork,
   fromKeyboard: boolean,
-  cut: TableCut & { layout?: TableAttempt["layout"] },
+  cut: TableCut & { layout?: TableAttempt["layout"]; boardHelp?: BoardHelp },
   order: number[],
 ) {
   if (saving) return;
@@ -1190,21 +1439,63 @@ async function start(
     if (!saving) releaseIdlePlayLock();
     return;
   }
+  const grid = findGrid(cut.grid) ?? defaultGrid;
+  const savedMode = cut.boardHelp?.mode ?? grid.mode;
+  const playOwner = owner();
+  const defaults = newPlayDefaults(
+    "id" in cut
+      ? {
+          ...playOwner,
+          preferences: { ...playOwner.preferences, pinnedMode: savedMode },
+        }
+      : playOwner,
+    grid,
+  );
+  const definition: TableCut =
+    cut.engineVersion === seededEngineVersion
+      ? {
+          engineVersion: cut.engineVersion,
+          grid: cut.grid,
+          artworkVersion: cut.artworkVersion,
+          seed: cut.seed,
+        }
+      : fixedCut;
   const next: TableAttempt = {
-    ...cut,
+    ...definition,
     id: newId(),
     artwork: art.id,
     placed: [],
     order,
+    sound: defaultSound(),
   };
-  if (cut.layout)
-    next.layout = emptyLayout(cut.layout.turning, cut.layout.snap);
+  if (cut.engineVersion === seededEngineVersion) {
+    const snap = cut.layout?.snap ?? defaults.choices.snap;
+    if (cut.layout?.turning || snap !== defaultSnap({ mode: defaults.mode })) {
+      next.layout = emptyLayout(cut.layout?.turning ?? false, snap);
+    }
+  }
+  next.boardHelp =
+    cut.boardHelp ?? boardHelpSnapshot(next, defaults.choices, defaults.mode);
   const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
   const writable = revision !== undefined;
+  if (!writable && !hadSave) {
+    const rules = checkNewAttempt(playOwner, {
+      grid: next.grid,
+      turning: next.layout?.turning ?? false,
+    });
+    if (!rules.ok) {
+      showPictureError(new PlayRuleError(rules.reasons).message);
+      releaseIdlePlayLock();
+      return;
+    }
+  }
   const saved = (await saveCurrentBoard()) && (await persist(next));
   if (
     !saved &&
-    (hadSave || archiveDamaged || (writable && revision === undefined))
+    ((activePlayer && writable) ||
+      hadSave ||
+      archiveDamaged ||
+      (writable && revision === undefined))
   ) {
     showPictureError(
       `Couldn’t start the new attempt. ${notice || "Reload to reopen your saved puzzles."}`,
@@ -1244,7 +1535,7 @@ async function mixUp(event: MouseEvent) {
   const order = mixLooseOrder(currentAttempt.order, unavailable);
   if (!order) return;
   // Save the permutation with the same attempt and placement snapshot.
-  const next = { ...currentAttempt, order };
+  const next = { ...currentAttempt, order, sound: attemptSound() };
   hasUnsavedChanges = !(await persist(next));
   currentAttempt = next;
   selected = undefined;
@@ -1253,11 +1544,96 @@ async function mixUp(event: MouseEvent) {
     app.querySelector<HTMLButtonElement>(".mix-up")!.focus();
 }
 
-function renderTable(justPlaced = false) {
+function bindTableAccessibility(mode: GridPreset["mode"]) {
+  const table = app.querySelector<HTMLElement>(".table")!;
+  const settings = tableAccessibility();
+  applyTableAccessibility(table, mode, settings);
+  const tools = document.createElement("div");
+  tools.className = "table-feedback";
+  const cue = document.createElement("p");
+  cue.className = "placement-cue";
+  cue.setAttribute("role", "status");
+  table.querySelector(".seeded-play-area, .play-area")!.after(cue);
+  tools.innerHTML = `<div class="table-tools">
+      ${preferencesButton()}
+      <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>
+    </div>
+    ${mode === "Playroom" ? playroomListenControls() : ""}`;
+  table.append(tools);
+
+  bindPreferencesButton(() => {
+    selected = undefined;
+    renderTable();
+  });
+  bindPlayroomListen(table, settings.spokenLabels);
+  const sound = tools.querySelector<HTMLButtonElement>(".table-sound")!;
+  sound.addEventListener("click", async () => {
+    if (saving || !currentAttempt) return;
+    const focused = document.activeElement === sound;
+    const next = { ...currentAttempt, sound: !attemptSound() };
+    currentAttempt = next;
+    sound.setAttribute("aria-pressed", String(next.sound));
+    unlockTableSound();
+    hasUnsavedChanges = !(await persist(next));
+    app.querySelector(".save-note")!.textContent = saveMessage();
+    saveAnnouncements.textContent = notice;
+    refreshTableHistory?.();
+    if (focused && document.activeElement === document.body)
+      sound.focus({ preventScroll: true });
+  });
+  for (const type of ["pointerdown", "pointerup", "keydown"] as const)
+    table.addEventListener(type, unlockTableSound);
+}
+
+function reportPlacement(saved: boolean) {
+  const cue = app.querySelector<HTMLElement>(".placement-cue");
+  if (!cue || !currentAttempt) return;
+  const progress = `${placed.size} of ${pieceCount(currentAttempt)} pieces placed`;
+  const message = saved
+    ? `${voice().placed} ${progress}.`
+    : `${progress} in this tab. Changes are unsaved.`;
+  showPlacementCue(cue, message, saved && attemptSound(), soundContext);
+}
+
+let refreshTableHistory: (() => void) | undefined;
+
+function canStepHistory(direction: HistoryDirection) {
+  return (
+    !saving &&
+    !hasUnsavedChanges &&
+    !completionDamaged &&
+    revision !== undefined &&
+    historyMoves[direction]
+  );
+}
+
+async function playHistory(direction: HistoryDirection, id: string) {
+  if (!canStepHistory(direction) || currentAttempt?.id !== id) return;
+  historyAnnouncements.textContent = "";
+  const applied = await persist(null, undefined, undefined, { id, direction });
+  const note = app.querySelector(".save-note");
+  if (note) note.textContent = saveMessage();
+  saveAnnouncements.textContent = notice;
+  if (!applied || !currentAttempt) return;
+  placed = new Set(currentAttempt.placed);
+  selected = undefined;
+  const progress = `${placed.size} of ${pieceCount(currentAttempt)} pieces placed`;
+  historyAnnouncements.textContent =
+    direction === "undo" ? "Move undone." : "Move redone.";
+  status.textContent = progress;
+  const count = app.querySelector(".table-player p");
+  if (count) count.textContent = progress;
+  return currentAttempt;
+}
+
+function renderTable() {
   app.classList.remove("appearance-shell");
   clearGesture();
+  refreshOpenHelp = undefined;
+  refreshTableHistory = undefined;
   const current = currentAttempt!;
-  const total = pieceCount(current);
+  const grid = findGrid(current.grid)!;
+  const total = grid.count;
   status.textContent = `${placed.size} of ${total} pieces placed`;
   if (current.engineVersion === seededEngineVersion) {
     const header = `<header class="table-header"><button type="button" class="secondary home">Home</button>
@@ -1270,29 +1646,50 @@ function renderTable(justPlaced = false) {
       placed,
       header,
       saveStatus(),
+      owner,
+      saveTimer,
     );
     app.innerHTML = table.markup;
     bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", welcome);
-    table.bind(
+    bindTableAccessibility(boardMode(current));
+    const { refreshHelp, refreshHistory } = table.bind(
       app,
       async (change, fromKeyboard) => {
         if (saving || currentAttempt?.id !== current.id) return false;
-        const saved = await persist(change);
+        if (
+          hasUnsavedChanges &&
+          revision !== undefined &&
+          !(await saveBeforeNextMove())
+        )
+          return false;
+        const next = { ...change, sound: attemptSound() };
+        const placedMore = next.placed.length > placed.size;
+        const saved = await persist(next);
         hasUnsavedChanges = !saved;
-        currentAttempt = change;
+        currentAttempt = next;
         placed = new Set(change.placed);
         status.textContent = `${placed.size} of ${total} pieces placed`;
         app.querySelector(".table-player p")!.textContent = status.textContent;
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
+        if (placedMore) reportPlacement(!hasUnsavedChanges);
         if (placed.size === total)
           finish(fromKeyboard, saved ? saved.newFinish : undefined);
         return true;
       },
       mixUp,
+      {
+        available: canStepHistory,
+        step: async (direction) => {
+          const next = await playHistory(direction, current.id);
+          if (next?.engineVersion === seededEngineVersion) return next;
+        },
+      },
     );
+    refreshOpenHelp = refreshHelp;
+    refreshTableHistory = refreshHistory;
     return;
   }
   app.innerHTML = `<section class="table">
@@ -1312,7 +1709,8 @@ function renderTable(justPlaced = false) {
         ${currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div class="starter-table-tools">${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
+    <div class="starter-table-tools">${historyControls}${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
+      ${liveHelpMarkup(artOf(currentAttempt), current)}
       ${saveStatus()}
       ${pictureCredit(artOf(currentAttempt))}
     </div>
@@ -1337,22 +1735,104 @@ function renderTable(justPlaced = false) {
     if (point && shape?.isPointInFill(point)) attempt(selected, selected);
   });
   app.querySelectorAll<HTMLButtonElement>("[data-piece]").forEach(bindPiece);
+  const image = app.querySelector<SVGSVGElement>(".board-image")!;
+  let hintTarget: SVGPathElement | null = null;
+  refreshOpenHelp = bindLiveHelp(
+    app,
+    () => currentAttempt!,
+    owner,
+    async (choices) => {
+      if (saving || currentAttempt?.id !== current.id)
+        throw new Error("Wait for the current move to save, then try again.");
+      const next = {
+        ...currentAttempt,
+        boardHelp: boardHelpSnapshot(currentAttempt, choices),
+      };
+      hasUnsavedChanges = !(await persist(next));
+      currentAttempt = next;
+      refreshTableHistory?.();
+      const note = app.querySelector(".save-note");
+      if (note) note.textContent = saveMessage();
+    },
+    saveTimer,
+    () => {
+      const piece =
+        selected ?? currentAttempt!.order.find((piece) => !placed.has(piece));
+      hintTarget?.classList.remove("hint-target");
+      if (piece === undefined) return "All pieces are in place.";
+      hintTarget = image.querySelector(`[data-shape="${piece}"]`);
+      hintTarget?.classList.add("hint-target");
+      return `Try the ${pieces[piece].toLowerCase()} space.`;
+    },
+    (help) => {
+      image.dataset.ghost = help.ghost;
+      image.dataset.outlines = String(help.outlines);
+      if (!help.hints) hintTarget?.classList.remove("hint-target");
+    },
+  );
+  bindTableAccessibility(boardMode(current));
+  refreshTableHistory = bindHistoryControls(
+    app.querySelector<HTMLElement>(".table")!,
+    (direction) => !gesture && canStepHistory(direction),
+    async (direction) => {
+      const focused = document.activeElement;
+      let selector = "h1";
+      if (focused instanceof HTMLButtonElement) {
+        for (const attribute of ["data-history", "data-slot", "data-piece"]) {
+          const value = focused.getAttribute(attribute);
+          if (value !== null)
+            selector = `[${attribute}="${value}"]:not(:disabled)`;
+        }
+        for (const name of ["home", "mix-up", "player-switch"])
+          if (focused.classList.contains(name)) selector = `.${name}`;
+      }
+      const stepping = playHistory(direction, current.id);
+      refreshTableHistory?.();
+      if (await stepping) {
+        renderTable();
+        (
+          app.querySelector<HTMLElement>(selector) ??
+          app.querySelector<HTMLElement>("h1")
+        )?.focus({ preventScroll: true });
+      } else if (
+        focused instanceof HTMLElement &&
+        document.activeElement === document.body
+      ) {
+        focused.focus({ preventScroll: true });
+      }
+      refreshTableHistory?.();
+    },
+  );
 }
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
   if (saving || !currentAttempt) return;
+  if (
+    hasUnsavedChanges &&
+    revision !== undefined &&
+    !(await saveBeforeNextMove())
+  ) {
+    refreshTableHistory?.();
+    return;
+  }
   const next = place(placed, piece, slot);
   if (next === placed) return;
-  const attempt = { ...currentAttempt, placed: [...next] };
+  const attempt = {
+    ...currentAttempt,
+    placed: [...next],
+    sound: attemptSound(),
+  };
   const saved = await persist(attempt);
   hasUnsavedChanges = !saved;
   currentAttempt = attempt;
   placed = next;
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
+    reportPlacement(!hasUnsavedChanges);
     finish(fromKeyboard, saved ? saved.newFinish : undefined);
   } else {
-    renderTable(true);
+    renderTable();
+    reportPlacement(!hasUnsavedChanges);
     if (fromKeyboard)
       app.querySelector<HTMLButtonElement>("[data-piece]")!.focus();
   }
@@ -1378,6 +1858,7 @@ function bindPiece(button: HTMLButtonElement) {
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !event.isPrimary || gesture || saving) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    refreshTableHistory?.();
     button.setPointerCapture(event.pointerId);
   });
 
@@ -1392,6 +1873,7 @@ function bindPiece(button: HTMLButtonElement) {
       const proxy = document.createElement("div");
       const board = app.querySelector(".board")!.getBoundingClientRect();
       proxy.className = "held-piece";
+      applyTableAccessibility(proxy, "Playroom", tableAccessibility());
       proxy.style.width = `${(board.width * (pieceWidth + 150)) / boardWidth}px`;
       proxy.innerHTML = pieceImage(piece, `held-${piece}`);
       document.body.append(proxy);
@@ -1418,7 +1900,13 @@ function bindPiece(button: HTMLButtonElement) {
       return;
     }
     const point = boardPoint(event, lift(event));
-    if (point && fitsDrop(piece, point.x, point.y)) attempt(piece, piece);
+    const current = currentAttempt!;
+    const snap = effectiveLiveHelp(
+      owner(),
+      boardMode(current),
+      boardChoices(current),
+    ).snap;
+    if (point && fitsDrop(piece, point.x, point.y, snap)) attempt(piece, piece);
   });
 
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
@@ -1440,6 +1928,7 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
   const current = currentAttempt!;
   const grid = findGrid(current.grid)!;
   const pending = hasUnsavedChanges;
+  const exception = exceptionLabel(current);
   const reward =
     !pending && style.rewards && !completionDamaged
       ? pictureRewards(completions).get(art.id)
@@ -1466,6 +1955,7 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
       <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
+      ${exception ? `<p class="rule-exception">${exception}</p>` : ""}
       ${!pending && finishIndex >= 0 && pictureFinishes.every(({ finishedAt }) => finishedAt !== null) ? `<p>Attempt ${finishIndex + 1}</p>` : ""}
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
       ${reward ? finishReward(art, reward, look().appearance, style.reward, newFinish) : ""}
@@ -1476,7 +1966,7 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
               ? ""
               : '<button class="primary retry-finish" type="button">Retry saving finish</button>'
             : `<button class="primary finish-browse" type="button">${browse}</button>
-             <button class="secondary again" type="button">${style.replay}</button>`
+             ${exception ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : `<button class="secondary again" type="button">${style.replay}</button>`}`
         }
 
         ${favouriteButton(art.title, art.id, favourites.has(art.id), true)}
@@ -1498,18 +1988,15 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
   app
     .querySelector<HTMLButtonElement>(".again")
     ?.addEventListener("click", (event) => {
-      const cut =
-        current.engineVersion === seededEngineVersion
-          ? {
-              engineVersion: current.engineVersion,
-              grid: current.grid,
-              artworkVersion: current.artworkVersion,
-              seed: current.seed,
-              ...(current.layout ? { layout: current.layout } : {}),
-            }
-          : fixedCut;
-      void start(art, event.detail === 0, cut, nextOrder(current));
+      void start(art, event.detail === 0, current, nextOrder(current));
     });
+  app
+    .querySelector<HTMLButtonElement>(".finish-size")
+    ?.addEventListener(
+      "click",
+      (event) =>
+        void openPicture(art, event.detail === 0, "change-size", current),
+    );
   app
     .querySelector(".finish-browse")
     ?.addEventListener("click", () => openDestination(1));
@@ -1555,6 +2042,8 @@ function applyTable(
   archiveDamaged = loaded.archiveDamaged;
   completions = loaded.completions;
   completionDamaged = loaded.completionDamaged;
+  historyMoves = { undo: loaded.undo, redo: loaded.redo };
+  sealedAttemptIds = new Set(loaded.completions.map((row) => row.attemptId));
   viewingPaused = false;
   earlierAttempt = loaded.earlier;
   revision = loaded.revision;
@@ -1573,7 +2062,7 @@ function applyTable(
       loaded.revision === undefined
         ? `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`
         : loaded.attempt
-          ? "The latest save could not be read. The earlier save is ready. Your last move may be missing."
+          ? "The latest save could not be read. The earlier copy has no undo history. Your last move may be missing."
           : `The ${activePlayer ? "puzzle" : "Guest"} save could not be read. Clear the table before starting a new saved puzzle.`;
   }
 }
@@ -1585,10 +2074,12 @@ async function openPlayers(keepGuest = false) {
   );
   clearGesture();
   let inheritedGuestLook = guestLook;
+  let inheritedGuestAccessibility = guestAccessibility;
   try {
     const roster = await loadPlayers();
     profiles = roster.profiles;
     inheritedGuestLook = roster.guestLook ?? defaultLook;
+    inheritedGuestAccessibility = roster.guestAccessibility;
   } catch {
     // The picker can still show known players and report failed writes.
   }
@@ -1603,6 +2094,9 @@ async function openPlayers(keepGuest = false) {
         const result = await changePlayer(() => selectPlayer(id));
         profiles = result.profiles;
         guestLook = result.guestLook ?? defaultLook;
+        guestPlay = result.guestPlay;
+        guestRecentGrids = result.guestRecentGrids;
+        guestAccessibility = result.guestAccessibility;
         activePlayer = profiles.find((profile) => profile.id === id) ?? null;
         applyTable(result.state);
         returnHomeAfterSwitch();
@@ -1629,6 +2123,7 @@ async function openPlayers(keepGuest = false) {
     },
     keepGuest,
     inheritedGuestLook,
+    inheritedGuestAccessibility,
   );
 }
 
@@ -1773,6 +2268,9 @@ async function reopen() {
     profiles = loaded.profiles;
     activePlayer = loaded.player;
     guestLook = loaded.guestLook ?? defaultLook;
+    guestPlay = loaded.guestPlay;
+    guestRecentGrids = loaded.guestRecentGrids;
+    guestAccessibility = loaded.guestAccessibility;
     applyTable(loaded.state);
   } catch (error) {
     if (error instanceof SaveUpdateError) {

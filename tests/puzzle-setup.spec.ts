@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
+import type { AttemptHistory } from "../src/attempt-history";
 import { gridPresets } from "../src/puzzle-grids";
 import { createCut, cutDigest } from "../src/seeded-cut";
 import { placeSeeded, playSetup } from "./seeded-helpers";
@@ -48,6 +49,7 @@ async function tableRecord(page: Page) {
       placed: number[];
       order: number[];
       checksum: string;
+      history?: AttemptHistory;
     };
   }>;
 }
@@ -347,6 +349,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
         area.querySelector(selector)!.getBoundingClientRect();
       const board = rect(".seeded-board canvas");
       const shelf = rect(".seeded-shelf");
+      const mix = rect(".mix-up");
       const canvases = [
         ...area.querySelectorAll<HTMLCanvasElement>("[data-piece] canvas"),
       ].filter((canvas) => canvas.getBoundingClientRect().width);
@@ -354,7 +357,8 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
         below: shelf.top >= board.bottom,
         beside: shelf.left >= board.right,
         fitsWidth: document.documentElement.scrollWidth <= innerWidth,
-        fitsHeight: Math.max(board.bottom, shelf.bottom) <= innerHeight + 1,
+        fitsHeight:
+          Math.max(board.bottom, shelf.bottom, mix.bottom) <= innerHeight + 1,
         metrics: [
           innerWidth,
           innerHeight,
@@ -363,6 +367,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
           board.bottom,
           shelf.top,
           shelf.bottom,
+          mix.bottom,
         ],
         fullScale: canvases.every(
           (canvas) =>
@@ -374,7 +379,13 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
       };
     });
     expect(layout.fitsWidth).toBe(true);
-    expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
+    if (width > 350 || height >= 600) {
+      expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
+    } else {
+      // Eight 72px targets wrap to three rows in short portrait windows.
+      await mix.scrollIntoViewIfNeeded();
+      await expect(mix).toBeInViewport();
+    }
     if (scatter) {
       expect(width > height ? layout.beside : layout.below).toBe(true);
       expect(layout.fullScale).toBe(true);
@@ -536,6 +547,7 @@ test("a seeded Playroom carry and tap share the same placement target", async ({
     ...before.current,
     placed: [piece],
     checksum: afterDrag.checksum,
+    history: expect.objectContaining({ cursor: 1, moves: [expect.any(Array)] }),
   });
 
   const next = Number(await loose.first().getAttribute("data-piece"));
@@ -546,6 +558,10 @@ test("a seeded Playroom carry and tap share the same placement target", async ({
     ...afterDrag,
     placed: [piece, next],
     checksum: afterTap.checksum,
+    history: expect.objectContaining({
+      cursor: 2,
+      moves: [...afterDrag.history!.moves, expect.any(Array)],
+    }),
   });
 });
 

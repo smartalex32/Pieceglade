@@ -17,7 +17,9 @@ const pinPurpose =
 
 export const profilePrivacy = privacy;
 
-export function grownUpGate(purpose: "settings" | "add" | "clear") {
+export function grownUpGate(
+  purpose: "settings" | "add" | "clear" | "permissions",
+) {
   const dialog = document.createElement("dialog");
   dialog.className = "grown-up-dialog";
   dialog.setAttribute("aria-labelledby", "grown-up-title");
@@ -122,6 +124,7 @@ export function grownUpGate(purpose: "settings" | "add" | "clear") {
           if (Number(choice.value) !== answer)
             hold(reset, "Try the hold and reading check again.");
           else if (reset) editPin(true);
+          else if (purpose === "permissions") close(pin.revision);
           else settings();
         });
       });
@@ -327,7 +330,7 @@ export function grownUpGate(purpose: "settings" | "add" | "clear") {
         if (!dialog.open) return;
         pin = record;
         if (pin.hash) unlock();
-        else if (purpose === "settings") hold();
+        else if (purpose === "settings" || purpose === "permissions") hold();
         else close(pin.revision);
       },
       () => {

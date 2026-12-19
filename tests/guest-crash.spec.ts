@@ -46,9 +46,9 @@ test("Guest progress survives a browser process killed during a drag", async ({
       page.getByRole("status", { name: "Puzzle progress" }),
     ).toHaveText("1 of 4 pieces placed");
 
-    const box = (await page
-      .getByRole("button", { name: "Top right piece" })
-      .boundingBox())!;
+    const piece = page.getByRole("button", { name: "Top right piece" });
+    await piece.scrollIntoViewIfNeeded();
+    const box = (await piece.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.move(box.x + 12, box.y + 12);

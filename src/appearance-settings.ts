@@ -1,4 +1,5 @@
 import type { PlayerPreferences } from "./guest-save";
+import type { PlayPermissions } from "./play-rules";
 import { bindPreferences, preferencesFields } from "./appearance-form";
 
 export function appearanceSettings(
@@ -6,13 +7,14 @@ export function appearanceSettings(
   named: boolean,
   save: (preferences: PlayerPreferences) => Promise<void>,
   onSaved: () => void,
+  permissions?: PlayPermissions,
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "player-dialog appearance-dialog";
   dialog.setAttribute("aria-labelledby", "appearance-title");
   dialog.innerHTML = `<h2 id="appearance-title">Player preferences</h2>
     <form class="player-form">
-      ${preferencesFields(player, named)}
+      ${preferencesFields(player, named, permissions, false)}
       <p class="player-feedback" role="status"></p>
       <div class="player-actions">
         <button class="secondary cancel-preferences" type="button">Cancel</button>
@@ -21,7 +23,9 @@ export function appearanceSettings(
     </form>`;
   const form = dialog.querySelector("form")!;
   const feedback = dialog.querySelector(".player-feedback")!;
-  const controls = form.querySelectorAll("input, select, button");
+  const controls = form.querySelectorAll(
+    "input:not(:disabled), select:not(:disabled), button:not(:disabled)",
+  );
   const readPreferences = bindPreferences(form, player);
   let pending = false;
   dialog.addEventListener("close", () => dialog.remove());
