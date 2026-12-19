@@ -209,9 +209,15 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await expect(dinoCard(page)).toContainText(
     new Date(first.finishedAt!).toLocaleDateString(),
   );
+  await page
+    .getByLabel("Go to page")
+    .selectOption({ label: "Space · 0 of 5 earned" });
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
   });
+  await expect(
+    page.getByRole("heading", { name: "Space", exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Switch player, current player Mia" })
     .click();
@@ -220,6 +226,9 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
     .getByRole("button", { name: /^Guest Play without a profile/ })
     .click();
   await nav(page, "Stickers").click();
+  await expect(
+    page.getByRole("heading", { name: "Dinosaurs", exact: true }),
+  ).toBeVisible();
   await expect(page.getByText(/^0 earned/)).toBeVisible();
   await page.getByRole("button", { name: "Player preferences" }).click();
   const guestPreferences = page.getByRole("dialog", {
@@ -687,6 +696,8 @@ test("reward books show the highest ring and its first qualifying finish across 
   await page.reload();
   await nav(page, "Stickers").click();
   await expect(page.getByText(/^2 earned · \d+ remaining/)).toBeVisible();
+  const jump = page.getByLabel("Go to page");
+  await jump.selectOption({ label: "Unavailable pictures · 1 of 1 earned" });
   const retired = page
     .locator(".reward-card")
     .filter({ hasText: "Unavailable picture" });
@@ -694,13 +705,15 @@ test("reward books show the highest ring and its first qualifying finish across 
   await expect(retired).toContainText("Silver ring");
   await expect(retired.getByRole("img")).toHaveCount(0);
   await page.screenshot({
-    path: info.outputPath("sticker-book.png"),
+    path: info.outputPath("unavailable-pictures.png"),
     fullPage: true,
   });
   await editPreferences(page, async (dialog) => {
     await dialog.getByText("Adventure", { exact: true }).click();
   });
   await expect(page.getByRole("heading", { name: "Badges" })).toBeVisible();
+  await expect(retired).toContainText("Silver ring");
+  await jump.selectOption({ label: "Dinosaurs · 1 of 5 earned" });
   await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
   await page.screenshot({
     path: info.outputPath("badge-book.png"),
@@ -779,6 +792,11 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
 }) => {
   test.slow();
   await page.goto("/");
+  await nav(page, "Stickers").click();
+  await page
+    .getByLabel("Go to page")
+    .selectOption({ label: "Space · 0 of 5 earned" });
+  await home(page).click();
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
   const first = Object.values(
@@ -813,5 +831,88 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
   ]);
   await reward(page).getByRole("button", { name: "Sticker book" }).click();
   await expect(page.getByText(/^1 earned/)).toBeVisible();
-  await expect(dinoCard(page)).toContainText("Bronze ring");
+  await expect(dinoCard(page)).toHaveAttribute("data-earned-now", "");
+  await expect(dinoCard(page)).toContainText("New Bronze ring");
+});
+
+test("sticker sheets page in place and fit iPad mini landscape", async ({
+  page,
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await page.goto("/");
+  await nav(page, "Stickers").click();
+  const book = page.locator(".reward-book");
+  const jump = book.getByLabel("Go to page");
+  const previous = book.getByRole("button", { name: "Previous page" });
+  const next = book.getByRole("button", { name: "Next page" });
+  const heading = book.getByRole("heading", { level: 2 });
+  const historySize = await page.evaluate(() => history.length);
+  await expect(jump).not.toBeFocused();
+  await expect(heading).toHaveText("Dinosaurs");
+  await expect(book.getByText("Still hiding")).toHaveCount(5);
+  await expect(
+    book.getByText(/Finish a picture from this collection/),
+  ).toBeVisible();
+  await expect(previous).toBeDisabled();
+  await previous.press("Enter");
+  await expect(previous).toBeFocused();
+  await expect(heading).toHaveText("Dinosaurs");
+  await next.press("Enter");
+  await expect(next).toBeFocused();
+  await expect(heading).toHaveText("Space");
+  await expect(book.getByRole("status")).toHaveText(
+    "Space. 0 of 5 earned · Page 2 of 12.",
+  );
+  await jump.focus();
+  await jump.selectOption({ label: "Photography · 0 of 5 earned" });
+  await expect(jump).toBeFocused();
+  await expect(next).toBeDisabled();
+  await next.press("Enter");
+  await expect(heading).toHaveText("Photography");
+  expect(await page.evaluate(() => history.length)).toBe(historySize);
+  await home(page).click();
+  await nav(page, "Stickers").click();
+  await expect(heading).toHaveText("Photography");
+  await home(page).click();
+  await page.getByRole("button", { name: "Just play" }).click();
+  await solve(page);
+  await page.screenshot({
+    path: info.outputPath("reward-finish.png"),
+    fullPage: true,
+  });
+  await reward(page).getByRole("button", { name: "Sticker book" }).click();
+  await expect(heading).toHaveText("Dinosaurs");
+  await expect(dinoCard(page)).toContainText("New sticker");
+  await expect(book.getByText("Still hiding")).toHaveCount(4);
+  await expect(dinoCard(page).locator("img")).toHaveJSProperty(
+    "complete",
+    true,
+  );
+  await page.evaluate(() => document.fonts.ready);
+  const grid = book.locator(".reward-cards");
+  if (info.project.name === "tablet") {
+    await expect(book.locator(".reward-pager")).toBeInViewport({ ratio: 1 });
+    await expect(grid).toBeInViewport({ ratio: 1 });
+    const image = (await dinoCard(page).locator("img").boundingBox())!;
+    expect(image.width).toBeGreaterThanOrEqual(180);
+    expect(image.width).toBeCloseTo(image.height, 0);
+  }
+  await page.screenshot({
+    path: info.outputPath("playful-sheet.png"),
+    fullPage: info.project.name !== "tablet",
+  });
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByText("Adventure", { exact: true }).click();
+  });
+  await expect(heading).toHaveText("Dinosaurs");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  if (info.project.name === "tablet") {
+    await expect(book.locator(".reward-pager")).toBeInViewport({ ratio: 1 });
+    await expect(grid).toBeInViewport({ ratio: 1 });
+  }
+  await page.screenshot({
+    path: info.outputPath("adventure-sheet.png"),
+    fullPage: info.project.name !== "tablet",
+  });
 });

@@ -101,7 +101,11 @@ import {
   completionHistory,
   type Completion,
 } from "./completions";
-import { finishReward, pictureRewards, rewardBook } from "./picture-rewards";
+import {
+  finishReward,
+  mountRewardBook,
+  pictureRewards,
+} from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
 import { PinChanged } from "./household-pin";
@@ -693,6 +697,9 @@ function applyAppearance() {
   applyMotionPreference();
 }
 
+let lastRewardPage = 0;
+let rewardEntry: { artwork: string; earned: string } | undefined;
+
 function renderDestination(manageOffline = false) {
   clearGesture();
   status.textContent = "";
@@ -702,6 +709,12 @@ function renderDestination(manageOffline = false) {
     currentAttempt &&
     currentAttempt.placed.length === pieceCount(currentAttempt);
   const profile = destination === 3;
+  const appearance = look().appearance;
+  const showBook = profile && style.rewards && !completionDamaged;
+  const illustratedBook = showBook && appearance !== "classic";
+  const profileControls = profile
+    ? `<p class="profile-name"></p><div class="reward-profile-actions">${preferencesButton()}${permissionsButton()}</div>`
+    : "";
   const content = manageOffline
     ? offlineCollections()
     : destination === 1
@@ -714,7 +727,7 @@ function renderDestination(manageOffline = false) {
             style.rewards
               ? completionDamaged
                 ? '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>'
-                : rewardBook(completions, look().appearance, style.reward)
+                : '<section class="reward-book" aria-label="Picture rewards"></section>'
               : look().appearance === "classic"
                 ? ""
                 : "<h2>Rewards are off</h2><p>You can turn rewards on in Player preferences.</p>"
@@ -723,10 +736,11 @@ function renderDestination(manageOffline = false) {
           <p class="picture-feedback" role="status"></p>
         </section>`;
   shell(
-    `<section class="destination">
+    `<section class="destination${illustratedBook ? " illustrated-rewards" : ""}">
     <header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${playerButton()}</header>
-    ${profile ? `<p class="profile-name"></p>${preferencesButton()}${permissionsButton()}` : ""}
+    ${illustratedBook ? "" : profileControls}
     ${content}
+    ${illustratedBook ? profileControls : ""}
     ${saveStatus()}
   </section>`,
     destination,
@@ -735,6 +749,20 @@ function renderDestination(manageOffline = false) {
   if (photoPanel)
     closePhotoImport = mountPhotoImport(photoPanel, playerId(), playChannel);
   bindPlayerButton();
+  if (showBook) {
+    mountRewardBook(
+      app.querySelector<HTMLElement>(".reward-book")!,
+      completions,
+      appearance,
+      style.reward,
+      lastRewardPage,
+      (page) => {
+        lastRewardPage = page;
+      },
+      rewardEntry,
+    );
+    rewardEntry = undefined;
+  }
   if (profile) {
     app.querySelector(".profile-name")!.textContent =
       activePlayer?.name ?? "Guest";
@@ -2215,9 +2243,11 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
   app
     .querySelector(".finish-browse")
     ?.addEventListener("click", () => openDestination(1));
-  app
-    .querySelector(".view-picture-rewards")
-    ?.addEventListener("click", () => openDestination(3));
+  app.querySelector(".view-picture-rewards")?.addEventListener("click", () => {
+    if (saving) return;
+    rewardEntry = { artwork: art.id, earned: earned.join(" · ") };
+    openDestination(3);
+  });
   app.querySelector(".retry-finish")?.addEventListener("click", async () => {
     if (saving) return;
     const saved = await persist(current);
@@ -2392,6 +2422,8 @@ async function changePlayer<T>(action: () => Promise<T>) {
 }
 
 function returnHomeAfterSwitch() {
+  lastRewardPage = 0;
+  rewardEntry = undefined;
   document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();
   collection = collections[0];
   filters = { ...defaultFilters };
