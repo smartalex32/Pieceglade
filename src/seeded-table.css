@@ -1098,8 +1098,14 @@
         width: min(290px, 65%, 52svh);
         margin: 0;
       }
-      &[data-table-mirrored] .board-reference {
+      /* Keep the picture and its close control visible beside an open More. */
+      &[data-table-mirrored] .board-reference,
+      &:not([data-table-mirrored]):has(.table-more:not([hidden]))
+        .board-reference {
         inset-inline: 12px auto;
+      }
+      &[data-table-mirrored]:has(.table-more:not([hidden])) .board-reference {
+        inset-inline: auto 12px;
       }
       .table-header .studio-picture-toggle {
         position: relative;

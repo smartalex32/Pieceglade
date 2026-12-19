@@ -508,6 +508,10 @@ test("Studio reference and More fit the table and preserve focus", async ({
   await steady(baseline);
   await pictureToggle.click();
   await expect(reference).toBeVisible();
+  const pictureBox = (await reference.boundingBox())!;
+  expect(pictureBox.x + pictureBox.width).toBeLessThan(
+    (await more.boundingBox())!.x,
+  );
   await steady(baseline);
   await capture("03-landscape-both.png");
   await moreClose.press("Escape");
