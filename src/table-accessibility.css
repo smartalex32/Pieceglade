@@ -1,0 +1,209 @@
+/* Load after the table styles. data-table-mode comes from the current table. */
+.table[data-table-mode] {
+  --table-target: 44px;
+  --table-control-gap: 12px;
+  --table-outline-width: 2px;
+  --table-line: var(--ink);
+  --table-focus: var(--ink);
+  font-size: calc(1rem * var(--table-text-scale, 1));
+  gap: max(12px, 1em);
+  overflow-wrap: anywhere;
+}
+
+.table[data-table-mode="Playroom"] {
+  --table-target: 72px;
+}
+
+.table[data-table-mode="Studio"] {
+  --table-target: 56px;
+}
+
+.table[data-table-mode]
+  :is(.table-header, .table-player, .seeded-shelf-controls) {
+  gap: var(--table-control-gap);
+}
+
+.table[data-table-mode] .table-header {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.table[data-table-mode] .table-header h1 {
+  grid-area: auto;
+  font-size: clamp(1.25em, calc(3vw * var(--table-text-scale, 1)), 2.25em);
+  line-height: 1.15;
+}
+
+.table[data-table-mode]
+  :is(
+    .home,
+    .current-player,
+    .mix-up,
+    .clear-table,
+    .earlier-table,
+    .table-control
+  ) {
+  min-inline-size: var(--table-target);
+  min-block-size: var(--table-target);
+  max-inline-size: 100%;
+  padding-inline: 0.65em;
+  font-size: 1em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.table[data-table-mode] .table-header .current-player {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.table[data-table-mode] .table-header .home {
+  font-size: 1.125em;
+}
+
+.table[data-table-mode] :is(.save-note, .image-credit) {
+  font-size: 0.875em;
+}
+
+.table[data-table-mode] .shelf {
+  gap: var(--table-control-gap);
+}
+
+.table[data-table-mode] .seeded-shelf-pieces {
+  grid-auto-rows: minmax(var(--table-target), auto);
+}
+
+.table[data-table-mode] .seeded-shelf-pieces > button {
+  min-inline-size: var(--table-target);
+  min-block-size: var(--table-target);
+}
+
+/* Inline-start becomes the right edge of each mirrored region. Keep DOM and
+   Tab order, and restore language direction inside each region's items. */
+.table[data-table-mirrored]
+  :is(
+    .table-header,
+    .play-area,
+    .seeded-play-area,
+    .seeded-shelf-pieces,
+    .seeded-shelf-controls,
+    .table-tools
+  ) {
+  direction: rtl;
+}
+
+.table[data-table-mirrored]
+  :is(
+    .table-header,
+    .play-area,
+    .seeded-play-area,
+    .seeded-shelf-pieces,
+    .seeded-shelf-controls,
+    .table-tools
+  )
+  > :dir(ltr) {
+  direction: ltr;
+}
+
+.table[data-table-mirrored] .table-player {
+  justify-items: start;
+  text-align: start;
+}
+
+.table[data-table-contrast] {
+  --table-line: #141414;
+  --table-focus: #141414;
+  background: #fff;
+  color: #141414;
+}
+
+.table[data-table-contrast]
+  :is(
+    button:not(.space),
+    .board,
+    .seeded-shelf,
+    .seeded-shelf-pieces .shelf-empty
+  ) {
+  color: #141414;
+  background-color: #fff;
+  border-color: var(--table-line);
+  box-shadow: none;
+}
+
+.table[data-table-contrast] a {
+  color: #141414;
+  text-decoration: underline;
+}
+
+.table[data-table-thick-outlines] {
+  --table-outline-width: 4px;
+}
+
+.table[data-table-thick-outlines] :is(.piece-outline, .guide) {
+  stroke-width: 8;
+}
+
+.table[data-table-contrast] :is(.piece-outline, .guide) {
+  stroke: var(--table-line);
+  stroke-opacity: 1;
+}
+
+.table:is([data-table-contrast], [data-table-thick-outlines])
+  :where(.seeded-board, .board, .seeded-shelf-pieces > button) {
+  outline: var(--table-outline-width) solid var(--table-line);
+  outline-offset: 0;
+}
+
+.table[data-table-mode] [aria-pressed="true"] {
+  border: var(--table-outline-width) dashed var(--table-line);
+}
+
+.table[data-table-mode] :focus-visible {
+  outline: 3px solid var(--table-focus);
+  outline-offset: 3px;
+}
+
+.table[data-table-reduced-motion] :is(.table-motion, button) {
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .table[data-table-mode] :is(.table-motion, button) {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 699px) {
+  .table[data-table-mode] .table-header {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .table[data-table-mode] .table-header h1 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* Narrow shelves can wrap eight positions across more than two rows. */
+@media (max-width: 699px), (max-height: 599px) {
+  .table[data-table-mode] .seeded-shelf-pieces {
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(var(--table-target), calc((100% - 36px) / 4)), 1fr)
+    );
+    grid-template-rows: none;
+  }
+}
+
+/* On narrower tablets the minimum scatter targets leave too little width
+   for a usable side-by-side board. Let the two regions stack and scroll. */
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  @container seeded-table (max-width: 50rem) {
+    .table[data-table-mode="Playroom"] .seeded-play-area {
+      --board-size: min(100%, 28rem);
+      grid-template-columns: minmax(0, 1fr);
+      justify-content: stretch;
+    }
+  }
+}
