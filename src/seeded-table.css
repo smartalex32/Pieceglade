@@ -406,17 +406,17 @@
 /* Tablets reserve the cue line under the board so a placement never shifts the table. */
 @media (min-width: 700px) and (min-height: 600px) {
   /* Save and connected status sit along the table's bottom edge, never adding a row. */
-  .seeded-playroom {
+  .seeded-table:has(.table-status) {
     position: relative;
   }
-  .seeded-playroom .playroom-status {
+  .seeded-table .table-status {
     position: absolute;
     inset-inline: 0;
     inset-block-end: 0;
     text-align: center;
     pointer-events: none;
   }
-  .seeded-playroom .playroom-status .save-note {
+  .seeded-table .table-status :is(.save-note, .group-feedback) {
     margin: 0;
   }
   .seeded-board-frame > .placement-cue,
@@ -431,6 +431,17 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   gap: 24px;
+}
+.table-more-close {
+  justify-self: center;
+}
+.studio-picture-toggle #turn-instructions {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .table-more[hidden] {
   display: none;
@@ -878,4 +889,11 @@
   flex-basis: 100%;
   padding-inline: 4px;
   font-weight: 750;
+}
+
+/* Touch Workshop keeps its filter bar in view under the fitted board. */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  .advanced-table .board-viewport {
+    width: min(100%, calc((100svh - 304px) * 4 / 3));
+  }
 }

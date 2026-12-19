@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
 import { gridPresets } from "../src/puzzle-grids";
@@ -353,9 +353,7 @@ test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tool
   await expect(undo).toBeHidden();
 });
 
-test("iPad mini landscape Workshop starts with the Navigator collapsed and the tray clear", async ({
-  page,
-}, info) => {
+async function startMini108(page: Page, info: TestInfo) {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.setViewportSize({ width: 1133, height: 654 });
   const touch = await page.evaluate(
@@ -368,35 +366,105 @@ test("iPad mini landscape Workshop starts with the Navigator collapsed and the t
   await openSetup(page, "Dino Valley");
   await page.getByText("More options", { exact: true }).click();
   await page
-    .getByRole("button", { name: "750 pieces, 30 columns by 25 rows" })
+    .getByRole("button", { name: "108 pieces, 12 columns by 9 rows" })
     .click();
-  await page.getByRole("button", { name: "Start puzzle · 750 pieces" }).click();
+  await page.getByRole("button", { name: "Start puzzle · 108 pieces" }).click();
   await expect(board(page)).toBeEnabled();
-  const card = page.getByRole("region", { name: "Navigator" });
-  const mix = page.getByRole("button", { name: "Mix up" });
-  // Touch tablets open the card on purpose; desktop pointers keep it open by default.
-  if (touch) await expect(card).toBeHidden();
-  await expect(mix).toBeInViewport();
-  await page.screenshot({ path: info.outputPath("ipad-mini-workshop.png") });
-  if (touch) {
-    await page
-      .getByRole("button", { name: "Navigator", exact: true })
-      .first()
-      .click();
-    await expect(card).toBeVisible();
-    await page.screenshot({
-      path: info.outputPath("ipad-mini-workshop-navigator.png"),
-    });
-    await page.reload();
-    await page.getByRole("button", { name: "Continue Guest table" }).click();
-    await expect(board(page)).toBeEnabled();
-    // A restored session starts collapsed, with the chip to reopen it.
-    await expect(card).toBeHidden();
+  return touch;
+}
+
+/** Touch tablets fit play without scrolling; tools open and close behind More. */
+async function checkFittedTools(page: Page, touch: boolean) {
+  const next = page.getByRole("button", { name: "Next tray page" });
+  const paged = (await next.count()) > 0;
+  if (paged) await expect(next).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Mix up" })).toBeInViewport();
+  if (!touch) return;
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight <= innerHeight + 1,
+    ),
+  ).toBe(true);
+  const more = page.getByRole("button", { name: "More", exact: true });
+  const work = page.getByRole("button", { name: "Work area" });
+  await expect(more).toBeInViewport();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(work).toBeHidden();
+  await expect(page.getByRole("button", { name: "Undo" })).toBeInViewport();
+  await more.click();
+  await expect(work).toBeVisible();
+  await page.getByRole("button", { name: "Close More" }).click();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(more).toBeFocused();
+  await expect(work).toBeHidden();
+  await more.press("Enter");
+  await work.focus();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await expect(work).toBeHidden();
+  if (paged && (await next.isEnabled())) {
+    await next.click();
     await expect(
-      page.getByRole("button", { name: "Restore navigator" }),
-    ).toBeInViewport();
-    await expect(mix).toBeInViewport();
+      page.getByRole("button", { name: "Previous tray page" }),
+    ).toBeEnabled();
   }
+}
+
+test("iPad mini landscape Studio 108 fits play and keeps settings behind More", async ({
+  page,
+}, info) => {
+  const touch = await startMini108(page, info);
+  await expect(page.locator(".studio-table")).toBeAttached();
+  await page.screenshot({ path: info.outputPath("ipad-mini-studio-108.png") });
+  await checkFittedTools(page, touch);
+});
+
+test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Navigator", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
+  await page.goto("/");
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await preferences.getByLabel("Table mode").selectOption("Workshop");
+  await preferences.getByRole("button", { name: "Save preferences" }).click();
+  await expect(preferences).toHaveCount(0);
+  const touch = await startMini108(page, info);
+  await expect(page.locator(".advanced-table")).toBeAttached();
+  const card = page.getByRole("region", { name: "Navigator" });
+  const chip = page.getByRole("button", { name: "Navigator", exact: true });
+  // Touch tablets open the card on purpose; fine pointers keep it open by default.
+  if (touch) await expect(card).toBeHidden();
+  await expect(chip.first()).toBeInViewport();
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-workshop-108.png"),
+  });
+  await checkFittedTools(page, touch);
+  const piece = page.locator(".seeded-shelf [data-piece]").first();
+  await piece.press("Enter");
+  await expect(piece).toHaveAttribute("aria-pressed", "true");
+  if (!(await card.isVisible())) await chip.first().click();
+  await expect(card).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-workshop-108-navigator.png"),
+  });
+  await page.getByRole("button", { name: "Collapse navigator" }).click();
+  await expect(card).toBeHidden();
+  await expect(piece).toHaveAttribute("aria-pressed", "true");
+  // The card's saved right-side spot comes back collapsed in a restored session.
+  await page.getByRole("button", { name: "Restore navigator" }).click();
+  await expect(card).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toBeEnabled();
+  if (touch) await expect(card).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: /Restore navigator|^Navigator$/ }).first(),
+  ).toBeInViewport();
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-workshop-108-restored.png"),
+  });
+  await checkFittedTools(page, touch);
 });
 
 test("Playroom scatters, refills and finishes 24 pieces across orientation changes", async ({
