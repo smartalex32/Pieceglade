@@ -1,6 +1,7 @@
 import { emptyLayout, type AttemptLayout } from "./attempt-layout";
 import { newPlayDefaults, permittedGrids, type PlayOwner } from "./play-rules";
 import { pictureCredit, pictureImage, type Artwork } from "./catalogue";
+import { photoPuzzle, sharpAt } from "./photo-puzzles";
 import { paintBoard } from "./cut-canvas";
 import {
   defaultGrid,
@@ -29,6 +30,7 @@ export function chooseCut(
   owner: PlayOwner = { kind: "guest" },
 ) {
   const allowed = permittedGrids(owner);
+  const crop = photoPuzzle(art.id)?.photo.crop;
   const cap = owner.kind === "named" ? owner.permissions?.maxPieces : undefined;
   const allowTurning =
     owner.kind !== "named" || owner.permissions?.allowTurning !== false;
@@ -92,7 +94,7 @@ export function chooseCut(
   function showFit() {
     const width = preview.getBoundingClientRect().width;
     rules.textContent = `${owner.preferences?.pinnedMode ?? grid.mode} · Turning ${turning.checked ? "on" : "off"}`;
-    fit.textContent = `${countLabel(grid.count)} pieces · ${grid.columns} columns × ${grid.rows} rows · ${Math.round(width / grid.columns)} × ${Math.round((width * 0.75) / grid.rows)} px at preview fit`;
+    fit.textContent = `${countLabel(grid.count)} pieces · ${grid.columns} columns × ${grid.rows} rows · ${Math.round(width / grid.columns)} × ${Math.round((width * 0.75) / grid.rows)} px at preview fit${crop ? (sharpAt(crop, grid) ? " · Sharp" : " · Soft") : ""}`;
   }
   function update() {
     const label = `${countLabel(grid.count)} pieces`;

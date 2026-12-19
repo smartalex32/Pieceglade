@@ -1191,7 +1191,7 @@ export function seededTable(
         paintNavigator();
         board.disabled = false;
         repaintBoard();
-        const colours = workshopColours(image, cut);
+        const colours = attempt.photoColours ?? workshopColours(image, cut);
         cellPlacement.setColours(colours);
         if (sorting) {
           sorting.setColours(colours);

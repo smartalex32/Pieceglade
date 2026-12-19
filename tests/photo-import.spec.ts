@@ -570,3 +570,206 @@ test("revoked approval cannot open a picker before another tab's notification", 
   await expect(button(page, "Open picker")).toBeHidden();
   expect(opened).toBe(0);
 });
+
+test("saves before play, then replays a larger photo locally after reload", async ({
+  page,
+  context,
+}, info) => {
+  const { gridPresets } = await import("../src/puzzle-grids");
+  const { sharpAt } = await import("../src/photo-puzzles");
+  for (const [width, height, expected] of [
+    [640, 480, 108],
+    [3024, 2268, 2000],
+  ]) {
+    expect(
+      gridPresets.filter((grid) => sharpAt({ width, height }, grid)).at(-1)
+        ?.count,
+    ).toBe(expected);
+  }
+
+  await page.addInitScript(() => {
+    const state = window as Window & {
+      photoTest?: {
+        free?: number;
+        hold?: boolean;
+        fail?: boolean;
+        boards: number[][];
+      };
+    };
+    state.photoTest = { boards: [] };
+    const estimate = navigator.storage.estimate.bind(navigator.storage);
+    navigator.storage.estimate = () => {
+      const quota = state.photoTest!.free;
+      return quota === undefined
+        ? estimate()
+        : Promise.resolve({ quota, usage: 0 });
+    };
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...options: []) {
+      if (message && typeof message === "object" && "master" in message) {
+        if (state.photoTest!.hold) return;
+        if (state.photoTest!.fail) {
+          queueMicrotask(() => this.dispatchEvent(new Event("error")));
+          return;
+        }
+        this.addEventListener("message", async ({ data }) => {
+          if (!data.output) return;
+          const board = await createImageBitmap(data.output.board);
+          state.photoTest!.boards.push([board.width, board.height]);
+          board.close();
+        });
+      }
+      send.call(this, message, ...options);
+    };
+  });
+  const controls = (settings: {
+    free?: number;
+    hold?: boolean;
+    fail?: boolean;
+  }) =>
+    page.evaluate(
+      (patch) => Object.assign((window as any).photoTest, patch),
+      settings,
+    );
+  const shot = (name: string) =>
+    page.screenshot({
+      path: info.outputPath(`photo-replay-${name}.png`),
+      fullPage: true,
+    });
+  const requests: { url: string; method: string; body: string | null }[] = [];
+  context.on("request", (request) => {
+    if (/^https?:/.test(request.url()))
+      requests.push({
+        url: request.url(),
+        method: request.method(),
+        body: request.postData(),
+      });
+  });
+  await page.goto("/");
+  await page.evaluate(() =>
+    navigator.serviceWorker.ready.then(() => undefined),
+  );
+  await openCreate(page);
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1600;
+    canvas.height = 1200;
+    const ctx = canvas.getContext("2d")!;
+    const gradient = ctx.createLinearGradient(0, 0, 1600, 1200);
+    gradient.addColorStop(0, "#3d6ab2");
+    gradient.addColorStop(0.5, "#ffd47d");
+    gradient.addColorStop(1, "#12605a");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 1600, 1200);
+    ctx.fillStyle = "#b04d2a";
+    ctx.fillRect(350, 500, 450, 400);
+    return canvas.toDataURL().split(",")[1];
+  });
+  const picker = await openPicker(page, "From files");
+  await picker.setFiles({
+    name: "local-replay.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+  await button(page, "Preview crop").click();
+  const sizes = page.getByLabel("All sizes");
+  await sizes.selectOption("80x50");
+  await expect(page.getByText(/^Soft at 4,000 pieces/)).toBeVisible();
+  await shot("01-soft");
+  await sizes.selectOption("2x2");
+  await controls({ free: 1 });
+  await button(page, "Make 4-piece puzzle").click();
+  await expect(page.getByText(/There is not enough storage/)).toBeVisible();
+  await shot("02-quota");
+  await controls({ free: 100_000_000, hold: true });
+  await button(page, "Retry 4-piece puzzle").click();
+  await expect(
+    page.getByRole("progressbar", { name: "Puzzle generation" }),
+  ).toBeVisible();
+  await shot("03-progress");
+  await button(page, "Cancel").click();
+  await expect(sizes).toHaveValue("2x2");
+  await expect(page.getByText(/Generation cancelled/)).toBeVisible();
+  await controls({ hold: false, fail: true });
+  await button(page, "Make 4-piece puzzle").click();
+  await expect(
+    page.getByText(/The puzzle could not be prepared/),
+  ).toBeVisible();
+  await shot("04-retry");
+  await controls({ fail: false });
+  await button(page, "Retry 4-piece puzzle").click();
+  await expect(
+    page.getByRole("heading", { name: "Your puzzle is ready" }),
+  ).toBeVisible();
+  await shot("05-ready");
+  await expect
+    .poll(() => page.evaluate(() => (window as any).photoTest.boards))
+    .toEqual([[1024, 768]]);
+  const saved = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("pieceglade");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const photos = await new Promise<
+      import("../src/photo-puzzles").PhotoPuzzle[]
+    >((resolve) => {
+      const read = db
+        .transaction("guest")
+        .objectStore("guest")
+        .get("photo-puzzles:guest");
+      read.onsuccess = () => resolve(read.result);
+    });
+    db.close();
+    return Promise.all(
+      [photos[0].master, ...photos[0].thumbnails].map(async (blob) => {
+        const bitmap = await createImageBitmap(blob);
+        const size = {
+          type: blob.type,
+          width: bitmap.width,
+          height: bitmap.height,
+        };
+        bitmap.close();
+        return size;
+      }),
+    );
+  });
+  expect(saved[0]).toEqual({ type: "image/jpeg", width: 1600, height: 1200 });
+  expect(saved.slice(1).map(({ width, height }) => [width, height])).toEqual([
+    [480, 360],
+    [160, 120],
+  ]);
+  await button(page, "Later").click();
+  await page.reload();
+  await context.setOffline(true);
+  await openCreate(page);
+  await button(page, "Photo puzzle · 4 pieces").click();
+  await page.getByText("More options", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "750 pieces, 30 columns by 25 rows" })
+    .click();
+  await button(page, "Start puzzle · 750 pieces").click();
+  const board = page.getByRole("button", { name: "Puzzle board" });
+  await expect(board).toBeEnabled();
+  await expect
+    .poll(() => page.evaluate(() => (window as any).photoTest.boards))
+    .toEqual([[1600, 1200]]);
+  const cut = await board.getAttribute("data-cut");
+  await shot("06-larger-offline-replay");
+  await page.reload();
+  await button(page, "Continue puzzle")
+    .or(button(page, "Continue guest puzzle"))
+    .or(page.locator(".welcome-play"))
+    .first()
+    .click();
+  await expect(board).toBeEnabled();
+  await expect(board).toHaveAttribute("data-cut", cut!);
+  expect(
+    requests.every(
+      ({ url, method, body }) =>
+        new URL(url).origin === new URL(page.url()).origin &&
+        method === "GET" &&
+        body === null &&
+        !url.includes("local-replay"),
+    ),
+  ).toBe(true);
+});

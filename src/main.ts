@@ -25,6 +25,9 @@ import {
   boardMode,
   liveHelpMarkup,
 } from "./play-controls";
+import { photoPuzzle, setPhotoPuzzles } from "./photo-puzzles";
+import { renderPhoto } from "./photo-render";
+import type { PhotoOutput } from "./photo-import-worker";
 import { mountPhotoImport } from "./photo-import";
 import { editPlayPermissions } from "./play-permissions";
 import {
@@ -675,6 +678,12 @@ function openDestination(next: Destination, resetLibrary = false) {
 }
 
 let closePhotoImport: (() => void) | undefined;
+let photoBoard: { id: string; grid: string; url: string } | undefined;
+
+function usePhotoBoard(id: string, grid: string, board: Blob) {
+  if (photoBoard) URL.revokeObjectURL(photoBoard.url);
+  photoBoard = { id, grid, url: URL.createObjectURL(board) };
+}
 
 function shell(content: string, active: Destination | null) {
   clearStudioSave();
@@ -815,7 +824,30 @@ function renderDestination(manageOffline = false) {
   );
   const photoPanel = app.querySelector<HTMLElement>(".photo-import");
   if (photoPanel)
-    closePhotoImport = mountPhotoImport(photoPanel, playerId(), playChannel);
+    closePhotoImport = mountPhotoImport(
+      photoPanel,
+      playerId(),
+      playChannel,
+      owner,
+      (id, fromKeyboard, grid, output) => {
+        const entry = photoPuzzle(id);
+        if (!entry) return;
+        if (grid) {
+          void start(
+            entry.artwork,
+            fromKeyboard,
+            {
+              engineVersion: seededEngineVersion,
+              artworkVersion: id,
+              grid: grid.id,
+              seed: crypto.getRandomValues(new Uint32Array(1))[0],
+            },
+            openingOrder(grid.count),
+            output,
+          );
+        } else void openPicture(entry.artwork, fromKeyboard, "library");
+      },
+    );
   bindPlayerButton();
   if (profile) {
     app.querySelector(".profile-name")!.textContent =
@@ -1259,7 +1291,7 @@ async function loadPicture(art: Artwork, request: number) {
       feedback.textContent = `Loading ${art.title}. It will open when the picture is ready.`;
   }, 400);
   try {
-    if (!navigator.onLine) {
+    if (!navigator.onLine && !photoPuzzle(art.id)) {
       await refreshCollections();
       if (!isDownloaded(art)) throw new Error("Picture unavailable offline");
     }
@@ -1369,7 +1401,9 @@ async function openSavedBoard(entry: SavedAttempt, fromKeyboard: boolean) {
 }
 
 function showPictureError(message: string) {
-  const feedback = app.querySelector(".picture-feedback, .save-note");
+  const feedback = app.querySelector(
+    ".picture-feedback, .photo-status, .save-note",
+  );
   clearStudioSave();
   if (feedback) {
     feedback.removeAttribute("data-save-idle");
@@ -1452,6 +1486,7 @@ async function openPicture(
       (a, b) => (b.created ?? 0) - (a.created ?? 0),
     );
     const last = [
+      photoPuzzle(art.id)?.photo.grid ?? "",
       ...(recent ?? []),
       ...history.map(({ attempt }) => attempt.grid),
     ]
@@ -1753,6 +1788,28 @@ async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
     releaseIdlePlayLock();
     return;
   }
+  const photo = photoPuzzle(attempt.artwork)?.photo;
+  if (
+    photo &&
+    (photoBoard?.id !== photo.id || photoBoard.grid !== attempt.grid)
+  ) {
+    try {
+      const output = await renderPhoto(photo.master, findGrid(attempt.grid)!);
+      if (page !== app.firstElementChild || currentAttempt?.id !== attempt.id) {
+        releaseIdlePlayLock();
+        return;
+      }
+      usePhotoBoard(photo.id, attempt.grid, output.board);
+    } catch {
+      showPictureError(
+        "Couldn’t prepare the photo. Your saved puzzle is still here. Try again.",
+      );
+      releaseIdlePlayLock();
+      return;
+    }
+  }
+  closePhotoImport?.();
+  closePhotoImport = undefined;
   placed = new Set(attempt.placed);
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
@@ -1778,8 +1835,9 @@ async function start(
   fromKeyboard: boolean,
   cut: TableCut & { layout?: TableAttempt["layout"]; boardHelp?: BoardHelp },
   order: number[],
+  preparedPhoto?: PhotoOutput,
 ) {
-  if (saving) return;
+  if (saving || needsClear) return;
   const page = app.firstElementChild;
   if (!(await holdPlayLock())) {
     showPictureError(
@@ -1792,6 +1850,23 @@ async function start(
     return;
   }
   const grid = findGrid(cut.grid) ?? defaultGrid;
+  const photo = photoPuzzle(art.id)?.photo;
+  let output = preparedPhoto;
+  if (photo && !output) {
+    try {
+      output = await renderPhoto(photo.master, grid);
+    } catch {
+      showPictureError(
+        "Couldn’t prepare the photo. Try again or choose a smaller size.",
+      );
+      releaseIdlePlayLock();
+      return;
+    }
+    if (page !== app.firstElementChild || saving) {
+      if (!saving) releaseIdlePlayLock();
+      return;
+    }
+  }
   const savedMode = cut.boardHelp?.mode ?? grid.mode;
   const playOwner = owner();
   const defaults = newPlayDefaults(
@@ -1826,6 +1901,7 @@ async function start(
       next.layout = emptyLayout(cut.layout?.turning ?? false, snap);
     }
   }
+  if (output) next.photoColours = output.colours;
   next.boardHelp =
     cut.boardHelp ?? boardHelpSnapshot(next, defaults.choices, defaults.mode);
   const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
@@ -1855,6 +1931,7 @@ async function start(
     releaseIdlePlayLock();
     return;
   }
+  if (photo && output) usePhotoBoard(photo.id, grid.id, output.board);
   viewingPaused = false;
   hasUnsavedChanges = !saved;
   currentAttempt = next;
@@ -2044,9 +2121,12 @@ function renderTable(workshopTrayPage = 0) {
       ${mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : title}
       <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
     </header>`;
+    const art = artOf(current);
     const table = seededTable(
       current,
-      artOf(current),
+      photoBoard?.id === current.artwork && photoBoard.grid === current.grid
+        ? { ...art, src: photoBoard.url }
+        : art,
       placed,
       header,
       saveStatus(),
@@ -2564,6 +2644,7 @@ async function openPlayers(keepGuest = false) {
         );
         profiles = result.profiles;
         activePlayer = result.profile;
+        if (!converting) setPhotoPuzzles([]);
         applyTable(result.state);
         returnHomeAfterSwitch();
       },
@@ -2621,6 +2702,9 @@ async function changePlayer<T>(action: () => Promise<T>) {
 }
 
 function returnHomeAfterSwitch() {
+  if (photoBoard) URL.revokeObjectURL(photoBoard.url);
+  photoBoard = undefined;
+
   document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();
   favourites = new Set();
   announceFavourite("");
