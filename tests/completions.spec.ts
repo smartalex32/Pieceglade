@@ -963,6 +963,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   await page.goto("/");
   await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
+    await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
   });
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
