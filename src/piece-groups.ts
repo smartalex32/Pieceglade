@@ -182,14 +182,14 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
       x / group.members.length,
       y / group.members.length,
     ];
-    const [dx, dy] = difference(
-      centre,
-      rotate(centre, ((steps + 4) % 4) as GroupRotation),
-    );
+    const nextCentre = rotate(centre, ((steps + 4) % 4) as GroupRotation);
     return atMember(
       group,
       group.members[0],
-      [group.position[0] + Math.round(dx), group.position[1] + Math.round(dy)],
+      [
+        group.position[0] + Math.round(centre[0]) - Math.round(nextCentre[0]),
+        group.position[1] + Math.round(centre[1]) - Math.round(nextCentre[1]),
+      ],
       rotation,
     );
   }
@@ -211,7 +211,9 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
           cluster,
           group.status === "tray" ? group.position : positions.get(anchor)!,
           group.rotation,
-          group.status,
+          group.status === "placed" && cluster.length === 1
+            ? "unplaced"
+            : group.status,
         ),
       );
     }

@@ -485,12 +485,14 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   const original = await layout();
   const staged = page.getByLabel("Piece in work area");
   await staged.selectOption("0");
-  const actions = page.getByRole("group", { name: "Organise selection" });
   const takeOut = button(page, "Take out");
   await expect(takeOut).toBeEnabled();
-  await actions.screenshot({
-    path: info.outputPath("workshop-organise-selected.png"),
-  });
+  await capture(
+    page,
+    info,
+    "workshop-organise-selected",
+    page.locator(".workshop-tools"),
+  );
   await takeOut.press("Enter");
   await expect(
     page.getByRole("status").filter({ hasText: /piece taken out/ }),
@@ -514,6 +516,12 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   await staged.selectOption("60");
   await button(page, "To tray").press("Enter");
   await expect(tray(page).first()).toHaveAccessibleName(/group of 3/);
+  await capture(
+    page,
+    info,
+    "workshop-organise-tray",
+    page.getByRole("region", { name: "Loose pieces" }),
+  );
   const inTray = await layout();
   expect(inTray.groups.find((group) => group.members[0] === 60)?.status).toBe(
     "tray",
@@ -534,9 +542,12 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   await expect(
     page.getByRole("status").filter({ hasText: "3 pieces spread out." }),
   ).toBeVisible();
-  await actions.screenshot({
-    path: info.outputPath("workshop-organise-spread.png"),
-  });
+  await capture(
+    page,
+    info,
+    "workshop-organise-spread",
+    page.locator(".workshop-tools"),
+  );
   await button(page, "Undo").press("Enter");
   await expect.poll(layout).toEqual(moved);
 });
@@ -566,9 +577,12 @@ test("Workshop mixed lock selection announces skipped pieces", async ({
   await expect(feedback).toHaveText(
     /Placed selection locked\. Skipped .* \(not placed\)\./,
   );
-  await page.getByRole("group", { name: "Organise selection" }).screenshot({
-    path: info.outputPath("workshop-organise-lock.png"),
-  });
+  await capture(
+    page,
+    info,
+    "workshop-organise-lock",
+    page.locator(".workshop-tools"),
+  );
 });
 
 test("Workshop Alt-drag extracts just the grabbed member", async ({

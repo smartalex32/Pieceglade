@@ -1049,8 +1049,8 @@ export function seededTable(
     function takeOut(piece: number, point?: ReturnType<typeof workspacePoint>) {
       const next = groups.takeOut(piece, point);
       if (!next) return;
-      if (point) openWork();
-      else workshopPage = 0;
+      if (point || boardPlaced.has(piece)) openWork();
+      if (!point) workshopPage = 0;
       void apply(next, !point, {
         message: `${position(piece)} piece taken out.`,
       });
