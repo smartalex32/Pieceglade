@@ -129,7 +129,9 @@ export function seededTable(
     () => currentHelp().snap,
     !playroom,
   );
-  let view = studioView(initial.studio);
+  // The untransformed board already fits its responsive viewport.
+  const minimumBoardZoom = studio ? 100 : 75;
+  let view = studioView(initial.studio, minimumBoardZoom);
   const scatter = playroom && grid.count <= 24;
   const padding = Math.ceil(
     Math.min(boardWidth / grid.columns, boardHeight / grid.rows) * 0.24 + 2,
@@ -477,7 +479,7 @@ export function seededTable(
     }
 
     function adjustView(next: Partial<StudioView>) {
-      view = studioView({ ...view, ...next });
+      view = studioView({ ...view, ...next }, minimumBoardZoom);
       paintView();
       paintNavigator();
       if (!panel.hidden && (sharedWorkspace() || next.navigator))
@@ -516,13 +518,22 @@ export function seededTable(
       adjustView({ fit: !view.fit });
       saveView();
     }
+
+    function zoomOutToFit(zoom: number) {
+      if (!studio || zoom > minimumBoardZoom) return false;
+      if (!view.fit) adjustView({ boardZoom: minimumBoardZoom, x: 0, y: 0 });
+      return true;
+    }
     if (!playroom) paintView();
     if (studio) {
       trayViewport().scrollTop = view.trayScroll;
       shelfContent.addEventListener(
         "scroll",
         () => {
-          view = studioView({ ...view, trayScroll: trayViewport().scrollTop });
+          view = studioView(
+            { ...view, trayScroll: trayViewport().scrollTop },
+            minimumBoardZoom,
+          );
           saveView();
         },
         { passive: true, capture: true },
@@ -563,10 +574,15 @@ export function seededTable(
       } else {
         const key = button.dataset.zoom as "boardZoom" | "trayZoom";
         const current = key === "boardZoom" && view.fit ? 100 : view[key];
-        adjustView({
-          [key]: current + Number(button.dataset.step),
-          ...(key === "boardZoom" ? { fit: false } : {}),
-        });
+        const zoom = current + Number(button.dataset.step);
+        if (key !== "boardZoom" || !zoomOutToFit(zoom))
+          adjustView({
+            [key]: zoom,
+            ...(key === "boardZoom" ? { fit: false } : {}),
+            ...(studio && key === "boardZoom" && view.fit
+              ? { x: 0, y: 0 }
+              : {}),
+          });
       }
       saveView();
     });
@@ -886,7 +902,7 @@ export function seededTable(
       reveal(true);
       const { x, y, width, height } = area.bounds;
       const zoom = Math.max(
-        75,
+        minimumBoardZoom,
         Math.min(
           250,
           (100 * boardWidth) / (width * 1.25),
@@ -1637,6 +1653,7 @@ export function seededTable(
         surface === "work" ? panel.querySelector("canvas")! : board
       ).getBoundingClientRect();
       const zoom = view.fit ? 100 : view.boardZoom;
+      if (scale < 1 && zoomOutToFit(zoom * scale)) return;
       const next = studioView({ boardZoom: zoom * scale }).boardZoom;
       const ratio = next / zoom;
       const x = view.fit ? 0 : view.x;
@@ -2278,7 +2295,7 @@ export function seededTable(
               area.y + area.height > rect.y + rect.height);
           if (needsRoom) {
             const boardZoom = Math.max(
-              75,
+              minimumBoardZoom,
               Math.min(
                 view.fit ? 100 : view.boardZoom,
                 (100 * boardWidth) / (area.width * 1.1),

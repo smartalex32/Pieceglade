@@ -373,6 +373,118 @@ async function startMini108(page: Page, info: TestInfo) {
   return touch;
 }
 
+test("Studio board zoom stops at the current viewport Fit", async ({
+  page,
+}, info) => {
+  await startMini108(page, info);
+  const control = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const zoom = page.locator("[data-zoom-value=boardZoom]");
+  const layer = page.locator(".board-layer");
+  const fit = "matrix(1, 0, 0, 1, 0, 0)";
+  const capture = (name: string) =>
+    page.screenshot({ path: info.outputPath(name), scale: "css" });
+  const fitted = async () => {
+    await expect(zoom).toHaveText("100%");
+    await expect(layer).toHaveCSS("transform", fit);
+    await expect(board(page)).toBeEnabled();
+  };
+  await control("Close reference picture").click();
+  await control("Zoom out tray").click();
+  await control("Zoom in board").click();
+  await expect(zoom).toHaveText("125%");
+  await expect(board(page)).toBeEnabled();
+  await capture("studio-108-zoomed.png");
+  await control("Zoom out board").click();
+  await control("Zoom out board").click();
+  await fitted();
+  await expect(page.locator("[data-zoom-value=trayZoom]")).toHaveText("75%");
+  await capture("studio-108-zoom-out-limit.png");
+
+  await control("Zoom in board").click();
+  await control("Fit board").click();
+  await control("Zoom out board").click();
+  await fitted();
+  await control("Restore view").click();
+  await expect(zoom).toHaveText("125%");
+  await expect(board(page)).toBeEnabled();
+  const box = (await board(page).boundingBox())!;
+  await board(page).dispatchEvent("wheel", {
+    deltaY: 160,
+    clientX: box.x + box.width / 4,
+    clientY: box.y + box.height / 4,
+    bubbles: true,
+    cancelable: true,
+  });
+  await fitted();
+  await control("Navigator").click();
+  await expect(page.getByRole("region", { name: "Navigator" })).toBeVisible();
+  await expect(board(page)).toBeEnabled();
+  const marker = (await page.locator(".navigator-viewport").boundingBox())!;
+  const map = (await page.locator(".navigator-map").boundingBox())!;
+  expect(marker.width / marker.height).toBeCloseTo(4 / 3);
+  expect(
+    Math.abs(marker.x + marker.width / 2 - (map.x + map.width / 2)),
+  ).toBeLessThan(1);
+  expect(
+    Math.abs(marker.y + marker.height / 2 - (map.y + map.height / 2)),
+  ).toBeLessThan(1);
+  await capture("studio-108-fit-navigator.png");
+  await control("Collapse navigator").click();
+
+  await page.setViewportSize({ width: 654, height: 1133 });
+  await board(page).press("+");
+  await expect(zoom).toHaveText("110%");
+  await board(page).press("-");
+  await fitted();
+  await capture("studio-108-fit-portrait.png");
+  const piece = Number(
+    await page
+      .locator(".seeded-shelf [data-piece]")
+      .first()
+      .getAttribute("data-piece"),
+  );
+  await placeSeeded(page, piece, 12, 9);
+  await expect(progress(page)).toHaveText("1 of 108 pieces placed");
+  await expect(board(page)).toBeEnabled();
+
+  // Camera preferences are outside the snapshot checksum, so this models a legacy save.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction("guest", "readwrite");
+        const store = tx.objectStore("guest");
+        const request = store.get("table");
+        request.onsuccess = () => {
+          const record = request.result;
+          Object.assign(record.current.studio, {
+            boardZoom: 75,
+            x: 0.2,
+            y: -0.1,
+            fit: true,
+          });
+          store.put(record, "table");
+        };
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+  await page.reload();
+  await control("Continue Guest table").click();
+  await control("Restore view").click();
+  await fitted();
+  await expect(progress(page)).toHaveText("1 of 108 pieces placed");
+  await expect(page.locator("[data-zoom-value=trayZoom]")).toHaveText("75%");
+});
+
 /** Touch tablets fit play without scrolling; tools open and close behind More. */
 async function checkFittedTools(page: Page, touch: boolean) {
   const next = page.getByRole("button", { name: "Next tray page" });

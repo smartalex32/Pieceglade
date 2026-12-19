@@ -25,17 +25,22 @@ export type StudioView = {
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
 
-export function studioView(saved?: Partial<StudioView>): StudioView {
+export function studioView(
+  saved?: Partial<StudioView>,
+  minimumBoardZoom = 75,
+): StudioView {
   const number = (value: number | undefined, fallback: number) =>
     value !== undefined && Number.isFinite(value) ? value : fallback;
+  const boardZoom = number(saved?.boardZoom, 100);
+  const belowFit = boardZoom < minimumBoardZoom && minimumBoardZoom === 100;
   return {
     filter: filters.find((value) => value === saved?.filter) ?? "All",
     felt: felts.find((value) => value === saved?.felt) ?? "Sand",
-    boardZoom: clamp(number(saved?.boardZoom, 100), 75, 250),
+    boardZoom: clamp(boardZoom, minimumBoardZoom, 250),
     trayZoom: clamp(number(saved?.trayZoom, 100), 75, 250),
     trayWidth: clamp(number(saved?.trayWidth, 28), 24, 48),
-    x: clamp(number(saved?.x, 0), -8, 8),
-    y: clamp(number(saved?.y, 0), -8, 8),
+    x: belowFit ? 0 : clamp(number(saved?.x, 0), -8, 8),
+    y: belowFit ? 0 : clamp(number(saved?.y, 0), -8, 8),
     fit: saved?.fit === true,
     workOpen: typeof saved?.workOpen === "boolean" ? saved.workOpen : undefined,
     referenceOpen:

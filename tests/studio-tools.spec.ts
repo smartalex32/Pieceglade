@@ -120,13 +120,13 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   const tray = page.locator("[data-zoom-value=trayZoom]");
   const width = page.getByRole("slider", { name: "Tray width" });
   const layer = page.locator(".board-layer");
-  await button(page, "Zoom out board").click();
-  await expect(zoom).toHaveText("75%");
+  await button(page, "Zoom in board").click();
+  await expect(zoom).toHaveText("125%");
   await expect(tray).toHaveText("100%");
   for (let step = 0; step < 6; step++)
     await button(page, "Zoom in tray").click();
   await expect(tray).toHaveText("250%");
-  await expect(zoom).toHaveText("75%");
+  await expect(zoom).toHaveText("125%");
   await width.press("End");
   await expect(width).toHaveValue("48");
   // Touch tablets keep the table colour behind More.
@@ -346,11 +346,11 @@ test("two touch contacts zoom only the surface where they start", async ({
   const zoom = page.locator("[data-zoom-value=boardZoom]");
   const tray = page.locator("[data-zoom-value=trayZoom]");
   const board = button(page, "Puzzle board");
-  async function pinch(selector: string) {
+  async function pinch(selector: string, travel = 20) {
     const surface = page.locator(selector);
     await surface.scrollIntoViewIfNeeded();
     await expect(board).toBeEnabled();
-    await surface.evaluate((node) => {
+    await surface.evaluate((node, travel) => {
       // Synthetic touch contacts exercise routing without requiring a multitouch device.
       const table = node.closest<HTMLElement>(".seeded-table")!;
       const capture = table.setPointerCapture;
@@ -400,13 +400,13 @@ test("two touch contacts zoom only the surface where they start", async ({
         }
         send("pointerdown", 20, x - 20);
         send("pointerdown", 21, x + 20);
-        send("pointermove", 21, x + 40);
-        send("pointerup", 21, x + 40);
+        send("pointermove", 21, x + 20 + travel);
+        send("pointerup", 21, x + 20 + travel);
         send("pointerup", 20, x - 20);
       } finally {
         table.setPointerCapture = capture;
       }
-    });
+    }, travel);
     await expect(board).toBeEnabled();
   }
   await pinch(".shelf-viewport");
@@ -421,6 +421,12 @@ test("two touch contacts zoom only the surface where they start", async ({
     cancelable: true,
   });
   await expect(zoom).not.toHaveText("150%");
+  await pinch(".seeded-board", -20);
+  await expect(zoom).toHaveText("100%");
+  await expect(page.locator(".board-layer")).toHaveCSS(
+    "transform",
+    "matrix(1, 0, 0, 1, 0, 0)",
+  );
   await expect(tray).toHaveText("150%");
 });
 
