@@ -7,7 +7,11 @@ import {
   stepAttemptHistory,
   type AttemptHistory,
 } from "../src/attempt-history";
-import { emptyLayout, openingRotation } from "../src/attempt-layout";
+import {
+  emptyLayout,
+  openingRotation,
+  validAttemptLayout,
+} from "../src/attempt-layout";
 import {
   createGroupOperations,
   groupProgress,
@@ -612,4 +616,65 @@ test("Workshop Move uses the same layout across tray pages", () => {
   );
   assert.ok(fromFirst);
   assert.deepEqual(fromFirst, fromLast);
+});
+
+test("filed groups stay in their area through turns and splits, with mixed old and new history", () => {
+  const initial = fresh("30x25");
+  const grid = findGrid(initial.grid)!;
+  const cut = createCut(grid, initial);
+  const join: PieceGroup = {
+    members: [0, 1, 30],
+    position: [440 * units, 380 * units],
+    rotation: 0,
+    status: "unplaced",
+  };
+  const staged = { ...initial, layout: { ...initial.layout!, groups: [join] } };
+  let history = record(initial, staged);
+  const groups = createTableGroups(cut, staged, undefined, true);
+  const { attempt: filed } = groups.fileSelection(
+    new Set([0]),
+    { name: "Sandy bits", band: "Sand" },
+    { x: 360, y: 270, width: 480, height: 360 },
+  )!;
+  history = record(staged, filed, history);
+  groups.update(filed);
+  const turned = groups.batchTurn(new Set([0]), 1)!;
+  assert.deepEqual(turned.layout.areas?.[0].anchors, [0]);
+  assert.equal(turned.layout.groups[0].rotation, 1);
+  history = record(filed, turned, history);
+  groups.update(turned);
+  const split = groups.takeOut(0)!;
+  assert.deepEqual(split.layout.areas?.[0].anchors, [1, 30]);
+  assert.equal(split.layout.groups[0].status, "tray");
+  history = record(turned, split, history);
+  groups.update(split);
+  const collapsed = groups.toggleArea(groups.areas()[0]);
+  history = record(split, collapsed, history);
+  assert.deepEqual(history.moves.at(-1)?.[4], [[0, false, true]]);
+
+  let current: SeededAttempt = collapsed;
+  for (const expected of [split, turned, filed, staged, initial]) {
+    ({ attempt: current, history } = step(current, restored(history), "undo"));
+    assert.deepEqual(current, expected);
+  }
+  for (const expected of [staged, filed, turned, split, collapsed]) {
+    ({ attempt: current, history } = step(current, restored(history), "redo"));
+    assert.deepEqual(current, expected);
+  }
+
+  const area = split.layout.areas![0];
+  const valid = (areas: unknown, mode: "Workshop" | "Studio" = "Workshop") =>
+    validAttemptLayout(
+      { ...split.layout, areas },
+      split,
+      grid,
+      split.placed,
+      mode,
+    );
+  assert(valid([area]));
+  assert(!valid([area], "Studio"));
+  assert(!valid([{ ...area, anchors: [0] }]));
+  assert(!valid([{ ...area, anchors: [1, 1] }]));
+  assert(!valid([{ ...area, bounds: { ...area.bounds, x: -2000 } }]));
+  assert(!valid([area, { ...area, anchors: [] }]));
 });

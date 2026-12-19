@@ -28,7 +28,7 @@ export type NavigatorWorkspace = {
 
 export function navigatorWorkspace(
   cut: SeededCut,
-  groups: ReturnType<typeof createTableGroups>,
+  groups: Pick<ReturnType<typeof createTableGroups>, "positions" | "staged">,
   entries = groups.staged(),
 ): NavigatorWorkspace[] {
   const width = boardWidth / cut.grid.columns;
@@ -64,6 +64,7 @@ export function gatherWorkspace(
   workspace: NavigatorWorkspace[],
   camera: BoardRect,
   selected?: ReadonlySet<PieceGroup>,
+  reserved: readonly BoardRect[] = [],
 ) {
   const moves = new Map<PieceGroup, GroupPoint>();
   const gap =
@@ -74,9 +75,12 @@ export function gatherWorkspace(
       : pieces.some((piece) => offScreen(piece, camera)),
   );
   const straySet = new Set(strays);
-  const occupied = workspace
-    .filter((entry) => !straySet.has(entry))
-    .map(({ bounds }) => bounds);
+  const occupied = [
+    ...reserved,
+    ...workspace
+      .filter((entry) => !straySet.has(entry))
+      .map(({ bounds }) => bounds),
+  ];
   let count = 0;
   const widest = Math.max(0, ...strays.map(({ bounds }) => bounds.width));
   const patchWidth = Math.max(widest, Math.min(boardWidth, camera.width));

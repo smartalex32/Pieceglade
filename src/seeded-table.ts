@@ -1,3 +1,4 @@
+import { areaBands, type SortingArea } from "./sorting-areas";
 import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
 import {
   bindNavigator,
@@ -121,8 +122,11 @@ export function seededTable(
         (piece) => groups.group(piece)?.members ?? [piece],
         (piece) => {
           const group = groups.group(piece);
-          if (group?.status === "unplaced")
-            return group.members.length > 1 ? [1, 2] : [0, 2];
+          if (group?.status === "unplaced") {
+            if (groups.areaOf(piece))
+              return group.members.length > 1 ? [1, 2] : [2];
+            return group.members.length > 1 ? [1] : [0];
+          }
           return groups.onShelf(piece)
             ? group && group.members.length > 1
               ? [1]
@@ -209,6 +213,7 @@ export function seededTable(
       <button type="button" class="work-surface" aria-label="Work surface" aria-describedby="work-instructions work-position">
         <canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas><span class="spatial-cursor work-cursor" aria-hidden="true"></span>
       </button>
+      ${workshop ? '<section class="sorting-area-list" aria-label="Sorting areas" hidden></section>' : ""}
       <p id="work-position" class="visually-hidden" role="status"></p>
       </section>
       </div>
@@ -316,6 +321,7 @@ export function seededTable(
             )
           : [],
       );
+      navigator.setAreas(groups.areas());
       navigator.paint();
     }
     let lastTap: { at: TablePoint; time: number } | undefined;
@@ -697,14 +703,208 @@ export function seededTable(
       }
     }
 
+    const areaDialog =
+      table.querySelector<HTMLDialogElement>("#workshop-areas");
+    const areaForm = areaDialog?.querySelector("form")!;
+    const areaDestination = areaForm?.querySelector<HTMLSelectElement>(
+      '[name="destination"]',
+    )!;
+    const areaName =
+      areaForm?.querySelector<HTMLInputElement>('[name="name"]')!;
+    const areaBand =
+      areaForm?.querySelector<HTMLSelectElement>('[name="band"]')!;
+    const areaFields = areaForm?.querySelector("fieldset")!;
+    const areaStatus = areaForm?.querySelector('[role="status"]')!;
+    const areaList = table.querySelector<HTMLElement>(
+      "#group-work-area .sorting-area-list",
+    );
+
+    function paintAreaList() {
+      if (!areaList) return;
+      const focused = (document.activeElement as HTMLElement | null)?.dataset
+        .areaToggle;
+      const areas = groups.areas();
+      areaList.hidden = !areas.length;
+      const rows = areas.map((area, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.areaToggle = String(index);
+        button.dataset.studioView = "";
+        button.style.setProperty("--area-band", areaBands[area.band]);
+        button.setAttribute("aria-expanded", String(!area.collapsed));
+        const count = area.anchors.reduce(
+          (sum, anchor) => sum + groups.group(anchor)!.members.length,
+          0,
+        );
+        button.textContent = `${area.name} · ${count} · ${area.band}`;
+        button.setAttribute(
+          "aria-label",
+          `${area.collapsed ? "Expand" : "Collapse"} ${area.name}, ${count} pieces, ${area.band}`,
+        );
+        button.addEventListener("click", () => {
+          if (pending || gesture.active()) return;
+          void apply(groups.toggleArea(area), true, {
+            message: `${area.name} ${area.collapsed ? "expanded" : "collapsed"}.`,
+          });
+        });
+        return button;
+      });
+      areaList.replaceChildren(...rows);
+      if (focused !== undefined)
+        rows[Number(focused)]?.focus({ preventScroll: true });
+    }
+
+    function findArea(area: SortingArea, closeNavigator = true) {
+      if (pending || gesture.active()) return;
+      reveal(true);
+      const { x, y, width, height } = area.bounds;
+      const zoom = Math.max(
+        75,
+        Math.min(
+          250,
+          (100 * boardWidth) / (width * 1.25),
+          (100 * boardHeight) / (height * 1.25),
+        ),
+      );
+      adjustView({
+        fit: false,
+        boardZoom: zoom,
+        x: ((0.5 - (x + width / 2) / boardWidth) * zoom) / 100,
+        y: ((0.5 - (y + height / 2) / boardHeight) * zoom) / 100,
+        workOpen: true,
+        navigator: {
+          ...navigatorSettings(),
+          mode: "Workspace",
+          open: !closeNavigator && navigatorSettings().open,
+        },
+      });
+      if (closeNavigator) {
+        surface.scrollIntoView({ block: "nearest" });
+        areaList
+          ?.querySelector<HTMLButtonElement>(
+            `[data-area-toggle="${groups.areas().indexOf(area)}"]`,
+          )
+          ?.focus({ preventScroll: true });
+        saveView();
+      }
+    }
+
+    function fileSelection(
+      selected: ReadonlySet<number>,
+      destination: Parameters<typeof groups.fileSelection>[1],
+      keyboard: boolean,
+    ) {
+      const ignored = [...selected].filter(
+        (piece) => groups.group(piece)?.status === "locked",
+      );
+      const result = groups.fileSelection(selected, destination, camera());
+      if (!result) {
+        const eligible = [...selected].filter(
+          (piece) => groups.group(piece)?.status !== "locked",
+        );
+        const alreadyFiled = eligible.every(
+          (piece) => groups.areaOf(piece) === destination,
+        );
+        const message = eligible.length
+          ? (alreadyFiled
+              ? `Selection is already in ${destination.name}.`
+              : `There is no room to file this selection in ${destination.name}.`) +
+            skipped(ignored, "locked")
+          : skipped(ignored, "locked").trim();
+        (areaDialog?.open ? areaStatus : feedback).textContent = message;
+        return false;
+      }
+      areaDialog?.close();
+      findArea(result.area, false);
+      void apply(result.attempt, keyboard, {
+        message:
+          `${result.count} filed in ${result.area.name}.` +
+          skipped(ignored, "locked"),
+      });
+      return true;
+    }
+
+    function openAreaDialog() {
+      if (!areaDialog) return;
+      areaForm.reset();
+      areaDialog.classList.remove("workshop-tall");
+      areaDialog
+        .querySelector("[data-area-height]")
+        ?.setAttribute("aria-expanded", "false");
+      areaStatus.textContent = "";
+      areaDestination.replaceChildren(
+        new Option("New sorting area", ""),
+        ...groups
+          .areas()
+          .map((area, index) => new Option(area.name, String(index))),
+      );
+      areaFields.disabled = areaFields.hidden = false;
+      areaDialog.showModal();
+      areaName.focus();
+    }
+
+    areaDestination?.addEventListener("change", () => {
+      areaFields.disabled = areaFields.hidden = areaDestination.value !== "";
+      areaStatus.textContent = "";
+    });
+    areaDialog
+      ?.querySelector("[data-area-height]")
+      ?.addEventListener("click", (event) => {
+        const tall = areaDialog.classList.toggle("workshop-tall");
+        if (tall) areaForm.querySelector(".sorting-area-fields")!.scrollTop = 0;
+        (event.currentTarget as HTMLButtonElement).setAttribute(
+          "aria-expanded",
+          String(tall),
+        );
+      });
+    areaForm
+      ?.querySelector("[data-area-cancel]")
+      ?.addEventListener("click", () => areaDialog?.close());
+    areaForm?.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!sorting?.selected.size || pending || gesture.active()) return;
+      const name = areaName.value.trim();
+      const existing =
+        areaDestination.value === ""
+          ? undefined
+          : groups.areas()[Number(areaDestination.value)];
+      if (!existing && !name) {
+        areaStatus.textContent = "Enter a name for the sorting area.";
+        areaName.focus();
+        return;
+      }
+      if (
+        !existing &&
+        groups
+          .areas()
+          .some((area) => area.name.toLowerCase() === name.toLowerCase())
+      ) {
+        areaStatus.textContent = "An area already uses this name.";
+        areaName.focus();
+        return;
+      }
+      fileSelection(
+        sorting.selected,
+        existing ?? { name, band: areaBand.value as SortingArea["band"] },
+        true,
+      );
+    });
+
     function reportGroups() {
-      if (!playroom) workspace = navigatorWorkspace(cut, groups);
+      if (!playroom)
+        workspace = navigatorWorkspace(
+          cut,
+          groups,
+          groups.staged().filter((group) => !groups.areaOf(group.members[0])),
+        );
+      paintAreaList();
       paintNavigator();
       const { connected: count } = groupProgress(attempt.layout?.groups ?? []);
       const progress = `${count} connected off the board`;
       if (connected.textContent !== progress) connected.textContent = progress;
       picker.replaceChildren(new Option("Choose a piece", ""));
       for (const group of attempt.layout?.groups ?? []) {
+        if (groups.areaOf(group.members[0])?.collapsed) continue;
         if (
           group.status !== "unplaced" &&
           (group.status !== "tray" || group.members.length === 1)
@@ -1088,6 +1288,12 @@ export function seededTable(
     function moveSelection(source: number, at?: TablePoint, onBoard = false) {
       if (!sorting?.selected.has(source)) return;
       const destination = workspacePoint(at, onBoard);
+      const area = !onBoard && groups.areaAt(destination);
+      if (area) {
+        if (fileSelection(sorting.selected, area, !at))
+          setMovingSelection(false);
+        return;
+      }
       const trayPoints = new Map(
         [...shelf.querySelectorAll<HTMLButtonElement>("[data-piece]")].map(
           (button) => {
@@ -1128,7 +1334,13 @@ export function seededTable(
     function placeOnWork(source: number, at?: TablePoint) {
       if (!ready || pending) return;
       const keyboard = at === undefined;
-      const result = groups.dropOnWorkArea(source, workspacePoint(at));
+      const destination = workspacePoint(at);
+      const area = groups.areaAt(destination);
+      if (area) {
+        fileSelection(new Set([source]), area, keyboard);
+        return;
+      }
+      const result = groups.dropOnWorkArea(source, destination);
       if (result) {
         const joinedExistingGroups =
           result.connected > 0 &&
@@ -1509,7 +1721,9 @@ export function seededTable(
             !additive &&
             (movingSelection || !workshopUI?.adding()) &&
             ((surface.contains(target) &&
-              (movingSelection || selection === undefined)) ||
+              (movingSelection ||
+                selection === undefined ||
+                groups.areaAt(work.point(at)))) ||
               (movingSelection && openWorkspace(target)))
           ) {
             moveSelection(workshopMember, at);
@@ -1688,6 +1902,7 @@ export function seededTable(
         },
         pan: panNavigator,
         save: saveView,
+        findArea,
         find() {
           if (pending) return;
           const rect = camera();
@@ -1716,6 +1931,8 @@ export function seededTable(
             cut,
             workspace,
             rect,
+            undefined,
+            groups.areas().map(({ bounds }) => bounds),
           );
           const next = groups.relocate(moves);
           if (!next) {
@@ -1784,6 +2001,8 @@ export function seededTable(
         feedback.textContent = "";
         setMovingSelection(true);
         surface.focus();
+      } else if (action === "area") {
+        openAreaDialog();
       } else if (action === "tray") {
         const next = groups.sendToTray(sorting.selected);
         const ignored = [...sorting.selected].filter(
@@ -1847,6 +2066,7 @@ export function seededTable(
             height: camera().height,
           },
           new Set(destinations.map(({ group }) => group)),
+          groups.areas().map(({ bounds }) => bounds),
         );
         const changes = new Map(
           items.flatMap((item, index) => {
@@ -1894,7 +2114,7 @@ export function seededTable(
     lock?.addEventListener("click", toggleLock);
     table.addEventListener("keydown", (input) => {
       const event = input as KeyboardEvent;
-      if (workshopUI?.dialog.open) return;
+      if (workshopUI?.dialog.open || areaDialog?.open) return;
       const key = event.key.toLowerCase();
       if (workshop && key === "escape") {
         if (gesture.active()) gesture.cancel();
