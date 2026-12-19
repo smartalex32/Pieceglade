@@ -1771,7 +1771,7 @@ async function playHistory(direction: HistoryDirection, id: string) {
   historyAnnouncements.textContent =
     direction === "undo" ? "Move undone." : "Move redone.";
   status.textContent = progress;
-  const count = app.querySelector(".table-player p");
+  const count = app.querySelector(".table-progress");
   if (count) count.textContent = progress;
   return currentAttempt;
 }
@@ -1810,7 +1810,7 @@ function renderTable(workshopTrayPage = 0) {
   if (current.engineVersion === seededEngineVersion) {
     const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">${artOf(current).title}</h1>
-      <div class="table-player">${playerButton()}<p>${status.textContent}</p></div>
+      <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
     </header>`;
     const table = seededTable(
       current,
@@ -1846,7 +1846,7 @@ function renderTable(workshopTrayPage = 0) {
         placed = new Set(change.placed);
         const progress = `${placed.size} of ${total} pieces placed`;
         if (!cell) status.textContent = progress;
-        app.querySelector(".table-player p")!.textContent = progress;
+        app.querySelector(".table-progress")!.textContent = progress;
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
