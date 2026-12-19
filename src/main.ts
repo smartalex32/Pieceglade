@@ -475,7 +475,7 @@ async function persist(
   const openDialog = document.querySelector("dialog[open]");
   if (!openDialog) app.setAttribute("aria-busy", "true");
   const controls = app.querySelectorAll<HTMLButtonElement>(
-    "button:not(:disabled):not([data-history])",
+    "button:not(:disabled):not([data-history]):not([data-studio-view])",
   );
   controls.forEach((button) => {
     button.disabled = true;

@@ -166,40 +166,52 @@ export function workArea(
     return (canvas.getBoundingClientRect().width / boardWidth) * view.scale;
   }
 
-  function lift(piece: number, selected: number | undefined) {
-    const group = groups.group(piece)!;
+  function lift(
+    piece: number,
+    selected: number | undefined,
+    boardScale?: number,
+  ) {
+    const group =
+      boardScale === undefined
+        ? groups.group(piece)!
+        : groups.placedGroup(piece);
     const [cx, cy] = groups
       .position(group, piece)
       .map((value) => value / units);
-    const pieces = visible.filter((item) => item.group === group);
+    const pieces = Array.from(
+      groups.positions(group),
+      ([, position]) => position,
+    );
     const margin = Math.max(
       boardWidth / cut.grid.columns,
       boardHeight / cut.grid.rows,
     );
-    const left = Math.floor(Math.min(...pieces.map((item) => item.x)) - margin);
-    const top = Math.floor(Math.min(...pieces.map((item) => item.y)) - margin);
+    const left = Math.floor(
+      Math.min(...pieces.map((item) => item[0] / units)) - margin,
+    );
+    const top = Math.floor(
+      Math.min(...pieces.map((item) => item[1] / units)) - margin,
+    );
     const proxy = document.createElement("canvas");
     proxy.width =
-      Math.ceil(Math.max(...pieces.map((item) => item.x)) + margin) - left;
+      Math.ceil(Math.max(...pieces.map((item) => item[0] / units)) + margin) -
+      left;
     proxy.height =
-      Math.ceil(Math.max(...pieces.map((item) => item.y)) + margin) - top;
-    proxy.style.width = `${proxy.width * screenScale()}px`;
+      Math.ceil(Math.max(...pieces.map((item) => item[1] / units)) + margin) -
+      top;
+    proxy.style.width = `${proxy.width * (boardScale ?? screenScale())}px`;
     proxy.style.transform = `translate(${(-100 * (cx - left)) / proxy.width}%, ${(-100 * (cy - top)) / proxy.height}%)`;
     const context = proxy.getContext("2d")!;
-    const anchor = pieces[0];
-    paintGroup(
-      context,
-      group,
-      anchor.x - left,
-      anchor.y - top,
-      true,
-      anchor.path,
-    );
-    carried = group;
-    paint(selected);
+    const [x, y] = groups.position(group, group.members[0]);
+    paintGroup(context, group, x / units - left, y / units - top, true);
+    if (boardScale === undefined) {
+      carried = group;
+      paint(selected);
+    }
     return {
       canvas: proxy,
       restore() {
+        if (boardScale !== undefined) return;
         carried = undefined;
         paint(selected);
       },

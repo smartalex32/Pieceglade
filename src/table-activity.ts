@@ -10,7 +10,7 @@ import { effectiveLiveHelp, timerVisible, type PlayOwner } from "./play-rules";
 
 const boardInput = ".play-area, .seeded-play-area, .group-tools, .work-details";
 const navigationInput =
-  ".work-toggle, .staged-picker, .seeded-shelf-controls, .mix-up, [data-history], .playroom-listen";
+  "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .mix-up, [data-history], .playroom-listen";
 const referenceInput = ".board-reference, .picture-peek";
 const now = Date.now;
 
@@ -138,6 +138,10 @@ export function bindTableActivity(
     else if (target.closest(boardInput)) {
       const navigation =
         event.type === "wheel" ||
+        (!(event instanceof KeyboardEvent) &&
+          target.closest(
+            ".studio-table .seeded-board, .advanced-table .seeded-board",
+          )) ||
         (event instanceof KeyboardEvent &&
           ["Arrow", "Home", "End"].some((key) => event.key.startsWith(key)));
       record(navigation ? "reference" : "board");
@@ -251,6 +255,7 @@ export function bindTableActivity(
       tick();
     },
     reference: () => record("reference"),
+    board: () => record("board"),
     hint: () => record("hint"),
     snap: () => record("snap"),
     update: tick,

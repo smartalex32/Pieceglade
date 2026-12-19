@@ -182,7 +182,12 @@ export function paintBoard(
   image: HTMLImageElement,
   placed?: ReadonlySet<number>,
   lineWidth = 1.8,
-  help?: { ghost: "Off" | "Faint" | "Clear"; outlines: boolean; hint?: number },
+  help?: {
+    ghost: "Off" | "Faint" | "Clear";
+    outlines: boolean;
+    hint?: number;
+    locked?: readonly (readonly number[])[];
+  },
 ) {
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, boardWidth, boardHeight);
@@ -201,6 +206,18 @@ export function paintBoard(
     ctx.strokeStyle = "#143e33";
     ctx.lineWidth = 5;
     ctx.setLineDash([10, 7]);
+    ctx.stroke(outline);
+    ctx.restore();
+  }
+  for (const members of help?.locked ?? []) {
+    ctx.save();
+    const { outline } = groupPaths(cut, members);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 7;
+    ctx.stroke(outline);
+    ctx.strokeStyle = "#272d48";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 6]);
     ctx.stroke(outline);
     ctx.restore();
   }

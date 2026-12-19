@@ -73,6 +73,7 @@ export type TableAttempt = TableCut & {
   boardHelp?: BoardHelp;
   sound?: boolean;
   activity?: PlayActivity;
+  studio?: import("./studio-tools").StudioView;
 };
 
 type Snapshot = TableAttempt & { checksum: string; history?: AttemptHistory };
@@ -265,6 +266,7 @@ function validLayout(attempt: TableAttempt) {
         attempt,
         findGrid(attempt.grid)!,
         attempt.placed,
+        attempt.boardHelp?.mode,
       ))
   );
 }

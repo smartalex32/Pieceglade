@@ -340,15 +340,28 @@ test("Studio's seeded table times an open reference without raising assistance",
   await page.clock.pauseAt(new Date(current + 1000));
   const reference = page.locator(".board-reference");
   await expect(reference).toBeVisible();
-  await page.locator(".seeded-play-area").dispatchEvent("wheel");
+  const zoom = page.locator('[data-zoom-value="boardZoom"]');
+  await page.locator(".seeded-board").dispatchEvent("wheel", { deltaY: -45 });
+  await expect(zoom).toHaveText("125%");
   await page.clock.runFor(100_000);
   await expect(time(page)).toContainText("1 m");
   await capture(page, project.name, "studio-reference-timer");
+
+  await page
+    .getByRole("button", { name: "Close reference picture" })
+    .press("Enter");
+  await expect(reference).toBeHidden();
+  await page.clock.runFor(65_000);
   await home(page).press("Enter");
-  await expect
-    .poll(async () => (await activity(page))?.highestHelp)
-    .toBe("Unassisted");
-  expect((await activity(page))!.sessions[0].activeMs).toBeGreaterThanOrEqual(
-    100_000,
-  );
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  const saved = (await activity(page))!;
+  expect(saved.highestHelp).toBe("Unassisted");
+  expect(saved.sessions[0].activeMs).toBe(160_000);
+  await page
+    .getByRole("button", { name: "Continue Guest table" })
+    .press("Enter");
+  await expect(zoom).toHaveText("125%");
+  await expect(reference).toBeHidden();
 });
