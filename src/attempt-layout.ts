@@ -58,6 +58,7 @@ export function validAttemptLayout(
   cut: SeededCutInputs,
   grid: GridPreset,
   placed: readonly number[],
+  mode = grid.mode,
 ): value is AttemptLayout {
   if (!value || typeof value !== "object") return false;
   const layout = value as AttemptLayout;
@@ -86,7 +87,12 @@ export function validAttemptLayout(
   for (const group of groups) {
     if (group.status === "unplaced" && !validWorkspaceGroup(group))
       return false;
-    if (group.status === "locked" && grid.mode === "Playroom") return false;
+    if (
+      group.status === "locked" &&
+      grid.mode === "Playroom" &&
+      mode === "Playroom"
+    )
+      return false;
     for (const member of group.members) {
       if (group.status === "unplaced") staged.add(member);
       else if (!onBoard.delete(member)) return false;

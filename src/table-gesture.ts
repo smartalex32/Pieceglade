@@ -37,6 +37,8 @@ function eligibleContact(event: PointerEvent) {
   );
 }
 
+type NavigationArea = "board" | "tray";
+
 type Hit = { piece: number; offset?: TablePoint };
 
 type Carry = { canvas: HTMLCanvasElement; restore: () => void };
@@ -50,12 +52,27 @@ type Gesture = {
   timer?: number;
   carry?: Carry;
   moved: boolean;
+  area?: NavigationArea;
+  partner?: { id: number; last: TablePoint };
+  edgeSince?: number;
+  edgeFrame?: number;
 };
 
 export function bindTableGesture(
   table: HTMLElement,
   actions: {
     changed?: () => void;
+    navigation?: {
+      area: (target: Element) => NavigationArea | undefined;
+      move: (
+        area: NavigationArea,
+        delta: TablePoint,
+        scale: number,
+        at: TablePoint,
+      ) => void;
+      edge: (at: TablePoint) => TablePoint | undefined;
+      finish: () => void;
+    };
     available: () => boolean;
     hit: (target: Element, at: TablePoint) => Hit | undefined;
     destination: (target: Element) => boolean;
@@ -65,6 +82,7 @@ export function bindTableGesture(
   },
 ) {
   let gesture: Gesture | undefined;
+  const navigation = actions.navigation;
   const touchContacts = new Set<number>();
 
   function carriedPoint(current: Gesture) {
@@ -98,17 +116,34 @@ export function bindTableGesture(
     proxy.setAttribute("aria-hidden", "true");
     moveProxy(current);
     table.append(proxy);
+    if (navigation) {
+      function scroll(now: number) {
+        if (gesture !== current || !table.isConnected) return;
+        const delta = navigation!.edge(current.last);
+        if (!delta) current.edgeSince = undefined;
+        else {
+          current.edgeSince ??= now;
+          if (now - current.edgeSince >= 600)
+            navigation!.move("board", delta, 1, current.last);
+        }
+        current.edgeFrame = requestAnimationFrame(scroll);
+      }
+      current.edgeFrame = requestAnimationFrame(scroll);
+    }
   }
 
-  function cancel() {
+  function cancel(saveView = true) {
     const current = gesture;
     if (!current) return;
     gesture = undefined;
     document.removeEventListener("keydown", cancelOnEscape);
     window.clearTimeout(current.timer);
+    if (current.edgeFrame !== undefined)
+      cancelAnimationFrame(current.edgeFrame);
     current.carry?.canvas.remove();
     current.carry?.restore();
     actions.changed?.();
+    if (saveView) navigation?.finish();
   }
 
   function cancelOnEscape(event: KeyboardEvent) {
@@ -122,9 +157,15 @@ export function bindTableGesture(
       if (event.pointerId === gesture.id) return;
       if (gesture.touch && touch && eligibleContact(event)) {
         touchContacts.add(event.pointerId);
-        if (!gesture.carry) cancel();
+        if (!gesture.carry && !gesture.partner) {
+          if (gesture.area && navigation?.area(target) === gesture.area) {
+            window.clearTimeout(gesture.timer);
+            gesture.partner = { id: event.pointerId, last: point(event) };
+            gesture.hit = undefined;
+            gesture.moved = true;
+          } else if (!navigation) cancel();
+        }
       }
-      // The fixed table has no camera. Additional contacts perform no table action.
       event.preventDefault();
       table.setPointerCapture(event.pointerId);
       return;
@@ -137,7 +178,8 @@ export function bindTableGesture(
       return;
     const at = point(event);
     const hit = actions.hit(target, at);
-    if (!hit && !actions.destination(target)) return;
+    const area = navigation?.area(target);
+    if (!hit && !area && !actions.destination(target)) return;
     if (touch) touchContacts.add(event.pointerId);
     gesture = {
       id: event.pointerId,
@@ -145,6 +187,7 @@ export function bindTableGesture(
       start: at,
       last: at,
       hit,
+      area,
       moved: false,
     };
     actions.changed?.();
@@ -156,6 +199,7 @@ export function bindTableGesture(
   });
 
   function update(current: Gesture, event: PointerEvent) {
+    const before = current.last;
     current.last = point(event);
     current.moved ||=
       Math.hypot(
@@ -164,17 +208,64 @@ export function bindTableGesture(
       ) >= pickupDistance;
     if (current.moved) pickUp(current);
     if (current.carry) moveProxy(current);
+    else if (
+      current.moved &&
+      current.area === "board" &&
+      !current.hit &&
+      !current.partner
+    )
+      navigation?.move(
+        "board",
+        { x: current.last.x - before.x, y: current.last.y - before.y },
+        1,
+        before,
+      );
   }
 
   table.addEventListener("pointermove", (event) => {
-    if (gesture?.id === event.pointerId) update(gesture, event);
+    const current = gesture;
+    if (!current) return;
+    const partner = current.partner;
+    if (!partner) {
+      if (current.id === event.pointerId) update(current, event);
+      return;
+    }
+    if (current.id !== event.pointerId && partner.id !== event.pointerId)
+      return;
+    const middle = () => ({
+      x: (current.last.x + partner.last.x) / 2,
+      y: (current.last.y + partner.last.y) / 2,
+    });
+    const distance = () =>
+      Math.hypot(
+        current.last.x - partner.last.x,
+        current.last.y - partner.last.y,
+      );
+    const before = middle();
+    const span = distance();
+    if (current.id === event.pointerId) current.last = point(event);
+    else partner.last = point(event);
+    const after = middle();
+    navigation?.move(
+      current.area!,
+      { x: after.x - before.x, y: after.y - before.y },
+      span > 0 ? distance() / span : 1,
+      before,
+    );
   });
   table.addEventListener("pointerup", (event) => {
     touchContacts.delete(event.pointerId);
     const current = gesture;
+    if (
+      current?.partner &&
+      (current.id === event.pointerId || current.partner.id === event.pointerId)
+    ) {
+      cancel();
+      return;
+    }
     if (current?.id !== event.pointerId) return;
     update(current, event);
-    cancel();
+    cancel(!current.carry);
     const target = document.elementFromPoint(current.last.x, current.last.y);
     if (!current.moved) {
       if (!target) return;
@@ -183,12 +274,17 @@ export function bindTableGesture(
         actions.tap(target, current.last, current.hit?.piece);
     } else if (current.hit && current.carry) {
       actions.drop(current.hit.piece, carriedPoint(current));
+      navigation?.finish();
     }
   });
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
     table.addEventListener(type, (event) => {
       touchContacts.delete(event.pointerId);
-      if (gesture?.id === event.pointerId) cancel();
+      if (
+        gesture?.id === event.pointerId ||
+        gesture?.partner?.id === event.pointerId
+      )
+        cancel();
     });
   }
   table.addEventListener("contextmenu", (event) => {

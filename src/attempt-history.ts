@@ -256,7 +256,13 @@ function validBoard(attempt: TableAttempt, grid: GridPreset) {
     new Set(attempt.placed).size === attempt.placed.length &&
     (attempt.layout === undefined ||
       (attempt.engineVersion === seededEngineVersion &&
-        validAttemptLayout(attempt.layout, attempt, grid, attempt.placed)))
+        validAttemptLayout(
+          attempt.layout,
+          attempt,
+          grid,
+          attempt.placed,
+          attempt.boardHelp?.mode,
+        )))
   );
 }
 

@@ -1,0 +1,249 @@
+import { expect, test, type Page } from "@playwright/test";
+import { recordAttemptMove, stepAttemptHistory } from "../src/attempt-history";
+import { findGrid } from "../src/puzzle-grids";
+import { createCut, seededEngineVersion } from "../src/seeded-cut";
+import { isEdge } from "../src/studio-tools";
+import { createTableGroups, type SeededAttempt } from "../src/table-groups";
+
+const grid = findGrid("7x5")!;
+const order = Array.from({ length: grid.count }, (_, piece) => piece);
+const edges = order.filter((piece) => isEdge(piece, grid.columns, grid.rows));
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+
+test("the last edge locks the frame in one undoable move and one unlock releases it", () => {
+  const initial: SeededAttempt = {
+    id: "frame",
+    artwork: "fern-creek",
+    artworkVersion: "fern-creek",
+    engineVersion: seededEngineVersion,
+    grid: grid.id,
+    seed: 23,
+    order,
+    placed: edges.slice(0, -1),
+  };
+  const cut = createCut(grid, initial);
+  const table = createTableGroups(cut, initial, undefined, true);
+  const last = edges.at(-1)!;
+  const framed = table.place(last, last)!;
+  table.update(framed);
+  expect(table.frameLocked()).toBe(true);
+  expect(table.group(last)?.members).toEqual(edges);
+  expect(table.dropOnWorkArea(last, table.center(last))).toBeUndefined();
+
+  const recorded = recordAttemptMove(initial, framed, undefined);
+  expect(recorded.kind).toBe("recorded");
+  if (recorded.kind !== "recorded") throw new Error("Missing frame history");
+  const undone = stepAttemptHistory(framed, recorded.history, "undo");
+  expect(undone.kind).toBe("applied");
+  if (undone.kind !== "applied") throw new Error("Undo failed");
+  expect(undone.attempt.placed).toEqual(initial.placed);
+  expect(
+    undone.attempt.layout?.groups.every((group) => group.status === "placed"),
+  ).toBe(true);
+  const redone = stepAttemptHistory(undone.attempt, undone.history, "redo");
+  expect(redone.kind).toBe("applied");
+
+  const unlocked = table.lock(last)!;
+  table.update(unlocked);
+  expect(table.frameLocked()).toBe(false);
+  const lifted = table.dropOnWorkArea(last, table.center(last))!.attempt;
+  expect(lifted.placed).toEqual([]);
+  expect(lifted.layout?.groups[0]).toMatchObject({
+    members: edges,
+    status: "unplaced",
+  });
+  expect(
+    createTableGroups(cut, unlocked).dropOnWorkArea(last, table.center(last)),
+  ).toBeUndefined();
+});
+
+async function startStudio(page: Page) {
+  await page.goto("/");
+  await button(page, "Browse all 12 collections").click();
+  await button(page, "Play Fern Creek").click();
+  await page.getByText("More options", { exact: true }).click();
+  await button(page, "35 pieces, 7 columns by 5 rows").click();
+  await button(page, "Start puzzle · 35 pieces").click();
+  await expect(button(page, "Puzzle board")).toBeEnabled();
+}
+
+test("Studio keeps filter, felt, width, zooms, and fitted or restored board across reopening", async ({
+  page,
+}, info) => {
+  await startStudio(page);
+  await expect(page.locator("#board-reference")).toBeVisible();
+  const zoom = page.getByRole("slider", { name: "Board zoom" });
+  const tray = page.getByRole("slider", { name: "Tray zoom" });
+  const width = page.getByRole("slider", { name: "Tray width" });
+  const layer = page.locator(".board-layer");
+  await zoom.press("Home");
+  await expect(zoom).toHaveValue("75");
+  await expect(tray).toHaveValue("100");
+  await tray.press("End");
+  await expect(tray).toHaveValue("250");
+  await expect(zoom).toHaveValue("75");
+  await width.press("End");
+  await expect(width).toHaveValue("48");
+  await page.getByLabel("Table colour").selectOption("Sage");
+  await page.getByLabel("Tray filter").selectOption("Middle");
+  const visiblePieces = () =>
+    page
+      .locator(".seeded-shelf [data-piece]")
+      .evaluateAll((pieces) =>
+        pieces.map((piece) => Number((piece as HTMLElement).dataset.piece)),
+      );
+  const before = await visiblePieces();
+  expect(before).toHaveLength(8);
+  expect(before.every((piece) => !edges.includes(piece))).toBe(true);
+  const restored = await layer.evaluate(
+    (element) => getComputedStyle(element).transform,
+  );
+  await button(page, "Fit board").click();
+  await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await expect(button(page, "Restore view")).toBeEnabled();
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await expect(button(page, "Restore view")).toBeEnabled();
+  await expect(zoom).toHaveValue("75");
+  await expect(tray).toHaveValue("250");
+  await expect(width).toHaveValue("48");
+  await expect(page.getByLabel("Table colour")).toHaveValue("Sage");
+  expect(await visiblePieces()).toEqual(before);
+  await button(page, "Restore view").click();
+  await expect(layer).toHaveCSS("transform", restored!);
+  await button(page, "Puzzle board").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("studio.png"), scale: "css" });
+});
+
+test("locked drag pans, locking can be undone, and a carry blocks zoom until edge scrolling starts", async ({
+  page,
+}) => {
+  await startStudio(page);
+  const board = button(page, "Puzzle board");
+  const first = page.locator("[data-piece]").first();
+  const piece = Number(await first.getAttribute("data-piece"));
+  await first.press("Enter");
+  for (let step = 0; step < piece % grid.columns; step++)
+    await board.press("ArrowRight");
+  for (let step = 0; step < Math.floor(piece / grid.columns); step++)
+    await board.press("ArrowDown");
+  await board.press("Enter");
+  const progress = page.getByRole("status", { name: "Puzzle progress" });
+  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await button(page, "Lock placed group").click();
+  await expect(button(page, "Unlock placed group")).toBeEnabled();
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  const x = box.x + (((piece % grid.columns) + 0.5) * box.width) / grid.columns;
+  const y =
+    box.y + ((Math.floor(piece / grid.columns) + 0.5) * box.height) / grid.rows;
+  const layer = page.locator(".board-layer");
+  const matrix = () =>
+    layer.evaluate((element) => getComputedStyle(element).transform);
+  const initial = await matrix();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + (x < box.x + box.width / 2 ? 36 : -36), y);
+  await expect(page.locator(".held-piece")).toHaveCount(0);
+  expect(await matrix()).not.toBe(initial);
+  await page.mouse.up();
+  await expect(button(page, "Unlock placed group")).toBeEnabled();
+  await button(page, "Undo").click();
+  await expect(button(page, "Lock placed group")).toBeEnabled();
+  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await button(page, "Fit board").click();
+  await expect(button(page, "Restore view")).toBeEnabled();
+  await board.scrollIntoViewIfNeeded();
+  const fixed = (await board.boundingBox())!;
+  const center = {
+    x: fixed.x + (((piece % grid.columns) + 0.5) * fixed.width) / grid.columns,
+    y:
+      fixed.y +
+      ((Math.floor(piece / grid.columns) + 0.5) * fixed.height) / grid.rows,
+  };
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.down();
+  await page.mouse.move(fixed.x + fixed.width / 2, fixed.y + fixed.height / 2);
+  await expect(page.locator(".held-piece")).toBeVisible();
+  const carrying = await matrix();
+  await board.dispatchEvent("wheel", {
+    ctrlKey: true,
+    deltaY: -100,
+    clientX: center.x,
+    clientY: center.y,
+    bubbles: true,
+    cancelable: true,
+  });
+  expect(await matrix()).toBe(carrying);
+  await page.mouse.move(fixed.x + 8, fixed.y + fixed.height / 2);
+  expect(await matrix()).toBe(carrying);
+  await expect.poll(matrix).not.toBe(carrying);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.locator(".held-piece")).toHaveCount(0);
+  await expect(progress).toHaveText("1 of 35 pieces placed");
+});
+
+test("two touch contacts zoom only the surface where they start", async ({
+  page,
+}) => {
+  await startStudio(page);
+  const zoom = page.getByRole("slider", { name: "Board zoom" });
+  const tray = page.getByRole("slider", { name: "Tray zoom" });
+  async function pinch(selector: string) {
+    const surface = page.locator(selector);
+    await surface.scrollIntoViewIfNeeded();
+    await surface.evaluate((node) => {
+      // Synthetic touch contacts exercise routing without requiring a multitouch device.
+      const table = node.closest<HTMLElement>(".seeded-table")!;
+      const capture = table.setPointerCapture;
+      table.setPointerCapture = () => {};
+      try {
+        const box = node.getBoundingClientRect();
+        const y = Math.min(
+          innerHeight - 30,
+          Math.max(30, box.top + box.height / 2),
+        );
+        const x = box.left + box.width / 2;
+        function send(type: string, pointerId: number, clientX: number) {
+          node.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerType: "touch",
+              pointerId,
+              clientX,
+              clientY: y,
+              width: 10,
+              height: 10,
+            }),
+          );
+        }
+        send("pointerdown", 20, x - 20);
+        send("pointerdown", 21, x + 20);
+        send("pointermove", 21, x + 40);
+        send("pointerup", 21, x + 40);
+        send("pointerup", 20, x - 20);
+      } finally {
+        table.setPointerCapture = capture;
+      }
+    });
+    await expect(button(page, "Fit board")).toBeEnabled();
+  }
+  await pinch(".seeded-shelf-pieces");
+  await expect(tray).toHaveValue("150");
+  await expect(zoom).toHaveValue("100");
+  await pinch(".seeded-board");
+  await expect(tray).toHaveValue("150");
+  await expect(zoom).toHaveValue("150");
+  const board = button(page, "Puzzle board");
+  await board.dispatchEvent("wheel", {
+    ctrlKey: true,
+    deltaY: 80,
+    bubbles: true,
+    cancelable: true,
+  });
+  await expect(zoom).not.toHaveValue("150");
+  await expect(tray).toHaveValue("150");
+});

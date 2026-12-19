@@ -4,6 +4,7 @@ import {
   openingRotation,
   validWorkspaceGroup,
 } from "./attempt-layout";
+import { isEdge } from "./studio-tools";
 import type { TableAttempt } from "./guest-save";
 import {
   createGroupOperations,
@@ -27,6 +28,7 @@ export function createTableGroups(
   cut: SeededCut,
   initial: SeededAttempt,
   effectiveSnap?: () => SnapStrength,
+  advanced = false,
 ) {
   let attempt = initial;
   const turning = attempt.layout?.turning ?? false;
@@ -94,9 +96,13 @@ export function createTableGroups(
       group,
     ].sort((a, b) => a.members[0] - b.members[0]);
     const nextPlaced =
-      group.status === "unplaced" || placed.has(group.members[0])
-        ? attempt.placed
-        : [...attempt.placed, ...group.members];
+      group.status === "unplaced"
+        ? moving && moving.status !== "unplaced"
+          ? attempt.placed.filter((piece) => !moving.members.includes(piece))
+          : attempt.placed
+        : placed.has(group.members[0])
+          ? attempt.placed
+          : [...attempt.placed, ...group.members];
     return {
       ...attempt,
       placed: nextPlaced,
@@ -112,7 +118,10 @@ export function createTableGroups(
 
   // All input methods drop the chosen member at the supplied work position.
   function dropOnWorkArea(piece: number, point: GroupPoint) {
-    const existing = members.get(piece);
+    const existing = placed.has(piece)
+      ? placedGroup(piece)
+      : members.get(piece);
+    if (placed.has(piece) && !advanced) return;
     const source = existing ?? {
       ...ops().singleton(piece, point)!,
       rotation: shelfRotation(piece),
@@ -159,15 +168,15 @@ export function createTableGroups(
     };
   }
 
-  function place(piece: number, target: number | GroupPoint) {
+  function fit(piece: number, target: number | GroupPoint) {
     if (placed.has(piece) || rotation(piece)) return;
     const onBoard = typeof target === "number";
     if (onBoard && target !== piece) return;
     // An old tap-to-place attempt stays on its positional save path.
-    if (!attempt.layout && onBoard) {
+    if (!advanced && !attempt.layout && onBoard) {
       return { ...attempt, placed: [...attempt.placed, piece] };
     }
-    if (!attempt.layout && !onBoard) {
+    if (!advanced && !attempt.layout && !onBoard) {
       const source = ops().singleton(piece, target);
       if (!source || !ops().placeBySnap(source, piece, snap())) return;
       return { ...attempt, placed: [...attempt.placed, piece] };
@@ -183,11 +192,57 @@ export function createTableGroups(
     if (fitted) return changeGroup(fitted);
   }
 
+  function placedGroup(piece: number) {
+    return (
+      members.get(piece) ??
+      ops().placeAtCell(ops().singleton(piece, center(piece))!, piece, piece)!
+    );
+  }
+
+  const frame = attempt.order.filter((piece) =>
+    isEdge(piece, cut.grid.columns, cut.grid.rows),
+  );
+  const frameMembers = new Set(frame);
+
+  function place(piece: number, target: number | GroupPoint) {
+    const next = fit(piece, target);
+    if (
+      !next ||
+      !advanced ||
+      !next.layout ||
+      frame.every((id) => placed.has(id))
+    )
+      return next;
+    const nextPlaced = new Set(next.placed);
+    if (!frame.every((id) => nextPlaced.has(id))) return next;
+
+    // The rim is connected. Whole placed groups touching it stay intact.
+    const groups = next.layout.groups.filter(
+      (group) =>
+        group.status === "unplaced" ||
+        !group.members.some((id) => frameMembers.has(id)),
+    );
+    const members = next.layout.groups
+      .filter(
+        (group) =>
+          group.status !== "unplaced" &&
+          group.members.some((id) => frameMembers.has(id)),
+      )
+      .flatMap((group) => group.members)
+      .sort((a, b) => a - b);
+    groups.push({
+      members,
+      position: center(members[0]),
+      rotation: 0,
+      status: "locked",
+    });
+    groups.sort((a, b) => a.members[0] - b.members[0]);
+    return { ...next, layout: { ...next.layout, groups } };
+  }
+
   function lock(piece: number) {
     if (!placed.has(piece)) return;
-    const group =
-      members.get(piece) ??
-      ops().placeAtCell(ops().singleton(piece, center(piece))!, piece, piece)!;
+    const group = placedGroup(piece);
     return changeGroup(ops().setLocked(group, group.status !== "locked")!);
   }
 
@@ -202,6 +257,9 @@ export function createTableGroups(
     dropOnWorkArea,
     place,
     lock,
+    placedGroup,
+    frameLocked: () =>
+      frame.every((piece) => members.get(piece)?.status === "locked"),
     group: (piece: number) => members.get(piece),
     position: (group: PieceGroup, piece: number) =>
       ops().memberPosition(group, piece)!,

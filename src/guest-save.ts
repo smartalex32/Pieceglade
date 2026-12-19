@@ -263,6 +263,7 @@ function validLayout(attempt: TableAttempt) {
         attempt,
         findGrid(attempt.grid)!,
         attempt.placed,
+        attempt.boardHelp?.mode,
       ))
   );
 }
