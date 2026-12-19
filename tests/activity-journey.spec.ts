@@ -35,13 +35,19 @@ function read<T>(page: Page, key: string): Promise<T> {
   );
 }
 
+async function pauseActivityClock(page: Page) {
+  // Freeze the wall date before pausing so a delayed browser command cannot overtake it.
+  await page.clock.setFixedTime(date);
+  await page.clock.pauseAt(date);
+  await page.clock.setSystemTime(date);
+}
+
 async function open(page: Page) {
   await page.clock.install({ time: date });
   await page.goto("/");
   await play(page).press("Enter");
   await expect(page.locator(".table")).toBeVisible();
-  const current = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(new Date(current + 1000));
+  await pauseActivityClock(page);
 }
 
 async function changePrivacy(
@@ -59,8 +65,11 @@ async function changePrivacy(
     const field = dialog.getByLabel(label);
     if ((await field.isChecked()) !== checked) await field.press("Space");
   }
-  await dialog.getByRole("radio", { name: /^Classic/ }).press("Space");
+  await dialog.getByLabel("Track active play time").evaluate((input) => {
+    input.scrollIntoView({ block: "center" });
+  });
   await capture(page, project, "tracking-privacy");
+  await dialog.getByRole("radio", { name: /^Classic/ }).press("Space");
   await dialog.getByRole("button", { name: "Save preferences" }).press("Enter");
   await expect(dialog).toBeHidden();
 }
@@ -286,8 +295,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   const { active: id } = await read<{ active: string }>(page, "players");
   await page.getByRole("button", { name: "Play Dino Valley" }).press("Enter");
   await expect(page.locator(".table")).toBeVisible();
-  const current = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(new Date(current + 1000));
+  await pauseActivityClock(page);
   for (let interval = 0; interval < 18; interval++) {
     await placement(page, "Top left").press("Enter");
     await page.clock.runFor(50_000);
@@ -336,8 +344,7 @@ test("Studio's seeded table times an open reference without raising assistance",
     .press("Enter");
   await page.getByRole("button", { name: "Play 6 pieces" }).press("Enter");
   await expect(page.locator(".seeded-board")).toBeEnabled();
-  const current = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(new Date(current + 1000));
+  await pauseActivityClock(page);
   const reference = page.locator(".board-reference");
   await expect(reference).toBeVisible();
   const zoom = page.locator('[data-zoom-value="boardZoom"]');
@@ -364,4 +371,23 @@ test("Studio's seeded table times an open reference without raising assistance",
     .press("Enter");
   await expect(zoom).toHaveText("125%");
   await expect(reference).toBeHidden();
+
+  await page.locator(".navigator-chip").press("Enter");
+  const navigator = page.locator(".table-navigator");
+  await expect(navigator).toBeVisible();
+  await page.clock.runFor(100_000);
+  await capture(page, project.name, "studio-navigator-timer");
+  await navigator
+    .getByRole("button", { name: "Progress", exact: true })
+    .press("Enter");
+  await page.clock.runFor(65_000);
+  await home(page).press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  const withNavigator = (await activity(page))!;
+  expect(withNavigator.highestHelp).toBe("Unassisted");
+  expect(withNavigator.sessions.map(({ activeMs }) => activeMs)).toEqual([
+    160_000, 160_000,
+  ]);
 });

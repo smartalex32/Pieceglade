@@ -49,6 +49,7 @@ export function bindNavigator(
     pan: (x: number, y: number) => void;
     save: () => void;
     available: () => boolean;
+    referenceActivity?: () => void;
     find: () => void;
     gather: () => void;
   },
@@ -259,6 +260,7 @@ export function bindNavigator(
   function update(next: Partial<NavigatorState>) {
     if (!actions.available()) return;
     actions.update(next);
+    actions.referenceActivity?.();
     actions.save();
   }
 

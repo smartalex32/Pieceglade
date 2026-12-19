@@ -1248,6 +1248,7 @@ export function seededTable(
         remembered: () => view.navigator !== undefined,
         camera,
         available: () => ready && !gesture.active(),
+        referenceActivity: activity?.reference,
         update(next) {
           if (next.mode === "Workspace" && panel.hidden) reveal(true);
           adjustView({
@@ -1397,6 +1398,7 @@ export function seededTable(
             y: box.top + box.height / 2,
           });
         }
+        activity?.reference();
         saveView();
       } else if (pending) return;
       else if (key === "l" && lock && !lock.disabled) toggleLock();

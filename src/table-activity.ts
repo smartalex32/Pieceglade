@@ -11,7 +11,11 @@ import { effectiveLiveHelp, timerVisible, type PlayOwner } from "./play-rules";
 const boardInput = ".play-area, .seeded-play-area, .group-tools, .work-details";
 const navigationInput =
   "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .mix-up, [data-history], .playroom-listen";
-const referenceInput = ".board-reference, .picture-peek";
+const referenceInput = ".board-reference, .picture-peek, .table-navigator";
+const visibleReference = [
+  ".board-reference:not([hidden])",
+  '.table-navigator:not([hidden]):not(.navigator-obscured) [data-navigator-mode="Picture"][aria-pressed="true"]',
+].join(",");
 const now = Date.now;
 
 export function bindTableActivity(
@@ -99,9 +103,7 @@ export function bindTableActivity(
         : undefined,
       {
         hint: kind === "hint",
-        studyingReference: Boolean(
-          app.querySelector(".board-reference:not([hidden])"),
-        ),
+        studyingReference: Boolean(app.querySelector(visibleReference)),
       },
     );
   }
