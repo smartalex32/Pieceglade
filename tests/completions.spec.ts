@@ -16,6 +16,23 @@ const home = (page: Page) =>
     .getByRole("navigation")
     .getByRole("button", { name: "Home", exact: true });
 const finish = (page: Page) => page.locator(".finish");
+const celebration = (page: Page) => page.locator(".finish.just-finished");
+const nav = (page: Page, name: string) =>
+  page.getByRole("navigation").getByRole("button", { name, exact: true });
+const reward = (page: Page) => page.locator(".reward-stamp");
+const dinoCard = (page: Page) =>
+  page.locator(".reward-card").filter({ hasText: "Dino Valley" });
+
+async function editPreferences(
+  page: Page,
+  edit: (dialog: ReturnType<Page["getByRole"]>) => Promise<void>,
+) {
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  const dialog = page.getByRole("dialog", { name: "Player preferences" });
+  await edit(dialog);
+  await dialog.getByRole("button", { name: "Save preferences" }).click();
+  await expect(dialog).toBeHidden();
+}
 
 async function place(page: Page, index: number) {
   const position = positions[index];
@@ -102,6 +119,12 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await page.getByRole("button", { name: "Just play" }).click();
   const firstStart = Date.now();
   await solve(page);
+  await expect(celebration(page)).toBeVisible();
+  await expect(reward(page)).toContainText("New sticker");
+  await expect(
+    page.getByRole("status", { name: "New picture rewards" }),
+  ).toHaveText("Dino Valley. New sticker.");
+  await expect(reward(page)).toContainText("Next: Bronze at 24 pieces");
   const initial = await read(page, "completions:table");
   const first = Object.values(initial.records)[0];
   expect(first).toMatchObject({
@@ -126,6 +149,8 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await page.reload();
   await openGuestBoard(page);
   await expect(favourite).toHaveAttribute("aria-pressed", "true");
+  await expect(celebration(page)).toHaveCount(0);
+  await expect(reward(page)).toContainText("Sticker earned");
   expect(await read(page, "completions:table")).toEqual(initial);
   await finish(page).getByRole("button", { name: "Again" }).click();
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
@@ -134,6 +159,9 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   await page.getByRole("button", { name: "Top left piece" }).press("Enter");
   await solve(page);
+
+  await expect(reward(page)).toContainText("Sticker earned");
+  await expect(reward(page)).not.toContainText("New sticker");
 
   const active = (await read(page, "table")).current!;
   const archived = (await read(page, "attempts:table")).pairs[0].current;
@@ -164,6 +192,31 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await keep.getByRole("textbox", { name: "Name" }).fill("Mia");
   await keep.getByRole("button", { name: "Keep Guest table" }).click();
   await expect(keep).toBeHidden();
+  await nav(page, "Stickers").click();
+  await expect(dinoCard(page)).toContainText(
+    new Date(first.finishedAt!).toLocaleDateString(),
+  );
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
+  });
+  await page
+    .getByRole("button", { name: "Switch player, current player Mia" })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Guest Play without a profile/ })
+    .click();
+  await nav(page, "Stickers").click();
+  await expect(page.getByText(/^0 earned/)).toBeVisible();
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  const guestPreferences = page.getByRole("dialog", {
+    name: "Player preferences",
+  });
+  await expect(
+    guestPreferences.getByRole("checkbox", { name: "Show celebrations" }),
+  ).toBeChecked();
+  await guestPreferences.getByRole("button", { name: "Cancel" }).click();
+
   const { id } = (await read(page, "players")).profiles[0];
   expect(await read(page, "completions:table")).toBeUndefined();
   expect(await read(page, `completions:table:${id}`)).toEqual(history);
@@ -211,6 +264,8 @@ test("an aborted final transaction leaves the previous board and retry wins once
   await expect(
     finish(page).getByRole("heading", { name: "Finish pending" }),
   ).toBeVisible();
+  await expect(celebration(page)).toHaveCount(0);
+  await expect(reward(page)).toHaveCount(0);
   expect(await read(page, "completions:table")).toBeUndefined();
   expect(await read(page, "table")).toEqual(baseline);
 
@@ -220,10 +275,14 @@ test("an aborted final transaction leaves the previous board and retry wins once
   await expect(
     finish(page).getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
+  await expect(celebration(page)).toBeVisible();
+  await expect(reward(page)).toContainText("New sticker");
   const history = await read(page, "completions:table");
   expect(Object.keys(history.records)).toHaveLength(1);
   await place(second, 3);
   await expect(finish(second)).toContainText("changed in another tab");
+  await expect(celebration(second)).toHaveCount(0);
+  await expect(reward(second)).toHaveCount(0);
   await expect(finish(second)).toContainText(
     "This tab can’t save the final placement",
   );
@@ -235,6 +294,7 @@ test("an aborted final transaction leaves the previous board and retry wins once
   await expect(
     finish(second).getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
+  await expect(celebration(second)).toHaveCount(0);
   expect(await read(second, "completions:table")).toEqual(history);
 });
 
@@ -272,6 +332,9 @@ test("legacy active and archived finishes are undated and clear preserves the ac
   expect(
     completionHistory(decodeCompletions({ schema: 1, records }), [archived]),
   ).toEqual(legacy);
+  await nav(page, "Stickers").click();
+  await expect(dinoCard(page)).toContainText("Date unknown");
+  await expect(page.getByText(/^1 earned/)).toBeVisible();
 });
 
 test("an unreadable finish record survives ordinary saves and blocks a final save and Keep Guest", async ({
@@ -423,3 +486,196 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   });
 }
+
+test("reward books show the highest ring and its first qualifying finish across appearances", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await solve(page);
+  await home(page).click();
+  await clear(page);
+  const { records } = await read(page, "completions:table");
+  const sizes = [
+    ["5x4", 20, "Next: Bronze at 24 pieces"],
+    ["6x4", 24, "Bronze ring"],
+    ["16x12", 192, "Bronze ring"],
+    ["20x15", 300, "Silver ring"],
+    ["30x25", 750, "Silver ring"],
+    ["40x25", 1000, "Gold ring"],
+    ["60x50", 3000, "Gold ring"],
+    ["80x50", 4000, "Glade ring"],
+    ["6x4", 24, "Glade ring"],
+    ["80x50", 4000, "Glade ring"],
+  ] as const;
+  // Exercise each cutoff with lightweight completion rows in save format.
+  for (const [index, [grid, pieces, expected]] of sizes.entries()) {
+    const attemptId = `replay-${index}`;
+    records[attemptId] = {
+      attemptId,
+      artwork: "dino-valley-1",
+      artworkVersion: "dino-valley-1",
+      engineVersion: 2,
+      grid,
+      pieces,
+      seed: 1234 + index,
+      rules: { turning: false },
+      finishedAt: new Date(2026, 1, index + 1, 12).getTime(),
+    };
+    await replaceHistory(page, { schema: 1, records });
+    await page.reload();
+    await nav(page, "Stickers").click();
+    await expect(dinoCard(page)).toContainText(expected);
+    await expect(page.getByText(/^1 earned · \d+ remaining/)).toBeVisible();
+  }
+  const first = Object.values(records)[0];
+  await expect(dinoCard(page)).toContainText(
+    `Earned: ${new Date(first.finishedAt!).toLocaleDateString()}`,
+  );
+  const firstGlade = new Date(2026, 1, 8, 12).toLocaleDateString();
+  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  const retiredId = "retired-artwork";
+  const retiredSource = records["replay-3"];
+  if (retiredSource?.engineVersion !== 2)
+    throw new Error(
+      "Expected a seeded finish for the retired artwork fixture.",
+    );
+  records.retired = {
+    ...retiredSource,
+    attemptId: "retired",
+    artwork: retiredId,
+    artworkVersion: retiredId,
+    finishedAt: null,
+  };
+  await replaceHistory(page, { schema: 1, records });
+  await page.reload();
+  await nav(page, "Stickers").click();
+  await expect(page.getByText(/^2 earned · \d+ remaining/)).toBeVisible();
+  const retired = page
+    .locator(".reward-card")
+    .filter({ hasText: "Unavailable picture" });
+  await expect(retired).toContainText("Date unknown");
+  await expect(retired).toContainText("Silver ring");
+  await expect(retired.getByRole("img")).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("sticker-book.png"),
+    fullPage: true,
+  });
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByText("Adventure", { exact: true }).click();
+  });
+  await expect(page.getByRole("heading", { name: "Badges" })).toBeVisible();
+  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  await page.screenshot({
+    path: info.outputPath("badge-book.png"),
+    fullPage: true,
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(
+    (await page.evaluate(() => document.documentElement.clientWidth)) + 1,
+  );
+  await page.screenshot({
+    path: info.outputPath("badge-book-200.png"),
+    fullPage: true,
+  });
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByText("Classic", { exact: true }).click();
+  });
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(dinoCard(page)).toHaveCount(0);
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
+  });
+  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  expect((await read(page, "completions:table")).records).toEqual(records);
+});
+
+test("rewards and celebrations are independent and persist for Guest", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByRole("checkbox", { name: "Show stickers" }).uncheck();
+  });
+  await page.getByRole("button", { name: "Just play" }).click();
+  await solve(page);
+  await expect(reward(page)).toHaveCount(0);
+  await expect(celebration(page)).toBeVisible();
+
+  await home(page).click();
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByRole("checkbox", { name: "Show stickers" }).check();
+    await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
+  });
+  await page.reload();
+  await openGuestBoard(page);
+  await expect(reward(page)).toContainText("Sticker earned");
+  await expect(celebration(page)).toHaveCount(0);
+  await finish(page).getByRole("button", { name: "Again" }).click();
+  await solve(page);
+  await expect(reward(page)).toContainText("Sticker earned");
+  await expect(celebration(page)).toHaveCount(0);
+
+  await home(page).click();
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByRole("checkbox", { name: "Show celebrations" }).check();
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openGuestBoard(page);
+  await finish(page).getByRole("button", { name: "Again" }).click();
+  await solve(page);
+  await expect(celebration(page)).toBeVisible();
+  await expect(
+    finish(page).getByRole("img", { name: "Dino Valley" }),
+  ).toHaveCSS("animation-name", "none");
+  await expect(reward(page).locator(".picture-medal")).toHaveCSS(
+    "animation-name",
+    "none",
+  );
+});
+
+test("finishing a larger Dino Valley replay upgrades its existing sticker", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await solve(page);
+  const first = Object.values(
+    (await read(page, "completions:table")).records,
+  )[0];
+
+  await finish(page).getByRole("button", { name: "Another picture" }).click();
+  await page
+    .getByRole("button", { name: "See finished puzzle: Dino Valley" })
+    .click();
+  await page.getByRole("button", { name: "Change size" }).click();
+  await page
+    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
+    .click();
+  await playSetup(page);
+  for (let index = 0; index < 24; index++) {
+    const first = page.locator("[data-piece]:visible").first();
+    const piece = Number(await first.getAttribute("data-piece"));
+    await placeSeeded(page, piece, 6, 4);
+    await expect(progress(page)).toHaveText(`${index + 1} of 24 pieces placed`);
+  }
+  await expect(celebration(page)).toBeVisible();
+  await expect(reward(page)).toContainText("Sticker earned");
+  await expect(reward(page)).toContainText("New Bronze ring");
+  await expect(reward(page)).toContainText("Next: Silver at 300 pieces");
+  const history = Object.values(
+    (await read(page, "completions:table")).records,
+  );
+  expect(history).toEqual([
+    first,
+    expect.objectContaining({ pieces: 24, artwork: first.artwork }),
+  ]);
+  await reward(page).getByRole("button", { name: "Sticker book" }).click();
+  await expect(page.getByText(/^1 earned/)).toBeVisible();
+  await expect(dinoCard(page)).toContainText("Bronze ring");
+});
