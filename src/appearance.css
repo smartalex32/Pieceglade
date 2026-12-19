@@ -146,6 +146,21 @@
   background: #f0ecdf;
 }
 
+@media (orientation: landscape) and (min-width: 641px) {
+  .appearance-page .finish {
+    grid-template-columns: minmax(0, 1.2fr) minmax(min(48%, 12rem), 1fr);
+  }
+}
+
+.finish-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.finish-copy h1 {
+  text-wrap: balance;
+}
+
 [data-appearance="playful"] .finish.with-reward {
   background: repeating-conic-gradient(
     from 9deg at 34% 50%,
@@ -425,6 +440,14 @@
   .appearance-nav button {
     min-height: 52px;
     overflow-wrap: anywhere;
+  }
+
+  .appearance-shell:has(.finish) .appearance-nav {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr));
+  }
+
+  .finish-copy h1 {
+    font-size: 2rem;
   }
 
   .nav-mark {
