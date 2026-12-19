@@ -12,7 +12,7 @@ const boardInput = ".play-area, .seeded-play-area, .group-tools, .work-details";
 const navigationInput =
   ".work-toggle, .staged-picker, .seeded-shelf-controls, .mix-up, [data-history], .playroom-listen";
 const referenceInput = ".board-reference, .picture-peek";
-const now = () => Math.floor(performance.timeOrigin + performance.now());
+const now = Date.now;
 
 export function bindTableActivity(
   app: HTMLElement,
@@ -31,6 +31,11 @@ export function bindTableActivity(
   const options = { signal: listeners.signal, capture: true };
   const timer = document.createElement("p");
   timer.className = "table-timer";
+  const timerLabel = document.createElement("span");
+  timerLabel.className = "visually-hidden";
+  timerLabel.textContent = "Active time: ";
+  const timerValue = document.createElement("span");
+  timer.append(timerLabel, timerValue);
   let lastTick = now();
   let timeTrackingRevision = owner().preferences?.timeTrackingRevision ?? 0;
   let savedActivity = attempt.activity;
@@ -38,10 +43,20 @@ export function bindTableActivity(
   let background = false;
   let paused = false;
   let takingBreak = false;
+  let retryBreakAt = 0;
 
   function sync(at: number, hidden = document.hidden) {
+    const gap = at - lastTick;
+    if (gap < 0) {
+      tracker.shiftClock(gap);
+      lastCheckpoint += gap;
+      retryBreakAt += gap;
+    }
     // A sleeping or frozen page may deliver no blur or visibility event.
-    if (!paused && at - lastTick > 5_000) tracker.pause(lastTick);
+    if (gap > 5_000) {
+      if (!paused) tracker.pause(lastTick);
+      if (gap > 15 * 60_000) tracker.end(lastTick);
+    }
     lastTick = at;
     const unavailable =
       hidden ||
@@ -138,14 +153,17 @@ export function bindTableActivity(
     if (listeners.signal.aborted) return;
     if (!saved) {
       takingBreak = false;
-      tracker.resetBreak();
+      retryBreakAt = now() + 5000;
+      if (focused instanceof HTMLElement && focused.isConnected)
+        focused.focus({ preventScroll: true });
       return;
     }
     const dialog = document.createElement("dialog");
-    dialog.className = "player-dialog";
+    dialog.className = "player-dialog table-break";
     dialog.setAttribute("aria-labelledby", "break-title");
+    dialog.setAttribute("aria-describedby", "break-message");
     dialog.innerHTML = `<h2 id="break-title">Time for a break</h2>
-      <p>Your puzzle is saved.</p>
+      <p id="break-message">Your puzzle is saved.</p>
       <form method="dialog"><button class="primary">Keep playing</button></form>`;
     dialog.addEventListener(
       "close",
@@ -174,8 +192,10 @@ export function bindTableActivity(
       const label =
         total === undefined && player.preferences?.trackTime === false
           ? "Time tracking is off"
-          : `${activeTimeLabel(total ?? 0)}${activity.fullyTimed ? "" : " · not fully timed"}`;
-      if (timer.textContent !== label) timer.textContent = label;
+          : total === undefined && !activity.fullyTimed
+            ? "Not fully timed"
+            : `${activeTimeLabel(total ?? 0)}${activity.fullyTimed ? "" : " · not fully timed"}`;
+      if (timerValue.textContent !== label) timerValue.textContent = label;
     }
     const minutes =
       player.kind === "named" && player.permissions?.breakAfterMinutes;
@@ -183,6 +203,7 @@ export function bindTableActivity(
       !paused &&
       minutes &&
       canTakeBreak() &&
+      at >= retryBreakAt &&
       tracker.minutesUntilBreak(at, minutes) <= 0
     )
       void takeBreak();

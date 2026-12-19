@@ -139,6 +139,10 @@ test("saved active time matches an independently timed play and reference scenar
       (await activity(page))?.sessions.slice(1).map(({ activeMs }) => activeMs),
     )
     .toEqual([3000, 2000]);
+  const sessions = (await activity(page))!.sessions;
+  expect(Object.keys(sessions[2].days)[0]).not.toBe(
+    Object.keys(sessions[1].days)[0],
+  );
 });
 
 test("tracking privacy is independent of timer display and finish evidence survives clear", async ({
@@ -168,6 +172,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
   }
   await expect(page.locator(".finish")).toBeVisible();
   await expect(page.locator(".finish")).toContainText("not fully timed");
+  await expect(page.locator(".finish-activity")).toContainText("Assisted");
   await capture(page, project.name, "partly-timed-finish");
   const key = "completions:table";
   const getFinish = async () =>
@@ -229,7 +234,7 @@ async function capture(page: Page, project: string, state: string) {
   const file = `${project}-${state}.png`;
   await page.screenshot({
     path: directory ? `${directory}/${file}` : test.info().outputPath(file),
-    fullPage: true,
+    fullPage: state !== "break",
     animations: "disabled",
   });
 }
@@ -305,4 +310,44 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   await expect
     .poll(async () => (await getSave()).current.activity.sessions[0].activeMs)
     .toBe(saved + 20_000);
+});
+
+test("Studio's seeded table times an open reference without raising assistance", async ({
+  page,
+}, { project }) => {
+  await page.clock.install({ time: date });
+  await page.goto("/");
+  await prefs(page).press("Enter");
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await preferences.getByLabel("Table mode").selectOption("Studio");
+  await preferences.getByLabel("Show timer").press("Space");
+  await preferences
+    .getByRole("button", { name: "Save preferences" })
+    .press("Enter");
+  await expect(preferences).toBeHidden();
+  await play(page).press("Enter");
+  await home(page).press("Enter");
+  await page
+    .getByRole("button", { name: "Choose a puzzle size" })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
+    .press("Enter");
+  await page.getByRole("button", { name: "Play 6 pieces" }).press("Enter");
+  await expect(page.locator(".seeded-board")).toBeEnabled();
+  const current = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(new Date(current + 1000));
+  const reference = page.locator(".board-reference");
+  await expect(reference).toBeVisible();
+  await reference.dispatchEvent("wheel");
+  await page.clock.runFor(100_000);
+  await expect(time(page)).toContainText("1 m");
+  await capture(page, project.name, "studio-reference-timer");
+  await home(page).press("Enter");
+  await expect
+    .poll(async () => (await activity(page))?.highestHelp)
+    .toBe("Unassisted");
+  expect((await activity(page))!.sessions[0].activeMs).toBeGreaterThanOrEqual(
+    100_000,
+  );
 });

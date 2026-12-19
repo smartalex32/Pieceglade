@@ -80,7 +80,8 @@ export function preferencesFields(
     </fieldset>
     <fieldset class="play-profile-options" ${creating ? "hidden" : ""}>
       <legend>Privacy</legend>
-      <label><input type="checkbox" name="trackTime" ${player.trackTime === false ? "" : "checked"}> Track active play time</label>
+      <label><input type="checkbox" name="trackTime" aria-describedby="tracking-description" ${player.trackTime === false ? "" : "checked"}> Track active play time</label>
+      <small id="tracking-description">Studying the reference counts. Breaks and background time are excluded. Turning tracking off keeps time already recorded.</small>
     </fieldset>
     <div class="look-preferences">
       <fieldset><legend>Look and feel</legend><div class="appearance-options">

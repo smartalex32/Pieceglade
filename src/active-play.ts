@@ -44,7 +44,19 @@ export function activeMilliseconds(activity: PlayActivity | undefined) {
 
 export function activeTimeLabel(duration: number) {
   const seconds = Math.floor(duration / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} active`;
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} m`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} m`;
+}
+
+export function activeCalendarDays(activity: PlayActivity) {
+  const days = activity.sessions
+    .flatMap(({ days }) => Object.keys(days))
+    .sort();
+  if (!days.length) return;
+  const elapsed = Date.parse(days.at(-1)!) - Date.parse(days[0]);
+  return Math.round(elapsed / 86_400_000) + 1;
 }
 
 export function readPlayActivity(value: unknown): PlayActivity | undefined {
@@ -177,6 +189,12 @@ export function activePlay(
     end(at: number) {
       advance(at);
       closeSession();
+    },
+    shiftClock(offset: number) {
+      countedThrough += offset;
+      activeUntil += offset;
+      if (lastInput !== undefined) lastInput += offset;
+      if (backgroundSince !== undefined) backgroundSince += offset;
     },
     minutesUntilBreak(at: number, minutes: number) {
       advance(at);

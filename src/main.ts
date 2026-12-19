@@ -1,4 +1,5 @@
 import {
+  activeCalendarDays,
   activeMilliseconds,
   activeTimeLabel,
   type PlayActivity,
@@ -435,8 +436,10 @@ function stopTableActivity() {
 }
 
 async function leaveTable() {
+  if (saving) return;
   tableActivity?.snapshot(true);
   await saveActivity(true);
+  if (saving) return;
   stopTableActivity();
   welcome();
 }
@@ -621,8 +624,7 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
       initial,
       Boolean(activePlayer),
       async (preferences) => {
-        if (tableActivity && !(await saveActivity()) && revision !== undefined)
-          throw new Error(notice);
+        if (tableActivity) await saveActivity();
         const result = await changePlayer(() =>
           savePlayerPreferences(activePlayer?.id ?? null, initial, preferences),
         );
@@ -2066,6 +2068,9 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
   const finishActivity =
     finishIndex >= 0 ? pictureFinishes[finishIndex].activity : undefined;
   const duration = activeMilliseconds(finishActivity);
+  const days = finishActivity?.fullyTimed
+    ? activeCalendarDays(finishActivity)
+    : undefined;
   const timing =
     finishActivity?.fullyTimed === false
       ? duration === undefined
@@ -2073,7 +2078,8 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
         : `${activeTimeLabel(duration)} · not fully timed`
       : duration === undefined
         ? ""
-        : activeTimeLabel(duration);
+        : `${activeTimeLabel(duration)}${days && days > 1 ? ` · over ${days} days` : ""}`;
+  const finishHelp = finishActivity?.highestHelp;
   const celebrating = newFinish && !pending && style.celebrations;
   const browse = classic
     ? "Browse library"
@@ -2091,7 +2097,14 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
       ${exception ? `<p class="rule-exception">${exception}</p>` : ""}
       ${!pending && finishIndex >= 0 && pictureFinishes.every(({ finishedAt }) => finishedAt !== null) ? `<p>Attempt ${finishIndex + 1}</p>` : ""}
-      ${!pending && timing ? `<p>${timing}</p>` : ""}
+      ${
+        !pending && (timing || finishHelp)
+          ? `<dl class="finish-activity">
+        ${timing ? `<div><dt>Active time</dt><dd>${timing}</dd></div>` : ""}
+        ${finishHelp ? `<div><dt>Help</dt><dd>${finishHelp}</dd></div>` : ""}
+      </dl>`
+          : ""
+      }
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
       ${reward ? finishReward(art, reward, look().appearance, style.reward, newFinish) : ""}
       <div class="finish-actions">
@@ -2264,8 +2277,14 @@ async function openPlayers(keepGuest = false) {
 }
 
 async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
-  if (!hasUnsavedChanges && (await saveActivity(true))) return;
-  if (!hasUnsavedChanges && !tableActivity) return;
+  if (!hasUnsavedChanges) {
+    await saveActivity(true);
+    if (keepingGuest && revision === undefined)
+      throw new Error(
+        "Reload to open the saved Guest table before keeping it.",
+      );
+    return;
+  }
   const saved = await persist(currentAttempt, pinRevision);
   saveAnnouncements.textContent = notice;
   const saveNote = app.querySelector(".save-note");
