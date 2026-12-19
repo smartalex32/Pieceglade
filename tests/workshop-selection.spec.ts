@@ -1068,10 +1068,14 @@ test("scan placement announces a failed save without losing the in-tab move", as
   await start(page, true, true);
   await showMore(page);
   const sound = button(page, "Table sound");
-  if ((await sound.getAttribute("aria-pressed")) === "false") await sound.click();
-  const saved = async () =>
-    ((await table(page)) as { current: { placed: number[]; sound: boolean } })
-      .current;
+  if ((await sound.getAttribute("aria-pressed")) === "false")
+    await sound.click();
+  const saved = async () => {
+    const { current } = (await table(page)) as {
+      current: { placed: number[]; sound: boolean };
+    };
+    return current;
+  };
   await expect.poll(async () => (await saved()).sound).toBe(true);
 
   await page.evaluate(() => {
