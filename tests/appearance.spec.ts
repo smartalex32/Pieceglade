@@ -174,9 +174,10 @@ test("age suggestions and appearance are editable without replacing a player’s
     .check();
   await savePreferences(page);
   await nav(page).getByRole("button", { name: "Badges" }).click();
-  await expect(
-    page.getByRole("listitem").filter({ hasText: "Dino Valley" }),
-  ).toContainText("Earned:");
+  const dinoReward = page
+    .getByRole("listitem")
+    .filter({ hasText: "Dino Valley" });
+  await expect(dinoReward).toContainText("Earned:");
   await page.screenshot({
     path: info.outputPath("adventure-badges.png"),
     fullPage: true,
@@ -195,7 +196,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     .getByRole("button", { name: /^Rosie/ })
     .click();
   await nav(page).getByRole("button", { name: "Badges" }).click();
-  await expect(page.getByText("Dino Valley badge")).toBeVisible();
+  await expect(dinoReward).toContainText("Earned:");
 });
 
 test("Guest defaults, themes and artwork work offline in the production shell", async ({
