@@ -74,6 +74,11 @@ import {
 } from "./play-controls";
 import { effectiveLiveHelp, type PlayOwner } from "./play-rules";
 
+// Fitted Playroom keeps grown-up tools behind More; stay open across re-renders of one attempt.
+let moreFor: string | undefined;
+// Touch tablets start each visit with the Navigator collapsed until it is opened.
+let navigatorShown = false;
+
 export function seededTable(
   initial: SeededAttempt,
   art: Artwork,
@@ -93,8 +98,22 @@ export function seededTable(
   const playroom = mode === "Playroom";
   const studio = mode === "Studio";
   const workshop = mode === "Workshop";
+  const touch = matchMedia("(pointer: coarse)").matches;
   const navigatorOpen =
-    mode === "Workshop" && !matchMedia("(max-width: 600px)").matches;
+    mode === "Workshop" && !touch && !matchMedia("(max-width: 600px)").matches;
+  // Tablet-sized and larger windows fit normal play; phones keep the full control list.
+  const fitted =
+    playroom &&
+    matchMedia("(min-width: 700px) and (min-height: 600px)").matches;
+  // Studio and Workshop fit touch tablets in landscape with their settings behind the same More.
+  const toolsMore =
+    fitted ||
+    (!playroom &&
+      touch &&
+      matchMedia(
+        "(orientation: landscape) and (min-width: 700px) and (min-height: 600px)",
+      ).matches);
+  let moreOpen = toolsMore && moreFor === initial.id;
   const groups = createTableGroups(
     cut,
     initial,
@@ -111,6 +130,13 @@ export function seededTable(
   if (groups.turning)
     pieceWidth = pieceHeight = Math.max(pieceWidth, pieceHeight);
   const columns = Math.ceil(grid.count / 4);
+  const sideColumns = Math.ceil(columns / 2);
+  // Landscape Playroom splits scattered pieces either side of the board track.
+  const slot = (index: number) => {
+    if (!scatter) return "";
+    const column = index % columns;
+    return ` data-scatter-column="${column < sideColumns ? column + 1 : column + 2}"`;
+  };
   const position = (piece: number) =>
     `Row ${Math.floor(piece / grid.columns) + 1}, column ${(piece % grid.columns) + 1}`;
   const orientation = (piece: number) =>
@@ -171,11 +197,11 @@ export function seededTable(
     const shelfMembers = new Set(shelf);
     return `<div class="shelf-viewport"><div class="seeded-shelf-pieces">
       ${(scatter ? attempt.order : shelf)
-        .map((piece) =>
+        .map((piece, index) =>
           groups.onShelf(piece) &&
           (groups.group(piece)?.members[0] ?? piece) === piece
-            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}" type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
-            : '<span class="scatter-only" aria-hidden="true"></span>',
+            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}"${slot(index)} type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
+            : `<span class="scatter-only"${slot(index)} aria-hidden="true"></span>`,
         )
         .join("")}
       ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(studio ? 0 : shelfCapacity - shelf.length)}
@@ -195,6 +221,7 @@ export function seededTable(
     </div>`;
   }
 
+  const moreButton = `<button type="button" class="secondary table-more-toggle" aria-expanded="${moreOpen}" aria-controls="table-more">More</button>`;
   const turnButtons = groups.turning
     ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
         <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
@@ -205,7 +232,7 @@ export function seededTable(
     <div class="seeded-play-area">
       <div class="seeded-surfaces">
       <div class="seeded-board-frame" role="region" aria-label="Board">
-        ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}</div>`}
+        ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}</div>`}
         <div class="board-viewport">
         <button type="button" class="seeded-board" disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
@@ -214,6 +241,7 @@ export function seededTable(
         </div>
         ${studio ? studioChoices("board") : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
+        ${fitted ? `<div class="playroom-bar">${liveHelpMarkup(art, attempt)}${turnButtons}${moreButton}</div>` : ""}
       </div>
       <section id="group-work-area" aria-label="Work area" hidden>
       ${workshop ? '<div class="workshop-move-prompt" hidden><span id="workshop-move-instructions">Choose a destination on the work surface.</span><button type="button" class="secondary">Cancel move</button></div>' : ""}
@@ -224,31 +252,32 @@ export function seededTable(
       <p id="work-position" class="visually-hidden" role="status"></p>
       </section>
       </div>
-      <section class="seeded-shelf" aria-label="Loose pieces">${playroom ? "" : scanLauncher}${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
+      <section class="seeded-shelf" aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
+    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}><button type="button" class="secondary table-more-close">Close More</button>` : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
       <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
-      ${workshop ? "" : turnButtons}
+      ${workshop || toolsMore ? "" : turnButtons}
       ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
 
       ${playroom || workshop ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
-      <p class="connected-count" role="status"></p>
-      ${workshop ? "" : '<p class="group-feedback" role="status"></p>'}
+      ${toolsMore ? "" : '<p class="connected-count" role="status"></p>'}
+      ${workshop || toolsMore ? "" : '<p class="group-feedback" role="status"></p>'}
     </div>
     <div class="work-details" hidden>
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
       <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.</p>
     </div>
-    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom)}
+    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
     <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
       <p>${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
-      ${liveHelpMarkup(art, attempt)}
-      ${save}
+      ${fitted ? "" : liveHelpMarkup(art, attempt)}
+      ${toolsMore ? "" : save}
       ${pictureCredit(art)}
     </div>
-    ${playroom ? "" : navigatorPanel}
+    ${toolsMore ? "</div>" : ""}${playroom ? "" : navigatorPanel}
   </section>`;
 
   function bind(
@@ -268,7 +297,38 @@ export function seededTable(
     area.style.setProperty("--piece-width", String(pieceWidth / boardWidth));
     area.style.setProperty("--piece-height", String(pieceHeight / boardWidth));
     area.style.setProperty("--scatter-columns", String(columns));
+    area.style.setProperty("--side-columns", String(sideColumns));
     const table = root.querySelector<HTMLElement>(".seeded-table")!;
+    const moreToggle =
+      root.querySelector<HTMLButtonElement>(".table-more-toggle");
+    const more = root.querySelector<HTMLElement>("#table-more");
+    const setMore = (open: boolean) => {
+      moreOpen = open;
+      moreFor = open ? initial.id : undefined;
+      more!.hidden = !open;
+      moreToggle!.setAttribute("aria-expanded", String(open));
+      if (open) more!.scrollIntoView({ block: "nearest" });
+      else moreToggle!.focus();
+    };
+    moreToggle?.addEventListener("click", () => setMore(!moreOpen));
+    moreToggle?.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !moreOpen) return;
+      event.preventDefault();
+      setMore(false);
+    });
+    more
+      ?.querySelector(".table-more-close")!
+      .addEventListener("click", () => setMore(false));
+    more?.addEventListener("keydown", (event) => {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        (event.target as Element).closest("dialog[open]")
+      )
+        return;
+      event.preventDefault();
+      setMore(false);
+    });
     const shelf = root.querySelector<HTMLElement>(".seeded-shelf")!;
     const shelfContent = shelf.querySelector<HTMLElement>(".shelf-content")!;
     const board = root.querySelector<HTMLButtonElement>(".seeded-board")!;
@@ -292,8 +352,11 @@ export function seededTable(
       view.fit
         ? cameraRect(1, 0, 0)
         : cameraRect(view.boardZoom / 100, view.x, view.y);
-    const navigatorSettings = () =>
-      navigatorState(view.navigator, navigatorOpen);
+    const navigatorSettings = () => {
+      const state = navigatorState(view.navigator, navigatorOpen);
+      // A saved open card would cover the tray on a touch tablet until it is opened on purpose.
+      return touch && !navigatorShown ? { ...state, open: false } : state;
+    };
 
     const sharedWorkspace = () => view.navigator?.mode === "Workspace";
     const cameraOffset = (x: number, y: number, zoom: number) => {
@@ -382,8 +445,17 @@ export function seededTable(
 
     const trayViewport = () =>
       shelfContent.querySelector<HTMLElement>(".shelf-viewport")!;
+    // The content policy blocks style attributes, so set columns through CSSOM.
+    function placeScatter() {
+      for (const item of shelfContent.querySelectorAll<HTMLElement>(
+        "[data-scatter-column]",
+      ))
+        item.style.setProperty("--slot", item.dataset.scatterColumn!);
+    }
+    placeScatter();
     function refreshShelf() {
       shelfContent.innerHTML = shelfMarkup();
+      placeScatter();
       if (studio) trayViewport().scrollTop = view.trayScroll;
       paintShelf();
       reportTray();
@@ -1990,6 +2062,31 @@ export function seededTable(
       reference.prepend(header);
       root.querySelector(".board-viewport")!.append(reference);
     }
+    // Undo stays in reach on a fitted Workshop when the piece controls are behind More.
+    // Its selection and filter tools get their own scrolling panel under the tray.
+    if (workshop && toolsMore) {
+      root
+        .querySelector(".studio-picture-toggle")!
+        .prepend(root.querySelector(".history-controls")!);
+      shelf.after(root.querySelector(".workshop-tools")!);
+      root
+        .querySelector(".studio-picture-toggle")!
+        .append(root.querySelector(".work-toggle")!);
+    }
+    if (toolsMore) {
+      // The staged-piece picker belongs to play, not to More.
+      more!.before(root.querySelector(".work-details")!);
+      if (studio) {
+        // Work area joins the zoom row; the table colour is a setting behind More.
+        const controls = root.querySelector(
+          ".seeded-board-frame .studio-controls",
+        )!;
+        more!
+          .querySelector(".table-more-close")!
+          .after(controls.querySelector(".studio-felts")!);
+        controls.append(root.querySelector(".work-toggle")!);
+      }
+    }
     if (!playroom) {
       navigator = bindNavigator(table, cut, image, {
         state: navigatorSettings,
@@ -1997,6 +2094,7 @@ export function seededTable(
         camera,
         available: () => ready && !gesture.active(),
         update(next) {
+          if (next.open) navigatorShown = true;
           if (next.mode === "Workspace" && panel.hidden) reveal(true);
           adjustView({
             navigator: navigatorState({ ...navigatorSettings(), ...next }),

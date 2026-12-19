@@ -84,12 +84,20 @@ export function bindNavigator(
   let left = 0;
   let top = 0;
 
+  // Touch tablets in landscape keep the open card over the board's side, clear of the tray.
+  const boardSide = matchMedia(
+    "(pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px)",
+  );
   function position() {
+    const tray = boardSide.matches
+      ? table.querySelector(".seeded-shelf")?.getBoundingClientRect()
+      : undefined;
+    const right =
+      tray && tray.left > panel.offsetWidth + 24
+        ? tray.left - 12
+        : document.documentElement.clientWidth;
     const travel = {
-      x: Math.max(
-        1,
-        document.documentElement.clientWidth - panel.offsetWidth - 24,
-      ),
+      x: Math.max(1, right - panel.offsetWidth - 24),
       y: Math.max(1, window.innerHeight - panel.offsetHeight - 24),
     };
     const { x, y } = actions.state();
@@ -161,6 +169,8 @@ export function bindNavigator(
       if (!restore.hidden) {
         restore.textContent = `${Math.floor((100 * placed.size) / cut.grid.count)}% · Navigator`;
         positionRestore();
+        // Paint can run before the rest of the table binds; measure the settled controls too.
+        requestAnimationFrame(positionRestore);
       }
       return;
     }
@@ -386,6 +396,8 @@ export function bindNavigator(
   observer.observe(panel);
   observer.observe(restore);
   observer.observe(document.documentElement);
+  observer.observe(table);
+  void document.fonts.ready.then(positionRestore);
   window.addEventListener("scroll", positionRestore, { passive: true });
   // The table can be replaced on Home or player changes.
   const removal = new MutationObserver(() => {
