@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Pieceglade renderer experiment</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Pieceglade renderer</h1>
+        <div class="controls">
+          <label
+            >Detail
+            <select id="detail" disabled>
+              <option value="full">Full</option>
+              <option value="auto">Simplify when distant</option>
+            </select>
+          </label>
+          <button id="fit" disabled>Fit</button>
+          <button id="trace" disabled>Start trace</button>
+          <button id="summary" disabled>Export summary</button>
+          <button id="download" disabled>Export CSV</button>
+        </div>
+        <p id="status" role="status">Starting WebGL…</p>
+        <p id="frames" aria-label="Frame statistics"></p>
+      </header>
+      <div id="table" aria-label="Puzzle table"></div>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
