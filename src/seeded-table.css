@@ -1171,6 +1171,9 @@
         background: #fffaf1;
         box-shadow: 0 8px 32px #40332255;
       }
+      &[data-table-mirrored] .table-more {
+        inset-inline: 0 auto;
+      }
       .studio-more-heading {
         position: sticky;
         inset-block-start: 0;

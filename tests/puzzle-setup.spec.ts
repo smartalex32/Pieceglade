@@ -535,6 +535,10 @@ test("Studio reference and More fit the table and preserve focus", async ({
   );
   await anchored(true);
   await expect(reference).toBeVisible();
+  const mirroredPopup = (await more.boundingBox())!;
+  expect(mirroredPopup.x + mirroredPopup.width).toBeLessThan(
+    (await reference.boundingBox())!.x,
+  );
   await capture("04-landscape-mirrored.png");
   const mirrored = await layout();
   await moreClose.press("Escape");
