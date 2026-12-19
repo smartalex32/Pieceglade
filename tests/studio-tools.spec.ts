@@ -92,10 +92,12 @@ test("Guest preferences open at the heading from a fitted Studio table", async (
   else await opener.click();
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
+  await expect(heading).toHaveCSS("outline-style", "none");
   await page.screenshot({ path: info.outputPath("studio-preferences.png") });
 
   await page.keyboard.press("Tab");
   await expect(tableMode).toBeFocused();
+  await expect(tableMode).not.toHaveCSS("outline-style", "none");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
