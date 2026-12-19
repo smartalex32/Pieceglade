@@ -118,3 +118,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.setup-turning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+.setup-turning small {
+  color: #545a73;
+}

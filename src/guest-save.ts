@@ -1,4 +1,9 @@
 import {
+  layoutPayload,
+  validAttemptLayout,
+  type AttemptLayout,
+} from "./attempt-layout";
+import {
   openDatabase,
   readyForSaves,
   saveSchemaVersion as schemaVersion,
@@ -35,6 +40,7 @@ export type TableAttempt = TableCut & {
   artwork: string;
   placed: number[];
   order: number[];
+  layout?: AttemptLayout;
 };
 
 type Snapshot = TableAttempt & { checksum: string };
@@ -134,7 +140,7 @@ function tableKey(player: string | null) {
 }
 
 function checksum(snapshot: TableAttempt) {
-  const payload: (string | number | number[])[] = [
+  const payload: unknown[] = [
     snapshot.id,
     snapshot.artwork,
     snapshot.grid,
@@ -145,6 +151,8 @@ function checksum(snapshot: TableAttempt) {
   if (snapshot.engineVersion === seededEngineVersion) {
     payload.push(snapshot.artworkVersion, snapshot.seed);
   }
+  if (snapshot.layout !== undefined)
+    payload.push(layoutPayload(snapshot.layout));
   return hashText(JSON.stringify(payload)).toString(16);
 }
 
@@ -179,7 +187,21 @@ function validSnapshot(value: unknown): value is Snapshot {
     validPieces(snapshot.placed, grid.count) &&
     validPieces(snapshot.order, grid.count) &&
     snapshot.order.length === grid.count &&
+    validLayout(snapshot) &&
     snapshot.checksum === checksum(snapshot)
+  );
+}
+
+function validLayout(attempt: TableAttempt) {
+  return (
+    attempt.layout === undefined ||
+    (attempt.engineVersion === seededEngineVersion &&
+      validAttemptLayout(
+        attempt.layout,
+        attempt,
+        findGrid(attempt.grid)!,
+        attempt.placed,
+      ))
   );
 }
 
@@ -381,6 +403,7 @@ function updateTable(
   resumeId?: string,
   pinRevision?: number,
 ) {
+  if (next && !validLayout(next)) throw new Error("Invalid puzzle layout.");
   const key = tableKey(player);
   const archive = archiveKey(player);
   const historyKey = completionKey(player);
@@ -415,6 +438,12 @@ function updateTable(
       const revision = expectedRevision + 1;
       const touched = Date.now();
       const active = latestValid(record);
+      if (
+        next &&
+        active?.id === next.id &&
+        (active.layout?.turning ?? false) !== (next.layout?.turning ?? false)
+      )
+        throw new Error("Turning is fixed for this attempt.");
       const candidate =
         next && !resumeId ? { ...next, checksum: checksum(next) } : null;
       if (candidate && !validSnapshot(candidate))
