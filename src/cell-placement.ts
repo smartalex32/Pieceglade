@@ -1,20 +1,25 @@
+import { scanPicker } from "./scan-picker";
 import { pieceEdges, type SeededCut } from "./seeded-cut";
 import type { createTableGroups } from "./table-groups";
-import { workshopOptions } from "./workshop-selection";
+import { workshopOptions, workshopShapes } from "./workshop-selection";
 
 const directions = ["Above", "Right", "Below", "Left"] as const;
+export const scanLauncher =
+  '<button type="button" class="secondary scan-launcher" disabled>Scan pieces</button>';
+
 const flatSides = ["top", "right", "bottom", "left"] as const;
 
 export function cellPlacementMarkup(
   rows: number,
   columns: number,
   turning: boolean,
+  launcherInRegion: boolean,
 ) {
   const options = (count: number) =>
     Array.from({ length: count }, (_, i) => `<option>${i + 1}</option>`).join(
       "",
     );
-  return `<section class="cell-placement-region" aria-label="Cell placement"><details class="cell-placement">
+  return `<section class="cell-placement-region" aria-label="Cell placement">${launcherInRegion ? scanLauncher : ""}<details class="cell-placement">
     <summary class="secondary">Explore and place by cell</summary>
     <form aria-label="Place by cell">
       <p class="cell-picture-description" hidden></p>
@@ -26,10 +31,19 @@ export function cellPlacementMarkup(
       <p id="cell-board-details"></p>
       ${turning ? '<button class="secondary cell-turn" type="button" aria-disabled="true">Turn piece right</button>' : ""}
       <button class="secondary" type="submit" aria-disabled="true">Place at this cell</button>
-      <p class="cell-outcome"></p>
+      <p class="cell-outcome" tabindex="-1"></p>
       <p class="visually-hidden cell-announcement" role="status"></p>
     </form>
-  </details></section>`;
+  </details>
+    <dialog class="scan-dialog" aria-labelledby="scan-title">
+      <h2 id="scan-title">Scan pieces</h2>
+      <h3 id="scan-heading" tabindex="-1">Choose a region</h3>
+      <div class="scan-options"></div>
+      <div class="scan-footer">
+        <button type="button" class="secondary scan-back">Back</button>
+        <button type="button" class="secondary scan-cancel">Cancel</button>
+      </div>
+    </dialog></section>`;
 }
 
 export function bindCellPlacement(
@@ -42,12 +56,32 @@ export function bindCellPlacement(
   place: (
     piece: number,
     target: number,
-    announce: (message: string) => void,
+    announce: (message?: string) => void,
   ) => void,
-  turn: (piece: number) => void,
+  turn: (piece: number) => void | Promise<void>,
+  scan: {
+    launcher: HTMLButtonElement;
+    toolbar: () => void;
+    canAct: () => boolean;
+    select: (piece: number) => void;
+    area?: {
+      pieces: (piece: number) => ReadonlySet<number>;
+      open: (pieces: ReadonlySet<number>) => void;
+    };
+  },
 ) {
   const { rows, columns } = cut.grid;
   const form = details.querySelector("form")!;
+  const dialog =
+    details.parentElement!.querySelector<HTMLDialogElement>(".scan-dialog")!;
+  const footer = dialog.querySelector(".scan-footer")!;
+  const toolbar = () => {
+    closeScan();
+    scan.toolbar();
+  };
+  let scanStage: "picker" | "actions" | "place" | "board" = "picker";
+  let scanSession = 0;
+  let scanPiece: number | undefined;
   const picture = form.querySelector<HTMLElement>(".cell-picture-description")!;
   if (artworkDescription) {
     picture.textContent = artworkDescription;
@@ -69,7 +103,8 @@ export function bindCellPlacement(
   const position = (piece: number) =>
     `Row ${Math.floor(piece / columns) + 1}, column ${(piece % columns) + 1}`;
   const number = new Map(order.map((piece, index) => [piece, index + 1]));
-  const name = (piece: number) => `Piece ${number.get(piece)}`;
+  const pieceNumber = (piece: number) => number.get(piece)!;
+  const name = (piece: number) => `Piece ${pieceNumber(piece)}`;
   let colours: number[] | undefined;
 
   const colourOf = (piece: number) =>
@@ -116,38 +151,53 @@ export function bindCellPlacement(
 
   const optionLabel = (piece: number) =>
     `${name(piece)}, ${description(piece, false)}`;
+  function unitLabel(piece: number) {
+    const count = groups.group(piece)?.members.length ?? 1;
+    return count > 1
+      ? `Group of ${count}, starting with ${optionLabel(piece)}`
+      : optionLabel(piece);
+  }
   const chosenPiece = () =>
-    piecePicker.value === ""
-      ? undefined
-      : Number(memberPicker.value || piecePicker.value);
+    dialog.open
+      ? scanPiece
+      : piecePicker.value === ""
+        ? undefined
+        : Number(memberPicker.value || piecePicker.value);
 
   let previousUnits = "";
   let previousMembers: readonly number[] = [];
 
+  function pieceLocation(piece: number) {
+    if (placed().has(piece)) return "Board";
+    const area = groups.areaOf(piece);
+    return area
+      ? `Area: ${area.name}`
+      : groups.onShelf(piece)
+        ? "Tray"
+        : "Table";
+  }
+
+  function locations() {
+    const sections = new Map([
+      ["Tray", [] as number[]],
+      ["Table", [] as number[]],
+      ...groups
+        .areas()
+        .map((area): [string, number[]] => [`Area: ${area.name}`, []]),
+      ["Board", [] as number[]],
+    ]);
+    for (const piece of order) {
+      const group = groups.group(piece);
+      if (group && group.members[0] !== piece) continue;
+      sections.get(pieceLocation(piece))!.push(piece);
+    }
+    return sections;
+  }
+
   function updatePickers(refreshUnits: boolean) {
     const selected = chosenPiece();
     if (refreshUnits) {
-      const sections = new Map([
-        ["Tray", [] as number[]],
-        ["Table", [] as number[]],
-        ...groups
-          .areas()
-          .map((area): [string, number[]] => [`Area: ${area.name}`, []]),
-        ["Board", [] as number[]],
-      ]);
-      for (const piece of order) {
-        const group = groups.group(piece);
-        if (group && group.members[0] !== piece) continue;
-        const area = groups.areaOf(piece);
-        const location = placed().has(piece)
-          ? "Board"
-          : area
-            ? `Area: ${area.name}`
-            : groups.onShelf(piece)
-              ? "Tray"
-              : "Table";
-        sections.get(location)!.push(piece);
-      }
+      const sections = locations();
       const signature = JSON.stringify([
         !!colours,
         [...sections].map(([location, ids]) => [
@@ -162,17 +212,8 @@ export function bindCellPlacement(
           if (!ids.length) continue;
           const optgroup = document.createElement("optgroup");
           optgroup.label = location;
-          for (const id of ids) {
-            const count = groups.group(id)?.members.length ?? 1;
-            optgroup.append(
-              new Option(
-                count > 1
-                  ? `Group of ${count}, starting with ${optionLabel(id)}`
-                  : optionLabel(id),
-                String(id),
-              ),
-            );
-          }
+          for (const id of ids)
+            optgroup.append(new Option(unitLabel(id), String(id)));
           options.push(optgroup);
         }
         piecePicker.replaceChildren(
@@ -211,8 +252,8 @@ export function bindCellPlacement(
       : undefined;
 
   function report(refreshUnits = true) {
-    if (!details.open) return;
-    updatePickers(refreshUnits);
+    if (!details.open && !dialog.open) return;
+    if (!dialog.open) updatePickers(refreshUnits);
     const piece = chosenPiece();
     const target = chosenCell();
     const canUsePiece =
@@ -253,28 +294,199 @@ export function bindCellPlacement(
         : `${position(target)}: ${placed().has(target) ? `placed, ${description(target)}` : "empty"}. ${neighbours(target, placed())}`;
     if (boardDetails.textContent !== boardText)
       boardDetails.textContent = boardText;
+    if (dialog.open) {
+      const cells = scanStage === "place" || scanStage === "board";
+      dialog.dataset.stage = scanStage;
+      rowPicker.closest("label")!.hidden = !cells;
+      columnPicker.closest("label")!.hidden = !cells || !rowPicker.value;
+      submit.hidden =
+        scanStage !== "place" ||
+        target === undefined ||
+        (piece !== undefined && placed().has(piece));
+    }
   }
+
+  function resetCell() {
+    rowPicker.value = columnPicker.value = "";
+    boardDetails.textContent =
+      outcome.textContent =
+      announcement.textContent =
+        "";
+  }
+
+  function closeScan() {
+    dialog.close();
+    restoreForm();
+  }
+
+  let exploreCell: [string, string];
+  function restoreForm() {
+    if (form.parentElement !== dialog || dialog.open) return;
+    scanSession++;
+    details.append(form);
+    piecePicker.disabled = false;
+    [rowPicker.value, columnPicker.value] = exploreCell;
+    rowPicker.closest("label")!.hidden =
+      columnPicker.closest("label")!.hidden =
+      submit.hidden =
+        false;
+    outcome.textContent = announcement.textContent = "";
+    report();
+    scan.launcher.focus();
+  }
+
+  function say(message: string) {
+    outcome.textContent = announcement.textContent = message;
+  }
+
+  function canAct() {
+    if (scan.canAct()) return true;
+    say("Try again after the current move saves.");
+    return false;
+  }
+
+  function actions(back: () => void) {
+    scanStage = "actions";
+    const piece = chosenPiece()!;
+    const movable = !placed().has(piece);
+    const before = pieceLocation(piece);
+    const destination = movable ? scan.area?.pieces(piece) : undefined;
+    report(false);
+    picker.show(
+      "Piece actions",
+      [
+        ...(movable
+          ? [
+              {
+                label: "Place at…",
+                choose: () => {
+                  scanStage = "place";
+                  resetCell();
+                  picker.show("Choose a board cell", [], () => {
+                    actions(
+                      pieceLocation(piece) === before ? back : picker.regions,
+                    );
+                  });
+                  report(false);
+                },
+              },
+            ]
+          : []),
+        ...(turnButton && movable
+          ? [
+              {
+                label: "Turn piece right",
+                choose: () => {
+                  if (canAct()) turnButton.click();
+                },
+              },
+            ]
+          : []),
+        ...(destination
+          ? [
+              {
+                label:
+                  destination.size > 1
+                    ? `To area… (${destination.size} pieces)`
+                    : "To area…",
+                choose: () => {
+                  if (!canAct()) return;
+                  closeScan();
+                  scan.area?.open(destination);
+                },
+              },
+            ]
+          : []),
+        {
+          label: scan.area ? "Add to selection" : "Select piece",
+          choose: () => {
+            if (!canAct()) return;
+            scan.select(piece);
+            if (scan.area) actions(back);
+            say("Piece selected.");
+          },
+        },
+      ],
+      () => {
+        scanStage = "picker";
+        resetCell();
+        report(false);
+        back();
+      },
+    );
+  }
+
+  const picker = scanPicker(
+    dialog,
+    locations,
+    pieceNumber,
+    unitLabel,
+    (piece) => {
+      const edge = workshopOptions.Edge[workshopShapes(cut, piece).Edge].label;
+      return [`${edge} pieces`, colourOf(piece)].filter(
+        (label): label is string => !!label,
+      );
+    },
+    (piece, back) => {
+      scanPiece = piece;
+      actions(back);
+    },
+    toolbar,
+    () => {
+      scanStage = "board";
+      scanPiece = undefined;
+      resetCell();
+      picker.show("Explore board cells", [], () => {
+        scanStage = "picker";
+        report(false);
+        picker.regions();
+      });
+      report(false);
+    },
+  );
+  scan.launcher.addEventListener("click", () => {
+    exploreCell = [rowPicker.value, columnPicker.value];
+    resetCell();
+    scanPiece = undefined;
+    scanStage = "picker";
+    // Share the cell controls while the modal makes the rest of the table inert.
+    dialog.insertBefore(form, footer);
+    piecePicker.disabled = true;
+    dialog.showModal();
+    report();
+    picker.regions();
+  });
+  dialog.querySelector(".scan-cancel")!.addEventListener("click", closeScan);
+  dialog.addEventListener("close", restoreForm);
 
   details.addEventListener("toggle", () => report());
   form.addEventListener("change", (event) => {
     if (event.target === piecePicker) memberPicker.selectedIndex = -1;
+    if (dialog.open && event.target === rowPicker) columnPicker.value = "";
     outcome.textContent = "";
     report(false);
     announcement.textContent =
       event.target === piecePicker || event.target === memberPicker
         ? pieceDetails.textContent
-        : boardDetails.textContent;
+        : dialog.open && event.target === rowPicker && rowPicker.value
+          ? "Choose a column."
+          : boardDetails.textContent;
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (submit.getAttribute("aria-disabled") === "true") return;
+    if (submit.hidden || submit.getAttribute("aria-disabled") === "true")
+      return;
+    if (dialog.open && !canAct()) return;
     const piece = chosenPiece();
     const target = chosenCell();
     if (piece !== undefined && target !== undefined) {
       announcement.textContent = "";
-      place(piece, target, (message) => {
-        outcome.textContent = message;
-        announcement.textContent = message;
+      const session = scanSession;
+      // Preserve the save result already written to the placement cue.
+      place(piece, target, (message = outcome.textContent ?? "") => {
+        if (session !== scanSession) return;
+        say(message);
+        if (dialog.open && placed().has(piece)) outcome.focus();
       });
     }
   });
@@ -294,11 +506,13 @@ export function bindCellPlacement(
       }
       report();
     },
+    scanDialog: dialog,
     announcePiece() {
       announcement.textContent = pieceDetails.textContent;
     },
     setColours(values: number[]) {
       colours = values;
+      scan.launcher.disabled = false;
       report();
       for (const option of Array.from(memberPicker.options))
         option.text = optionLabel(Number(option.value));

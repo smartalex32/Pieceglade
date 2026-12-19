@@ -79,8 +79,15 @@ test("Focus preserves view and selection through button, F and touch exits", asy
   if (await more.isVisible()) {
     const morePanel = page.getByRole("region", { name: "More table tools" });
     const cells = morePanel.getByRole("region", { name: "Cell placement" });
+    const scanLauncher = cells.getByRole("button", { name: "Scan pieces" });
     await more.click();
-    await expect(cells).toBeVisible();
+    await scanLauncher.press("Enter");
+    const scan = page.getByRole("dialog", { name: "Scan pieces" });
+    await expect(scan).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(scan).toBeHidden();
+    await expect(scanLauncher).toBeFocused();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
     await capture(page, info, "workshop-more");
     await button(page, "Enter Focus").click();
     await expect(morePanel).toBeHidden();
@@ -132,6 +139,7 @@ test("Focus preserves view and selection through button, F and touch exits", asy
   await expect(page.locator(".navigator-chip")).toBeFocused();
   await button(page, "Peek at tray").click();
   await expect(tray(page)).toBeVisible();
+  await expect(button(page, "Scan pieces")).toBeHidden();
   await expect(piece).toHaveAttribute("aria-pressed", "true");
   await capture(page, info, "focus-tray-peek");
   await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
@@ -224,6 +232,10 @@ test("Focus options reflow at 200% and persist with the attempt", async ({
   await expect(button(page, "Options")).toBeFocused();
   await expect(button(page, "Home")).toBeVisible();
   await expect(tray(page)).toBeVisible();
+  const more = button(page, "More");
+  if (await more.isVisible()) await more.click();
+  await expect(button(page, "Scan pieces")).toBeVisible();
+  if (await more.isVisible()) await button(page, "Close More").click();
   await expect(page.locator(".navigator-chip")).toBeHidden();
   await expect(page.locator(".table-player p")).toBeHidden();
   await expect(page.locator(".workshop-table")).toHaveAttribute(
