@@ -161,6 +161,8 @@ export function bindNavigator(
       if (!restore.hidden) {
         restore.textContent = `${Math.floor((100 * placed.size) / cut.grid.count)}% · Navigator`;
         positionRestore();
+        // Paint can run before the rest of the table binds; measure the settled controls too.
+        requestAnimationFrame(positionRestore);
       }
       return;
     }
@@ -386,6 +388,8 @@ export function bindNavigator(
   observer.observe(panel);
   observer.observe(restore);
   observer.observe(document.documentElement);
+  observer.observe(table);
+  void document.fonts.ready.then(positionRestore);
   window.addEventListener("scroll", positionRestore, { passive: true });
   // The table can be replaced on Home or player changes.
   const removal = new MutationObserver(() => {

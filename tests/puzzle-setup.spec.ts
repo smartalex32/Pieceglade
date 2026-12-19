@@ -382,57 +382,71 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
           ? `${totalLoose - 8} more are waiting`
           : "No pieces waiting",
       );
-    const layout = await page.locator(".seeded-play-area").evaluate((area) => {
-      const rect = (selector: string) =>
-        area.querySelector(selector)!.getBoundingClientRect();
-      const board = rect(".seeded-board canvas");
-      const shelf = rect(".seeded-shelf");
-      const mix = rect(".mix-up");
-      const canvases = [
-        ...area.querySelectorAll<HTMLCanvasElement>("[data-piece] canvas"),
-      ].filter((canvas) => canvas.getBoundingClientRect().width);
-      return {
-        below: shelf.top >= board.bottom,
-        // Landscape scatters loose pieces to both sides of the board.
-        beside: canvases.every((canvas) => {
-          const box = canvas.getBoundingClientRect();
-          return box.left >= board.right || box.right <= board.left;
-        }),
-        fitsWidth: document.documentElement.scrollWidth <= innerWidth,
-        fitsHeight:
-          Math.max(board.bottom, shelf.bottom, mix.bottom) <= innerHeight + 1,
-        metrics: [
-          innerWidth,
-          innerHeight,
-          scrollY,
-          board.top,
-          board.bottom,
-          shelf.top,
-          shelf.bottom,
-          mix.bottom,
-        ],
+    const layout = await page
+      .locator(".seeded-play-area")
+      .evaluate((area, scatter) => {
+        const rect = (selector: string) =>
+          area.querySelector(selector)!.getBoundingClientRect();
+        const board = rect(".seeded-board canvas");
+        const shelf = rect(".seeded-shelf");
+        const mix = rect(".mix-up");
+        const canvases = [
+          ...area.querySelectorAll<HTMLCanvasElement>("[data-piece] canvas"),
+        ].filter((canvas) => canvas.getBoundingClientRect().width);
         // Each loose piece answers its own tap, never the board beside it.
-        reachable: canvases.every((canvas) => {
-          const box = canvas.getBoundingClientRect();
-          return canvas
-            .closest("button")!
-            .contains(
-              document.elementFromPoint(
-                box.left + box.width / 2,
-                box.top + box.height / 2,
-              ),
-            );
-        }),
-        fixed: document.documentElement.scrollHeight <= innerHeight + 1,
-        fullScale: canvases.every(
-          (canvas) =>
-            Math.abs(
-              canvas.getBoundingClientRect().width -
-                (canvas.width * board.width) / 1200,
-            ) < 1,
-        ),
-      };
-    });
+        // Fitted tablets hit-test in place; short windows scroll a piece in first.
+        const scroll = scrollY;
+        const unreachable = canvases.flatMap((canvas) => {
+          let box = canvas.getBoundingClientRect();
+          if (!scatter && (box.top < 0 || box.bottom > innerHeight)) {
+            canvas.scrollIntoView({ block: "center" });
+            box = canvas.getBoundingClientRect();
+          }
+          const hit = document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          );
+          if (canvas.closest("button")!.contains(hit)) return [];
+          return [
+            {
+              piece: canvas.closest("button")!.dataset.piece,
+              rect: [box.left, box.top, box.width, box.height].map(Math.round),
+              hit: hit ? `${hit.tagName}.${hit.className}` : null,
+            },
+          ];
+        });
+        scrollTo(0, scroll);
+        return {
+          below: shelf.top >= board.bottom,
+          // Landscape scatters loose pieces to both sides of the board.
+          beside: canvases.every((canvas) => {
+            const box = canvas.getBoundingClientRect();
+            return box.left >= board.right || box.right <= board.left;
+          }),
+          fitsWidth: document.documentElement.scrollWidth <= innerWidth,
+          fitsHeight:
+            Math.max(board.bottom, shelf.bottom, mix.bottom) <= innerHeight + 1,
+          metrics: [
+            innerWidth,
+            innerHeight,
+            scrollY,
+            board.top,
+            board.bottom,
+            shelf.top,
+            shelf.bottom,
+            mix.bottom,
+          ],
+          unreachable,
+          fixed: document.documentElement.scrollHeight <= innerHeight + 1,
+          fullScale: canvases.every(
+            (canvas) =>
+              Math.abs(
+                canvas.getBoundingClientRect().width -
+                  (canvas.width * board.width) / 1200,
+              ) < 1,
+          ),
+        };
+      }, scatter);
     expect(layout.fitsWidth).toBe(true);
     if (width > 350 || height >= 600) {
       expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
@@ -441,7 +455,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
       await mix.scrollIntoViewIfNeeded();
       await expect(mix).toBeInViewport();
     }
-    expect(layout.reachable).toBe(true);
+    expect(layout.unreachable).toEqual([]);
     // Normal play on iPad-sized windows never scrolls to the grown-up tools.
     if (scatter)
       expect(layout.fixed, JSON.stringify(layout.metrics)).toBe(true);
