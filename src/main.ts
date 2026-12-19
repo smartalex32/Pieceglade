@@ -65,7 +65,12 @@ import {
   type Profile,
   type TableAttempt,
 } from "./guest-save";
-import { CompletionError } from "./completions";
+import {
+  CompletionError,
+  completionHistory,
+  type Completion,
+} from "./completions";
+import { finishReward, pictureRewards, rewardBook } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
 import { PinChanged } from "./household-pin";
@@ -140,7 +145,7 @@ let touched: number | undefined;
 let created: number | undefined;
 let archived: SavedAttempt[] = [];
 let archiveDamaged = false;
-let hasCompletions = false;
+let completions: Completion[] = [];
 let completionDamaged = false;
 let viewingPaused = false;
 const savedBoards = () =>
@@ -170,7 +175,11 @@ const saveAnnouncements = document.createElement("div");
 saveAnnouncements.className = "visually-hidden";
 saveAnnouncements.setAttribute("role", "status");
 saveAnnouncements.setAttribute("aria-label", "Guest save status");
-app.before(status, saveAnnouncements, favouriteMessage);
+const rewardAnnouncements = document.createElement("div");
+rewardAnnouncements.className = "visually-hidden";
+rewardAnnouncements.setAttribute("role", "status");
+rewardAnnouncements.setAttribute("aria-label", "New picture rewards");
+app.before(status, saveAnnouncements, rewardAnnouncements, favouriteMessage);
 
 function progressDots() {
   return `<div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>`;
@@ -239,10 +248,6 @@ async function persist(
       ? await resumeTable(playerId(), revision, resumeId)
       : await writeTable(activePlayer?.id ?? null, revision, next, pinRevision);
     revision = saved.revision;
-    if (saved.recordedFinish) {
-      hasCompletions = true;
-      completionDamaged = false;
-    }
     earlierAttempt = saved.earlier;
     touched = saved.touched;
     created = saved.created;
@@ -250,10 +255,17 @@ async function persist(
       archived = saved.archived;
       archiveDamaged = false;
     }
+    if (saved.completions) {
+      const attempts = archived.map(({ attempt }) => attempt);
+      if (saved.attempt) attempts.push(saved.attempt);
+      if (saved.earlier) attempts.push(saved.earlier);
+      completions = completionHistory(saved.completions, attempts);
+      completionDamaged = false;
+    }
     notice = "";
     hasUnsavedChanges = false;
     needsClear = false;
-    return true;
+    return saved;
   } catch (error) {
     if (error instanceof TableConflict) {
       revision = undefined;
@@ -360,9 +372,16 @@ function renderDestination(manageOffline = false) {
       : destination === 2
         ? '<section class="destination-panel"><h2>Photo puzzles</h2><p>Making a puzzle from your photos is unavailable in this build.</p><button type="button" class="secondary browse-puzzles">Browse puzzles</button></section>'
         : `<section class="destination-panel">
-          <h2>${look().appearance === "classic" ? "Current table" : style.rewards && currentAttempt ? art.title : style.rewards ? "Your rewards" : "Rewards are off"}</h2>
-          <p>${currentAttempt ? (style.rewards && finished ? "Your current table is complete." : progressText(currentAttempt)) : style.rewards ? "Finish a picture to earn a reward." : look().appearance === "classic" ? "No puzzle started." : "You can turn rewards on in Player preferences."}</p>
-          ${finished && style.rewards ? rewardStamp() : ""}
+          ${look().appearance === "classic" ? `<h2>Current table</h2><p>${currentAttempt ? progressText(currentAttempt) : "No puzzle started."}</p>` : ""}
+          ${
+            style.rewards
+              ? completionDamaged
+                ? '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>'
+                : rewardBook(completions, look().appearance, style.reward)
+              : look().appearance === "classic"
+                ? ""
+                : "<h2>Rewards are off</h2><p>You can turn rewards on in Player preferences.</p>"
+          }
           ${finished ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>' : '<button type="button" class="secondary browse-puzzles">Browse puzzles</button>'}
           <p class="picture-feedback" role="status"></p>
         </section>`;
@@ -664,10 +683,6 @@ app.addEventListener("click", async (event) => {
   }
 });
 
-function rewardStamp() {
-  return `<p class="reward-stamp"><span aria-hidden="true">★</span> ${artOf(currentAttempt).title} ${voice().reward}</p>`;
-}
-
 async function loadPicture(art: Artwork, request: number) {
   const feedback = app.querySelector<HTMLElement>(".picture-feedback");
   if (feedback) feedback.textContent = "";
@@ -880,7 +895,7 @@ function welcome() {
     !activePlayer &&
     (boards.length > 0 ||
       archiveDamaged ||
-      hasCompletions ||
+      completions.length > 0 ||
       completionDamaged);
   const settingUp =
     !activePlayer && profiles.length === 0 && !keepGuest && !viewingPaused;
@@ -1119,7 +1134,7 @@ function welcome() {
   showUpdateOnHome(
     app.querySelector<HTMLElement>(".appearance-page")!,
     async () =>
-      !saving && (!hasUnsavedChanges || (await persist(currentAttempt))),
+      !saving && (!hasUnsavedChanges || Boolean(await persist(currentAttempt))),
     () =>
       !saving && !hasUnsavedChanges && !document.querySelector("dialog[open]"),
   );
@@ -1263,7 +1278,8 @@ function renderTable(justPlaced = false) {
       app,
       async (change, fromKeyboard) => {
         if (saving || currentAttempt?.id !== current.id) return false;
-        hasUnsavedChanges = !(await persist(change));
+        const saved = await persist(change);
+        hasUnsavedChanges = !saved;
         currentAttempt = change;
         placed = new Set(change.placed);
         status.textContent = `${placed.size} of ${total} pieces placed`;
@@ -1271,7 +1287,8 @@ function renderTable(justPlaced = false) {
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
-        if (placed.size === total) finish(fromKeyboard, true);
+        if (placed.size === total)
+          finish(fromKeyboard, saved ? saved.newFinish : undefined);
         return true;
       },
       mixUp,
@@ -1327,12 +1344,13 @@ async function attempt(piece: number, slot: number, fromKeyboard = false) {
   const next = place(placed, piece, slot);
   if (next === placed) return;
   const attempt = { ...currentAttempt, placed: [...next] };
-  hasUnsavedChanges = !(await persist(attempt));
+  const saved = await persist(attempt);
+  hasUnsavedChanges = !saved;
   currentAttempt = attempt;
   placed = next;
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
-    finish(fromKeyboard, true);
+    finish(fromKeyboard, saved ? saved.newFinish : undefined);
   } else {
     renderTable(true);
     if (fromKeyboard)
@@ -1414,7 +1432,7 @@ function lift(event: PointerEvent) {
   return event.pointerType === "touch" ? 24 : 0;
 }
 
-function finish(fromKeyboard: boolean, justFinished = false) {
+function finish(fromKeyboard: boolean, newFinish?: Completion) {
   clearGesture();
   const style = voice();
   const classic = look().appearance === "classic";
@@ -1422,7 +1440,18 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   const current = currentAttempt!;
   const grid = findGrid(current.grid)!;
   const pending = hasUnsavedChanges;
-  const reward = !pending && style.rewards;
+  const reward =
+    !pending && style.rewards && !completionDamaged
+      ? pictureRewards(completions).get(art.id)
+      : undefined;
+  const pictureFinishes = classic
+    ? completions.filter(({ artwork }) => artwork === art.id)
+    : [];
+  const finishIndex = pictureFinishes.findIndex(
+    ({ attemptId, finishedAt }) =>
+      attemptId === current.id && finishedAt !== null,
+  );
+  const celebrating = newFinish && !pending && style.celebrations;
   const browse = classic
     ? "Browse library"
     : look().appearance === "playful"
@@ -1430,15 +1459,16 @@ function finish(fromKeyboard: boolean, justFinished = false) {
       : "Explore pictures";
   status.textContent = `${placed.size} of ${grid.count} pieces placed`;
   shell(
-    `<section class="finish ${reward ? "with-reward" : ""} ${justFinished && !pending ? "just-finished" : ""}">
+    `<section class="finish ${celebrating ? "just-finished" : ""}">
     <div class="preview">${pictureImage(art, "picture")}${pictureCredit(art)}</div>
     <div class="finish-copy">
       ${style.nubbin ? nubbin : ""}
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
       <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
+      ${!pending && finishIndex >= 0 && pictureFinishes.every(({ finishedAt }) => finishedAt !== null) ? `<p>Attempt ${finishIndex + 1}</p>` : ""}
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
-      ${reward ? rewardStamp() : ""}
+      ${reward ? finishReward(art, reward, look().appearance, style.reward, newFinish) : ""}
       <div class="finish-actions">
         ${
           pending
@@ -1459,6 +1489,12 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   </section>`,
     null,
   );
+  const earned = Array.from(app.querySelectorAll("[data-new-reward]"), (node) =>
+    node.textContent?.trim(),
+  );
+  rewardAnnouncements.textContent = earned.length
+    ? `${art.title}. ${earned.join(". ")}.`
+    : "";
   app
     .querySelector<HTMLButtonElement>(".again")
     ?.addEventListener("click", (event) => {
@@ -1477,10 +1513,13 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   app
     .querySelector(".finish-browse")
     ?.addEventListener("click", () => openDestination(1));
+  app
+    .querySelector(".view-picture-rewards")
+    ?.addEventListener("click", () => openDestination(3));
   app.querySelector(".retry-finish")?.addEventListener("click", async () => {
     if (saving) return;
     const saved = await persist(current);
-    finish(true, saved);
+    finish(true, saved ? saved.newFinish : undefined);
     if (!saved) app.querySelector<HTMLButtonElement>(".retry-finish")?.focus();
   });
   bindPlayerButton();
@@ -1514,7 +1553,7 @@ function applyTable(
   created = loaded.created;
   archived = loaded.archived;
   archiveDamaged = loaded.archiveDamaged;
-  hasCompletions = loaded.completions.length > 0;
+  completions = loaded.completions;
   completionDamaged = loaded.completionDamaged;
   viewingPaused = false;
   earlierAttempt = loaded.earlier;
