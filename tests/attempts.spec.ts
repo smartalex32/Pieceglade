@@ -136,6 +136,101 @@ async function capture(
   });
 }
 
+test("main navigation keeps whole labels at 200 percent text", async ({
+  page,
+}, info) => {
+  if (info.project.name === "phone") {
+    await page.setViewportSize({ width: 320, height: 568 });
+  }
+  await fixture(page, openedAt - 90 * day + 1);
+
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const buttons = nav.getByRole("button");
+  const playful = ["Home", "Pictures", "Make", "Stickers"];
+
+  async function checkNav(
+    state: string,
+    labels: string[],
+    current: string,
+    scale = 200,
+  ) {
+    await page.evaluate((scale) => {
+      document.documentElement.style.fontSize = `${scale}%`;
+    }, scale);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(buttons).toHaveText(labels);
+    await expect(nav.locator('[aria-current="page"]')).toHaveText(current);
+    const layout = await buttons.evaluateAll((nodes) =>
+      nodes.map((button) => {
+        const bounds = button.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(button.querySelector("span")!);
+        const text = range.getBoundingClientRect();
+        return {
+          top: bounds.top,
+          whole: range.getClientRects().length === 1,
+          fits:
+            text.left >= bounds.left &&
+            text.right <= bounds.right &&
+            text.top >= bounds.top &&
+            text.bottom <= bounds.bottom,
+        };
+      }),
+    );
+    for (const [index, label] of labels.entries()) {
+      await expect(buttons.nth(index)).toBeVisible();
+      expect(layout[index], label).toMatchObject({ whole: true, fits: true });
+    }
+    if (scale === 100 && page.viewportSize()!.width <= 640) {
+      expect(new Set(layout.map(({ top }) => top)).size).toBe(1);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await buttons.first().focus();
+    await page.keyboard.press("Tab");
+    const focused = buttons.nth(1);
+    await expect(focused).toBeFocused();
+    await expect(focused).toHaveCSS("outline-width", "3px");
+    await expect(focused).toHaveCSS("outline-style", "solid");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: info.outputPath(`nav-${state}-${scale}.png`),
+      scale: "css",
+    });
+    await page.evaluate(() =>
+      document.documentElement.style.removeProperty("font-size"),
+    );
+  }
+
+  await checkNav("playful-home", playful, "Home", 100);
+  await checkNav("playful-home", playful, "Home");
+  await page.clock.setFixedTime(openedAt + 1);
+  await page.reload();
+  await page.getByRole("button", { name: "Paused (1)" }).click();
+  await expect(page.getByRole("heading", { name: "Paused" })).toBeVisible();
+  await checkNav("playful-paused", playful, "Home");
+  await nav.getByRole("button", { name: "Pictures" }).click();
+  await expect(page.getByRole("heading", { name: "Pictures" })).toBeVisible();
+  await checkNav("playful-pictures", playful, "Pictures");
+  await nav.getByRole("button", { name: "Home" }).click();
+  for (const [theme, labels] of [
+    ["Adventure", ["Home", "Explore", "Create", "Badges"]],
+    ["Classic", ["Home", "Library", "Create", "Profile"]],
+  ] as const) {
+    await page.getByRole("button", { name: "Player preferences" }).click();
+    const preferences = page.getByRole("dialog", {
+      name: "Player preferences",
+    });
+    await preferences.getByText(theme, { exact: true }).click();
+    await preferences.getByRole("button", { name: "Save preferences" }).click();
+    await expect(preferences).toBeHidden();
+    await checkNav(`${theme.toLowerCase()}-home`, [...labels], "Home");
+  }
+});
+
 test("exact 90 days, Home previews, attempt history and resume after reload", async ({
   page,
 }, info) => {
