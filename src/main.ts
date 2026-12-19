@@ -1321,10 +1321,14 @@ async function start(
   }
   const grid = findGrid(cut.grid) ?? defaultGrid;
   const savedMode = cut.boardHelp?.mode ?? grid.mode;
+  const playOwner = owner();
   const defaults = newPlayDefaults(
     "id" in cut
-      ? { kind: "guest", preferences: { pinnedMode: savedMode } }
-      : owner(),
+      ? {
+          ...playOwner,
+          preferences: { ...playOwner.preferences, pinnedMode: savedMode },
+        }
+      : playOwner,
     grid,
   );
   const definition: TableCut =
@@ -1345,7 +1349,7 @@ async function start(
   };
   if (cut.engineVersion === seededEngineVersion) {
     const snap = cut.layout?.snap ?? defaults.choices.snap;
-    if (cut.layout?.turning || snap !== defaultSnap(grid)) {
+    if (cut.layout?.turning || snap !== defaultSnap({ mode: defaults.mode })) {
       next.layout = emptyLayout(cut.layout?.turning ?? false, snap);
     }
   }
@@ -1637,6 +1641,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
   const grid = findGrid(current.grid)!;
   const pending = hasUnsavedChanges;
   const reward = !pending && style.rewards;
+  const exception = exceptionLabel(current);
   const browse = classic
     ? "Browse library"
     : look().appearance === "playful"
@@ -1651,7 +1656,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
       <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
-      ${exceptionLabel(current) ? `<p class="rule-exception">${exceptionLabel(current)}</p>` : ""}
+      ${exception ? `<p class="rule-exception">${exception}</p>` : ""}
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
       ${reward ? rewardStamp() : ""}
       <div class="finish-actions">
@@ -1661,8 +1666,7 @@ function finish(fromKeyboard: boolean, justFinished = false) {
               ? ""
               : '<button class="primary retry-finish" type="button">Retry saving finish</button>'
             : `<button class="primary finish-browse" type="button">${browse}</button>
-             <button class="secondary again" type="button">${style.replay}</button>
-             ${exceptionLabel(current) ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : ""}`
+             ${exception ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : `<button class="secondary again" type="button">${style.replay}</button>`}`
         }
 
         ${favouriteButton(art.title, art.id, favourites.has(art.id), true)}
