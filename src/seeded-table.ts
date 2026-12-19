@@ -1,3 +1,4 @@
+import { bindCellPlacement, cellPlacementMarkup } from "./cell-placement";
 import { areaBands, type SortingArea } from "./sorting-areas";
 import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
 import {
@@ -16,6 +17,7 @@ import {
   historyControls,
   type HistoryDirection,
 } from "./history-controls";
+import { pictureMetadata } from "./picture-metadata";
 import { pictureCredit, type Artwork } from "./catalogue";
 import {
   groupPaths,
@@ -195,9 +197,10 @@ export function seededTable(
     : "";
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${scatter ? " seeded-playroom" : ""}">
     ${header}
+    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning)}
     <div class="seeded-play-area">
       <div class="seeded-surfaces">
-      <div class="seeded-board-frame">
+      <div class="seeded-board-frame" role="region" aria-label="Board">
         ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}</div>`}
         <div class="board-viewport">
         <button type="button" class="seeded-board" disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
@@ -245,7 +248,11 @@ export function seededTable(
 
   function bind(
     root: HTMLElement,
-    commit: (attempt: SeededAttempt, keyboard: boolean) => Promise<boolean>,
+    commit: (
+      attempt: SeededAttempt,
+      keyboard: boolean,
+      cell?: string,
+    ) => Promise<boolean>,
     mixUp: (event: MouseEvent) => void,
     history: {
       available: (direction: HistoryDirection) => boolean;
@@ -890,6 +897,47 @@ export function seededTable(
       );
     });
 
+    const cellPlacement = bindCellPlacement(
+      table.querySelector<HTMLDetailsElement>(".cell-placement")!,
+      cut,
+      initial.order,
+      groups,
+      () => boardPlaced,
+      pictureMetadata[art.id]?.description,
+      async (piece, target, outcome) => {
+        if (!ready || pending || gesture.active() || boardPlaced.has(piece))
+          return;
+        const next = groups.place(piece, target);
+        const cell = position(target).toLowerCase();
+        outcome.textContent = "";
+        if (next) {
+          await apply(next, true, { shelf: true, clear: true, cell });
+          return;
+        }
+
+        const reason = groups.rotation(piece)
+          ? "Turn it upright before placing."
+          : boardPlaced.has(target)
+            ? "That cell is occupied."
+            : "It doesn’t fit there.";
+        if (!groups.onShelf(piece)) {
+          await apply(groups.sendToTray(new Set([piece])), true, {
+            shelf: true,
+            clear: true,
+          });
+          if (!groups.onShelf(piece)) {
+            outcome.textContent = `${position(target)}. ${reason} Couldn’t return it to the tray. Try again.`;
+            return;
+          }
+        } else select(undefined, false);
+        outcome.textContent = `${position(target)}. ${reason} Back in the tray.`;
+      },
+      (piece) => {
+        if (ready && !pending && !gesture.active() && !boardPlaced.has(piece))
+          void apply(groups.turn(piece, 1), true, { shelf: true });
+      },
+    );
+
     function reportGroups() {
       if (!playroom)
         workspace = navigatorWorkspace(
@@ -951,8 +999,10 @@ export function seededTable(
         paintNavigator();
         board.disabled = false;
         repaintBoard();
+        const colours = workshopColours(image, cut);
+        cellPlacement.setColours(colours);
         if (sorting) {
-          sorting.setColours(workshopColours(image, cut));
+          sorting.setColours(colours);
           syncWorkshop(true);
         }
         paintShelf();
@@ -978,6 +1028,7 @@ export function seededTable(
         nextShelfFocus?: boolean;
         message?: string;
         gathered?: BoardRect;
+        cell?: string;
       } = {},
     ) {
       if (!next || pending) return;
@@ -999,7 +1050,7 @@ export function seededTable(
           : undefined;
       try {
         if (typeof next === "function") next = await next();
-        else if (!(await commit(next, keyboard))) return;
+        else if (!(await commit(next, keyboard, options.cell))) return;
         if (!next || !board.isConnected) return;
         const activeAfterSave = document.activeElement;
         const movedFocus =
@@ -1059,6 +1110,7 @@ export function seededTable(
               (button) => button.getClientRects().length,
             ) ?? board;
         reportGroups();
+        cellPlacement.report();
         if (sorting && !options.clear) syncWorkshop();
         else select(options.clear ? undefined : selection, false);
         if (options.message !== undefined)

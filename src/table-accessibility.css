@@ -399,3 +399,56 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.cell-placement {
+  max-inline-size: min(100%, 74rem);
+}
+
+.cell-placement summary {
+  cursor: pointer;
+  box-sizing: border-box;
+  width: fit-content;
+  min-block-size: var(--table-target);
+  padding: 0.6em;
+  align-content: center;
+}
+
+.cell-placement form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--table-control-gap);
+  align-items: end;
+  padding-block: 0.75em;
+}
+
+.cell-placement label {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.cell-placement :is(button, select) {
+  min-block-size: var(--table-target);
+  min-inline-size: var(--table-target);
+  max-inline-size: 100%;
+  font: inherit;
+}
+
+.cell-placement select {
+  color: var(--table-line);
+  background-color: white;
+}
+
+.cell-placement [aria-disabled="true"] {
+  cursor: default;
+}
+
+.cell-placement p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.cell-placement p:empty {
+  position: absolute;
+}

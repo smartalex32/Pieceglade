@@ -437,3 +437,88 @@ test("Studio and Workshop retain their target sizes at 200 percent", async ({
     await page.getByRole("button", { name: "Home", exact: true }).click();
   }
 });
+
+test("place a real 24-piece puzzle using named cells and hear the outcomes", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await seeded(page, 24);
+  await expect(page.getByRole("region", { name: "Toolbar" })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Board", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Loose pieces" }),
+  ).toBeVisible();
+  await page.getByText("Explore and place by cell", { exact: true }).click();
+  const form = page.getByRole("form", { name: "Place by cell" });
+  const piece = form.getByRole("combobox", { name: "Piece", exact: true });
+  const row = form.getByRole("combobox", { name: "Row", exact: true });
+  const column = form.getByRole("combobox", { name: "Column", exact: true });
+  const place = form.getByRole("button", { name: "Place at this cell" });
+  const capture = async (state: string) => {
+    await form.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: info.outputPath(`voiceover-${state}.png`),
+      scale: "css",
+    });
+  };
+  const choose = async (id: number) => {
+    await piece.selectOption(String(id));
+    await row.selectOption(String(Math.floor(id / 6) + 1));
+    await column.selectOption(String((id % 6) + 1));
+  };
+
+  await choose(0);
+  await expect(
+    form.getByRole("status").filter({ hasText: "flat top and left" }),
+  ).toContainText("In the tray");
+  await expect(
+    form.getByRole("status").filter({ hasText: /^Row 1, column 1: empty/ }),
+  ).toContainText("Right: empty");
+  await capture("explore");
+
+  // Return a staged piece through the same journalled move that other controls use.
+  await page.getByRole("button", { name: "Work area", exact: true }).click();
+  await page.locator('[data-piece="0"]').press("Enter");
+  const surface = page.getByRole("button", { name: "Work surface" });
+  await surface.press("Enter");
+  await expect(
+    form.getByRole("status").filter({ hasText: "flat top and left" }),
+  ).toContainText("On the table");
+  await column.selectOption("2");
+  await place.click();
+  await expect(
+    form.getByRole("status").filter({ hasText: "Back in the tray" }),
+  ).toHaveText("Row 1, column 2. It doesn’t fit there. Back in the tray.");
+  await expect(
+    form.getByRole("status").filter({ hasText: "flat top and left" }),
+  ).toContainText("In the tray");
+  await capture("wrong-cell");
+
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(
+    form.getByRole("status").filter({ hasText: "flat top and left" }),
+  ).toContainText("On the table");
+
+  for (let id = 0; id < 24; id++) {
+    await choose(id);
+    await place.click();
+    if (id === 23) break;
+    await expect(cue(page)).toContainText(
+      `${id + 1} of 24 pieces placed. ${23 - id} remaining.`,
+    );
+    if (id === 1) {
+      await expect(
+        form
+          .getByRole("status")
+          .filter({ hasText: /^Row 1, column 2: placed/ }),
+      ).toContainText(/Left: Piece \d+, .*corner piece/);
+      await capture("placed-and-neighbours");
+    }
+  }
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("Placed at row 4, column 6. All 24 pieces placed.");
+  await expect(page.getByText(/Fern Creek · all 24 pieces/)).toBeVisible();
+});
