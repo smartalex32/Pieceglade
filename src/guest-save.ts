@@ -856,6 +856,24 @@ function playOwner(roster: Players, id: string | null): PlayOwner {
   };
 }
 
+export function withPhotoPermission<T>(
+  id: string | null,
+  pinRevision: number | undefined,
+  apply: (decision: "open" | "ask" | "off") => T,
+) {
+  return readOrWrite("readonly", [playersKey, pinKey], ([value, pin]) => {
+    const owner = playOwner(decodePlayers(value), id);
+    const permission =
+      owner.kind === "named" ? owner.permissions?.photos : undefined;
+    if (permission === "off") return apply("off");
+    if (permission === "ask") {
+      if (pinRevision === undefined) return apply("ask");
+      checkPinRevision(pin, pinRevision);
+    }
+    return apply("open");
+  });
+}
+
 export function loadPlayers() {
   return readOrWrite("readonly", [playersKey], ([value]) =>
     decodePlayers(value),
