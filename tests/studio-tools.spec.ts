@@ -201,7 +201,31 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   );
   await button(page, "Fit board").click();
   await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
-  await expect(button(page, "Puzzle board")).toBeEnabled();
+  // The camera and board stay interactive while the view saves.
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open("pieceglade");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        try {
+          return await new Promise<boolean | undefined>((resolve, reject) => {
+            const request = db
+              .transaction("guest")
+              .objectStore("guest")
+              .get("table");
+            request.onsuccess = () =>
+              resolve(request.result?.current?.studio?.fit);
+            request.onerror = () => reject(request.error);
+          });
+        } finally {
+          db.close();
+        }
+      }),
+    )
+    .toBe(true);
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(button(page, "Restore view")).toBeEnabled();

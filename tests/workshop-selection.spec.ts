@@ -220,6 +220,7 @@ test("Workshop keyboard selection filters without moving focus or pieces", async
   await page.keyboard.press("ControlOrMeta+Shift+a");
   await expect(selected(page)).toHaveText("4 selected");
   await expect(piece).toBeFocused();
+  await expect(page.locator(".group-feedback")).toBeEmpty();
   await capture(page, info, "workshop-keyboard-selection");
   await page.keyboard.press("Escape");
   await expect(piece).toBeFocused();

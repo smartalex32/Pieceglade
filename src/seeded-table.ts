@@ -935,7 +935,8 @@ export function seededTable(
       } else updateSelectionControls(piece);
       if (piece === undefined) {
         pickupOrigin = undefined;
-        if (announce) feedback.textContent = "Selection cleared.";
+        if (announce)
+          feedback.textContent = sorting ? "" : "Selection cleared.";
         return;
       }
       const count = groups.group(piece)?.members.length ?? 1;
