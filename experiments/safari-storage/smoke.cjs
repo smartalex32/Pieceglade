@@ -5,9 +5,13 @@ const { chromium, webkit } = require("playwright");
 
 async function run() {
   const engine = process.env.ENGINE === "webkit" ? webkit : chromium;
-  const browser = await engine.launch(engine === chromium ? { channel: "chrome" } : {});
+  const browser = await engine.launch(
+    engine === chromium ? { channel: "chrome" } : {},
+  );
   try {
-    const context = await browser.newContext({ viewport: { width: 1180, height: 820 } });
+    const context = await browser.newContext({
+      viewport: { width: 1180, height: 820 },
+    });
     const page = await context.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -18,15 +22,26 @@ async function run() {
     const detail = page.locator("#save-detail");
 
     await page.goto(url);
-    await page.getByRole("heading", { name: "Nothing saved in this browser or app yet" }).waitFor();
+    await page
+      .getByRole("heading", {
+        name: "Nothing saved in this browser or app yet",
+      })
+      .waitFor();
     await page.getByText("Ready for offline test", { exact: true }).waitFor();
     assert.match(await page.locator("#mode").textContent(), /Browser tab/);
-    const firstVisit = [await heading.textContent(), await detail.textContent(), await empty.innerText()];
-    if (process.env.TRIAL_SCREENSHOT) await page.screenshot({ path: process.env.TRIAL_SCREENSHOT });
+    const firstVisit = [
+      await heading.textContent(),
+      await detail.textContent(),
+      await empty.innerText(),
+    ];
+    if (process.env.TRIAL_SCREENSHOT)
+      await page.screenshot({ path: process.env.TRIAL_SCREENSHOT });
 
     await page.getByRole("button", { name: "Request persistence" }).click();
     await page.waitForFunction(() =>
-      /^(Granted|Not granted|Unavailable|Error)/.test(document.getElementById("request-result").textContent)
+      /^(Granted|Not granted|Unavailable|Error)/.test(
+        document.getElementById("request-result").textContent,
+      ),
     );
     await page.getByRole("button", { name: "Start fresh" }).click();
     await page.getByText("Test save created.", { exact: true }).waitFor();
@@ -53,21 +68,40 @@ async function run() {
     await context.setOffline(false);
 
     // Controlled database removal. This does not simulate eviction timing.
-    await page.evaluate(() => new Promise((resolve, reject) => {
-      const request = indexedDB.deleteDatabase("pieceglade-safari-storage-trial");
-      request.onsuccess = resolve;
-      request.onerror = () => reject(request.error);
-      request.onblocked = () => reject(new Error("Test database removal was blocked"));
-    }));
+    await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const request = indexedDB.deleteDatabase(
+            "pieceglade-safari-storage-trial",
+          );
+          request.onsuccess = resolve;
+          request.onerror = () => reject(request.error);
+          request.onblocked = () =>
+            reject(new Error("Test database removal was blocked"));
+        }),
+    );
     await page.reload();
     await page.getByRole("heading", { name: firstVisit[0] }).waitFor();
-    assert.deepEqual([await heading.textContent(), await detail.textContent(), await empty.innerText()], firstVisit);
+    assert.deepEqual(
+      [
+        await heading.textContent(),
+        await detail.textContent(),
+        await empty.innerText(),
+      ],
+      firstVisit,
+    );
 
     const file = page.locator("#backup");
     await file.setInputFiles({
-      name: "invalid.json", mimeType: "application/json", buffer: Buffer.from('{"version":2}'),
+      name: "invalid.json",
+      mimeType: "application/json",
+      buffer: Buffer.from('{"version":2}'),
     });
-    await page.getByText("Choose the JSON backup fixture for this experiment.", { exact: true }).waitFor();
+    await page
+      .getByText("Choose the JSON backup fixture for this experiment.", {
+        exact: true,
+      })
+      .waitFor();
 
     const fixture = path.join(__dirname, "recovery-fixture.json");
     await file.setInputFiles(fixture);
@@ -86,7 +120,10 @@ async function run() {
     await page.getByText(/A test save already exists/).waitFor();
     await page.getByRole("button", { name: "Check save again" }).click();
     await page.getByText(/0 test moves/).waitFor();
-    assert.equal(await detail.textContent(), await writer.locator("#save-detail").textContent());
+    assert.equal(
+      await detail.textContent(),
+      await writer.locator("#save-detail").textContent(),
+    );
 
     const cleanContext = await browser.newContext();
     const recovery = await cleanContext.newPage();
@@ -96,9 +133,15 @@ async function run() {
     await recovery.getByRole("button", { name: "Restore test save" }).click();
     await recovery.getByText("Test save restored.", { exact: true }).waitFor();
     await recovery.reload();
-    await recovery.getByText(/recovery-fixture · 17 test moves · Updated 2026-01-01T00:00:00.000Z/).waitFor();
+    await recovery
+      .getByText(
+        /recovery-fixture · 17 test moves · Updated 2026-01-01T00:00:00.000Z/,
+      )
+      .waitFor();
     assert.deepEqual(errors, []);
-    console.log(`${engine.name()} ${browser.version()}: storage trial smoke passed`);
+    console.log(
+      `${engine.name()} ${browser.version()}: storage trial smoke passed`,
+    );
   } finally {
     await browser.close();
   }

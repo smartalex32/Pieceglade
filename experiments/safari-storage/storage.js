@@ -3,14 +3,18 @@ const storeName = "experiment";
 const saveKey = "save";
 
 export function isTrialSave(value) {
-  return value?.format === "pieceglade-safari-trial" &&
+  return (
+    value?.format === "pieceglade-safari-trial" &&
     value.version === 1 &&
-    typeof value.id === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(value.id) &&
-    Number.isSafeInteger(value.moves) && value.moves >= 0 &&
+    typeof value.id === "string" &&
+    /^[a-zA-Z0-9-]{1,80}$/.test(value.id) &&
+    Number.isSafeInteger(value.moves) &&
+    value.moves >= 0 &&
     typeof value.updatedAt === "string" &&
     /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value.updatedAt) &&
     Number.isFinite(Date.parse(value.updatedAt)) &&
-    new Date(value.updatedAt).toISOString() === value.updatedAt;
+    new Date(value.updatedAt).toISOString() === value.updatedAt
+  );
 }
 
 function openDatabase() {
@@ -70,26 +74,36 @@ export function readSave() {
 export function createSave(backup) {
   return withSave("readwrite", (current) => {
     if (current !== undefined) {
-      throw new Error("A test save already exists. Check the current save before continuing.");
+      throw new Error(
+        "A test save already exists. Check the current save before continuing.",
+      );
     }
-    return backup ?? {
-      format: "pieceglade-safari-trial",
-      version: 1,
-      id: crypto.randomUUID(),
-      moves: 0,
-      updatedAt: new Date().toISOString(),
-    };
+    return (
+      backup ?? {
+        format: "pieceglade-safari-trial",
+        version: 1,
+        id: crypto.randomUUID(),
+        moves: 0,
+        updatedAt: new Date().toISOString(),
+      }
+    );
   });
 }
 
 export function recordMove(expectedId) {
   return withSave("readwrite", (current) => {
     if (current?.id !== expectedId) {
-      throw new Error("The test save changed. Check the current save before continuing.");
+      throw new Error(
+        "The test save changed. Check the current save before continuing.",
+      );
     }
     if (current.moves === Number.MAX_SAFE_INTEGER) {
       throw new Error("The test move counter is full.");
     }
-    return { ...current, moves: current.moves + 1, updatedAt: new Date().toISOString() };
+    return {
+      ...current,
+      moves: current.moves + 1,
+      updatedAt: new Date().toISOString(),
+    };
   });
 }

@@ -52,8 +52,8 @@ After the final retention observations, test controlled loss on the disposable o
 Keep the log and screenshots outside both trial origins. Include device, OS build, Safari version, free device storage, deployed commit, exact URLs and any deviations in the log header. Take screenshots immediately before an action when the pre-action state matters. Record unexpected loss before restoring. Use screen recordings for clear/restore or force-quit sequences if screenshots leave the order unclear.
 
 | UTC timestamp / elapsed day | Device and arm / URL / launch route | Event and connection | Persistence status / request result | Origin usage / quota | Save ID / moves / updated UTC or error | Evidence filename / notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| | | | | | | |
+| --------------------------- | ----------------------------------- | -------------------- | ----------------------------------- | -------------------- | -------------------------------------- | ------------------------- |
+|                             |                                     |                      |                                     |                      |                                        |                           |
 
 The estimated usage and quota describe the origin and may include the offline cache. A reported grant describes current storage policy, without guaranteeing retention. If both the save and the offline shell are gone, an offline launch may fail before the recovery screen can display. Relaunch online and record that outcome separately. First visits and cleared data have the same observable save state when no record remains. Clearing the database on purpose establishes the recovery behavior. It supplies no evidence about why or when Safari would remove that database by itself.
 
