@@ -1308,7 +1308,6 @@ function deletePhotoAttempts(
   for (const [id, row] of Object.entries(records)) {
     if (row?.artwork !== photo) continue;
     changed = true;
-    delete records[id];
     try {
       const finish = decodeCompletions({
         schema: schemaVersion,
@@ -1334,7 +1333,8 @@ function deletePhotoAttempts(
               artworkVersion: finish.artworkVersion,
             }
           : { engineVersion, grid: "2x2" };
-      deleted.set(id, {
+      // Keep the commit order used for record comparisons.
+      records[id] = {
         ...cut,
         attemptId,
         artwork,
@@ -1345,14 +1345,19 @@ function deletePhotoAttempts(
         ...(mode && { mode }),
         ...(recordsEnabled === false && { recordsEnabled }),
         photoDeleted: true,
-      });
+      };
     } catch (error) {
       if (!(error instanceof CompletionError)) throw error;
+      delete records[id];
     }
   }
   for (const snapshot of removed.filter(validSnapshot)) {
     const finish = completionFor(snapshot, null);
-    if (finish && !deleted.has(finish.attemptId))
+    if (
+      finish &&
+      !Object.hasOwn(records, finish.attemptId) &&
+      !deleted.has(finish.attemptId)
+    )
       deleted.set(finish.attemptId, { ...finish, photoDeleted: true });
   }
   let achievements = readAchievementEvidence(history);
