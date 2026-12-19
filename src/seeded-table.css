@@ -206,7 +206,7 @@
         (100cqw - var(--scatter-gaps)) /
           (var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(340px, 100svh - 389px) / (0.75 + 4 * var(--piece-height)))
+      calc(max(340px, 100svh - 421px) / (0.75 + 4 * var(--piece-height)))
     );
   }
   .seeded-playroom .seeded-shelf {
@@ -395,6 +395,15 @@
   border-radius: 12px;
   box-shadow: 0 4px 16px #40332240;
   pointer-events: none;
+}
+/* Playroom reserves the cue line under the board so a placement never shifts the table. */
+.seeded-board-frame > .placement-cue,
+.seeded-board-frame > .placement-cue:empty {
+  position: static;
+  inline-size: auto;
+  min-block-size: 1.5em;
+  margin-block-start: 8px;
+  text-align: center;
 }
 .table-more {
   display: grid;

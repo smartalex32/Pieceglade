@@ -1567,7 +1567,10 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   const cue = document.createElement("p");
   cue.className = "placement-cue";
   cue.setAttribute("role", "status");
-  table.querySelector(".seeded-play-area, .play-area")!.after(cue);
+  (
+    table.querySelector(".playroom-bar") ??
+    table.querySelector(".seeded-play-area, .play-area")!
+  ).after(cue);
   tools.innerHTML = `<div class="table-tools">
       ${preferencesButton()}
       <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>

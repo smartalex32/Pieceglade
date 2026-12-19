@@ -479,6 +479,7 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await storage(page, "table", { ...record, current: malformed });
   await page.reload();
   await button(page, "Continue Guest table").click();
+  await showMore(page);
   await expect(page.getByText("2 connected off the board")).toBeVisible();
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
 });
