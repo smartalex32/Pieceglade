@@ -1,0 +1,304 @@
+import {
+  collections,
+  pictureImage,
+  pictureCredit,
+  starter,
+  type Artwork,
+  type Collection,
+} from "./catalogue";
+import { pieceCount, type TableAttempt } from "./guest-save";
+import { gridPresets } from "./puzzle-grids";
+import { favouriteButton } from "./favourites";
+import { isDownloaded } from "./offline-collections";
+import { pictureMetadata } from "./picture-metadata";
+
+export function progressText(attempt: TableAttempt) {
+  const count = pieceCount(attempt);
+  return attempt.placed.length === count
+    ? `Done · ${count} of ${count} pieces`
+    : `${attempt.placed.length} of ${count} pieces placed`;
+}
+
+export function collectionButton(collection: Collection, selected?: boolean) {
+  const cover = collection.pictures[0];
+  const showCover = navigator.onLine || isDownloaded(cover);
+  return `<div class="collection-tile"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}" ${selected === undefined ? "" : `aria-pressed="${selected}"`}>
+    ${showCover ? pictureImage(cover, "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
+    <span><strong>${collection.title}</strong><small>${collection.pictures.length} pictures</small></span>
+  </button>
+  ${showCover ? pictureCredit(cover) : ""}</div>`;
+}
+
+export function availablePictures(collection: Collection) {
+  return navigator.onLine
+    ? collection.pictures
+    : collection.pictures.filter(isDownloaded);
+}
+
+export const defaultFilters = {
+  query: "",
+  category: "",
+  status: "",
+  size: "",
+  favourites: false,
+  downloaded: false,
+  order: "",
+};
+
+export type LibraryFilters = typeof defaultFilters;
+
+export function hasFilters(filters: LibraryFilters) {
+  const { query, ...options } = filters;
+  return Boolean(query.trim()) || Object.values(options).some(Boolean);
+}
+
+export function library(collection: Collection, filters: LibraryFilters) {
+  return `<div class="library" data-online="${navigator.onLine}">
+    <div class="library-controls">
+      <label class="library-search">Search pictures
+        <input type="search" autocomplete="off" spellcheck="false" aria-describedby="local-search-note" data-library-filter="query" placeholder="Title, collection, artist or place">
+      </label>
+      <small id="local-search-note">Search stays on this device.</small>
+      <div class="library-filters">
+        <label><span id="library-category-label">Category</span> <select aria-labelledby="library-category-label" data-library-filter="category"><option value="">All categories</option>${collections.map((world) => `<option value="${world.id}">${world.title}</option>`).join("")}</select></label>
+        <label><span id="library-status-label">Status</span> <select aria-labelledby="library-status-label" data-library-filter="status"><option value="">Any status</option><option value="started">In progress</option><option value="done">Done</option><option value="other">Unplayed</option></select></label>
+        <label><span id="library-size-label">Size</span> <select aria-labelledby="library-size-label" data-library-filter="size"><option value="">Any size</option>${gridPresets.map(({ count }) => `<option value="${count}">${count.toLocaleString("en-US")} pieces</option>`).join("")}</select></label>
+        <label><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
+        <label class="favourites-filter"><input type="checkbox" data-library-filter="favourites"> Favourites</label>
+        <label class="favourites-filter"><input type="checkbox" data-library-filter="downloaded"> Downloaded</label>
+      </div>
+      <button type="button" class="secondary" data-manage-offline>Offline collections</button>
+    </div>
+    <nav class="collection-picker" aria-label="Collections">
+      ${collections.map((world) => collectionButton(world, !hasFilters(filters) && world === collection)).join("")}
+    </nav>
+    <section class="collection-content" aria-labelledby="collection-title">
+      <p class="picture-feedback" role="status"></p>
+      <p class="library-count visually-hidden" role="status"></p>
+      <div class="library-results"></div>
+    </section>
+  </div>`;
+}
+
+function searchKey(value: string) {
+  return value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+function search(
+  filters: LibraryFilters,
+  attempts: readonly TableAttempt[],
+  favourites: ReadonlySet<string>,
+) {
+  const terms = searchKey(filters.query.trim()).split(/\s+/).filter(Boolean);
+  const matches = collections.flatMap((world) => {
+    if (filters.category && filters.category !== world.id) return [];
+    return world.pictures
+      .filter((art) => {
+        const matching = attempts.filter(({ artwork }) => artwork === art.id);
+        if (filters.status === "other" && matching.length) return false;
+        if (matching.length || (filters.status && filters.status !== "other")) {
+          if (
+            !matching.some((attempt) => {
+              const count = pieceCount(attempt);
+              const status =
+                attempt.placed.length === count ? "done" : "started";
+              return (
+                (!filters.status || filters.status === status) &&
+                (!filters.size || filters.size === String(count))
+              );
+            })
+          )
+            return false;
+        }
+        if (filters.downloaded && !isDownloaded(art)) return false;
+        if (filters.favourites && !favourites.has(art.id)) return false;
+        const { description, artist, place } = pictureMetadata[art.id] ?? {};
+        const indexed = searchKey(
+          [
+            art.title,
+            world.title,
+            world.description,
+            description,
+            artist,
+            place,
+          ].join(" "),
+        );
+        return terms.every((term) => indexed.includes(term));
+      })
+      .map((art) => ({ art, world }));
+  });
+  if (filters.order) {
+    const direction = filters.order === "az" ? 1 : -1;
+    matches.sort(
+      (a, b) => direction * a.art.title.localeCompare(b.art.title, "en"),
+    );
+  }
+  return matches;
+}
+
+const surprise = (
+  disabled: boolean,
+) => `<button type="button" class="surprise" ${disabled ? "disabled" : ""}>
+  <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3c5 0 7 10 12 10h3m-4-3 4 3-4 3M3 17h3c2 0 3-1 4-3m4-4c1-2 2-3 4-3h3m-4-3 4 3-4 3"/></svg>Surprise me
+</button>`;
+
+export function libraryResults(
+  collection: Collection,
+  filters: LibraryFilters,
+  attempts: readonly TableAttempt[],
+  needsClear: boolean,
+  favourites: ReadonlySet<string>,
+  showNubbin: string,
+) {
+  if (hasFilters(filters)) {
+    const matches = search(filters, attempts, favourites);
+    const title = filters.favourites ? "Favourites" : "Search results";
+    const emptyFavourites = filters.favourites && !favourites.size;
+    return `<h2 id="collection-title" tabindex="-1">${title}</h2>
+      <p class="results-count${matches.length ? "" : " visually-hidden"}" aria-hidden="true">${matches.length} ${matches.length === 1 ? "picture" : "pictures"} found</p>
+      ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
+      ${
+        matches.length
+          ? `${!navigator.onLine ? "<p>You’re offline. Downloaded pictures and Dino Valley are available to play.</p>" : ""}
+        <div class="library-grid">${matches.map(({ art, world }) => card(art, attempts, needsClear, favourites.has(art.id), world)).join("")}</div>`
+          : `<div class="destination-panel library-empty">
+          ${emptyFavourites ? showNubbin : ""}
+          <h3>${emptyFavourites ? "No favourites yet" : 'No pictures match<span class="no-match-query"></span>'}</h3>
+          <p>${emptyFavourites ? "Tap the heart on any picture to keep it here." : "Try fewer words or clear the filters to browse again."}</p>
+          <button type="button" class="primary" data-clear-filters>${emptyFavourites ? "Find a picture" : "Clear search and filters"}</button>
+        </div>`
+      }
+    `;
+  }
+
+  const available = availablePictures(collection);
+  const savedPictures = new Set(attempts.map(({ artwork }) => artwork));
+  const started = available.filter(({ id }) => savedPictures.has(id)).length;
+  return `<header class="collection-heading" data-tint="${collection.tint}">
+        <h2 id="collection-title" tabindex="-1">${collection.title}</h2>
+        <p>${collection.description}</p>
+        ${started ? `<p>${started} ${started === 1 ? "picture" : "pictures"} with saved attempts</p>` : ""}
+      </header>
+      ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
+      ${!navigator.onLine && available.length ? "<p>You’re offline. Reconnect for pictures you haven’t downloaded.</p>" : ""}
+      ${
+        available.length
+          ? `<div class="library-grid">${available.map((art) => card(art, attempts, needsClear, favourites.has(art.id))).join("")}
+          ${surprise(needsClear)}</div>`
+          : `<div class="destination-panel"><h3>No pictures available here offline</h3>
+          <p>Reconnect to download ${collection.title}, or choose a picture already on this device.</p>
+          <button type="button" class="secondary" data-collection="dinosaurs">Find Dino Valley</button>
+          <button type="button" class="secondary" data-show-downloaded>See downloaded pictures</button>
+        </div>`
+      }
+  `;
+}
+
+const thumbnailBatch = new Map<string, Promise<string | null>>();
+const failedThumbnails = new Set<string>();
+
+window.addEventListener("online", () => {
+  for (const id of failedThumbnails) thumbnailBatch.delete(id);
+  failedThumbnails.clear();
+});
+
+function allSearchThumbnails() {
+  // Search terms and the favourites list never determine which assets we fetch.
+  for (const art of collections.flatMap((world) => world.pictures)) {
+    if (art.id === starter.id || thumbnailBatch.has(art.id)) continue;
+    thumbnailBatch.set(
+      art.id,
+      fetch(art.thumb)
+        .then((response) => {
+          if (!response.ok) throw new Error("Thumbnail unavailable");
+          return response.blob();
+        })
+        .then((blob) => URL.createObjectURL(blob))
+        .catch(() => {
+          failedThumbnails.add(art.id);
+          return null;
+        }),
+    );
+  }
+  return thumbnailBatch;
+}
+
+function card(
+  art: Artwork,
+  attempts: readonly TableAttempt[],
+  disabled: boolean,
+  favourite: boolean,
+  world?: Collection,
+) {
+  const available = navigator.onLine || isDownloaded(art);
+  const { description, artist, place } = pictureMetadata[art.id] ?? {};
+  const history = attempts.filter(({ artwork }) => artwork === art.id);
+  const progress = history[0];
+  const done = progress && progress.placed.length === pieceCount(progress);
+  const thumbnail =
+    world && navigator.onLine && art.id !== starter.id
+      ? `<img class="library-image" data-search-thumbnail="${art.id}" alt="${art.title}" width="1200" height="900" draggable="false">`
+      : pictureImage(art, "library-image", true);
+  const label =
+    history.length > 1
+      ? `Choose an attempt: ${art.title}`
+      : done
+        ? `See finished puzzle: ${art.title}`
+        : `${progress ? "Continue" : "Play"} ${art.title}`;
+  return `<div class="library-card">
+    <button type="button" data-picture="${art.id}" aria-label="${label}" aria-describedby="picture-status-${art.id}" ${disabled || !available ? "disabled" : ""}>
+      <span class="card-art">${available ? thumbnail : '<span class="offline-art">Needs connection</span>'}
+        ${done ? '<span class="done-mark" aria-hidden="true">✓</span>' : ""}
+      </span>
+      <strong>${art.title}</strong>
+      <span class="card-status" id="picture-status-${art.id}">${history.length > 1 ? `${history.length} attempts · ${progressText(progress)}` : progress ? progressText(progress) : art.id === starter.id ? "4 pieces · Offline starter" : isDownloaded(art) ? "On this device" : ""}</span>
+      ${progress ? `<progress aria-hidden="true" value="${progress.placed.length}" max="${pieceCount(progress)}"></progress>` : ""}
+    </button>
+    ${favouriteButton(art.title, art.id, favourite)}
+    ${world ? `<p class="search-detail"><strong>${world.title}</strong>${description ? ` · ${description}` : ""}${artist ? ` · ${artist}` : ""}${place ? ` · ${place}` : ""}</p>` : ""}
+    ${pictureCredit(art)}
+  </div>`;
+}
+
+export function watchThumbnails(
+  section: HTMLElement,
+  feedback: HTMLElement,
+  filtering: boolean,
+) {
+  const batch = filtering && navigator.onLine ? allSearchThumbnails() : null;
+  const thumbs = Array.from(
+    section.querySelectorAll<HTMLImageElement>(".library-image"),
+  );
+  const pending = new Set(thumbs);
+  const timer = window.setTimeout(() => {
+    if (section.isConnected && pending.size > 0 && !feedback.textContent)
+      feedback.textContent =
+        "Still loading pictures. You can choose another collection while you wait.";
+  }, 400);
+  void Promise.all(
+    thumbs.map(async (img) => {
+      try {
+        const id = img.dataset.searchThumbnail;
+        if (id) {
+          const src = await batch?.get(id);
+          if (!section.isConnected) return;
+          if (!src) throw new Error("Thumbnail unavailable");
+          img.src = src;
+        }
+        await img.decode();
+        img.classList.add("image-ready");
+      } catch {
+        img.parentElement?.classList.add("preview-unavailable");
+      } finally {
+        pending.delete(img);
+      }
+    }),
+  ).then(() => {
+    window.clearTimeout(timer);
+    if (
+      section.isConnected &&
+      feedback.textContent.startsWith("Still loading pictures")
+    )
+      feedback.textContent = "";
+  });
+}

@@ -1,0 +1,670 @@
+import { expect, test, type Page } from "@playwright/test";
+import { writeFile } from "node:fs/promises";
+import { gridPresets } from "../src/puzzle-grids";
+import { createCut, cutDigest } from "../src/seeded-cut";
+import { placeSeeded, playSetup } from "./seeded-helpers";
+
+const progress = (page: Page) =>
+  page.getByRole("status", { name: "Puzzle progress" });
+const board = (page: Page) =>
+  page.getByRole("button", { name: "Puzzle board", exact: true });
+
+async function openSetup(page: Page, title = "Fern Creek") {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page
+    .getByRole("button", { name: `Play ${title}`, exact: true })
+    .click();
+  await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+}
+
+async function tableRecord(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = db
+          .transaction("guest")
+          .objectStore("guest")
+          .get("table");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => resolve(request.result);
+      });
+    } finally {
+      db.close();
+    }
+  }) as Promise<{
+    schema: number;
+    current: {
+      id: string;
+      grid: string;
+      seed: number;
+      artworkVersion: string;
+      engineVersion: 2;
+      placed: number[];
+      order: number[];
+      checksum: string;
+    };
+  }>;
+}
+
+test("exact size picker fits each viewport and opens a 4,000-piece cut with eight loose pieces", async ({
+  page,
+}, info) => {
+  await openSetup(page);
+  const dialog = page.getByRole("dialog");
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: info.outputPath("quick-setup.png"),
+    scale: "css",
+  });
+  await dialog.getByText("More options", { exact: true }).click();
+  await expect(dialog.locator("details [data-grid]")).toHaveCount(20);
+  if (info.project.name === "desktop") {
+    for (const grid of gridPresets) {
+      await dialog.locator(`details [data-grid="${grid.id}"]`).click();
+      await expect(dialog.getByRole("status")).toContainText(
+        `${grid.columns} columns × ${grid.rows} rows`,
+      );
+    }
+  } else {
+    await dialog
+      .getByRole("button", { name: "4,000 pieces, 80 columns by 50 rows" })
+      .click();
+  }
+  await expect(dialog.getByRole("status")).toHaveText(
+    /4,000 pieces · 80 columns × 50 rows · \d+ × \d+ px at preview fit/,
+  );
+  await page.screenshot({
+    path: info.outputPath("exact-setup.png"),
+    scale: "css",
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(
+    await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await dialog
+    .getByRole("button", { name: "4,000 pieces, 80 columns by 50 rows" })
+    .scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: info.outputPath("exact-setup-200.png"),
+    scale: "css",
+  });
+  const previewDigest = await dialog
+    .locator(".setup-preview canvas")
+    .getAttribute("data-cut");
+  await dialog
+    .getByRole("button", { name: "Start puzzle · 4,000 pieces" })
+    .click();
+  await expect(board(page)).toBeEnabled();
+  await expect(progress(page)).toHaveText("0 of 4000 pieces placed");
+  const record = await tableRecord(page);
+  expect(record.schema).toBe(1);
+  expect(record.current.order).toHaveLength(4_000);
+  expect(new Set(record.current.order).size).toBe(4_000);
+  expect(record.current).toMatchObject({
+    artworkVersion: "fern-creek-1",
+    grid: "80x50",
+    engineVersion: 2,
+  });
+  const digest = cutDigest(createCut(gridPresets.at(-1)!, record.current));
+  expect(digest).toBe(previewDigest);
+  await expect(board(page)).toHaveAttribute("data-cut", digest);
+  await expect(page.locator("[data-piece]")).toHaveCount(8);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  const layout = await page.locator(".seeded-table").evaluate((table) => {
+    const bounds = (selector: string) =>
+      table.querySelector(selector)!.getBoundingClientRect();
+    const home = bounds(".home");
+    const title = bounds("h1");
+    const player = bounds(".table-player");
+    const board = bounds(".seeded-board-frame");
+    const shelf = bounds(".seeded-shelf");
+    const button = table.querySelector(".current-player")!;
+    const overlaps = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right &&
+      a.right > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top;
+    const available = table.querySelector(".seeded-play-area")!.clientWidth;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return {
+      headerOverlaps: overlaps(home, title) || overlaps(player, title),
+      playerClipped: button.scrollWidth > button.clientWidth,
+      narrow: available <= 40 * rem,
+      shelfBelowBoard: shelf.top >= board.bottom,
+    };
+  });
+  expect(layout.headerOverlaps).toBe(false);
+  expect(layout.playerClipped).toBe(false);
+  if (layout.narrow) expect(layout.shelfBelowBoard).toBe(true);
+  await page.screenshot({
+    path: info.outputPath("workshop-200.png"),
+    fullPage: true,
+    scale: "css",
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toHaveAttribute("data-cut", digest);
+  expect(
+    await page
+      .locator("[data-piece]")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => Number((button as HTMLElement).dataset.piece)),
+      ),
+  ).toEqual(record.current.order.slice(0, 8));
+});
+
+test("tap and keyboard placement persist, finish and replay the same cut locally", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const requests: { url: string; method: string }[] = [];
+  context.on("request", (request) =>
+    requests.push({ url: request.url(), method: request.method() }),
+  );
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  const original = (await tableRecord(page)).current;
+  const digest = cutDigest(createCut(gridPresets[1], original));
+  await page.locator('[data-piece="0"]').press("Enter");
+  await board(page).press("ArrowRight");
+  await board(page).press("Enter");
+  await expect(progress(page)).toHaveText("0 of 6 pieces placed");
+  await board(page).press("ArrowLeft");
+  await board(page).press("Enter");
+  await expect(progress(page)).toHaveText("1 of 6 pieces placed");
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toHaveAttribute("data-cut", digest);
+  await expect(progress(page)).toHaveText("1 of 6 pieces placed");
+  await expect(page.locator('[data-piece="0"]')).toHaveCount(0);
+  for (let piece = 1; piece < 6; piece++) await placeSeeded(page, piece, 3, 2);
+  await expect(page.getByText("Fern Creek · all 6 pieces")).toBeVisible();
+  await page.getByRole("button", { name: "Again", exact: true }).click();
+  await expect(board(page)).toHaveAttribute("data-cut", digest);
+  await expect(progress(page)).toHaveText("0 of 6 pieces placed");
+  const replay = (await tableRecord(page)).current;
+  expect(replay.id).not.toBe(original.id);
+  expect(replay.seed).toBe(original.seed);
+  expect(replay.order).not.toEqual(original.order);
+  expect(
+    requests.every(
+      ({ url, method }) =>
+        new URL(url).origin === new URL(baseURL!).origin && method === "GET",
+    ),
+  ).toBe(true);
+  await writeFile(
+    info.outputPath("picker-network.json"),
+    JSON.stringify(requests, null, 2),
+  );
+});
+
+test("golden schema 1 retains both v1 snapshots and replays the fixed cut", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Released schema fixture");
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open("pieceglade", 1);
+      request.onsuccess = () => resolve(request.result);
+    });
+    const record = {
+      id: "release-build-attempt",
+      artwork: "dino-valley-1",
+      engineVersion: 1,
+      grid: "2x2",
+      order: [2, 0, 3, 1],
+    };
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("guest", "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      tx.objectStore("guest").put(
+        {
+          schema: 1,
+          revision: 2,
+          current: { ...record, placed: [0], checksum: "c4db1b0a" },
+          previous: { ...record, placed: [], checksum: "55610586" },
+        },
+        "table",
+      );
+    });
+    db.close();
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  await expect(page.locator("svg.board-image")).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Use earlier Guest save" }).click();
+  await page
+    .getByRole("button", { name: "Use earlier save", exact: true })
+    .click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  const positions = ["Top left", "Top right", "Bottom left", "Bottom right"];
+  for (const [index, position] of positions.entries()) {
+    await page
+      .getByRole("button", { name: `${position} piece` })
+      .press("Enter");
+    await page
+      .getByRole("button", { name: `${position} space` })
+      .press("Enter");
+    await expect(progress(page)).toHaveText(`${index + 1} of 4 pieces placed`);
+  }
+  await page.getByRole("button", { name: "Again", exact: true }).click();
+  await expect(page.locator("svg.board-image")).toBeVisible();
+  expect((await tableRecord(page)).current.engineVersion).toBe(1);
+});
+
+test("a changed v2 seed invalidates the latest snapshot and recovers the same cut", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "One IndexedDB corruption check");
+  await openSetup(page);
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  const cut = await board(page).getAttribute("data-cut");
+  await placeSeeded(page, 0);
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade", 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("guest", "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      const store = tx.objectStore("guest");
+      const request = store.get("table");
+      request.onsuccess = () => {
+        const record = request.result;
+        record.current.seed = (record.current.seed + 1) >>> 0;
+        store.put(record, "table");
+      };
+    });
+    db.close();
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("status", { name: "Guest save status" }),
+  ).toContainText(/latest save could not be read/i);
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toHaveAttribute("data-cut", cut!);
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+});
+
+test("Playroom scatters, refills and finishes 24 pieces across orientation changes", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
+    .click();
+  await playSetup(page);
+  const originalViewport = page.viewportSize()!;
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
+  const loose = page.locator("[data-piece]:visible");
+  const mix = page.getByRole("button", { name: "Mix up" });
+  const waiting = page.locator(".shelf-count");
+
+  async function checkLayout(screenshot?: string) {
+    const { width, height } = page.viewportSize()!;
+    const scatter = width >= 700 && height >= 600;
+    const totalLoose = 24 - (await tableRecord(page)).current.placed.length;
+    await expect(loose).toHaveCount(
+      scatter ? totalLoose : Math.min(8, totalLoose),
+    );
+    if (scatter) await expect(waiting).toBeHidden();
+    else
+      await expect(waiting).toHaveText(
+        totalLoose > 8
+          ? `${totalLoose - 8} more are waiting`
+          : "No pieces waiting",
+      );
+    const layout = await page.locator(".seeded-play-area").evaluate((area) => {
+      const rect = (selector: string) =>
+        area.querySelector(selector)!.getBoundingClientRect();
+      const board = rect(".seeded-board canvas");
+      const shelf = rect(".seeded-shelf");
+      const canvases = [
+        ...area.querySelectorAll<HTMLCanvasElement>("[data-piece] canvas"),
+      ].filter((canvas) => canvas.getBoundingClientRect().width);
+      return {
+        below: shelf.top >= board.bottom,
+        beside: shelf.left >= board.right,
+        fitsWidth: document.documentElement.scrollWidth <= innerWidth,
+        fitsHeight: Math.max(board.bottom, shelf.bottom) <= innerHeight + 1,
+        metrics: [
+          innerWidth,
+          innerHeight,
+          scrollY,
+          board.top,
+          board.bottom,
+          shelf.top,
+          shelf.bottom,
+        ],
+        fullScale: canvases.every(
+          (canvas) =>
+            Math.abs(
+              canvas.getBoundingClientRect().width -
+                (canvas.width * board.width) / 1200,
+            ) < 1,
+        ),
+      };
+    });
+    expect(layout.fitsWidth).toBe(true);
+    expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
+    if (scatter) {
+      expect(width > height ? layout.beside : layout.below).toBe(true);
+      expect(layout.fullScale).toBe(true);
+    }
+    if (screenshot)
+      await page.screenshot({
+        path: info.outputPath(screenshot),
+        scale: "css",
+      });
+  }
+
+  async function placeFirstLoose() {
+    const first = loose.first();
+    const piece = Number(await first.getAttribute("data-piece"));
+    const { width, height } = (await board(page).boundingBox())!;
+    const position = {
+      x: (((piece % 6) + 0.5) * width) / 6,
+      y: ((Math.floor(piece / 6) + 0.5) * height) / 4,
+    };
+    if (touch) {
+      await first.tap();
+      await board(page).tap({ position });
+    } else {
+      await first.click();
+      await board(page).click({ position });
+    }
+    await expect(page.locator(`[data-piece="${piece}"]`)).toHaveCount(0);
+    return piece;
+  }
+
+  await expect(board(page)).toBeEnabled();
+  await checkLayout("playroom-24.png");
+  const placed = await placeFirstLoose();
+  const before = (await tableRecord(page)).current;
+  await page.setViewportSize({
+    width: originalViewport.height,
+    height: originalViewport.width,
+  });
+  await checkLayout("playroom-rotated.png");
+  expect((await tableRecord(page)).current).toEqual(before);
+
+  await mix.press("Enter");
+  await expect(mix).toBeFocused();
+  await expect
+    .poll(async () => (await tableRecord(page)).current.order)
+    .not.toEqual(before.order);
+  const after = (await tableRecord(page)).current;
+  expect(after.order.indexOf(placed)).toBe(before.order.indexOf(placed));
+  expect(after).toEqual({
+    ...before,
+    order: after.order,
+    checksum: after.checksum,
+  });
+  await page.setViewportSize(originalViewport);
+  await page.reload();
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(board(page)).toBeEnabled();
+  expect((await tableRecord(page)).current).toEqual(after);
+  await checkLayout();
+
+  for (let index = 1; index < 24; index++) {
+    await placeFirstLoose();
+    if (index < 23) {
+      await expect(progress(page)).toHaveText(
+        `${index + 1} of 24 pieces placed`,
+      );
+      await checkLayout();
+    }
+  }
+  await expect(page.getByText("Fern Creek · all 24 pieces")).toBeVisible();
+});
+
+test("Playroom keeps the board, shelf and controls reachable at 200% text", async ({
+  page,
+}, info) => {
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(page.getByRole("button", { name: "Mix up" })).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.screenshot({
+    path: info.outputPath("playroom-200.png"),
+    fullPage: true,
+    scale: "css",
+  });
+});
+
+test("a seeded Playroom carry and tap share the same placement target", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "12 pieces, 4 columns by 3 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  const loose = page.locator("[data-piece]:visible");
+  const source = loose.first();
+  const piece = Number(await source.getAttribute("data-piece"));
+  const { x, y, width, height } = (await board(page).boundingBox())!;
+  const destination = (slot: number) => ({
+    x: x + (((slot % 4) + 0.5) * width) / 4,
+    y: y + ((Math.floor(slot / 4) + 0.5) * height) / 3,
+  });
+  const wrong = destination((piece + 1) % 12);
+  const home = destination(piece);
+  const before = await tableRecord(page);
+  const held = page.locator(".seeded-held-piece");
+
+  await source.click();
+  await page.mouse.click(wrong.x, wrong.y);
+  await expect(page.locator(".group-feedback")).toBeEmpty();
+  expect(await tableRecord(page)).toEqual(before);
+  await source.press("Escape");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+
+  async function carry() {
+    await source.scrollIntoViewIfNeeded();
+    const box = (await source.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+  }
+  await carry();
+  await page.mouse.move(wrong.x, wrong.y);
+  await expect(held).toBeVisible();
+  expect(await held.evaluate((canvas) => canvas.getAnimations().length)).toBe(
+    0,
+  );
+  await page.mouse.up();
+  await expect(held).toHaveCount(0);
+  await expect(source.locator("canvas")).toBeVisible();
+  expect(await tableRecord(page)).toEqual(before);
+
+  await carry();
+  const currentBoard = (await board(page).boundingBox())!;
+  await page.mouse.move(
+    home.x + currentBoard.x - x,
+    home.y + currentBoard.y - y,
+  );
+  await expect(held).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("playroom-carry.png"),
+    scale: "css",
+  });
+  await page.mouse.up();
+  await expect(progress(page)).toHaveText("1 of 12 pieces placed");
+  const afterDrag = (await tableRecord(page)).current;
+  expect(afterDrag).toEqual({
+    ...before.current,
+    placed: [piece],
+    checksum: afterDrag.checksum,
+  });
+
+  const next = Number(await loose.first().getAttribute("data-piece"));
+  await placeSeeded(page, next, 4, 3);
+  await expect(progress(page)).toHaveText("2 of 12 pieces placed");
+  const afterTap = (await tableRecord(page)).current;
+  expect(afterTap).toEqual({
+    ...afterDrag,
+    placed: [piece, next],
+    checksum: afterTap.checksum,
+  });
+});
+
+test("touch pickup respects the hold, movement, edge, padding and ownership thresholds", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "compact-touch",
+    "Chromium touch contact emulation",
+  );
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "12 pieces, 4 columns by 3 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  const source = page.locator("[data-piece]:visible").first();
+  const slot = Number(await source.getAttribute("data-piece"));
+  const box = (await source.boundingBox())!;
+  const start = {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+    id: 1,
+  };
+  const { x, y, width, height } = (await board(page).boundingBox())!;
+  const home = {
+    x: x + (((slot % 4) + 0.5) * width) / 4,
+    y: y + ((Math.floor(slot / 4) + 0.5) * height) / 3 + 24,
+    id: 1,
+  };
+  const other = { x: start.x + 20, y: start.y, id: 2 };
+  const held = page.locator(".seeded-held-piece");
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    ...touchPoints: Array<{
+      x: number;
+      y: number;
+      id: number;
+      radiusX?: number;
+      radiusY?: number;
+    }>
+  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const clockStart = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+
+  for (const padding of [13, 12]) {
+    await touch("touchStart", { ...start, y: Math.ceil(box.y) - padding });
+    await touch("touchEnd");
+    await expect(source).toHaveAttribute(
+      "aria-pressed",
+      String(padding === 12),
+    );
+  }
+  await source.press("Escape");
+  await touch("touchStart", { ...start, radiusX: 22, radiusY: 22 });
+  await page.clock.runFor(120);
+  await touch("touchEnd");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+
+  const palm = { ...other, radiusX: 22, radiusY: 22 };
+  await touch("touchStart", palm);
+  await touch("touchStart", palm, start);
+  await page.clock.runFor(150);
+  await expect(held).toBeVisible();
+  await touch("touchEnd");
+  await expect(held).toHaveCount(0);
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await expect(progress(page)).toHaveText("0 of 12 pieces placed");
+  await source.press("Escape");
+
+  // Put the actual loose button under both sides of the exclusion boundary.
+  await source.evaluate((button, left) => {
+    button.style.transform = `translateX(${left - button.getBoundingClientRect().left}px)`;
+  }, 16);
+  await touch("touchStart", { ...start, x: 23 });
+  await page.clock.runFor(120);
+  await expect(held).toHaveCount(0);
+  await touch("touchEnd");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+  await touch("touchStart", { ...start, x: 24 });
+  await touch("touchEnd");
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await source.press("Escape");
+  await source.evaluate((button) => {
+    button.style.transform = "";
+  });
+
+  await touch("touchStart", start);
+  await page.clock.runFor(79);
+  await touch("touchStart", start, other);
+  await page.clock.runFor(41);
+  await expect(held).toHaveCount(0);
+  await touch("touchEnd");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+
+  await touch("touchStart", start);
+  await page.clock.runFor(119);
+  await expect(held).toHaveCount(0);
+  await page.clock.runFor(1);
+  await expect(held).toBeVisible();
+  expect(
+    Number.parseFloat(await held.evaluate((canvas) => canvas.style.top)),
+  ).toBe(start.y - 24);
+  await touch("touchCancel");
+  await expect(held).toHaveCount(0);
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+
+  const paddedStart = { ...start, y: Math.ceil(box.y) - 12 };
+  await touch("touchStart", paddedStart);
+  await touch("touchMove", { ...paddedStart, x: start.x + 7 });
+  await expect(held).toHaveCount(0);
+  const pickedUp = { ...paddedStart, x: start.x + 8 };
+  await touch("touchMove", pickedUp);
+  await expect(held).toBeVisible();
+  await touch("touchStart", pickedUp, other);
+  await expect(held).toBeVisible();
+  await touch("touchMove", home, other);
+  await touch("touchEnd");
+  await expect(progress(page)).toHaveText("1 of 12 pieces placed");
+});

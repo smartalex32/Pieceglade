@@ -1,0 +1,7 @@
+# Picture reward evidence
+
+Picture rewards are a projection of the player's completion records. The first finish supplies the sticker's attempt and date. The first finish to reach the highest ring supplies that ring's attempt and date. Dated records are kept in commit order, so changing the device clock cannot reassign an award to a later replay. Old completed boards without a date are considered before dated records. When several undated boards qualify, their actual order is unknown, so the attempt ID gives a deterministic choice and the date remains unknown.
+
+Clearing a board keeps its finish evidence, and Keep Guest transfers the completion history with the board and archive. Catalogue removal preserves the award and shows unavailable artwork separately from the remaining catalogue count. Rewards and Celebrations are display preferences. Celebration eligibility comes from the transaction that inserts a new, dated completion.
+
+When attempt deletion is introduced, retain the qualifying finish evidence (including undated finishes currently read from legacy boards) in the same transaction that deletes the attempt. If deletion removes a finish from Journal totals, keep that evidence in a retained state within the completion store and exclude retained rows from Journal totals and records while including them in the reward projection. Keep source order and dates through backup and restore. Delete Journal removes retained evidence as well.
