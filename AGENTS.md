@@ -8,6 +8,15 @@ Use [spec #1](https://github.com/smartalex32/Pieceglade/issues/1) for v1.0 scope
 
 ## Agent skills
 
+### Choosing skills
+
+Read each skill’s `SKILL.md` before using it. Choose only the skills relevant to the task.
+
+- Use `ponytail` for every coding task. Reuse existing code and make the smallest complete change that preserves validation, accessibility and test coverage.
+- Use `caveman` for concise internal notes and handoffs. Keep user-facing copy, docs and PRs clear and complete.
+- Prefer Matt Pocock’s `implement` for tickets, `tdd` for behavioural tests, `diagnosing-bugs` for fixes, `codebase-design` and `domain-modeling` for design decisions, and `code-review` and `pr` for delivery.
+- Use specialist skills for UI, accessibility, animation, performance or Cloudflare when relevant. Compare UI changes with the corresponding design screens.
+
 ### Issue tracker
 
 Pieceglade tracks issues and specs in GitHub Issues. See `docs/agents/issue-tracker.md`.
