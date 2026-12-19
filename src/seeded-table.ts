@@ -281,7 +281,8 @@ export function seededTable(
     </div>
     <div class="work-details" hidden>
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
-      <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.</p>
+      ${studio ? '<p class="studio-work-cue" aria-hidden="true">Drag pieces here to work on them.</p>' : ""}
+      <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.${studio ? " When pieces are staged, Tab to the piece chooser to select one." : ""}</p>
     </div>
     ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
     <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
@@ -1129,6 +1130,7 @@ export function seededTable(
       const { connected: count } = groupProgress(attempt.layout?.groups ?? []);
       const progress = `${count} connected off the board`;
       if (connected.textContent !== progress) connected.textContent = progress;
+      if (studio) connected.toggleAttribute("data-empty", count === 0);
       picker.replaceChildren(new Option("Choose a piece", ""));
       for (const group of attempt.layout?.groups ?? []) {
         if (groups.areaOf(group.members[0])?.collapsed) continue;
@@ -2218,10 +2220,15 @@ export function seededTable(
         layoutStudio();
         // The Home button changes size with the compact layout query.
         const layoutObserver = new ResizeObserver(() => {
-          if (home.isConnected) layoutStudio();
-          else layoutObserver.disconnect();
+          if (!home.isConnected) {
+            layoutObserver.disconnect();
+            return;
+          }
+          layoutStudio();
+          if (!panel.hidden) work.paint(selection);
         });
         layoutObserver.observe(home);
+        layoutObserver.observe(surface);
       }
     }
     if (!playroom) {
