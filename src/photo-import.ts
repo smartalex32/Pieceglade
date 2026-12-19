@@ -299,7 +299,7 @@ export function mountPhotoImport(
     body.innerHTML = `
       <div class="photo-crop-intro">
         <h2 tabindex="-1">Crop your photo</h2>
-        <p>Location and camera details are removed from the crop. It stays on this device.</p>
+        <p>Location and camera details are removed from saved copies. Photos stay on this device.</p>
       </div>
       <div class="photo-editor">
         <figure class="photo-frame">
@@ -894,7 +894,7 @@ function managePhoto(
 ) {
   if (document.querySelector("dialog[open]")) return;
   const dialog = document.createElement("dialog");
-  dialog.className = "player-dialog";
+  dialog.className = "player-dialog photo-manage-dialog";
   dialog.setAttribute("aria-labelledby", "manage-photo-title");
   const profile = owner();
   const share =

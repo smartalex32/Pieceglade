@@ -1003,6 +1003,22 @@ test("shares only after consent and removes photo bytes across profiles and stal
     () => (window as Window & { photoUrls?: string[] }).photoUrls ?? [],
   );
   expect(boardUrls.length).toBeGreaterThanOrEqual(3);
+  const decodedPhotoUrls = () =>
+    other.evaluate(
+      (urls) =>
+        Promise.all(
+          urls.map(async (url) => {
+            const image = new Image();
+            image.src = url;
+            return image.decode().then(
+              () => true,
+              () => false,
+            );
+          }),
+        ),
+      boardUrls,
+    );
+  expect(await decodedPhotoUrls()).toContain(true);
   const states = await databaseRecords(page);
   const attempts = states.flatMap((row) => {
     const table = row as {
@@ -1054,20 +1070,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await expect(other.getByRole("button", { name: "Puzzle board" })).toHaveCount(
     0,
   );
-  expect(
-    await other.evaluate(
-      (urls) =>
-        Promise.all(
-          urls.map((url) =>
-            fetch(url).then(
-              () => true,
-              () => false,
-            ),
-          ),
-        ),
-      boardUrls,
-    ),
-  ).not.toContain(true);
+  expect(await decodedPhotoUrls()).not.toContain(true);
   await page.reload();
   const forbidden = await databaseRecords(page);
   expect(savedPhotos(forbidden)).toHaveLength(0);

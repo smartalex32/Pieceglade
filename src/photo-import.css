@@ -189,6 +189,19 @@
   display: none;
 }
 
-.player-dialog:has(#manage-photo-title) > button + button {
+.play-profile-options .confirm-originals:not([hidden]) {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.confirm-originals input {
+  flex: none;
+}
+
+.player-dialog.photo-manage-dialog {
+  width: min(36rem, calc(100% - 2rem));
+}
+
+.photo-manage-dialog > button + button {
   margin-block-start: 0.5rem;
 }
