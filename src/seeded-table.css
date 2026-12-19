@@ -52,6 +52,7 @@
   display: none;
 }
 .seeded-shelf-controls {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -72,6 +73,16 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(56px, auto));
   gap: 12px;
+  position: relative;
+  isolation: isolate;
+  touch-action: none;
+}
+/* Let the 12 px hit padding participate in touch-action before pointerdown. */
+.seeded-shelf-pieces::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  z-index: -1;
 }
 .seeded-shelf-pieces > * {
   padding: 0.15rem;
@@ -252,4 +263,24 @@
     justify-content: center;
     align-items: center;
   }
+}
+
+.seeded-table:has(.carrying) {
+  touch-action: none;
+}
+.seeded-shelf-pieces button[aria-pressed="true"] {
+  outline: 2px dashed var(--ink);
+  outline-offset: -2px;
+}
+.seeded-shelf-pieces button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.seeded-table:has(.carrying) #board-position,
+.seeded-shelf-pieces .carrying canvas {
+  visibility: hidden;
+}
+.seeded-held-piece {
+  z-index: 5;
+  filter: drop-shadow(0 5px 5px #40332265);
 }

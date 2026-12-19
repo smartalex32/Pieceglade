@@ -12,6 +12,7 @@ import {
   seededEngineVersion,
   units,
 } from "./seeded-cut";
+import { bindTableGesture } from "./table-gesture";
 import "./seeded-table.css";
 
 type SeededAttempt = Extract<
@@ -69,7 +70,7 @@ export function seededTable(
         </div>
       </section>
     </div>
-    <div><p id="board-instructions">Select a piece, then tap its space. On the board, use arrow keys to change row or column and Enter to place.</p>
+    <div><p id="board-instructions">Drag a piece, or tap it and then tap its space. On the board, use arrow keys to move and Enter to place. Press Escape to put a piece back.</p>
       <p>${gridLabel(grid)} · ${grid.mode}</p>
       ${save}
       ${pictureCredit(art)}
@@ -168,36 +169,78 @@ export function seededTable(
       cursor = row * grid.columns + col;
       report();
     });
-    board.addEventListener("click", (event) => {
-      if (selection === undefined || !ready) return;
-      const box = canvas.getBoundingClientRect();
-      const keyboard = event.detail === 0;
-      const slot = keyboard
-        ? (cursor ?? 0)
-        : ctx.isPointInPath(
-              pieceOutline(cut, selection),
-              ((event.clientX - box.left) * boardWidth) / box.width,
-              ((event.clientY - box.top) * boardHeight) / box.height,
-            )
-          ? selection
-          : -1;
-      if (slot === selection) place(selection, slot, keyboard);
+    function placeAt(piece: number, slot: number, keyboard: boolean) {
+      if (!ready || placed.has(piece)) return;
+      if (slot === piece) place(piece, slot, keyboard);
       else
         feedback.textContent = keyboard
           ? `${position(slot)} · that piece goes in a different space.`
           : "That piece goes in a different space.";
+    }
+
+    function placeAtPoint(piece: number, { x, y }: { x: number; y: number }) {
+      const box = canvas.getBoundingClientRect();
+      const target = ctx.isPointInPath(
+        pieceOutline(cut, piece),
+        ((x - box.left) * boardWidth) / box.width,
+        ((y - box.top) * boardHeight) / box.height,
+      );
+      placeAt(piece, target ? piece : -1, false);
+    }
+
+    function select(piece?: number) {
+      selection = piece;
+      pieces.forEach((item) =>
+        item.setAttribute(
+          "aria-pressed",
+          String(Number(item.dataset.piece) === selection),
+        ),
+      );
+      feedback.textContent = "";
+    }
+
+    const pieceNumber = (button: HTMLButtonElement) =>
+      Number(button.dataset.piece);
+    const toggle = (button: HTMLButtonElement) => {
+      const piece = pieceNumber(button);
+      select(selection === piece ? undefined : piece);
+    };
+
+    const table = area.closest<HTMLElement>(".seeded-table")!;
+    const cancel = bindTableGesture(
+      table,
+      board,
+      area.querySelector(".seeded-shelf")!,
+      pieces,
+      {
+        select: toggle,
+        tap: (point) => {
+          if (selection !== undefined) placeAtPoint(selection, point);
+        },
+        drop: (button, point) => {
+          select(undefined);
+          placeAtPoint(pieceNumber(button), point);
+        },
+      },
+    );
+
+    table.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      cancel();
+      if (selection === undefined) return;
+      const button = pieces.find((item) => pieceNumber(item) === selection);
+      select(undefined);
+      if (document.activeElement === board) button?.focus();
+    });
+    board.addEventListener("click", (event) => {
+      if (event.detail === 0 && selection !== undefined)
+        placeAt(selection, cursor ?? 0, true);
     });
     pieces.forEach((button) =>
       button.addEventListener("click", (event) => {
-        const piece = Number(button.dataset.piece);
-        selection = selection === piece ? undefined : piece;
-        pieces.forEach((item) =>
-          item.setAttribute(
-            "aria-pressed",
-            String(Number(item.dataset.piece) === selection),
-          ),
-        );
-        if (selection !== undefined && event.detail === 0) board.focus();
+        if (event.detail !== 0 || !ready) return;
+        toggle(button);
+        if (selection !== undefined) board.focus();
       }),
     );
   }

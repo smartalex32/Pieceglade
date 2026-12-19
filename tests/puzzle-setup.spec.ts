@@ -469,3 +469,204 @@ test("Playroom keeps the board, shelf and controls reachable at 200% text", asyn
     scale: "css",
   });
 });
+
+test("a seeded Playroom carry and tap share the same placement target", async ({
+  page,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "12 pieces, 4 columns by 3 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  const loose = page.locator("[data-piece]:visible");
+  const source = loose.first();
+  const piece = Number(await source.getAttribute("data-piece"));
+  const { x, y, width, height } = (await board(page).boundingBox())!;
+  const destination = (slot: number) => ({
+    x: x + (((slot % 4) + 0.5) * width) / 4,
+    y: y + ((Math.floor(slot / 4) + 0.5) * height) / 3,
+  });
+  const wrong = destination((piece + 1) % 12);
+  const home = destination(piece);
+  const before = await tableRecord(page);
+  const held = page.locator(".seeded-held-piece");
+
+  await source.click();
+  await page.mouse.click(wrong.x, wrong.y);
+  await expect(
+    page.getByText("That piece goes in a different space."),
+  ).toBeVisible();
+  expect(await tableRecord(page)).toEqual(before);
+  await source.press("Escape");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+
+  async function carry() {
+    await source.scrollIntoViewIfNeeded();
+    const box = (await source.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+  }
+  await carry();
+  await page.mouse.move(wrong.x, wrong.y);
+  await expect(held).toBeVisible();
+  expect(await held.evaluate((canvas) => canvas.getAnimations().length)).toBe(
+    0,
+  );
+  await page.mouse.up();
+  await expect(held).toHaveCount(0);
+  await expect(source.locator("canvas")).toBeVisible();
+  expect(await tableRecord(page)).toEqual(before);
+
+  await carry();
+  const currentBoard = (await board(page).boundingBox())!;
+  await page.mouse.move(
+    home.x + currentBoard.x - x,
+    home.y + currentBoard.y - y,
+  );
+  await expect(held).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("playroom-carry.png"),
+    scale: "css",
+  });
+  await page.mouse.up();
+  await expect(progress(page)).toHaveText("1 of 12 pieces placed");
+  const afterDrag = (await tableRecord(page)).current;
+  expect(afterDrag).toEqual({
+    ...before.current,
+    placed: [piece],
+    checksum: afterDrag.checksum,
+  });
+
+  const next = Number(await loose.first().getAttribute("data-piece"));
+  await placeSeeded(page, next, 4, 3);
+  await expect(progress(page)).toHaveText("2 of 12 pieces placed");
+  const afterTap = (await tableRecord(page)).current;
+  expect(afterTap).toEqual({
+    ...afterDrag,
+    placed: [piece, next],
+    checksum: afterTap.checksum,
+  });
+});
+
+test("touch pickup respects the hold, movement, edge, padding and ownership thresholds", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "compact-touch",
+    "Chromium touch contact emulation",
+  );
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "12 pieces, 4 columns by 3 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  const source = page.locator("[data-piece]:visible").first();
+  const slot = Number(await source.getAttribute("data-piece"));
+  const box = (await source.boundingBox())!;
+  const start = {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+    id: 1,
+  };
+  const { x, y, width, height } = (await board(page).boundingBox())!;
+  const home = {
+    x: x + (((slot % 4) + 0.5) * width) / 4,
+    y: y + ((Math.floor(slot / 4) + 0.5) * height) / 3 + 24,
+    id: 1,
+  };
+  const other = { x: start.x + 20, y: start.y, id: 2 };
+  const held = page.locator(".seeded-held-piece");
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    ...touchPoints: Array<{
+      x: number;
+      y: number;
+      id: number;
+      radiusX?: number;
+      radiusY?: number;
+    }>
+  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const clockStart = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+
+  for (const padding of [13, 12]) {
+    await touch("touchStart", { ...start, y: Math.ceil(box.y) - padding });
+    await touch("touchEnd");
+    await expect(source).toHaveAttribute(
+      "aria-pressed",
+      String(padding === 12),
+    );
+  }
+  await source.press("Escape");
+  await touch("touchStart", { ...start, radiusX: 22, radiusY: 22 });
+  await page.clock.runFor(120);
+  await touch("touchEnd");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+
+  const palm = { ...other, radiusX: 22, radiusY: 22 };
+  await touch("touchStart", palm);
+  await touch("touchStart", palm, start);
+  await page.clock.runFor(150);
+  await expect(held).toBeVisible();
+  await touch("touchEnd");
+  await expect(held).toHaveCount(0);
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await expect(progress(page)).toHaveText("0 of 12 pieces placed");
+  await source.press("Escape");
+
+  // Put the actual loose button under both sides of the exclusion boundary.
+  await source.evaluate((button, left) => {
+    button.style.transform = `translateX(${left - button.getBoundingClientRect().left}px)`;
+  }, 16);
+  await touch("touchStart", { ...start, x: 23 });
+  await page.clock.runFor(120);
+  await expect(held).toHaveCount(0);
+  await touch("touchEnd");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+  await touch("touchStart", { ...start, x: 24 });
+  await touch("touchEnd");
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await source.press("Escape");
+  await source.evaluate((button) => {
+    button.style.transform = "";
+  });
+
+  await touch("touchStart", start);
+  await page.clock.runFor(79);
+  await touch("touchStart", start, other);
+  await page.clock.runFor(41);
+  await expect(held).toHaveCount(0);
+  await touch("touchEnd");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+
+  await touch("touchStart", start);
+  await page.clock.runFor(119);
+  await expect(held).toHaveCount(0);
+  await page.clock.runFor(1);
+  await expect(held).toBeVisible();
+  expect(
+    Number.parseFloat(await held.evaluate((canvas) => canvas.style.top)),
+  ).toBe(start.y - 24);
+  await touch("touchCancel");
+  await expect(held).toHaveCount(0);
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+
+  const paddedStart = { ...start, y: Math.ceil(box.y) - 12 };
+  await touch("touchStart", paddedStart);
+  await touch("touchMove", { ...paddedStart, x: start.x + 7 });
+  await expect(held).toHaveCount(0);
+  const pickedUp = { ...paddedStart, x: start.x + 8 };
+  await touch("touchMove", pickedUp);
+  await expect(held).toBeVisible();
+  await touch("touchStart", pickedUp, other);
+  await expect(held).toBeVisible();
+  await touch("touchMove", home, other);
+  await touch("touchEnd");
+  await expect(progress(page)).toHaveText("1 of 12 pieces placed");
+});
