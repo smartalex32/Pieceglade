@@ -181,41 +181,66 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await expect(board).toBeEnabled();
   const first = page.locator("[data-piece]").first();
   const piece = Number(await first.getAttribute("data-piece"));
+  const column = piece % grid.columns;
+  const row = Math.floor(piece / grid.columns);
+  async function aimAtPiece() {
+    for (const [key, steps] of [
+      ["ArrowRight", column],
+      ["ArrowDown", row],
+    ] as const) {
+      for (let step = 0; step < steps; step++) {
+        await board.press(key);
+        await expect(board).toBeEnabled();
+      }
+    }
+  }
+
+  async function dragFromPlacedPiece() {
+    const points = await board.evaluate(
+      (element, fraction) => {
+        const before = element.getBoundingClientRect();
+        // The board can be taller than the compact viewport. Reveal this cell.
+        const cellY = before.top + fraction.y * before.height;
+        if (cellY < 24 || cellY > innerHeight - 24)
+          window.scrollBy({
+            top: cellY - innerHeight / 2,
+            behavior: "instant",
+          });
+        const box = element.getBoundingClientRect();
+        const x = box.left + fraction.x * box.width;
+        const y = box.top + fraction.y * box.height;
+        const destinationX = x + (fraction.x < 0.5 ? 36 : -36);
+        return {
+          x,
+          y,
+          destinationX,
+          onBoard: [x, destinationX].every((point) =>
+            element.contains(document.elementFromPoint(point, y)),
+          ),
+        };
+      },
+      { x: (column + 0.5) / grid.columns, y: (row + 0.5) / grid.rows },
+    );
+    expect(points.onBoard).toBe(true);
+    await expect(board).toBeEnabled();
+    await page.mouse.move(points.x, points.y);
+    await page.mouse.down();
+    await page.mouse.move(points.destinationX, points.y);
+    return points;
+  }
+
   await first.press("Enter");
-  for (let step = 0; step < piece % grid.columns; step++)
-    await board.press("ArrowRight");
-  for (let step = 0; step < Math.floor(piece / grid.columns); step++)
-    await board.press("ArrowDown");
+  await aimAtPiece();
   await board.press("Enter");
   const progress = page.getByRole("status", { name: "Puzzle progress" });
   await expect(progress).toHaveText("1 of 35 pieces placed");
   await button(page, "Lock placed group").click();
   await expect(button(page, "Unlock placed group")).toBeEnabled();
-  await board.scrollIntoViewIfNeeded();
-  const box = (await board.boundingBox())!;
-  const x = box.x + (((piece % grid.columns) + 0.5) * box.width) / grid.columns;
-  const y =
-    box.y + ((Math.floor(piece / grid.columns) + 0.5) * box.height) / grid.rows;
   const layer = page.locator(".board-layer");
   const matrix = () =>
     layer.evaluate((element) => getComputedStyle(element).transform);
   const initial = await matrix();
-  const destinationX = x + (x < box.x + box.width / 2 ? 36 : -36);
-  expect(
-    await board.evaluate(
-      (element, points) =>
-        points.every(({ x, y }) =>
-          element.contains(document.elementFromPoint(x, y)),
-        ),
-      [
-        { x, y },
-        { x: destinationX, y },
-      ],
-    ),
-  ).toBe(true);
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(destinationX, y);
+  await dragFromPlacedPiece();
   await expect(page.locator(".held-piece")).toHaveCount(0);
   expect(await matrix()).not.toBe(initial);
   await page.mouse.up();
@@ -225,26 +250,13 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await button(page, "Continue Guest table").click();
   await expect(board).toBeEnabled();
   await expect(layer).toHaveCSS("transform", panned);
-  for (let step = 0; step < piece % grid.columns; step++)
-    await board.press("ArrowRight");
-  for (let step = 0; step < Math.floor(piece / grid.columns); step++)
-    await board.press("ArrowDown");
+  await aimAtPiece();
   await button(page, "Undo").click();
   await expect(button(page, "Lock placed group")).toBeEnabled();
   await expect(progress).toHaveText("1 of 35 pieces placed");
   await button(page, "Fit board").click();
   await expect(button(page, "Restore view")).toBeEnabled();
-  await board.scrollIntoViewIfNeeded();
-  const fixed = (await board.boundingBox())!;
-  const center = {
-    x: fixed.x + (((piece % grid.columns) + 0.5) * fixed.width) / grid.columns,
-    y:
-      fixed.y +
-      ((Math.floor(piece / grid.columns) + 0.5) * fixed.height) / grid.rows,
-  };
-  await page.mouse.move(center.x, center.y);
-  await page.mouse.down();
-  await page.mouse.move(fixed.x + fixed.width / 2, fixed.y + fixed.height / 2);
+  const center = await dragFromPlacedPiece();
   await expect(page.locator(".held-piece")).toBeVisible();
   const carrying = await matrix();
   await board.dispatchEvent("wheel", {
@@ -256,7 +268,7 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
     cancelable: true,
   });
   expect(await matrix()).toBe(carrying);
-  await page.mouse.move(8, fixed.y + fixed.height / 2);
+  await page.mouse.move(8, center.y);
   expect(await matrix()).toBe(carrying);
   await expect.poll(matrix).not.toBe(carrying);
   await page.keyboard.press("Escape");
@@ -265,8 +277,12 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await expect(progress).toHaveText("1 of 35 pieces placed");
   await expect(board).toBeEnabled();
   await board.press("Enter");
+  await expect(page.locator(".group-feedback")).toHaveText(
+    `Row ${Math.floor(piece / grid.columns) + 1}, column ${(piece % grid.columns) + 1} piece selected.`,
+  );
   await board.press("w");
   const work = button(page, "Work surface");
+  await expect(work).toBeEnabled();
   await expect(work).toBeFocused();
   await work.press("Enter");
   await expect(progress).toHaveText("0 of 35 pieces placed");
@@ -280,9 +296,11 @@ test("two touch contacts zoom only the surface where they start", async ({
   await startStudio(page);
   const zoom = page.locator("[data-zoom-value=boardZoom]");
   const tray = page.locator("[data-zoom-value=trayZoom]");
+  const board = button(page, "Puzzle board");
   async function pinch(selector: string) {
     const surface = page.locator(selector);
     await surface.scrollIntoViewIfNeeded();
+    await expect(board).toBeEnabled();
     await surface.evaluate((node) => {
       // Synthetic touch contacts exercise routing without requiring a multitouch device.
       const table = node.closest<HTMLElement>(".seeded-table")!;
@@ -290,13 +308,35 @@ test("two touch contacts zoom only the surface where they start", async ({
       table.setPointerCapture = () => {};
       try {
         const box = node.getBoundingClientRect();
-        const y = Math.min(
-          innerHeight - 30,
-          Math.max(30, box.top + box.height / 2),
+        const viewport = window.visualViewport;
+        const left = Math.max(box.left, (viewport?.offsetLeft ?? 0) + 25);
+        const right = Math.min(
+          box.right,
+          (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth) - 25,
         );
-        const x = box.left + box.width / 2;
+        const top = Math.max(box.top, (viewport?.offsetTop ?? 0) + 25);
+        const bottom = Math.min(
+          box.bottom,
+          (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight) - 25,
+        );
+        if (right - left < 60 || bottom <= top)
+          throw new Error(
+            "The pinch surface needs room for two visible contacts.",
+          );
+        const x = (left + right) / 2 - 10;
+        const y = (top + bottom) / 2;
+        const first = document.elementFromPoint(x - 20, y);
+        const second = document.elementFromPoint(x + 20, y);
+        if (
+          !first ||
+          !second ||
+          !node.contains(first) ||
+          !node.contains(second)
+        )
+          throw new Error("Both pinch contacts must hit the same surface.");
         function send(type: string, pointerId: number, clientX: number) {
-          node.dispatchEvent(
+          const target = pointerId === 20 ? first! : second!;
+          target.dispatchEvent(
             new PointerEvent(type, {
               bubbles: true,
               cancelable: true,
@@ -318,15 +358,14 @@ test("two touch contacts zoom only the surface where they start", async ({
         table.setPointerCapture = capture;
       }
     });
-    await expect(button(page, "Fit board")).toBeEnabled();
+    await expect(board).toBeEnabled();
   }
-  await pinch(".seeded-shelf-pieces");
+  await pinch(".shelf-viewport");
   await expect(tray).toHaveText("150%");
   await expect(zoom).toHaveText("100%");
   await pinch(".seeded-board");
   await expect(tray).toHaveText("150%");
   await expect(zoom).toHaveText("150%");
-  const board = button(page, "Puzzle board");
   await board.dispatchEvent("wheel", {
     deltaY: 80,
     bubbles: true,
