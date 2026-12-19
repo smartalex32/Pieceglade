@@ -82,6 +82,10 @@
   min-inline-size: 1.35em;
   border-radius: 0.25em;
   background: var(--swatch, transparent);
+  color: inherit;
+}
+
+.workshop-glyph[data-swatch] {
   color: #171c32;
   text-shadow: 0 0 3px #fff;
 }
@@ -109,6 +113,49 @@
 }
 [data-swatch="7"] {
   --swatch: #53515d;
+}
+
+.workshop-shape {
+  --tab-top: transparent;
+  --tab-right: transparent;
+  --tab-bottom: transparent;
+  --tab-left: transparent;
+  display: inline-block;
+  inline-size: 1.2em;
+  block-size: 1.2em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.23em;
+  background:
+    radial-gradient(circle closest-side, var(--tab-top) 93%, transparent) 50%
+      0 / 30% 30% no-repeat,
+    radial-gradient(circle closest-side, var(--tab-right) 93%, transparent) 100%
+      50% / 30% 30% no-repeat,
+    radial-gradient(circle closest-side, var(--tab-bottom) 93%, transparent) 50%
+      100% / 30% 30% no-repeat,
+    radial-gradient(circle closest-side, var(--tab-left) 93%, transparent) 0
+      50% / 30% 30% no-repeat,
+    linear-gradient(currentColor, currentColor) center / 62% 62% no-repeat;
+}
+
+.workshop-shape:not([data-topology="0"]) {
+  --tab-top: currentColor;
+}
+.workshop-shape:is(
+  [data-topology="3"],
+  [data-topology="4"],
+  [data-topology="5"]
+) {
+  --tab-right: currentColor;
+}
+.workshop-shape:is(
+  [data-topology="2"],
+  [data-topology="4"],
+  [data-topology="5"]
+) {
+  --tab-bottom: currentColor;
+}
+.workshop-shape[data-topology="5"] {
+  --tab-left: currentColor;
 }
 
 .workshop-tools dialog {

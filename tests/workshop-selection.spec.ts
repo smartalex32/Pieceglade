@@ -231,6 +231,17 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   await button(page, "Clear filters").click();
 
   await button(page, "Filters").click();
+  await choice("Placed").click();
+  await expect(filters.getByRole("status")).toHaveText("1 match");
+  await choice("In an area").click();
+  await expect(filters.getByRole("status")).toHaveText("3 match");
+  await choice("Middle").click();
+  await expect(filters.getByRole("status")).toHaveText("0 match");
+  await choice("Done").click();
+  await expect(button(page, "Add all matching")).toBeDisabled();
+  await button(page, "Clear filters").click();
+
+  await button(page, "Filters").click();
   await expect(choice("Leaf green").locator(".workshop-glyph")).toHaveCSS(
     "background-color",
     "rgb(103, 168, 88)",

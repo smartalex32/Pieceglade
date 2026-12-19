@@ -8,6 +8,8 @@ import "./workshop-tools.css";
 
 function option(category: WorkshopCategory, index: number) {
   const { label, glyph } = workshopOptions[category][index];
+  if (category === "Shape")
+    return `<span class="workshop-shape" data-topology="${index}" aria-hidden="true"></span>${label}`;
   const swatch = category === "Colour" ? ` data-swatch="${index}"` : "";
   return `${glyph ? `<span class="workshop-glyph" aria-hidden="true"${swatch}>${glyph}</span>` : ""}${label}`;
 }
@@ -85,7 +87,7 @@ export function bindWorkshopTools(
     state.selected.clear();
     changed(false);
   });
-  const removeFilter = (category: WorkshopCategory, index: number) => {
+  const toggleFilter = (category: WorkshopCategory, index: number) => {
     const values = state.filters[category];
     if (!values.delete(index)) values.add(index);
     state.refresh();
@@ -100,7 +102,7 @@ export function bindWorkshopTools(
   });
   for (const control of options)
     control.addEventListener("click", () =>
-      removeFilter(
+      toggleFilter(
         control.dataset.category as WorkshopCategory,
         Number(control.dataset.option),
       ),
@@ -148,7 +150,7 @@ export function bindWorkshopTools(
       );
       chip.innerHTML = `<span class="workshop-category">${category}</span> ${option(category, index)} <span aria-hidden="true">×</span>`;
       chip.addEventListener("click", () => {
-        if (available()) removeFilter(category, index);
+        if (available()) toggleFilter(category, index);
       });
       chips.append(chip);
     }

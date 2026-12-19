@@ -32,10 +32,7 @@ export const workshopOptions = {
     "2 adjacent",
     "3 tabs",
     "4 tabs",
-  ].map((label, index) => ({
-    label,
-    glyph: ["□", "⊔", "↔", "⌞", "⊞", "✚"][index],
-  })),
+  ].map((label) => ({ label, glyph: "" })),
   Status: ["Loose", "In a group", "In an area", "Placed"].map((label) => ({
     label,
     glyph: "",
@@ -100,10 +97,8 @@ export function insideLoop({ x, y }: TablePoint, loop: readonly TablePoint[]) {
   for (let i = 0, previous = loop.length - 1; i < loop.length; previous = i++) {
     const a = loop[i];
     const b = loop[previous];
-    if (
-      a.y > y !== b.y > y &&
-      x < a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y)
-    )
+    const spansY = a.y > y !== b.y > y;
+    if (spansY && x < a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y))
       inside = !inside;
   }
   return inside;
