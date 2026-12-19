@@ -13,6 +13,7 @@ type PuzzleDefinition = TableCut & {
 
 export type Completion = PuzzleDefinition & {
   finishedAt: number | null;
+  photoDeleted?: true;
   activity?: PlayActivity;
 };
 

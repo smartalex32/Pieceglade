@@ -12,6 +12,8 @@ export function editPlayPermissions(
   const startingChoices = {
     ...initial,
     photos: initial.photos ?? "allow",
+    photoSharing: initial.photoSharing ?? "grown-ups",
+    keepPhotoOriginals: initial.keepPhotoOriginals !== false,
     allowTurning: initial.allowTurning === false ? false : undefined,
     allowTimer: initial.allowTimer === false ? false : undefined,
     requireGhost: initial.requireGhost === true ? true : undefined,
@@ -50,6 +52,14 @@ export function editPlayPermissions(
           <option value="ask">Ask each time</option>
           <option value="off">Off</option>
         </select></label>
+        <p>Turning creation off keeps saved photo puzzles playable.</p>
+        <label>Share with the family <select name="photoSharing">
+          <option value="grown-ups">Grown-ups only</option>
+          <option value="anyone">Anyone</option>
+          <option value="off">Off</option>
+        </select></label>
+        <label><input type="checkbox" name="keepPhotoOriginals"> Allow keeping uncropped photos</label>
+        <label class="confirm-originals" hidden><input type="checkbox" name="confirmOriginals"><span>Remove kept uncropped photos for this player. Their puzzle crops stay playable.</span></label>
       </fieldset>
       <p>Open puzzles keep their size and turning. Required help applies to open puzzles too.</p>
       <p class="player-feedback" role="status"></p>
@@ -62,7 +72,18 @@ export function editPlayPermissions(
   const form = dialog.querySelector("form")!;
   const field = (name: string) =>
     form.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
-  field("photos").value = initial.photos ?? "allow";
+  field("photos").value = startingChoices.photos;
+  field("photoSharing").value = startingChoices.photoSharing;
+  const originals = field("keepPhotoOriginals");
+  const confirmOriginals = field("confirmOriginals");
+  const confirmLabel = form.querySelector<HTMLElement>(".confirm-originals")!;
+  originals.checked = startingChoices.keepPhotoOriginals;
+  originals.addEventListener("change", () => {
+    confirmLabel.hidden =
+      originals.checked || !startingChoices.keepPhotoOriginals;
+    confirmOriginals.checked = false;
+    confirmOriginals.required = !confirmLabel.hidden;
+  });
   field("maxPieces").value = initial.maxPieces?.toString() ?? "";
   field("breakAfterMinutes").value =
     initial.breakAfterMinutes?.toString() ?? "";
@@ -88,6 +109,9 @@ export function editPlayPermissions(
     const edited: PlayPermissions = {
       breakAfterMinutes: Number(field("breakAfterMinutes").value) || undefined,
       photos: field("photos").value as PlayPermissions["photos"],
+      photoSharing: field("photoSharing")
+        .value as PlayPermissions["photoSharing"],
+      keepPhotoOriginals: originals.checked,
       maxPieces: Number(field("maxPieces").value) || undefined,
       minimumSnap: (field("minimumSnap").value ||
         undefined) as PlayPermissions["minimumSnap"],
@@ -106,6 +130,7 @@ export function editPlayPermissions(
         startingChoices,
         edited,
         pinRevision,
+        confirmOriginals.checked,
       );
       dialog.close();
       onSaved(saved);

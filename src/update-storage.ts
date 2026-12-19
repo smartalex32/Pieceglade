@@ -54,6 +54,47 @@ function journalTransaction(
   });
 }
 
+function checkpointEntry(key: IDBValidKey, value: unknown): Entry | undefined {
+  if (typeof key !== "string") return [key, value];
+  if (key.startsWith("photo-puzzles:")) return;
+  const isPhoto = (attempt: unknown) =>
+    typeof (attempt as { artwork?: unknown } | null)?.artwork === "string" &&
+    (attempt as { artwork: string }).artwork.startsWith("photo-");
+  if (key.startsWith("attempts:")) {
+    const archive = value as {
+      pairs?: { current?: unknown; previous?: unknown }[];
+    } | null;
+    if (
+      Array.isArray(archive?.pairs) &&
+      archive.pairs.some(
+        (pair) => isPhoto(pair?.current) || isPhoto(pair?.previous),
+      )
+    )
+      return [
+        key,
+        {
+          ...archive,
+          pairs: archive.pairs.filter(
+            (pair) => !isPhoto(pair?.current) && !isPhoto(pair?.previous),
+          ),
+        },
+      ];
+  }
+  if (key === "table" || key.startsWith("table:")) {
+    const table = value as { current?: unknown; previous?: unknown } | null;
+    if (table && (isPhoto(table.current) || isPhoto(table.previous)))
+      return [
+        key,
+        {
+          ...table,
+          current: isPhoto(table.current) ? null : table.current,
+          previous: isPhoto(table.previous) ? null : table.previous,
+        },
+      ];
+  }
+  return [key, value];
+}
+
 function snapshot(database: IDBDatabase, forUpdate: boolean) {
   return journalTransaction(database, "readwrite", (store, journal) => {
     if (journal && !forUpdate) return;
@@ -68,8 +109,44 @@ function snapshot(database: IDBDatabase, forUpdate: boolean) {
         );
         return;
       }
-      if (row.key !== updateJournalKey) entries.push([row.key, row.value]);
+      if (
+        row.key !== updateJournalKey &&
+        !(typeof row.key === "string" && row.key.startsWith("photo-puzzles:"))
+      ) {
+        const entry = checkpointEntry(row.key, row.value);
+        if (entry) entries.push(entry);
+      }
       row.continue();
+    };
+  });
+}
+
+function removeOrphanedPhotoRows(database: IDBDatabase) {
+  return journalTransaction(database, "readwrite", (store) => {
+    const request = store.get("players");
+    request.onsuccess = () => {
+      const roster = request.result as
+        { schema?: number; profiles?: { id?: string }[] } | undefined;
+      if (
+        roster !== undefined &&
+        (roster?.schema !== saveSchemaVersion ||
+          !Array.isArray(roster.profiles) ||
+          roster.profiles.some((profile) => typeof profile?.id !== "string"))
+      )
+        return;
+      const owners = new Set(roster?.profiles?.map(({ id }) => id) ?? []);
+      const prefix = "photo-puzzles:";
+      const cursor = store.openKeyCursor(
+        IDBKeyRange.bound(prefix, "photo-puzzles;", true, true),
+      );
+      cursor.onsuccess = () => {
+        const row = cursor.result;
+        if (!row) return;
+        const owner = String(row.key).slice(prefix.length);
+        if (/^[a-f0-9]{32}$/.test(owner) && !owners.has(owner))
+          store.delete(row.key);
+        row.continue();
+      };
     };
   });
 }
@@ -90,12 +167,24 @@ async function migrate() {
     await snapshot(database, false);
     await journalTransaction(database, "readwrite", (store, journal) => {
       if (!journal) throw new Error("No safety copy");
-      if (journal.migration === migrationVersion) return;
+      const snapshot = journal.snapshot.flatMap(([key, value]) => {
+        const entry = checkpointEntry(key, value);
+        return entry ? [entry] : [];
+      });
+      if (
+        journal.migration === migrationVersion &&
+        snapshot.length === journal.snapshot.length &&
+        snapshot.every(
+          (entry, index) => entry[1] === journal.snapshot[index][1],
+        )
+      )
+        return;
       // Both released cuts and attempt archives already use this store format.
       // Keep live records byte-for-byte, including writes after the checkpoint.
       // Record readers continue to handle older and damaged individual saves.
-      store.put({ ...journal, migration: migrationVersion }, updateJournalKey);
+      store.put({ snapshot, migration: migrationVersion }, updateJournalKey);
     });
+    await removeOrphanedPhotoRows(database);
     await journalTransaction(database, "readonly", (_store, journal) => {
       if (journal?.migration !== migrationVersion)
         throw new Error("Uncommitted save migration");

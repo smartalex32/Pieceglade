@@ -91,6 +91,7 @@ export function library(title: string, player: string, filtersOpen: boolean) {
     <section class="collection-content" aria-label="Pictures library">
       <p class="picture-feedback" role="status"></p>
       <p class="library-count visually-hidden" role="status"></p>
+      <div class="library-photo-puzzles" hidden></div>
       <div class="library-results"></div>
       <p class="library-loading" role="status"></p>
     </section>

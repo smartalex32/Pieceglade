@@ -1,6 +1,12 @@
-import { readOrWrite } from "./guest-save";
+import {
+  canSeePhoto,
+  photoFavouriteScope,
+  playersKey,
+  readOrWrite,
+} from "./guest-save";
+import { isPhotoId, photoKey } from "./photo-puzzles";
 
-function key(player: string | null) {
+export function favouriteKey(player: string | null) {
   return player === null ? "favourites:guest" : `favourites:player:${player}`;
 }
 
@@ -13,7 +19,9 @@ function read(value: unknown): Set<string> {
 }
 
 export function loadFavourites(player: string | null) {
-  return readOrWrite("readonly", [key(player)], ([value]) => read(value));
+  return readOrWrite("readonly", [favouriteKey(player)], ([value]) =>
+    read(value),
+  );
 }
 
 export function saveFavourite(
@@ -21,12 +29,30 @@ export function saveFavourite(
   artwork: string,
   favourite: boolean,
 ) {
-  return readOrWrite("readwrite", [key(player)], ([value], store) => {
-    const updated = read(value);
-    if (favourite) updated.add(artwork);
-    else updated.delete(artwork);
-    store.put([...updated], key(player));
-  });
+  const key = favouriteKey(player);
+  const photo = isPhotoId(artwork) && favourite;
+  return readOrWrite(
+    "readwrite",
+    photo ? [key, playersKey] : [key],
+    ([value, roster, ...records], store) => {
+      if (
+        photo &&
+        !canSeePhoto(
+          artwork,
+          player,
+          photoFavouriteScope(roster, player),
+          records,
+        )
+      )
+        throw new Error("This photo puzzle is no longer available.");
+      const updated = read(value);
+      if (favourite) updated.add(artwork);
+      else updated.delete(artwork);
+      store.put([...updated], key);
+    },
+    ([, roster]) =>
+      photo ? photoFavouriteScope(roster, player).map(photoKey) : [],
+  );
 }
 
 export function favouriteButton(

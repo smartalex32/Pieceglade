@@ -5,7 +5,8 @@ import { findGrid, type GridPreset } from "./puzzle-grids";
 export type PhotoPuzzle = {
   number?: number;
   owner?: string | null;
-  visibility?: "personal";
+  visibility?: "personal" | "family";
+  original?: Blob;
   id: string;
   crop: Crop;
   source: Size;
@@ -17,7 +18,11 @@ export type PhotoPuzzle = {
 
 type EncodedImage = { bytes: ArrayBuffer; type: string };
 
-export type StoredPhoto = Omit<PhotoPuzzle, "master" | "thumbnails"> & {
+export type StoredPhoto = Omit<
+  PhotoPuzzle,
+  "master" | "thumbnails" | "original"
+> & {
+  original?: EncodedImage;
   master: EncodedImage;
   thumbnails: [EncodedImage, EncodedImage];
 };
@@ -28,12 +33,13 @@ export async function encodePhoto(photo: PhotoPuzzle): Promise<StoredPhoto> {
     bytes: await blob.arrayBuffer(),
     type: blob.type,
   });
-  const [master, large, small] = await Promise.all([
+  const [master, large, small, original] = await Promise.all([
     encode(photo.master),
     encode(photo.thumbnails[0]),
     encode(photo.thumbnails[1]),
+    photo.original && encode(photo.original),
   ]);
-  return { ...photo, master, thumbnails: [large, small] };
+  return { ...photo, master, original, thumbnails: [large, small] };
 }
 
 function readImage(value: unknown, types: string[]) {
@@ -59,13 +65,15 @@ function validSize(size: Size | undefined) {
   );
 }
 
+export const isPhotoId = (id: string) => /^photo-[a-f0-9]{32}$/.test(id);
+
 export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry: StoredPhoto | undefined, index) => {
     if (
       !entry ||
       typeof entry.id !== "string" ||
-      !/^photo-[a-f0-9]{32}$/.test(entry.id) ||
+      !isPhotoId(entry.id) ||
       typeof entry.grid !== "string" ||
       !findGrid(entry.grid) ||
       !validSize(entry.source) ||
@@ -96,6 +104,8 @@ export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
             ? entry.number
             : index + 1,
         master,
+        visibility: entry.visibility === "family" ? "family" : "personal",
+        original: readImage(entry.original, ["image/jpeg"]),
         thumbnails: [large, small] as [Blob, Blob],
       },
     ];
@@ -105,7 +115,11 @@ export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
 export const photoKey = (owner: string | null) =>
   `photo-puzzles:${owner ?? "guest"}`;
 
-const photos = new Map<string, { photo: PhotoPuzzle; artwork: Artwork }>();
+export type ListedPhoto = Omit<PhotoPuzzle, "original"> & {
+  hasOriginal: boolean;
+};
+
+const photos = new Map<string, { photo: ListedPhoto; artwork: Artwork }>();
 
 export function setPhotoPuzzles(records: PhotoPuzzle[]) {
   for (const [id, { artwork }] of photos) {
@@ -114,8 +128,13 @@ export function setPhotoPuzzles(records: PhotoPuzzle[]) {
     URL.revokeObjectURL(artwork.thumb);
     photos.delete(id);
   }
-  for (const photo of records) {
-    if (photos.has(photo.id)) continue;
+  for (const { original, ...record } of records) {
+    const photo = { ...record, hasOriginal: Boolean(original) };
+    const existing = photos.get(photo.id);
+    if (existing) {
+      existing.photo = photo;
+      continue;
+    }
     photos.set(photo.id, {
       photo,
       artwork: {
