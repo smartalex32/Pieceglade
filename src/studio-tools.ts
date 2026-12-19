@@ -1,5 +1,7 @@
 import { navigatorState, type NavigatorState } from "./navigator-state";
 
+import { workshopFocus, type WorkshopFocus } from "./workshop-focus";
+
 const filters = ["All", "Edges", "Middle"] as const;
 const felts = ["Sand", "Sage", "Mist", "Tan", "Slate", "Night"] as const;
 
@@ -15,6 +17,7 @@ export type StudioView = {
   workOpen?: boolean;
   referenceOpen?: boolean;
   navigator?: NavigatorState;
+  focus?: WorkshopFocus;
   trayPage: number;
   trayScroll: number;
 };
@@ -40,6 +43,7 @@ export function studioView(saved?: Partial<StudioView>): StudioView {
         ? saved.referenceOpen
         : undefined,
     navigator: saved?.navigator ? navigatorState(saved.navigator) : undefined,
+    focus: saved?.focus ? workshopFocus(saved.focus) : undefined,
     trayScroll: clamp(number(saved?.trayScroll, 0), 0, 5000),
     trayPage: Math.floor(
       clamp(number(saved?.trayPage, 0), 0, Number.MAX_SAFE_INTEGER),
