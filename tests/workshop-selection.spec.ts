@@ -19,6 +19,7 @@ import {
   units,
 } from "../src/seeded-cut";
 import { workshopShapes } from "../src/workshop-selection";
+import { hideMore, showMore } from "./seeded-helpers";
 
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
@@ -730,6 +731,7 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await expect(
     sortingArea.getByRole("button", { name: /Sandy bits, 3 pieces/ }),
   ).toBeVisible();
+  await showMore(page);
   const explore = page.getByText("Explore and place by cell", { exact: true });
   await explore.click();
   const cells = page.getByRole("form", { name: "Place by cell" });
@@ -747,6 +749,7 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   );
   await capture(page, info, "voiceover-area-group", cells);
   await explore.click();
+  await hideMore(page);
 
   await expect(page.locator(".group-feedback")).toHaveText(
     /3 filed in Sandy bits\. Skipped .*\(locked\)/,

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import { hideMore, placeSeeded, playSetup, showMore } from "./seeded-helpers";
 
 async function preferences(page: Page) {
   await page.getByRole("button", { name: "Player preferences" }).click();
@@ -114,6 +114,7 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     fullPage: true,
     scale: "css",
   });
+  await showMore(page);
   const explore = page.getByText("Explore and place by cell", { exact: true });
   await explore.click();
   const cellForm = page.getByRole("form", { name: "Place by cell" });
@@ -146,6 +147,7 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     scale: "css",
   });
   await explore.click();
+  await hideMore(page);
 
   const shelfPieces = table.locator(".seeded-shelf [data-piece]:visible");
   await shelfPieces.nth(0).focus();
@@ -251,6 +253,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
     .check();
   await savePreferences(page);
   await seeded(page, 6);
+  await showMore(page);
   await expect(sound(page)).toHaveAttribute("aria-pressed", "true");
   await placeSeeded(page, 0, 3, 2);
   await expect(cue(page)).toBeVisible();
@@ -272,6 +275,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
   ).toBeEnabled();
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await showMore(page);
   await expect(sound(page)).toHaveAttribute("aria-pressed", "false");
   await placeSeeded(page, 1, 3, 2);
   await expect(cue(page)).toHaveText("Nice fit! 2 of 6 pieces placed.");
@@ -287,6 +291,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
   await expect(sound(page)).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await seeded(page, 4, "Cosmic Cliffs");
+  await showMore(page);
   await expect(sound(page)).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -329,6 +334,7 @@ test("system reduced motion is authoritative and Listen has its own stationary h
     "data-table-reduced-motion",
     "",
   );
+  await showMore(page);
   const listen = page.getByRole("button", { name: "Listen", exact: true });
   const message = page.locator(".listen-message");
   await page
@@ -483,6 +489,7 @@ test("place a real 24-piece puzzle using named cells and hear the outcomes", asy
   await expect(
     page.getByRole("region", { name: "Loose pieces" }),
   ).toBeVisible();
+  await showMore(page);
   await page.getByText("Explore and place by cell", { exact: true }).click();
   const form = page.getByRole("form", { name: "Place by cell" });
   const piece = form.getByRole("combobox", { name: "Piece", exact: true });
