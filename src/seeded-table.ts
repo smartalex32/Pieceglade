@@ -268,7 +268,8 @@ export function seededTable(
       <section class="seeded-shelf" ${workshop ? 'id="workshop-tray"' : ""} aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
-    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}><button type="button" class="secondary table-more-close">Close More</button>` : ""}
+    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio ? '<div class="studio-more-heading"><h2>More</h2>' : ""}<button type="button" class="secondary table-more-close">Close More</button>${studio ? "</div>" : ""}` : ""}
+    ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
       <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
@@ -284,7 +285,8 @@ export function seededTable(
       <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.</p>
     </div>
     ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
-    <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
+    ${studio && toolsMore ? "</section>" : ""}
+    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
       <p class="table-rule-summary">${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${fitted ? "" : liveHelpMarkup(art, attempt)}
       ${toolsMore ? "" : save}
@@ -315,14 +317,22 @@ export function seededTable(
     const moreToggle =
       root.querySelector<HTMLButtonElement>(".table-more-toggle");
     const more = root.querySelector<HTMLElement>("#table-more");
+    const closeMore =
+      more?.querySelector<HTMLButtonElement>(".table-more-close");
     const setMore = (open: boolean) => {
       moreOpen = open;
       moreFor = open ? initial.id : undefined;
       more!.hidden = !open;
       moreToggle!.setAttribute("aria-expanded", String(open));
       const fixed = getComputedStyle(more!).position === "fixed";
-      if (open && !fixed) more!.scrollIntoView({ block: "nearest" });
-      if (!open) moreToggle!.focus({ preventScroll: !playroom });
+      if (open && more!.parentElement === moreToggle!.parentElement && studio) {
+        more!.scrollTop = 0;
+        closeMore!.focus({ preventScroll: true });
+      } else if (open && !fixed) {
+        more!.scrollIntoView({ block: "nearest" });
+      } else if (!open) {
+        moreToggle!.focus({ preventScroll: !playroom });
+      }
     };
     moreToggle?.addEventListener("click", () => setMore(!moreOpen));
     moreToggle?.addEventListener("keydown", (event) => {
@@ -330,9 +340,7 @@ export function seededTable(
       event.preventDefault();
       setMore(false);
     });
-    more
-      ?.querySelector(".table-more-close")!
-      .addEventListener("click", () => setMore(false));
+    closeMore?.addEventListener("click", () => setMore(false));
     more?.addEventListener("keydown", (event) => {
       if (
         event.key !== "Escape" ||
@@ -2129,16 +2137,19 @@ export function seededTable(
       const tools = root.querySelector(".studio-picture-toggle")!;
       tools.prepend(root.querySelector(".history-controls")!);
       tools.append(picture);
-      const header = document.createElement("div");
-      header.className = "studio-picture-header";
-      header.innerHTML =
-        '<span>Picture</span><button type="button" data-studio-view aria-label="Close reference picture">×</button>';
-      header.querySelector("button")!.addEventListener("click", () => {
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "studio-picture-close";
+      close.setAttribute("data-studio-view", "");
+      close.setAttribute("aria-label", "Close reference picture");
+      close.innerHTML =
+        '<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+      close.addEventListener("click", () => {
         if (gesture.active()) return;
         picture.click();
-        picture.focus();
+        picture.focus({ preventScroll: true });
       });
-      reference.prepend(header);
+      reference.append(close);
       root.querySelector(".board-viewport")!.append(reference);
     }
     // Undo stays in reach on a fitted Workshop when the piece controls are behind More.
@@ -2160,9 +2171,12 @@ export function seededTable(
         const controls = root.querySelector(
           ".seeded-board-frame .studio-controls",
         )!;
-        more!
-          .querySelector(".table-more-close")!
-          .after(controls.querySelector(".studio-felts")!);
+        const felts = controls.querySelector(".studio-felts")!;
+        const feltSection = document.createElement("section");
+        feltSection.innerHTML =
+          '<h3 class="studio-more-label">Table colour</h3>';
+        feltSection.append(felts);
+        more!.querySelector(".studio-more-heading")!.after(feltSection);
         controls.append(root.querySelector(".work-toggle")!);
 
         const header = table.querySelector<HTMLElement>(".table-header")!;
@@ -2201,27 +2215,39 @@ export function seededTable(
           const focused = document.activeElement as HTMLElement | null;
           const movingFocus =
             focused &&
-            [tools, controls, details].some((node) => node.contains(focused));
+            [tools, controls, details, more!].some((node) =>
+              node.contains(focused),
+            );
           if (compact) {
             tools.insertBefore(picture, moreToggle);
             header.insertBefore(tools, header.querySelector(".table-player"));
+            tools.append(more!);
             status.prepend(controls);
             panel.append(details);
           } else {
             tools.append(picture);
             frame.prepend(tools);
             frame.querySelector(".board-viewport")!.after(controls);
-            more!.before(details);
+            status.after(details, more!);
           }
           if (movingFocus) focused.focus({ preventScroll: true });
         }
         layoutStudio();
         // The Home button changes size with the compact layout query.
         const layoutObserver = new ResizeObserver(() => {
-          if (home.isConnected) layoutStudio();
-          else layoutObserver.disconnect();
+          if (!home.isConnected) {
+            layoutObserver.disconnect();
+            return;
+          }
+          layoutStudio();
+          if (header.contains(tools)) {
+            const top =
+              moreToggle!.getBoundingClientRect().bottom + window.scrollY;
+            more!.style.setProperty("--studio-more-top", `${top}px`);
+          }
         });
         layoutObserver.observe(home);
+        layoutObserver.observe(header);
       }
     }
     if (!playroom) {

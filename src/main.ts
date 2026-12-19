@@ -1704,7 +1704,13 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
       <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>
     </div>
     ${mode === "Playroom" ? playroomListenControls() : ""}`;
-  (table.querySelector("#table-more") ?? table).append(tools);
+  const more = table.querySelector("#table-more");
+  if (more && mode === "Studio")
+    tools.insertAdjacentHTML(
+      "afterbegin",
+      '<h3 class="studio-more-label">Player</h3>',
+    );
+  (more ?? table).append(tools);
 
   bindPreferencesButton(() => {
     selected = undefined;

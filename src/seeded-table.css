@@ -691,7 +691,7 @@
   background: #efe8da;
 }
 .studio-controls button,
-.studio-picture-header button {
+.studio-felts button {
   min-height: 56px;
   min-width: 56px;
   max-width: 100%;
@@ -730,7 +730,7 @@
   outline-offset: 3px;
 }
 .studio-controls button:focus-visible,
-.studio-picture-header button:focus-visible {
+.studio-felts button:focus-visible {
   outline: 3px solid #272d48;
   outline-offset: 3px;
 }
@@ -789,26 +789,49 @@
   margin-block-end: 12px;
 }
 .studio-table .board-reference {
-  position: absolute;
-  z-index: 2;
-  top: 12px;
-  right: 12px;
-  width: clamp(9.5rem, 31%, 11rem);
-  padding: 6px;
-  background: white;
-  color: #272d48;
+  position: relative;
+  width: min(100%, 28rem);
+  max-inline-size: 100%;
+  margin-block-start: 12px;
+  border: 2px solid white;
   border-radius: 12px;
+  background: var(--ink);
   box-shadow: 0 4px 16px #40332240;
   pointer-events: none;
 }
-.studio-picture-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+.studio-table .board-reference img {
+  border-radius: 10px;
 }
-.studio-picture-header button {
+.studio-picture-close {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  padding: 0;
+  border: 2px solid white;
+  border-radius: 12px;
+  background: #272d48;
+  color: white;
   pointer-events: auto;
+}
+.studio-picture-close:focus-visible {
+  outline: 3px solid #272d48;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 7px white;
+}
+.studio-table[data-table-mirrored] .studio-picture-close {
+  inset-inline: 4px auto;
+}
+.studio-more-pieces,
+.studio-more-heading {
+  display: contents;
+}
+.studio-more-heading h2,
+.studio-more-label {
+  display: none;
 }
 @container seeded-table (min-width: 52rem) {
   .studio-table .seeded-play-area {
@@ -830,12 +853,6 @@
     width: calc(52% + var(--tray-width, 28%));
     grid-column: 1 / -1;
     justify-self: center;
-  }
-  .studio-table .board-reference {
-    position: relative;
-    inset: auto;
-    width: min(11rem, 100%);
-    margin-block-start: 12px;
   }
 }
 
@@ -944,7 +961,7 @@
   }
   /* More opens as a bounded panel over the board's lower side, above an open
      Navigator, leaving the header, tray and Workshop tools usable. */
-  :is(.studio-table, .advanced-table) .table-more:not([hidden]) {
+  .advanced-table .table-more:not([hidden]) {
     position: fixed;
     z-index: 10;
     inset-block-end: 12px;
@@ -958,7 +975,7 @@
     border-radius: 16px;
     box-shadow: 0 8px 32px #40332255;
   }
-  :is(.studio-table, .advanced-table) .table-more-close {
+  .advanced-table .table-more-close {
     position: sticky;
     inset-block-start: 0;
     z-index: 1;
@@ -1021,7 +1038,7 @@
         flex-wrap: nowrap;
         gap: 8px;
       }
-      .table-header .studio-picture-toggle button,
+      .table-header .studio-picture-toggle > button,
       .tray-pages button {
         min-inline-size: 56px;
         min-block-size: 56px;
@@ -1073,9 +1090,101 @@
       &[data-table-mirrored] .table-status :is(p, button, output) {
         direction: ltr;
       }
+      .board-reference {
+        position: absolute;
+        z-index: 2;
+        inset-block-start: 12px;
+        inset-inline-end: 12px;
+        width: min(290px, 65%, 52svh);
+        margin: 0;
+      }
       &[data-table-mirrored] .board-reference {
-        right: auto;
-        left: 12px;
+        inset-inline: 12px auto;
+      }
+      .table-header .studio-picture-toggle {
+        position: relative;
+      }
+      .table-more:not([hidden]) {
+        position: absolute;
+        z-index: 10;
+        inset-block-start: calc(100% + 8px);
+        inset-inline-end: 0;
+        direction: ltr;
+        inline-size: 25rem;
+        max-block-size: calc(100svh - var(--studio-more-top, 88px) - 20px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scroll-padding-block-start: 80px;
+        gap: 12px;
+        padding: 0 12px 12px;
+        border: 1px solid var(--table-line);
+        border-radius: 16px;
+        background: #fffaf1;
+        box-shadow: 0 8px 32px #40332255;
+      }
+      .studio-more-heading {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 1;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        padding-block: 8px;
+        background: #fffaf1;
+        border-block-end: 1px solid var(--table-line);
+      }
+      .studio-more-heading h2,
+      .studio-more-label {
+        display: block;
+        margin: 0;
+      }
+      .studio-more-heading h2 {
+        font-size: 1.25rem;
+      }
+      .studio-more-label {
+        font: inherit;
+        font-weight: 750;
+      }
+      .studio-more-pieces {
+        display: grid;
+        gap: 8px;
+      }
+      .table-more :is(.group-tools, .table-tools, .board-help-actions) {
+        justify-content: start;
+        gap: 8px;
+      }
+      .table-more :is(.table-more-close, .studio-felts button) {
+        min-block-size: 56px;
+        min-inline-size: 56px;
+        font-size: 1em;
+      }
+      .studio-felts {
+        gap: 4px;
+        padding: 4px 0 0;
+      }
+      .studio-felts > span {
+        display: none;
+      }
+      .table-more
+        :is(.board-help, .board-help-options, .cell-placement-region) {
+        margin-block: 8px 0;
+      }
+      .table-more .board-help-options label {
+        display: flex;
+        min-block-size: 44px;
+        justify-content: space-between;
+      }
+      .table-more .board-help-options label:has(input) {
+        flex-direction: row-reverse;
+      }
+      .table-more .board-help-options input {
+        inline-size: 1.25em;
+        block-size: 1.25em;
+      }
+      .table-more .board-help-options {
+        display: grid;
+        gap: 2px;
       }
     }
   }
