@@ -33,6 +33,10 @@ import {
   type Completion,
 } from "./completions";
 import { findArtwork } from "./catalogue";
+import {
+  authorizePhotoPicker,
+  invalidatePhotoPermission,
+} from "./photo-permission-version";
 import { checkPinRevision, pinKey } from "./household-pin";
 import { engineVersion } from "./puzzle";
 import { findGrid, tableModes } from "./puzzle-grids";
@@ -948,6 +952,22 @@ function playOwner(roster: Players, id: string | null): PlayOwner {
   };
 }
 
+export function readPhotoPermission(id: string | null, pinRevision?: number) {
+  return readOrWrite("readonly", [playersKey, pinKey], ([value, pin]) => {
+    const roster = decodePlayers(value);
+    if (roster.active !== id) return { decision: "player-changed" } as const;
+    const owner = playOwner(roster, id);
+    const permission =
+      owner.kind === "named" ? owner.permissions?.photos : undefined;
+    if (permission === "off") return { decision: "off" } as const;
+    if (permission === "ask") {
+      if (pinRevision === undefined) return { decision: "ask" } as const;
+      checkPinRevision(pin, pinRevision);
+    }
+    return { decision: "open", version: authorizePhotoPicker() } as const;
+  });
+}
+
 export function loadPlayers() {
   return readOrWrite("readonly", [playersKey], ([value]) =>
     decodePlayers(value),
@@ -1010,6 +1030,7 @@ export function selectPlayer(id: string | null) {
         throw new ProfileError("This player is unavailable.");
       }
       const state = playerTable(table, archive, history);
+      if (roster.active !== id) invalidatePhotoPermission();
       store.put({ ...roster, schema: schemaVersion, active: id }, playersKey);
       return {
         profiles,
@@ -1095,6 +1116,7 @@ export function createProfile(
         store.put(emptyTable(record.revision + 1), guestKey);
       }
       const updated = [...profiles, profile];
+      invalidatePhotoPermission();
       store.put(
         {
           ...roster,
@@ -1239,6 +1261,11 @@ export function savePlayPermissions(
       const profile = roster.profiles.find((entry) => entry.id === id);
       if (!profile) throw new ProfileError("This player is unavailable.");
       const permissions = mergePlayFields(profile.permissions, initial, edited);
+      if (
+        (permissions?.photos ?? "allow") !==
+        (profile.permissions?.photos ?? "allow")
+      )
+        invalidatePhotoPermission();
       const player = { ...profile, permissions };
       const profiles = roster.profiles.map((entry) =>
         entry.id === id ? player : entry,

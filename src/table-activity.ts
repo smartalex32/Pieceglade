@@ -13,7 +13,8 @@ import {
   type PlayOwner,
 } from "./play-rules";
 
-const boardInput = ".play-area, .seeded-play-area, .group-tools, .work-details";
+const boardInput =
+  ".play-area, .seeded-play-area, .group-tools button, .work-details";
 const navigationInput =
   "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .workshop-tools, .mix-up, [data-history], .playroom-listen";
 const referenceInput = ".board-reference, .picture-peek, .table-navigator";
@@ -55,6 +56,7 @@ export function bindTableActivity(
   let lastCheckpoint = lastTick;
   let background = false;
   let paused = false;
+  let moreWasOpen = false;
   let takingBreak = false;
   let retryBreakAt = 0;
 
@@ -72,11 +74,15 @@ export function bindTableActivity(
     }
     lastTick = at;
     const moreOpen = Boolean(app.querySelector("#table-more:not([hidden])"));
+    const openedMore = moreOpen && !moreWasOpen;
+    moreWasOpen = moreOpen;
     const away = hidden || !document.hasFocus() || takingBreak;
-    const dialog = Boolean(document.querySelector("dialog[open]"));
-    const unavailable = away || dialog || moreOpen;
-    if (unavailable) tracker.pause(at, hidden);
-    else tracker.resume(at);
+    const dialog = Boolean(
+      document.querySelector("dialog[open]:not(.scan-dialog)"),
+    );
+    const unavailable = away || dialog;
+    if (unavailable || openedMore) tracker.pause(at, hidden);
+    if (!unavailable) tracker.resume(at);
     const leaving = (unavailable && !paused) || (hidden && !background);
     paused = unavailable;
     background = hidden;
@@ -90,13 +96,13 @@ export function bindTableActivity(
       );
       timeTrackingRevision = latestRevision;
     }
-    if (leaving && !takingBreak) queueMicrotask(() => void checkpoint());
-    return moreOpen && !away && !dialog;
+    if ((leaving || openedMore) && !takingBreak)
+      queueMicrotask(() => void checkpoint());
   }
 
   function record(kind: "board" | "reference" | "hint" | "snap") {
     const at = now();
-    const menuOnly = sync(at);
+    sync(at);
     const board = current();
     if (!board || board.id !== attempt.id) return;
     const help = effectiveLiveHelp(
@@ -111,7 +117,6 @@ export function bindTableActivity(
         : undefined,
       {
         hint: kind === "hint",
-        helpWhilePaused: menuOnly && kind !== "reference",
         studyingReference: Boolean(app.querySelector(visibleReference)),
       },
     );
@@ -149,9 +154,20 @@ export function bindTableActivity(
       )
     )
       return;
-    if (target.closest(referenceInput) || target.closest(navigationInput))
-      record("reference");
-    else if (target.closest(boardInput) && !target.closest(".board-help")) {
+    const reference = target.closest(referenceInput);
+    if (
+      (!reference &&
+        target.closest(".board-help, .studio-felts, .table-sound")) ||
+      (event.type === "wheel" && target.closest("#table-more"))
+    ) {
+      const at = now();
+      sync(at);
+      tracker.pause(at);
+      return;
+    }
+    if (event.type === "change") return;
+    if (reference || target.closest(navigationInput)) record("reference");
+    else if (target.closest(boardInput)) {
       const navigation =
         event.type === "wheel" ||
         (!(event instanceof KeyboardEvent) &&
@@ -244,6 +260,7 @@ export function bindTableActivity(
     "pointerup",
     "click",
     "keydown",
+    "change",
     "wheel",
   ])
     app.addEventListener(type, input, options);

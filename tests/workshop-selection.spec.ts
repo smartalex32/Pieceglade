@@ -22,7 +22,7 @@ import {
 import { workshopShapes } from "../src/workshop-selection";
 import { hideMore, showMore } from "./seeded-helpers";
 
-const button = (page: Page, name: string | RegExp) =>
+const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const selected = (page: Page) => page.locator(".workshop-selected");
 const matches = (page: Page) =>
@@ -157,7 +157,10 @@ async function start(page: Page, detail = false, turning = false) {
   await button(page, "Continue Guest table").click();
   await expect(matches(page)).toHaveText("749 match");
   const collapse = button(page, "Collapse navigator");
-  if (await collapse.isVisible()) await collapse.click();
+  if (await collapse.isVisible()) {
+    await collapse.click();
+    await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
+  }
   await expect(
     page.getByText(`${detail ? 6 : 2} connected off the board`),
   ).toBeVisible();
@@ -178,7 +181,8 @@ async function capture(
   if (
     info.project.name === "compact-touch" &&
     name !== "workshop-phone-landscape" &&
-    name !== "sorting-area-200-percent"
+    name !== "sorting-area-200-percent" &&
+    !name.startsWith("switch-control-")
   )
     return;
   const path = info.outputPath(`${name}.png`);
@@ -891,4 +895,244 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("scan a large tray, sort and place through explicit cell confirmation", async ({
+  page,
+  browserName,
+}, info) => {
+  await start(page, true, true);
+  const snapshot = async () =>
+    (
+      (await table(page)) as {
+        current: { layout: AttemptLayout; placed: number[]; boardHelp: object };
+      }
+    ).current;
+  const original = await snapshot();
+  await showMore(page);
+  const launcher = button(page, "Scan pieces");
+  const scan = page.getByRole("dialog", { name: "Scan pieces" });
+  const options = scan.locator(".scan-options button");
+  const heading = scan.getByRole("heading", { level: 3 });
+  const pick = (name: string | RegExp) =>
+    scan
+      .getByRole("button", { name, exact: typeof name === "string" })
+      .press("Enter");
+  const open = async () => {
+    await launcher.press("Enter");
+    await expect(heading).toHaveText("Choose a region");
+    await expect(heading).toBeFocused();
+    await button(page, "Puzzle board").evaluate((board: HTMLButtonElement) =>
+      board.focus(),
+    );
+    await expect(heading).toBeFocused();
+  };
+  const chooseNumber = async (number: number) => {
+    for (let level = 0; level < 5; level++) {
+      await expect.poll(() => options.count()).toBeLessThanOrEqual(8);
+      if ((await heading.textContent()) === "Choose a piece") {
+        await pick(new RegExp(`^Piece ${number},`));
+        await expect(heading).toHaveText("Piece actions");
+        await expect(heading).toBeFocused();
+        return;
+      }
+      const containing = (await options.allTextContents()).find((label) => {
+        const [first, last = first] = label.match(/\d+/g)!.map(Number);
+        return first <= number && number <= last;
+      });
+      await pick(containing!);
+    }
+    throw new Error("Piece list did not narrow to individual pieces");
+  };
+
+  await launcher.scrollIntoViewIfNeeded();
+  await capture(page, info, "switch-control-launcher");
+  await open();
+  await capture(page, info, "switch-control-regions");
+  await pick(/^Tray \(/);
+  await expect(
+    scan.getByRole("button", { name: /^Middle pieces/ }),
+  ).toBeVisible();
+  await pick(/^All pieces \(/);
+  await expect(heading).toHaveText("Choose a piece range");
+  await capture(page, info, "switch-control-piece-ranges");
+  await chooseNumber(750);
+  await pick("Add to selection");
+  await expect(scan.getByRole("status")).toHaveText("Piece selected.");
+  await pick("To area…");
+  const area = page.getByRole("dialog", { name: "Into area" });
+  await area.getByLabel("Name", { exact: true }).fill("Coral bits");
+  await capture(page, info, "switch-control-area");
+  await area.getByRole("button", { name: "File selection" }).press("Enter");
+  await expect(area).toBeHidden();
+  await expect
+    .poll(async () => (await snapshot()).layout.areas?.[0]?.anchors)
+    .toEqual([749]);
+
+  await open();
+  await pick("Sorting areas");
+  await pick("Coral bits (1)");
+  await pick("Corner pieces (1)");
+  await chooseNumber(750);
+  await capture(page, info, "switch-control-actions");
+  const details = scan.locator("#cell-piece-details");
+  await pick("Turn piece right");
+  await expect(details).toContainText("Turned 90 degrees.");
+  for (const degrees of [180, 270, 0]) {
+    await pick("Turn piece right");
+    await expect(details).toContainText(`Turned ${degrees} degrees.`);
+  }
+
+  await pick("Place at…");
+  const row = scan.getByRole("combobox", { name: "Row", exact: true });
+  const column = scan.getByRole("combobox", { name: "Column", exact: true });
+  const confirm = scan.getByRole("button", { name: "Place at this cell" });
+  await expect(column).toBeHidden();
+  await row.selectOption("25");
+  await expect(scan.getByRole("status")).toHaveText("Choose a column.");
+  await expect(confirm).toBeHidden();
+  await column.selectOption("29");
+  expect((await snapshot()).placed).toEqual(original.placed);
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await column.focus();
+  await page.keyboard.press(tab);
+  await expect(confirm).toBeFocused();
+  await capture(page, info, "switch-control-confirm");
+  await confirm.press("Enter");
+  await expect(scan.getByRole("status")).toHaveText(
+    "It doesn’t fit at row 25, column 29. Back in the tray.",
+  );
+  expect((await snapshot()).placed).toEqual(original.placed);
+  await capture(page, info, "switch-control-wrong-cell");
+  await column.selectOption("30");
+  await confirm.press("Enter");
+  await expect(scan.getByRole("status")).toHaveText(
+    "Placed at row 25, column 30. 2 of 750 pieces placed. 748 remaining.",
+  );
+  await expect(confirm).toBeHidden();
+  await expect(scan.locator(".cell-outcome")).toBeFocused();
+  await capture(page, info, "switch-control-placed");
+  const placed = await snapshot();
+  expect(placed.placed).toContain(749);
+  expect(placed.boardHelp).toEqual(original.boardHelp);
+  expect(placed.layout.snap).toEqual(original.layout.snap);
+
+  await page.keyboard.press("Escape");
+  await expect(scan).toBeHidden();
+  await expect(launcher).toBeFocused();
+  await open();
+  await pick(/^Board \(/);
+  await pick("Explore cells");
+  await row.selectOption("25");
+  await column.selectOption("30");
+  await expect(scan.locator("#cell-board-details")).toContainText(
+    "Row 25, column 30: placed",
+  );
+  await expect(confirm).toBeHidden();
+  await pick("Cancel");
+  await expect(launcher).toBeFocused();
+});
+
+test("scan files an unselected group without replacing an unrelated selection", async ({
+  page,
+}) => {
+  await start(page, true, true);
+  await showMore(page);
+  const scan = page.getByRole("dialog", { name: "Scan pieces" });
+  const launch = () => button(page, "Scan pieces").press("Enter");
+  const pick = (name: string | RegExp) =>
+    scan
+      .getByRole("button", { name, exact: typeof name === "string" })
+      .press("Enter");
+
+  await launch();
+  await pick(/^Tray \(/);
+  await pick(/^Corner pieces/);
+  await pick(/^Piece 750,/);
+  await pick("Add to selection");
+  await pick("Cancel");
+  await expect(selected(page)).toHaveText("1 selected");
+
+  await launch();
+  await pick(/^Table \(/);
+  await pick(/^All pieces/);
+  await pick(/^Group of 3, starting with Piece 1,/);
+  await pick("To area… (3 pieces)");
+  const area = page.getByRole("dialog", { name: "Into area" });
+  await area.getByLabel("Name", { exact: true }).fill("Grouped pieces");
+  await area.getByRole("button", { name: "File selection" }).press("Enter");
+  await expect(area).toBeHidden();
+  const savedArea = async () =>
+    ((await table(page)) as { current: { layout: AttemptLayout } }).current
+      .layout.areas?.[0];
+  await expect
+    .poll(savedArea)
+    .toMatchObject({ name: "Grouped pieces", anchors: [0] });
+  await expect(selected(page)).toHaveText("1 selected");
+
+  await launch();
+  await pick(/^Tray \(/);
+  await pick(/^Corner pieces/);
+  await pick(/^Piece 750,/);
+  await pick("To area…");
+  await area.getByRole("combobox", { name: "Destination" }).selectOption("0");
+  await area.getByRole("button", { name: "File selection" }).press("Enter");
+  await expect.poll(savedArea).toMatchObject({ anchors: [0, 749] });
+  await expect(selected(page)).toHaveText("1 selected");
+});
+
+test("scan placement announces a failed save without losing the in-tab move", async ({
+  page,
+}) => {
+  await start(page, true, true);
+  await showMore(page);
+  const sound = button(page, "Table sound");
+  if ((await sound.getAttribute("aria-pressed")) === "false")
+    await sound.click();
+  const saved = async () => {
+    const { current } = (await table(page)) as {
+      current: { placed: number[]; sound: boolean };
+    };
+    return current;
+  };
+  await expect.poll(async () => (await saved()).sound).toBe(true);
+
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (this.name === "guest" && key === "table")
+        throw new DOMException("Injected save fault", "QuotaExceededError");
+      return put.call(this, value, key);
+    };
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (when) {
+      document.documentElement.dataset.placementTone = "played";
+      return start.call(this, when);
+    };
+  });
+
+  const scan = page.getByRole("dialog", { name: "Scan pieces" });
+  const pick = (name: string | RegExp) => button(scan, name).press("Enter");
+  await button(page, "Scan pieces").press("Enter");
+  await pick(/^Tray \(/);
+  await pick(/^Corner pieces/);
+  await pick(/^Piece 750,/);
+  await pick("Place at…");
+  await scan
+    .getByRole("combobox", { name: "Row", exact: true })
+    .selectOption("25");
+  await scan
+    .getByRole("combobox", { name: "Column", exact: true })
+    .selectOption("30");
+  await pick("Place at this cell");
+
+  const warning =
+    "Placed at row 25, column 30. 2 of 750 pieces placed in this tab. 748 remaining. Changes are unsaved.";
+  await expect(scan.getByRole("status")).toHaveText(warning);
+  const outcome = scan.locator(".cell-outcome");
+  await expect(outcome).toHaveText(warning);
+  await expect(outcome).toBeFocused();
+  await expect(button(scan, "Place at this cell")).toBeHidden();
+  expect((await saved()).placed).toEqual([374]);
+  await expect(page.locator("html")).not.toHaveAttribute("data-placement-tone");
 });

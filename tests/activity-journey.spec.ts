@@ -324,8 +324,17 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
 
 test("Playroom saves revealed aids without treating settings as play", async ({
   page,
-}) => {
+}, { project }) => {
   await open(page);
+  await prefs(page).press("Enter");
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await preferences
+    .getByRole("checkbox", { name: "Show timer" })
+    .press("Space");
+  await preferences
+    .getByRole("button", { name: "Save preferences" })
+    .press("Enter");
+  await expect(preferences).toBeHidden();
   await home(page).press("Enter");
   await page
     .getByRole("button", { name: "Choose a puzzle size" })
@@ -347,6 +356,7 @@ test("Playroom saves revealed aids without treating settings as play", async ({
   const effective = help.locator(".effective-help");
   const snap = help.getByRole("combobox", { name: "Snap", exact: true });
   const ghost = help.getByRole("combobox", { name: "Ghost", exact: true });
+  await expect(time(page)).toHaveText("Active time: 0 s");
   await snap.selectOption("Normal");
   await expect(effective).toContainText("Normal snap");
   await snap.selectOption("Gentle");
@@ -387,12 +397,36 @@ test("Playroom saves revealed aids without treating settings as play", async ({
     await page.clock.runFor(5_000);
     await more.press("Enter");
     await page.clock.runFor(20_000);
+    await expect(time(page)).toHaveText("Active time: 5 s");
+    await page
+      .getByText("Explore and place by cell", { exact: true })
+      .press("Enter");
+    const form = page.getByRole("form", { name: "Place by cell" });
+    await form
+      .getByRole("combobox", { name: "Piece", exact: true })
+      .selectOption("0");
+    await form
+      .getByRole("combobox", { name: "Row", exact: true })
+      .selectOption("1");
+    await form
+      .getByRole("combobox", { name: "Column", exact: true })
+      .selectOption("1");
+    await form
+      .getByRole("button", { name: "Place at this cell" })
+      .press("Enter");
+    await expect(form.locator(".cell-outcome")).toContainText(
+      "Placed at row 1, column 1. 1 of 6 pieces placed.",
+    );
+    await page.clock.runFor(7_000);
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expect(time(page)).toHaveText("Active time: 12 s");
+    await capture(page, project.name, "playroom-more-cell-timer");
     await closeMore.press("Enter");
     await home(page).press("Enter");
     await expect(resume).toBeVisible();
     expect(
       (await activity(page))?.sessions.map(({ activeMs }) => activeMs),
-    ).toEqual([5_000]);
+    ).toEqual([12_000]);
   }
 });
 

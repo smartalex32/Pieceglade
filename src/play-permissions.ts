@@ -11,6 +11,7 @@ export function editPlayPermissions(
   const initial = player.permissions ?? {};
   const startingChoices = {
     ...initial,
+    photos: initial.photos ?? "allow",
     allowTurning: initial.allowTurning === false ? false : undefined,
     allowTimer: initial.allowTimer === false ? false : undefined,
     requireGhost: initial.requireGhost === true ? true : undefined,
@@ -42,6 +43,14 @@ export function editPlayPermissions(
           <option value="">Player choice</option><option value="required">Keep on</option><option value="off">Keep off</option>
         </select></label>
       </fieldset>
+      <fieldset class="play-profile-options">
+        <legend>Photos</legend>
+        <label>Make photo puzzles <select name="photos">
+          <option value="allow">Allow</option>
+          <option value="ask">Ask each time</option>
+          <option value="off">Off</option>
+        </select></label>
+      </fieldset>
       <p>Open puzzles keep their size and turning. Required help applies to open puzzles too.</p>
       <p class="player-feedback" role="status"></p>
       <div class="player-actions">
@@ -53,6 +62,7 @@ export function editPlayPermissions(
   const form = dialog.querySelector("form")!;
   const field = (name: string) =>
     form.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+  field("photos").value = initial.photos ?? "allow";
   field("maxPieces").value = initial.maxPieces?.toString() ?? "";
   field("breakAfterMinutes").value =
     initial.breakAfterMinutes?.toString() ?? "";
@@ -77,6 +87,7 @@ export function editPlayPermissions(
     if (pending) return;
     const edited: PlayPermissions = {
       breakAfterMinutes: Number(field("breakAfterMinutes").value) || undefined,
+      photos: field("photos").value as PlayPermissions["photos"],
       maxPieces: Number(field("maxPieces").value) || undefined,
       minimumSnap: (field("minimumSnap").value ||
         undefined) as PlayPermissions["minimumSnap"],
