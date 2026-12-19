@@ -986,8 +986,8 @@ export function readPhotoPermission(id: string | null, pinRevision?: number) {
 }
 
 export class PhotoPermissionChanged extends Error {
-  constructor() {
-    super("Photo permission changed. Choose a source again.");
+  constructor(message = "Photo permission changed. Choose a source again.") {
+    super(message);
   }
 }
 
@@ -1003,10 +1003,13 @@ export async function savePhotoPuzzle(
     [playersKey, key],
     ([value, stored], store) => {
       const roster = decodePlayers(value);
-      if (roster.active !== id || photoPermissionVersion() !== version)
-        throw new PhotoPermissionChanged();
+      if (roster.active !== id) throw new PhotoPermissionChanged();
       const owner = playOwner(roster, id);
       if (owner.kind === "named" && owner.permissions?.photos === "off")
+        throw new PhotoPermissionChanged(
+          "Photo puzzles are off for this player. A grown-up can change this in Play permissions.",
+        );
+      if (photoPermissionVersion() !== version)
         throw new PhotoPermissionChanged();
       const rules = checkNewAttempt(owner, {
         grid: photo.grid,

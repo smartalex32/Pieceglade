@@ -54,6 +54,7 @@ import { bindTurnControl } from "./turn-control";
 import {
   isEdge,
   studioChoices,
+  studioTrayFilters,
   studioView,
   type StudioView,
 } from "./studio-tools";
@@ -153,7 +154,7 @@ export function seededTable(
   const orientation = (piece: number) =>
     groups.turning ? ` · ${groups.rotation(piece) * 90}°` : "";
 
-  const capacity = studio ? 18 : shelfCapacity;
+  let capacity = studio ? 18 : shelfCapacity;
   const trayGroupCount = (piece: number) => {
     const count = groups.group(piece)?.members.length ?? 0;
     return count > 1 ? count : undefined;
@@ -183,8 +184,8 @@ export function seededTable(
     : undefined;
   sorting?.refresh();
 
-  function shelfMarkup() {
-    const loose = groups
+  const trayPieces = () =>
+    groups
       .shelfOrder()
       .filter(
         (piece) =>
@@ -197,6 +198,11 @@ export function seededTable(
             isEdge(piece, grid.columns, grid.rows) ===
               (view.filter === "Edges")),
       );
+  const mixable = (pieces: number[]) =>
+    pieces.filter((piece) => !groups.group(piece)).length;
+
+  function shelfMarkup() {
+    const loose = trayPieces();
     const pages = Math.ceil(loose.length / capacity);
     const page = Math.min(
       studio ? view.trayPage : workshopPage,
@@ -206,7 +212,7 @@ export function seededTable(
     const shelf = loose.slice(page * capacity, (page + 1) * capacity);
     const waiting = loose.length - shelf.length;
     const shelfMembers = new Set(shelf);
-    return `<div class="shelf-viewport"><div class="seeded-shelf-pieces">
+    return `<div class="shelf-viewport">${studio && !loose.length ? '<p class="studio-tray-empty">No pieces match this filter.</p>' : ""}<div class="seeded-shelf-pieces">
       ${(scatter ? attempt.order : shelf)
         .map((piece, index) =>
           groups.onShelf(piece) &&
@@ -219,13 +225,13 @@ export function seededTable(
     </div></div>
     <div class="seeded-shelf-controls">
       ${studio ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
-      ${mixUpButton(loose.filter((piece) => !groups.group(piece)).length)}
+      ${studio ? "" : mixUpButton(mixable(loose))}
       ${
-        (studio || workshop) && pages > 1
+        studio || (workshop && pages > 1)
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
-        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>‹</button>
-        <span>${page + 1} of ${pages}</span>
-        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 === pages ? "disabled" : ""}>›</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>${studio ? "←" : "‹"}</button>
+        <span>${pages ? page + 1 : 0} of ${pages}</span>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>${studio ? "→" : "›"}</button>
       </div>`
           : ""
       }
@@ -265,12 +271,24 @@ export function seededTable(
       </section>
       </div>
       ${workshop ? `<button type="button" class="focus-tray" data-studio-view aria-controls="workshop-tray" aria-expanded="false" hidden>Peek at tray</button>` : ""}
-      <section class="seeded-shelf" ${workshop ? 'id="workshop-tray"' : ""} aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
+      <section class="seeded-shelf" ${workshop ? 'id="workshop-tray"' : ""} aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${
+        studio
+          ? `<div class="studio-tray-card">
+        ${studioChoices("tray")}
+        <div class="shelf-content">${shelfMarkup()}</div>
+        <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
+      </div>
+      ${studioTrayFilters()}
+      <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
+      <p class="visually-hidden studio-tray-page-status" role="status" aria-label="Tray page"></p>`
+          : `<div class="shelf-content">${shelfMarkup()}</div>`
+      }</section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
     ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio ? '<div class="studio-more-heading"><h2>More</h2>' : ""}<button type="button" class="secondary table-more-close">Close More</button>${studio ? "</div>" : ""}` : ""}
     ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
+      ${studio ? mixUpButton(mixable(trayPieces())) : ""}
       ${historyControls}
       <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
       ${workshop || toolsMore ? "" : turnButtons}
@@ -361,6 +379,13 @@ export function seededTable(
     const fit = root.querySelector<HTMLButtonElement>(".studio-fit");
     const trayWidth =
       shelf.querySelector<HTMLInputElement>('[name="trayWidth"]');
+    const trayGrip = shelf.querySelector<HTMLElement>(".studio-tray-grip");
+    const trayMix = studio
+      ? table.querySelector<HTMLButtonElement>(".mix-up")!
+      : undefined;
+    const pageStatus = shelf.querySelector<HTMLElement>(
+      ".studio-tray-page-status",
+    );
     const trayCount = shelf.querySelector<HTMLElement>(".studio-tray-count");
     const zoomOutputs =
       root.querySelectorAll<HTMLOutputElement>("[data-zoom-value]");
@@ -468,6 +493,11 @@ export function seededTable(
       table.dataset.felt = view.felt;
       if (fit) fit.textContent = view.fit ? "Restore view" : "Fit board";
       if (trayWidth) trayWidth.value = String(view.trayWidth);
+      if (trayGrip) {
+        const width = Math.round(view.trayWidth);
+        trayGrip.setAttribute("aria-valuenow", String(width));
+        trayGrip.setAttribute("aria-valuetext", `${width}%`);
+      }
       for (const output of zoomOutputs) {
         const value =
           output.dataset.zoomValue === "boardZoom" && view.fit
@@ -490,6 +520,11 @@ export function seededTable(
     function adjustView(next: Partial<StudioView>) {
       view = studioView({ ...view, ...next }, minimumBoardZoom);
       paintView();
+      if (
+        studio &&
+        (next.trayZoom !== undefined || next.trayWidth !== undefined)
+      )
+        fitTray();
       paintNavigator();
       if (!panel.hidden && (sharedWorkspace() || next.navigator))
         work.paint(selection);
@@ -505,12 +540,55 @@ export function seededTable(
         item.style.setProperty("--slot", item.dataset.scatterColumn!);
     }
     placeScatter();
-    function refreshShelf() {
+    let trayAnchor: number | undefined;
+    function fitTray(keepPiece = true) {
+      const viewport = trayViewport();
+      const fitted = trayGrip?.offsetWidth;
+      const tile = Math.max(56, (56 * view.trayZoom) / 100);
+      const tracks = (size: number) =>
+        Math.max(1, Math.floor((size + 12) / (tile + 12)));
+      const next = fitted
+        ? tracks(viewport.clientWidth) * tracks(viewport.clientHeight)
+        : 18;
+      if (next === capacity) return;
+      if (keepPiece) {
+        const first = shelfContent.querySelector<HTMLElement>("[data-piece]");
+        trayAnchor ??= first ? Number(first.dataset.piece) : undefined;
+        const index = trayPieces().indexOf(trayAnchor ?? -1);
+        if (index >= 0) view.trayPage = Math.floor(index / next);
+      }
+      capacity = next;
+      refreshShelf(true, true);
+    }
+
+    function refreshShelf(restoreFocus = true, keepAnchor = false) {
+      if (!keepAnchor) trayAnchor = undefined;
+      const focused =
+        restoreFocus && shelfContent.contains(document.activeElement)
+          ? (document.activeElement as HTMLButtonElement)
+          : undefined;
       shelfContent.innerHTML = shelfMarkup();
       placeScatter();
       if (studio) trayViewport().scrollTop = view.trayScroll;
       paintShelf();
       reportTray();
+      if (studio && focused) {
+        const target =
+          focused.dataset.piece !== undefined
+            ? shelfContent.querySelector<HTMLButtonElement>(
+                `[data-piece="${focused.dataset.piece}"]`,
+              )
+            : (shelfContent.querySelector<HTMLButtonElement>(
+                `[aria-label="${focused.getAttribute("aria-label")}"]:enabled`,
+              ) ??
+              shelfContent.querySelector<HTMLButtonElement>(
+                "[data-tray-page]:enabled",
+              ));
+        (
+          target ??
+          shelf.querySelector<HTMLButtonElement>('[data-zoom="trayZoom"]')
+        )?.focus({ preventScroll: true });
+      }
     }
 
     const viewDirty = () =>
@@ -556,8 +634,19 @@ export function seededTable(
       const edges = loose.filter((piece) =>
         isEdge(piece, grid.columns, grid.rows),
       ).length;
-      shelf.querySelector('[data-filter="Edges"]')!.textContent =
-        `Edges · ${edges}`;
+      const counts = {
+        All: loose.length,
+        Edges: edges,
+        Middle: loose.length - edges,
+      };
+      for (const button of filterButtons) {
+        const filter = button.dataset.filter as StudioView["filter"];
+        button.textContent = `${filter} · ${counts[filter]}`;
+        button.setAttribute("aria-description", `${counts[filter]} pieces`);
+      }
+      trayMix!.disabled = mixable(trayPieces()) < 2;
+      const page = `Page ${shelfContent.querySelector(".tray-pages span")!.textContent}`;
+      if (pageStatus!.textContent !== page) pageStatus!.textContent = page;
     }
     if (studio) reportTray();
     trayWidth?.addEventListener("input", () => {
@@ -565,6 +654,26 @@ export function seededTable(
       else adjustView({ trayWidth: trayWidth.valueAsNumber });
     });
     trayWidth?.addEventListener("change", saveView);
+    trayMix?.addEventListener("click", (event) => {
+      if (!gesture.active() && !pending) mixUp(event);
+    });
+    const resizeDirection = () =>
+      getComputedStyle(area).direction === "rtl" ? 1 : -1;
+    trayGrip?.addEventListener("keydown", (event) => {
+      const step = event.shiftKey ? 4 : 1;
+      const widths: Record<string, number> = {
+        Home: 24,
+        End: 48,
+        ArrowUp: view.trayWidth + step,
+        ArrowDown: view.trayWidth - step,
+        ArrowLeft: view.trayWidth - step * resizeDirection(),
+        ArrowRight: view.trayWidth + step * resizeDirection(),
+      };
+      if (!Object.hasOwn(widths, event.key) || gesture.active()) return;
+      event.preventDefault();
+      adjustView({ trayWidth: widths[event.key] });
+      saveView();
+    });
     table.addEventListener("click", (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>(
         "[data-zoom], [data-filter], [data-felt-choice]",
@@ -789,6 +898,8 @@ export function seededTable(
         "[data-piece]",
       )) {
         const piece = Number(button.dataset.piece);
+        if (studio)
+          button.setAttribute("aria-pressed", String(piece === selection));
         const group = groups.group(piece);
         const tile = button.querySelector("canvas")!;
         if (group?.status === "tray" && group.members.length > 1) {
@@ -1356,10 +1467,10 @@ export function seededTable(
             trayPage: Number(button.dataset.trayPage),
             trayScroll: 0,
           });
-        refreshShelf();
+        refreshShelf(false);
         if (workshop) syncWorkshop();
         else select(undefined, false);
-        if (event.detail === 0)
+        if (studio || event.detail === 0)
           (
             shelf.querySelector<HTMLButtonElement>(
               `button[aria-label="${name}"]:enabled`,
@@ -1649,7 +1760,7 @@ export function seededTable(
         return;
       }
       if (surface === "resize") {
-        const direction = getComputedStyle(area).direction === "rtl" ? 1 : -1;
+        const direction = resizeDirection();
         adjustView({
           trayWidth:
             view.trayWidth + (direction * 100 * delta.x) / area.clientWidth,
@@ -2214,10 +2325,11 @@ export function seededTable(
           const compact =
             getComputedStyle(home).getPropertyValue("--studio-compact") === "1";
           if (compact === header.contains(tools)) return;
+          const resize = trayWidth!.closest(".studio-resize")!;
           const focused = document.activeElement as HTMLElement | null;
           const movingFocus =
             focused &&
-            [tools, controls, details, more!].some((node) =>
+            [tools, controls, details, more!, resize].some((node) =>
               node.contains(focused),
             );
           if (compact) {
@@ -2226,15 +2338,18 @@ export function seededTable(
             tools.append(more!);
             status.prepend(controls);
             panel.append(details);
+            more!.querySelector(".studio-more-pieces")!.append(resize);
           } else {
             tools.append(picture);
             frame.prepend(tools);
             frame.querySelector(".board-viewport")!.after(controls);
             status.after(details, more!);
+            shelf.append(resize);
           }
           if (movingFocus) focused.focus({ preventScroll: true });
         }
         layoutStudio();
+        fitTray(false);
         // The Home button changes size with the compact layout query.
         const layoutObserver = new ResizeObserver(() => {
           if (!home.isConnected) {
@@ -2242,6 +2357,7 @@ export function seededTable(
             return;
           }
           layoutStudio();
+          fitTray();
           if (header.contains(tools)) {
             const top =
               moreToggle!.getBoundingClientRect().bottom + window.scrollY;
@@ -2252,6 +2368,7 @@ export function seededTable(
         layoutObserver.observe(home);
         layoutObserver.observe(header);
         layoutObserver.observe(surface);
+        layoutObserver.observe(shelfContent);
       }
     }
     if (!playroom) {

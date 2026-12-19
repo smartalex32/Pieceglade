@@ -24,6 +24,7 @@ import { findGrid, type GridPreset } from "./puzzle-grids";
 import { permittedGrids, quickPlayGrid, type PlayOwner } from "./play-rules";
 import { countLabel, gridLabel } from "./puzzle-setup";
 import {
+  photoPuzzle,
   photoPuzzles,
   setPhotoPuzzles,
   sharpAt,
@@ -360,7 +361,7 @@ export function mountPhotoImport(
       <section class="photo-generating photo-result-layout" aria-labelledby="photo-progress-title" hidden>
         <img alt="" class="photo-output-picture">
         <div class="photo-controls">
-          <h3 id="photo-progress-title" tabindex="-1">Making your puzzle</h3>
+          <h2 id="photo-progress-title" tabindex="-1">Making your puzzle</h2>
           <progress max="100" value="0" aria-label="Puzzle generation"></progress>
           <p class="photo-cancel-note">Cancel keeps your crop and size.</p>
           <div><button class="secondary" type="button">Cancel</button></div>
@@ -369,7 +370,7 @@ export function mountPhotoImport(
       <section class="photo-ready photo-result-layout" aria-labelledby="photo-ready-title" hidden>
         <img class="photo-output-picture" alt="Your saved photo puzzle">
         <div class="photo-controls">
-          <h3 id="photo-ready-title" tabindex="-1">Your puzzle is ready</h3>
+          <h2 id="photo-ready-title" tabindex="-1">Your puzzle is ready</h2>
           <p class="photo-ready-size"></p>
           <p>Your crop is saved on this device for replay at other sizes.</p>
           <div class="photo-tools">
@@ -566,7 +567,7 @@ export function mountPhotoImport(
       const suggested = allowed
         .filter((grid) => grid.mode === chosen?.mode)
         .slice(0, 3);
-      if (chosen && !suggested.includes(chosen)) suggested[2] = chosen;
+      if (chosen && !suggested.includes(chosen)) suggested.splice(2, 1, chosen);
       if (sharp && !suggested.includes(sharp)) suggested.push(sharp);
       suggested.sort((a, b) => a.count - b.count);
       const fallback =
@@ -650,9 +651,9 @@ export function mountPhotoImport(
       cancel.disabled = false;
       cancelNote.textContent = "Cancel keeps your crop and size.";
       generating.querySelector("img")!.src = url!;
-      generating.querySelector("h3")!.textContent =
+      generating.querySelector("h2")!.textContent =
         `Making your ${countLabel(grid.count)}-piece puzzle`;
-      generating.querySelector("h3")!.focus();
+      generating.querySelector("h2")!.focus();
       message("Checking storage.");
       try {
         await checkSpace();
@@ -699,12 +700,12 @@ export function mountPhotoImport(
         phaseStatus(ready);
         ready.querySelector("img")!.src = url!;
         ready.querySelector(".photo-ready-size")!.textContent =
-          `${photoPuzzles()[0].artwork.title} · ${countLabel(grid.count)} pieces`;
+          `${photoPuzzle(photo.id)!.artwork.title} · ${countLabel(grid.count)} pieces`;
         ready.querySelector<HTMLButtonElement>(".photo-play")!.onclick = (
           event,
         ) => play(photo.id, event.detail === 0, grid, output);
         message("Photo puzzle saved.");
-        ready.querySelector("h3")!.focus();
+        ready.querySelector("h2")!.focus();
       } catch (error) {
         if (!current()) return;
         if (error instanceof PhotoPermissionChanged) {

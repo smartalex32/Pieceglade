@@ -56,6 +56,15 @@ export function studioView(
   };
 }
 
+export function studioTrayFilters() {
+  return `<div class="studio-controls"><div class="studio-filters" role="group" aria-label="Tray filter">${filters
+    .map(
+      (filter) =>
+        `<button type="button" data-studio-view data-filter="${filter}" aria-pressed="false" aria-label="${filter}">${filter}</button>`,
+    )
+    .join("")}</div></div>`;
+}
+
 export function studioChoices(area: "board" | "tray") {
   const name = `${area}Zoom`;
   const label = area === "board" ? "Board zoom" : "Tray zoom";
@@ -75,14 +84,7 @@ export function studioChoices(area: "board" | "tray") {
               `<button type="button" data-studio-view data-felt-choice="${felt}" aria-pressed="false" aria-label="${felt}" title="${felt}"></button>`,
           )
           .join("")}</div>`
-      : `<div class="studio-tray-heading"><strong>Pieces</strong><span class="studio-tray-count"></span></div>${zoom}
-        <div class="studio-filters" role="group" aria-label="Tray filter">${filters
-          .map(
-            (filter) =>
-              `<button type="button" data-studio-view data-filter="${filter}" aria-pressed="false" aria-label="${filter}">${filter}</button>`,
-          )
-          .join("")}</div>
-        <span class="studio-tray-grip" aria-hidden="true"></span><label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>`
+      : `<div class="studio-tray-heading"><strong>Pieces</strong><span class="studio-tray-count"></span></div>${zoom}`
   }</div>`;
 }
 

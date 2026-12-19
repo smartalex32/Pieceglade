@@ -1,5 +1,5 @@
 import type { Artwork } from "./catalogue";
-import type { Crop, Size } from "./photo-crop";
+import { turnedSize, type Crop, type Size } from "./photo-crop";
 import { findGrid, type GridPreset } from "./puzzle-grids";
 
 export type PhotoPuzzle = {
@@ -76,6 +76,12 @@ export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
       entry.crop.y < 0 ||
       ![0, 1, 2, 3].includes(entry.turns) ||
       !Array.isArray(entry.thumbnails)
+    )
+      return [];
+    const { width, height } = turnedSize(entry.source, entry.turns);
+    if (
+      entry.crop.x + entry.crop.width > width + 0.000001 ||
+      entry.crop.y + entry.crop.height > height + 0.000001
     )
       return [];
     const master = readImage(entry.master, ["image/jpeg"]);
