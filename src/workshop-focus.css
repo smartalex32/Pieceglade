@@ -104,6 +104,10 @@
     .table-header,
     .workshop-tools,
     .group-tools,
+    .studio-picture-toggle
+      > :is(.history-controls, .work-toggle, .table-more-toggle),
+    .table-more,
+    .table-status .connected-count,
     .work-details,
     .table-tools,
     .board-help,
@@ -176,6 +180,7 @@
 .workshop-table:is([data-focus-tray-hidden], [data-focus-tray-peek])
   .seeded-play-area {
   grid-template-columns: minmax(0, 1fr);
+  block-size: auto;
 }
 
 .workshop-table:is([data-focus-tray-hidden], [data-focus-tray-peek])
@@ -247,5 +252,13 @@
 @media (max-height: 420px) {
   .workshop-table[data-focus-tray-peek] .seeded-shelf {
     max-block-size: min(55dvh, max(96px, calc(100dvh - 7em)));
+  }
+}
+
+@media (min-width: 540px) and (max-width: 599px) and (max-height: 420px) {
+  .focus-bar:not([hidden]) {
+    display: flex;
+    gap: 6px;
+    padding-inline: 8px;
   }
 }

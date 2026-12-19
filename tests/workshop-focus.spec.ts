@@ -75,6 +75,22 @@ test("Focus preserves view and selection through button, F and touch exits", asy
   browserName,
 }, info) => {
   await start(page);
+  const more = button(page, "More");
+  if (await more.isVisible()) {
+    const morePanel = page.getByRole("region", { name: "More table tools" });
+    await more.click();
+    await expect(morePanel).toBeVisible();
+    await capture(page, info, "workshop-more");
+    await button(page, "Enter Focus").click();
+    await expect(morePanel).toBeHidden();
+    await expect(more).toBeHidden();
+    await exit(page).click();
+    await expect(morePanel).toBeVisible();
+    await button(page, "Close More").click();
+    await expect(more).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await idle(page);
+  }
   // Collapse the Navigator where it starts open, then persist a panned view.
   if (await button(page, "Collapse navigator").isVisible()) {
     await button(page, "Collapse navigator").press("Enter");
@@ -182,6 +198,13 @@ test("Focus options reflow at 200% and persist with the attempt", async ({
   await button(page, "Peek at tray").press("Enter");
   await expect(tray(page)).toBeVisible();
   expect(await overlapsTrayHandle("Hide tray")).toBe(false);
+  if (info.project.name === "compact-touch") {
+    const bar = (await page
+      .getByRole("group", { name: "Focus", exact: true })
+      .boundingBox())!;
+    const drawer = (await tray(page).boundingBox())!;
+    expect(drawer.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  }
   await capture(page, info, "focus-tray-peek-200");
   await button(page, "Hide tray").press("Enter");
   await page.evaluate(() => {

@@ -1,0 +1,53 @@
+:root {
+  color-scheme: dark;
+  background: #172421;
+  color: #f5f1df;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+header {
+  background: #263b34;
+  padding: 10px max(14px, env(safe-area-inset-right)) 10px
+    max(14px, env(safe-area-inset-left));
+}
+h1 {
+  font-size: 1.125rem;
+  margin: 0 0 6px;
+}
+.controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+button,
+select {
+  font: inherit;
+  min-height: 44px;
+  padding: 4px 10px;
+}
+p {
+  margin: 6px 0 0;
+  font-size: 0.875rem;
+}
+#frames {
+  font-variant-numeric: tabular-nums;
+}
+#table,
+canvas {
+  touch-action: none;
+  user-select: none;
+}
+canvas {
+  display: block;
+}
