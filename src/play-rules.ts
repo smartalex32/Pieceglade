@@ -30,6 +30,8 @@ export type PlayPreferences = Readonly<{
   showTimer?: boolean;
 }>;
 
+export type PhotoPermission = "allow" | "ask" | "off";
+
 export type PlayPermissions = Readonly<{
   // Omitted limits permit existing choices. The count cap is inclusive.
   maxPieces?: number;
@@ -38,6 +40,7 @@ export type PlayPermissions = Readonly<{
   minimumSnap?: SnapStrength;
   requireGhost?: boolean;
   hints?: "required" | "off";
+  photos?: PhotoPermission;
 }>;
 
 export type PlayOwner =

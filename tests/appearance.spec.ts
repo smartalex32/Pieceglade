@@ -131,11 +131,9 @@ test("age suggestions and appearance are editable without replacing a player’s
 
   await nav(page).getByRole("button", { name: "Create" }).click();
   await expect(
-    page.getByText(
-      "Making a puzzle from your photos is unavailable in this build.",
-    ),
+    page.getByRole("heading", { name: "Choose a source" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Browse puzzles" }).click();
+  await nav(page).getByRole("button", { name: "Library" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
   await page.getByRole("button", { name: "Continue Dino Valley" }).click();
   await page.getByRole("button", { name: "Resume attempt 1" }).click();

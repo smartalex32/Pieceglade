@@ -18,6 +18,7 @@ import {
   boardMode,
   liveHelpMarkup,
 } from "./play-controls";
+import { mountPhotoImport } from "./photo-import";
 import { editPlayPermissions } from "./play-permissions";
 import {
   checkNewAttempt,
@@ -487,8 +488,12 @@ function openDestination(next: Destination) {
   window.scrollTo(0, 0);
 }
 
+let closePhotoImport: (() => void) | undefined;
+
 function shell(content: string, active: Destination | null) {
   if (active !== null && !hasUnsavedChanges) releasePlayLock();
+  closePhotoImport?.();
+  closePhotoImport = undefined;
   app.classList.add("appearance-shell");
   app.innerHTML = `${navigation(look(), active)}<div class="appearance-page">${content}</div>`;
   app
@@ -587,7 +592,7 @@ function renderDestination(manageOffline = false) {
     : destination === 1
       ? library(collection, filters)
       : destination === 2
-        ? '<section class="destination-panel"><h2>Photo puzzles</h2><p>Making a puzzle from your photos is unavailable in this build.</p><button type="button" class="secondary browse-puzzles">Browse puzzles</button></section>'
+        ? '<section class="destination-panel photo-import" aria-label="Photo puzzles"><p class="photo-status" role="status"></p><div class="photo-body"></div></section>'
         : `<section class="destination-panel">
           ${look().appearance === "classic" ? `<h2>Current table</h2><p>${currentAttempt ? progressText(currentAttempt) : "No puzzle started."}</p>` : ""}
           ${
@@ -611,6 +616,9 @@ function renderDestination(manageOffline = false) {
   </section>`,
     destination,
   );
+  const photoPanel = app.querySelector<HTMLElement>(".photo-import");
+  if (photoPanel)
+    closePhotoImport = mountPhotoImport(photoPanel, playerId(), playChannel);
   bindPlayerButton();
   if (profile) {
     app.querySelector(".profile-name")!.textContent =
