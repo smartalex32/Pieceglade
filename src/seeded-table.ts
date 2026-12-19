@@ -1142,6 +1142,9 @@ export function seededTable(
       if (gesture.active()) return;
       reveal(panel.hidden === true);
       if (!panel.hidden && event.detail === 0) surface.focus();
+      else if (toggle.closest(".table-status")) {
+        toggle.focus({ preventScroll: true });
+      }
       if (!playroom) {
         adjustView({ workOpen: !panel.hidden });
         saveView();

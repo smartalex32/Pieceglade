@@ -353,6 +353,16 @@ test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tool
   await expect(undo).toBeHidden();
 });
 
+async function startStudio108(page: Page) {
+  await openSetup(page, "Dino Valley");
+  await page.getByText("More options", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "108 pieces, 12 columns by 9 rows" })
+    .click();
+  await page.getByRole("button", { name: "Start puzzle · 108 pieces" }).click();
+  await expect(board(page)).toBeEnabled();
+}
+
 async function startMini108(page: Page, info: TestInfo) {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.setViewportSize({ width: 1133, height: 654 });
@@ -363,13 +373,7 @@ async function startMini108(page: Page, info: TestInfo) {
     type: "pointer",
     description: touch ? "coarse" : "fine",
   });
-  await openSetup(page, "Dino Valley");
-  await page.getByText("More options", { exact: true }).click();
-  await page
-    .getByRole("button", { name: "108 pieces, 12 columns by 9 rows" })
-    .click();
-  await page.getByRole("button", { name: "Start puzzle · 108 pieces" }).click();
-  await expect(board(page)).toBeEnabled();
+  await startStudio108(page);
   return touch;
 }
 
@@ -423,6 +427,64 @@ async function checkFittedTools(page: Page, touch: boolean) {
       page.getByRole("button", { name: "Previous tray page" }),
     ).toBeEnabled();
   }
+}
+
+async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
+  const status = page.locator(".table-status");
+  const toggle = status.getByRole("button", { name: "Work area" });
+  const work = page.getByRole("button", { name: "Work surface" });
+
+  async function capture(state: string) {
+    const footer = await status.boundingBox();
+    const control = await toggle.boundingBox();
+    const puzzle = await board(page).boundingBox();
+    const surface = await page.locator(".work-surface").boundingBox();
+    const viewport = await page.evaluate(() => ({
+      height: innerHeight,
+      scrollHeight: document.documentElement.scrollHeight,
+      scrollY,
+    }));
+    await page.screenshot({
+      path: info.outputPath(`studio-work-${layout}-${state}.png`),
+      scale: "css",
+    });
+    return { footer, control, puzzle, surface, viewport };
+  }
+
+  const before = await capture("before");
+  await toggle.click();
+  await expect(toggle).toBeFocused();
+  await expect(board(page)).toBeInViewport({ ratio: 1 });
+  await expect(work).toBeInViewport({ ratio: 1 });
+  const open = await capture("open");
+  await expect(
+    status.getByRole("button", { name: /^(Fit board|Restore view)$/ }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(status.locator(".connected-count")).toBeInViewport({ ratio: 1 });
+  await work.press("ArrowRight");
+  await expect(page.locator("#work-position")).toHaveText(/Work area position/);
+  await board(page).press("ArrowRight");
+  await expect(page.locator("#board-position")).not.toBeEmpty();
+  await toggle.click();
+  await expect(toggle).toBeFocused();
+  await expect(work).toBeHidden();
+  const closed = await capture("closed");
+
+  await writeFile(
+    info.outputPath(`studio-work-${layout}.json`),
+    JSON.stringify({ before, open, closed }, null, 2),
+  );
+  for (const state of [open, closed]) {
+    expect.soft(state.footer).toEqual(before.footer);
+    expect.soft(state.control).toEqual(before.control);
+    expect.soft(state.viewport.scrollHeight).toBe(state.viewport.height);
+    expect.soft(state.viewport.scrollY).toBe(0);
+  }
+  for (const box of [open.puzzle!, open.surface!]) {
+    expect(box.y + box.height).toBeLessThanOrEqual(open.footer!.y);
+  }
+  const [left, right] = [open.puzzle!, open.surface!].sort((a, b) => a.x - b.x);
+  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
 }
 
 test("iPad mini landscape Studio 108 fits play and keeps settings behind More", async ({
@@ -480,12 +542,7 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
   await statusRow.getByRole("button", { name: "Restore view" }).click();
   await expect(zoom).toHaveText("125%");
   await statusRow.getByRole("button", { name: "Fit board" }).click();
-  const workArea = statusRow.getByRole("button", { name: "Work area" });
-  await workArea.click();
-  await expect(
-    page.getByRole("button", { name: "Work surface" }),
-  ).toBeInViewport();
-  await workArea.click();
+  await checkStudioWorkArea(page, info, "normal");
   await reference.click();
   // The table colour is a More setting on touch tablets.
   await page.getByRole("button", { name: "More", exact: true }).click();
@@ -531,6 +588,8 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
     scale: "css",
   });
 
+  await checkStudioWorkArea(page, info, "mirrored");
+
   await page.setViewportSize({ width: 1024, height: 600 });
   await expect(toolbar.getByRole("button", { name: "More" })).toBeInViewport();
   await expect(
@@ -556,6 +615,20 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
   await page.screenshot({
     path: info.outputPath("ipad-mini-studio-108-200.png"),
     fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "Work area", exact: true })
+    .press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Work surface" }),
+  ).toBeFocused();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-studio-108-200-work.png"),
+    fullPage: true,
+    scale: "css",
   });
 });
 
@@ -1085,4 +1158,35 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
   await touch("touchMove", home, other);
   await touch("touchEnd");
   await expect(progress(page)).toHaveText("1 of 12 pieces placed");
+});
+
+test("Studio 108 Work area reflows outside compact tablet landscape", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "tablet", "Covered by the iPad mini test");
+  await startStudio108(page);
+  const toggle = page.getByRole("button", { name: "Work area", exact: true });
+  await expect(toggle).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("studio-work-before.png"),
+    fullPage: true,
+    scale: "css",
+  });
+  await toggle.press("Enter");
+  const work = page.getByRole("button", { name: "Work surface" });
+  await expect(work).toBeFocused();
+  for (const target of [board(page), work]) {
+    await target.scrollIntoViewIfNeeded();
+    await expect(target).toBeInViewport();
+  }
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  await page.screenshot({
+    path: info.outputPath("studio-work-open.png"),
+    fullPage: true,
+    scale: "css",
+  });
+  await toggle.press("Enter");
+  await expect(work).toBeHidden();
 });
