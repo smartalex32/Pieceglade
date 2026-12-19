@@ -231,8 +231,13 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
     .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
     .press("Enter");
   await page.getByText("More options", { exact: true }).press("Enter");
-  await page.getByRole("checkbox", { name: /Turn pieces/ }).press("Space");
-  await page.locator(".setup-play").press("Enter");
+  const turning = page.getByRole("checkbox", { name: /Turn pieces/ });
+  await turning.press("Space");
+  await expect(turning).toBeChecked();
+  await page.keyboard.press("Tab");
+  const start = page.getByRole("button", { name: "Start puzzle · 6 pieces" });
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(board(page)).toBeEnabled();
   const tray = page.locator(".seeded-shelf [data-piece]:visible");
   const toolbar = page.getByRole("region", { name: "Toolbar" });
