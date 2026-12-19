@@ -1,3 +1,4 @@
+import type { AchievementCatalogue } from "./achievements";
 import dinoValley from "./dino-valley.svg?url";
 import { photoPuzzle } from "./photo-puzzles";
 import pictureLists from "./picture-lists";
@@ -75,6 +76,19 @@ export const collections = worlds.map(([id, title, description, tint]) => ({
       thumb: `/pictures/${id}-thumb.webp`,
     };
   }),
+}));
+
+// Photography is the launch catalogue's geography collection.
+const achievementKinds = new Map<string, AchievementCatalogue[number]["kind"]>([
+  ["fine-art", "art"],
+  ["landscapes", "landscape"],
+  ["architecture", "architecture"],
+  ["photography", "geography"],
+]);
+export const achievementCatalogue = collections.map(({ id, pictures }) => ({
+  id,
+  pictures,
+  kind: achievementKinds.get(id),
 }));
 
 export type Collection = (typeof collections)[number];

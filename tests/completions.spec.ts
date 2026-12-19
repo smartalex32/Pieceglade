@@ -7,6 +7,7 @@ import {
 } from "../src/completions";
 import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
+import { seededEngineVersion } from "../src/seeded-cut";
 import { placeSeeded, playSetup } from "./seeded-helpers";
 
 const positions = ["Top left", "Top right", "Bottom left", "Bottom right"];
@@ -136,7 +137,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await expect(reward(page)).toContainText("New sticker");
   await expect(
     page.getByRole("status", { name: "New picture rewards" }),
-  ).toHaveText("Dino Valley. New sticker.");
+  ).toHaveText("Dino Valley. New sticker. Puzzle Collector I.");
   await expect(reward(page)).toContainText("Next: Bronze at 24 pieces");
   const initial = await read(page, "completions:table");
   const first = Object.values(initial.records)[0];
@@ -1109,4 +1110,84 @@ test("Classic records and pace use this player's saved finishes and follow analy
     path: info.outputPath("classic-first-records.png"),
     fullPage: true,
   });
+});
+
+test("finish caps new results at three and opens the full achievement catalogue", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await editPreferences(page, async (dialog) => {
+    await dialog.getByRole("checkbox", { name: "High contrast" }).check();
+  });
+  await page.getByRole("button", { name: "Just play" }).click();
+  const sizes = [
+    "20x15",
+    "15x10",
+    "5x4",
+    "3x2",
+    "2x2",
+    "2x2",
+    "2x2",
+    "2x2",
+    "2x2",
+  ];
+  const otherPictures = [
+    "fern-creek-1",
+    "cliff-flight-1",
+    "moonlit-nest-1",
+    "river-giants-1",
+  ];
+  const records = Object.fromEntries(
+    sizes.map((grid, index) => {
+      const attemptId = `prior-${index}`;
+      const [columns, rows] = grid.split("x").map(Number);
+      return [
+        attemptId,
+        {
+          attemptId,
+          artwork: otherPictures[index % otherPictures.length],
+          grid,
+          pieces: columns * rows,
+          engineVersion: seededEngineVersion,
+          seed: 1,
+          artworkVersion: "v1",
+          finishedAt: index,
+          rules: { turning: false },
+        },
+      ];
+    }),
+  );
+  await replaceHistory(page, { schema: 1, records });
+  await page.locator(".picture-peek").dispatchEvent("click");
+  await expect(page.locator(".board-reference")).toBeVisible();
+  await page.locator(".picture-peek").dispatchEvent("click");
+  await solve(page);
+  const actual = Object.values(
+    (await read(page, "completions:table")).records,
+  ).find(({ attemptId }) => !attemptId.startsWith("prior-"));
+  expect(actual?.activity?.highestHelp).toBe("Unassisted");
+  await expect(finish(page).locator("[data-new-reward]")).toHaveCount(3);
+  const more = page.getByRole("link", { name: "+1 more achievement" });
+  await expect(more).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("finish-achievements.png"),
+    fullPage: true,
+  });
+  await more.click();
+  await expect(
+    page.getByRole("heading", { name: "Achievements" }),
+  ).toBeFocused();
+  await expect(page.locator(".achievement-family")).toHaveCount(12);
+  const lifetime = page
+    .locator(".achievement-family")
+    .filter({ hasText: "Lifetime Pieces" });
+  await lifetime.locator("summary").click();
+  await expect(
+    lifetime.getByText(/Earned.*Dino Valley.*Attempt 1/),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("achievement-catalogue.png") });
+  await page.reload();
+  await nav(page, "Stickers").click();
+  await expect(page.locator(".achievement-family")).toHaveCount(12);
+  await expect(page.getByRole("heading", { name: "Dinosaurs" })).toBeVisible();
 });
