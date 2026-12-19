@@ -99,6 +99,13 @@ test("age suggestions and appearance are editable without replacing a player’s
     "Create",
     "Profile",
   ]);
+  const homeTitle = await page
+    .getByRole("heading", { name: "Your puzzles" })
+    .boundingBox();
+  const homePreview = await page
+    .getByRole("img", { name: "Dino Valley", exact: true })
+    .boundingBox();
+  expect(homeTitle!.y + homeTitle!.height).toBeLessThan(homePreview!.y);
   await page.screenshot({
     path: info.outputPath("classic-home.png"),
     fullPage: true,
@@ -131,6 +138,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   await page.getByRole("button", { name: "Browse puzzles" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
   await page.getByRole("button", { name: "Continue Dino Valley" }).click();
+  await page.getByRole("button", { name: "Resume attempt 1" }).click();
   await expect(
     page.getByRole("button", { name: "Top left space" }),
   ).toBeDisabled();
