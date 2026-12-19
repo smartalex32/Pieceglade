@@ -305,7 +305,7 @@ export function seededTable(
     </div>
     ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
     ${studio && toolsMore ? "</section>" : ""}
-    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
+    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. Use Tab or arrows in the tray and Space or Enter to pick up. On the board, use arrows to aim and Space or Enter to place. Escape returns a held piece. H gives a hint, G toggles the ghost picture and W opens the work area.${playroom ? "" : " Hold Space and drag to pan. Scroll to zoom, 0 to fit and N for Navigator."}${workshop ? " A adds a piece to the selection. Ctrl or Command + A adds matches, and adding Shift selects only matches. T sends the selection to the tray, L locks or unlocks and F toggles Focus." : ""}</p>
       <p class="table-rule-summary">${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${fitted ? "" : liveHelpMarkup(art, attempt)}
       ${toolsMore ? "" : save}
@@ -572,7 +572,7 @@ export function seededTable(
       if (studio) trayViewport().scrollTop = view.trayScroll;
       paintShelf();
       reportTray();
-      if (studio && focused) {
+      if ((studio || workshop) && focused) {
         const target =
           focused.dataset.piece !== undefined
             ? shelfContent.querySelector<HTMLButtonElement>(
@@ -586,7 +586,9 @@ export function seededTable(
               ));
         (
           target ??
-          shelf.querySelector<HTMLButtonElement>('[data-zoom="trayZoom"]')
+          shelf.querySelector<HTMLButtonElement>('[data-zoom="trayZoom"]') ??
+          shelf.querySelector<HTMLButtonElement>("[data-piece]:enabled") ??
+          table.querySelector<HTMLButtonElement>("[data-workshop-filters]")
         )?.focus({ preventScroll: true });
       }
     }
@@ -735,6 +737,7 @@ export function seededTable(
     );
     let cursor = 0;
     let selection: number | undefined;
+    let pickupOrigin: HTMLElement | undefined;
     let ready = false;
     let pending = false;
     let boardPlaced = placed;
@@ -931,6 +934,7 @@ export function seededTable(
         syncWorkshop();
       } else updateSelectionControls(piece);
       if (piece === undefined) {
+        pickupOrigin = undefined;
         if (announce) feedback.textContent = "Selection cleared.";
         return;
       }
@@ -1489,8 +1493,44 @@ export function seededTable(
       const piece = Number(button.dataset.piece);
       if (workshop)
         chooseWorkshop(piece, event.shiftKey || event.metaKey || event.ctrlKey);
-      else select(selection === piece ? undefined : piece);
+      else {
+        select(selection === piece ? undefined : piece);
+        if (selection !== undefined) pickupOrigin = button;
+      }
       if (selection !== undefined && !workshopUI?.adding()) board.focus();
+    });
+
+    shelf.addEventListener("keydown", (event) => {
+      if (
+        !(event.target instanceof HTMLButtonElement) ||
+        event.target.dataset.piece === undefined ||
+        gesture.active() ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key === "a" && workshop) {
+        event.preventDefault();
+        if (!event.repeat && !pending) {
+          const piece = Number(event.target.dataset.piece);
+          if (!sorting?.selected.has(piece)) chooseWorkshop(piece, true);
+        }
+        return;
+      }
+      const step =
+        key === "arrowleft" || key === "arrowup"
+          ? -1
+          : key === "arrowright" || key === "arrowdown"
+            ? 1
+            : 0;
+      if (!step) return;
+      event.preventDefault();
+      const pieces = [
+        ...shelf.querySelectorAll<HTMLButtonElement>("[data-piece]:enabled"),
+      ].filter((piece) => piece.getClientRects().length);
+      pieces[pieces.indexOf(event.target) + step]?.focus();
     });
 
     board.addEventListener("focus", () => reportBoard());
@@ -1602,14 +1642,19 @@ export function seededTable(
       else if (selection !== undefined && !boardPlaced.has(selection))
         placeOnBoard(selection);
       else if (workshop && boardPlaced.has(cursor)) chooseWorkshop(cursor);
-      else if (canLiftPlaced(cursor))
+      else if (canLiftPlaced(cursor)) {
         select(selection === cursor ? undefined : cursor);
+        if (selection !== undefined) pickupOrigin = board;
+      }
     });
 
     picker.addEventListener("change", () => {
       const piece = picker.value === "" ? undefined : Number(picker.value);
       if (workshop && piece !== undefined) chooseWorkshop(piece);
-      else select(piece);
+      else {
+        select(piece);
+        if (piece !== undefined) pickupOrigin = picker;
+      }
       if (piece !== undefined) work.aim(piece);
     });
     function workspacePoint(at?: TablePoint, onBoard = false) {
@@ -2221,9 +2266,11 @@ export function seededTable(
         );
       },
       saveTimer,
-      () => {
+      (focused) => {
+        const piece =
+          focused?.closest<HTMLElement>("[data-piece]")?.dataset.piece;
         hintPiece =
-          selection ??
+          (piece === undefined ? selection : Number(piece)) ??
           attempt.order.find(groups.onShelf) ??
           groups.staged()[0]?.members[0];
         repaintBoard();
@@ -2613,6 +2660,7 @@ export function seededTable(
     table.addEventListener("keydown", (input) => {
       const event = input as KeyboardEvent;
       if (
+        event.defaultPrevented ||
         workshopUI?.dialog.open ||
         areaDialog?.open ||
         focusUI?.dialog.open ||
@@ -2627,7 +2675,16 @@ export function seededTable(
           navigator.toggle();
         else if (sorting?.selected.size) {
           select(undefined);
-        } else return;
+          if (
+            event.target instanceof HTMLElement &&
+            event.target.closest(".workshop-batch")
+          )
+            board.focus();
+        } else if (
+          !shelf.contains(event.target as Element) ||
+          !workshopUI?.resetFilters()
+        )
+          return;
         event.preventDefault();
         return;
       }
@@ -2650,7 +2707,8 @@ export function seededTable(
         event.altKey ||
         event.ctrlKey ||
         event.metaKey ||
-        event.target instanceof HTMLSelectElement
+        (event.target instanceof Element &&
+          event.target.closest("input, select, textarea, [contenteditable]"))
       )
         return;
       if (
@@ -2661,7 +2719,11 @@ export function seededTable(
         navigator.toggle();
       } else if (key === "escape") {
         gesture.cancel();
-        if (selection !== undefined) select(undefined);
+        if (selection !== undefined) {
+          const origin = pickupOrigin;
+          select(undefined);
+          if (origin?.isConnected) origin.focus();
+        }
       } else if (gesture.active()) return;
       else if (key === "f" && focusUI) {
         if (!event.repeat) focusUI.toggle();
@@ -2676,12 +2738,7 @@ export function seededTable(
         }
       } else if (!playroom && ["+", "=", "-", "0"].includes(key)) {
         const focused = event.target as Element;
-        const area = board.contains(focused)
-          ? "board"
-          : studio && shelf.contains(focused)
-            ? "tray"
-            : undefined;
-        if (!area) return;
+        const area = studio && shelf.contains(focused) ? "tray" : "board";
         if (key === "0") {
           if (area === "board") toggleFit();
           else adjustView({ trayZoom: 100 });
@@ -2695,7 +2752,15 @@ export function seededTable(
         activity?.reference();
         saveView();
       } else if (pending) return;
-      else if (key === "t" && sorting?.selected.size) organise("tray");
+      else if (
+        key === "a" &&
+        sorting &&
+        event.target === board &&
+        boardPlaced.has(cursor)
+      ) {
+        if (!event.repeat && !sorting.selected.has(cursor))
+          chooseWorkshop(cursor, true);
+      } else if (key === "t" && sorting?.selected.size) organise("tray");
       else if (key === "l" && sorting?.selected.size) organise("lock");
       else if (
         key === "l" &&

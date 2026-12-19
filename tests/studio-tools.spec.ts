@@ -512,3 +512,53 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
   await page.locator("[data-piece]").first().focus();
   await capture("studio-tray-focus-200.png");
 });
+
+test("Space-drag pans the board and the mouse wheel zooms without moving pieces", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Physical mouse input path");
+  await startStudio(page);
+  const board = button(page, "Puzzle board");
+  await button(page, "Close reference picture").click();
+  await expect(board).toBeEnabled();
+  await board.focus();
+  const camera = () =>
+    page.locator(".board-layer").evaluate((layer) => {
+      const { a, e, f } = new DOMMatrixReadOnly(
+        getComputedStyle(layer).transform,
+      );
+      return { scale: a, x: e, y: f };
+    });
+  const before = await camera();
+  const box = (await board.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, -100);
+  await expect
+    .poll(async () => (await camera()).scale)
+    .toBeGreaterThan(before.scale);
+  const zoomed = await camera();
+  await page.keyboard.down("Space");
+  await page.mouse.down();
+  await page.mouse.move(x + 45, y + 25, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("Space");
+  const panned = await camera();
+  expect(panned.x).toBeGreaterThan(zoomed.x);
+  expect(panned.y).toBeGreaterThan(zoomed.y);
+  expect(panned.scale).toBe(zoomed.scale);
+  await expect(board).toBeFocused();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("0 of 35 pieces placed");
+  await expect(page.locator("[data-piece][aria-pressed=true]")).toHaveCount(0);
+  await page.keyboard.press("0");
+  await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
+  await page.keyboard.press("0");
+  await expect.poll(camera).toEqual(panned);
+  await page.keyboard.press("-");
+  await expect
+    .poll(async () => (await camera()).scale)
+    .toBeLessThan(panned.scale);
+});

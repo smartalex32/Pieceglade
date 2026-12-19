@@ -74,6 +74,7 @@ type Carry = { canvas: HTMLCanvasElement; restore: () => void };
 type Gesture = {
   id: number;
   touch: boolean;
+  panOnly: boolean;
   start: TablePoint;
   last: TablePoint;
   hit?: Hit;
@@ -212,6 +213,35 @@ export function bindTableGesture(
     if (event.key === "Escape") cancel();
   }
 
+  let spaceHeld = false;
+  let spacePan = false;
+  if (navigation) {
+    table.addEventListener("keydown", (event) => {
+      if (
+        event.code === "Space" &&
+        !event.repeat &&
+        !event.defaultPrevented &&
+        event.target instanceof Element &&
+        !event.target.closest(
+          "input, select, textarea, [contenteditable], dialog",
+        )
+      )
+        spaceHeld = true;
+    });
+    table.addEventListener("keyup", (event) => {
+      if (event.code !== "Space") return;
+      if (spacePan) event.preventDefault();
+      spaceHeld = spacePan = false;
+    });
+    table.addEventListener("focusout", (event) => {
+      if (
+        !(event.relatedTarget instanceof Node) ||
+        !table.contains(event.relatedTarget)
+      )
+        spaceHeld = spacePan = false;
+    });
+  }
+
   table.addEventListener("pointerdown", (event) => {
     const target = event.target as Element;
     const touch = event.pointerType === "touch";
@@ -257,13 +287,20 @@ export function bindTableGesture(
     )
       return;
     const at = point(event);
-    const hit = actions.hit(target, at, event.altKey);
     const area = navigation?.area(target);
+    const panOnly =
+      !touch && spaceHeld && (area === "board" || area === "work");
+    const hit = panOnly ? undefined : actions.hit(target, at, event.altKey);
+    if (panOnly) {
+      spacePan = true;
+      event.preventDefault();
+    }
     if (!hit && !area && !actions.destination(target)) return;
     if (touch) touchContacts.add(event.pointerId);
     gesture = {
       id: event.pointerId,
       touch,
+      panOnly,
       start: at,
       last: at,
       hit,
@@ -275,7 +312,7 @@ export function bindTableGesture(
           : undefined,
       additive:
         !!actions.loop && (event.shiftKey || event.metaKey || event.ctrlKey),
-      startLoop: !hit && actions.loop?.eligible(target, touch),
+      startLoop: !panOnly && !hit && actions.loop?.eligible(target, touch),
     };
     if (area) navigation?.start?.(area, at);
     actions.changed?.();
@@ -420,7 +457,7 @@ export function bindTableGesture(
     } else if (current.loop) {
       if (current.loop.length >= 3)
         actions.loop?.finish(current.loop, current.additive);
-    } else if (!current.moved) {
+    } else if (!current.moved && !current.panOnly) {
       if (target) {
         const released = actions.hit(target, current.last);
         if (released?.piece === current.hit?.piece)

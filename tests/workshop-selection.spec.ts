@@ -195,6 +195,39 @@ async function capture(
   await info.attach(name, { path, contentType: "image/png" });
 }
 
+test("Workshop keyboard selection filters without moving focus or pieces", async ({
+  page,
+}, info) => {
+  await start(page);
+  await button(page, "Filters").press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Filters" });
+  await dialog
+    .getByRole("button", { name: "Corner", exact: true })
+    .press("Space");
+  await expect(matches(page)).toHaveText("3 match");
+  await page.keyboard.press("Escape");
+  await expect(button(page, /Filters · 1/)).toBeFocused();
+  const piece = page.locator('.seeded-shelf [data-piece="29"]');
+  await piece.press("a");
+  await expect(piece).toBeFocused();
+  await expect(selected(page)).toHaveText("1 selected");
+  await page.keyboard.press("a");
+  await expect(selected(page)).toHaveText("1 selected");
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(selected(page)).toHaveText("4 selected");
+  await page.keyboard.press("Escape");
+  await expect(selected(page)).toHaveText("0 selected");
+  await page.keyboard.press("ControlOrMeta+Shift+a");
+  await expect(selected(page)).toHaveText("4 selected");
+  await expect(piece).toBeFocused();
+  await capture(page, info, "workshop-keyboard-selection");
+  await page.keyboard.press("Escape");
+  await expect(piece).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(matches(page)).toHaveText("749 match");
+  await expect(tray(page).first()).toBeFocused();
+});
+
 test("Workshop filters and selections keep separate counts and whole joins", async ({
   page,
   hasTouch,
@@ -565,13 +598,25 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
     "workshop-organise-move-target",
     page.getByRole("region", { name: "Work area" }),
   );
-  await button(page, "Cancel move").click();
+  await page.keyboard.press("Escape");
   await expect(button(page, "Move")).toBeFocused();
   await expect(button(page, "Cancel move")).toBeHidden();
   await expect.poll(layout).toEqual(inTray);
   await button(page, "Move").press("Enter");
-  await work(page).press("Shift+ArrowRight");
-  await work(page).press("Enter");
+  const marker = page.locator(".work-cursor");
+  const startX = await marker.evaluate((element) =>
+    parseFloat((element as HTMLElement).style.left),
+  );
+  await page.keyboard.press("ArrowRight");
+  const smallStep = await marker.evaluate((element) =>
+    parseFloat((element as HTMLElement).style.left),
+  );
+  await page.keyboard.press("Shift+ArrowRight");
+  const largeStep = await marker.evaluate((element) =>
+    parseFloat((element as HTMLElement).style.left),
+  );
+  expect(largeStep - smallStep).toBeGreaterThan(smallStep - startX);
+  await page.keyboard.press("Enter");
   await expect(
     page.getByRole("status").filter({ hasText: "Selection moved." }),
   ).toBeVisible();
@@ -610,12 +655,12 @@ test("Workshop mixed lock selection announces skipped pieces", async ({
   await button(page, "Add or remove").press("Enter");
   await tray(page).first().press("Enter");
   await expect(selected(page)).toHaveText("2 selected");
-  await button(page, "Unlock").press("Enter");
+  await board.press("l");
   const feedback = page.locator(".group-feedback");
   await expect(feedback).toHaveText(
     /Placed selection unlocked\. Skipped .* \(not placed\)\./,
   );
-  await button(page, "Lock").press("Enter");
+  await page.keyboard.press("l");
   await expect(feedback).toHaveText(
     /Placed selection locked\. Skipped .* \(not placed\)\./,
   );
@@ -747,6 +792,14 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await button(page, "Add or remove").press("Enter");
   await staged.selectOption("0");
   await expect(selected(page)).toHaveText("4 selected");
+  const intoArea = button(page, "Into area…");
+  await intoArea.press("Enter");
+  await expect(dialog.getByLabel("Name", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(intoArea).toBeFocused();
+  await expect(selected(page)).toHaveText("4 selected");
+  expect(await layout()).toEqual(original);
   await createArea("Sandy bits", "Sand", true);
   const sortingArea = page.getByRole("region", {
     name: "Sorting areas",

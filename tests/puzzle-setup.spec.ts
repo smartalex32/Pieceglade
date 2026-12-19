@@ -223,6 +223,102 @@ test("tap and keyboard placement persist, finish and replay the same cut locally
   );
 });
 
+test("a beginner can finish a turning puzzle with only the keyboard", async ({
+  page,
+}, info) => {
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
+    .press("Enter");
+  await page.getByText("More options", { exact: true }).press("Enter");
+  await page.getByRole("checkbox", { name: /Turn pieces/ }).press("Space");
+  await page.locator(".setup-play").press("Enter");
+  await expect(board(page)).toBeEnabled();
+  const tray = page.locator(".seeded-shelf [data-piece]:visible");
+  const toolbar = page.getByRole("region", { name: "Toolbar" });
+  await toolbar.getByRole("button", { name: "Home", exact: true }).focus();
+  for (let step = 0; step < 30; step++) {
+    if (
+      await tray.first().evaluate((piece) => piece === document.activeElement)
+    )
+      break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(tray.first()).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(tray.nth(1)).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(tray.first()).toBeFocused();
+  await expect(tray.first()).toHaveCSS("outline-width", "3px");
+  await page.keyboard.press("Space");
+  await expect(board(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tray.first()).toBeFocused();
+  await expect(tray.first()).toHaveAttribute("aria-pressed", "false");
+  const hinted = Number(await tray.first().getAttribute("data-piece"));
+  await page.keyboard.press("h");
+  await expect(page.locator(".board-hint")).toHaveText(
+    `Try row ${Math.floor(hinted / 3) + 1}, column ${(hinted % 3) + 1}.`,
+  );
+  await page.keyboard.press("g");
+  await expect(page.locator(".effective-help")).toContainText("Off ghost");
+  await page.keyboard.press("g");
+  await expect(page.locator(".effective-help")).toContainText("Faint ghost");
+
+  let row = 0;
+  let col = 0;
+  for (let placed = 0; placed < 6; placed++) {
+    await expect(tray.first()).toBeFocused();
+    const piece = Number(await tray.first().getAttribute("data-piece"));
+    const degrees = Number(
+      (await tray.first().getAttribute("aria-label"))?.match(/(\d+)°/)?.[1],
+    );
+    expect([0, 90, 180, 270]).toContain(degrees);
+    await page.keyboard.press(placed % 2 ? "Enter" : "Space");
+    await expect(board(page)).toBeFocused();
+    if (placed === 0) {
+      await page.keyboard.press("e");
+      await expect(tray.first()).toHaveAccessibleName(
+        new RegExp(`${(degrees + 90) % 360}°$`),
+      );
+      await page.keyboard.press("q");
+      await expect(tray.first()).toHaveAccessibleName(
+        new RegExp(`${degrees}°$`),
+      );
+      await page.screenshot({
+        path: info.outputPath("keyboard-board-focus.png"),
+        scale: "css",
+      });
+    }
+    for (let turn = degrees; turn > 0; turn -= 90) {
+      await page.keyboard.press("q");
+      await expect(tray.first()).toHaveAccessibleName(
+        new RegExp(`${turn - 90}°$`),
+      );
+    }
+    const targetRow = Math.floor(piece / 3);
+    const targetCol = piece % 3;
+    while (row !== targetRow) {
+      await page.keyboard.press(row < targetRow ? "ArrowDown" : "ArrowUp");
+      row += Math.sign(targetRow - row);
+    }
+    while (col !== targetCol) {
+      await page.keyboard.press(col < targetCol ? "ArrowRight" : "ArrowLeft");
+      col += Math.sign(targetCol - col);
+    }
+    await page.keyboard.press(placed % 2 ? "Space" : "Enter");
+    if (placed < 5)
+      await expect(progress(page)).toHaveText(
+        `${placed + 1} of 6 pieces placed`,
+      );
+  }
+  await expect(page.getByText("Fern Creek · all 6 pieces")).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("keyboard-completion.png"),
+    scale: "css",
+  });
+});
+
 test("golden schema 1 retains both v1 snapshots and replays the fixed cut", async ({
   page,
 }, info) => {
