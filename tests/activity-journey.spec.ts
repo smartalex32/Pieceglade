@@ -6,7 +6,8 @@ const play = (page: Page) =>
   page.getByRole("button", { name: "Just play", exact: true });
 const prefs = (page: Page) =>
   page.getByRole("button", { name: "Player preferences" });
-const time = (page: Page) => page.locator(".table-timer");
+const time = (page: Page) =>
+  page.locator(".table-timer:visible, .navigator-timer:visible");
 const placement = (page: Page, position: string) =>
   page.getByRole("button", { name: `${position} piece`, exact: true });
 const home = (page: Page) =>
@@ -376,25 +377,50 @@ test("Studio's seeded table times an open reference without raising assistance",
   const navigator = page.locator(".table-navigator");
   await expect(navigator).toBeVisible();
   await page.clock.runFor(100_000);
-  await expect(time(page)).toContainText("4 m");
+  await expect(time(page)).toHaveText(/4 m/);
   await expect
     .poll(async () =>
-      navigator.evaluate((panel) => {
-        const timer = document
-          .querySelector(".table-timer")!
-          .getBoundingClientRect();
-        const overlay = panel.getBoundingClientRect();
-        return (
-          timer.width > 0 &&
-          timer.height > 0 &&
-          (timer.right <= overlay.left ||
-            timer.left >= overlay.right ||
-            timer.bottom <= overlay.top ||
-            timer.top >= overlay.bottom)
+      time(page).evaluate((timer) => {
+        const box = timer.getBoundingClientRect();
+        const visible = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2,
         );
+        return timer.contains(visible);
       }),
     )
     .toBe(true);
+  if (project.name === "tablet") {
+    const tray = page.locator(".seeded-shelf [data-piece]").first();
+    await expect
+      .poll(async () =>
+        tray.evaluate((piece) => {
+          const box = piece.getBoundingClientRect();
+          return piece.contains(
+            document.elementFromPoint(
+              box.left + box.width / 2,
+              box.top + box.height / 2,
+            ),
+          );
+        }),
+      )
+      .toBe(true);
+  }
+  if (project.name === "compact-touch") {
+    await expect
+      .poll(async () =>
+        navigator.evaluate((panel) => {
+          const map = panel
+            .querySelector(".navigator-map")!
+            .getBoundingClientRect();
+          const drawer = panel.getBoundingClientRect();
+          return (
+            Math.min(map.bottom, drawer.bottom) - Math.max(map.top, drawer.top)
+          );
+        }),
+      )
+      .toBeGreaterThan(24);
+  }
   await capture(page, project.name, "studio-navigator-timer");
   await navigator
     .getByRole("button", { name: "Progress", exact: true })

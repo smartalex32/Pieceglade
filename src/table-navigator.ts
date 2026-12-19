@@ -80,17 +80,24 @@ export function bindNavigator(
   let left = 0;
   let top = 0;
 
-  const drawer = matchMedia(
-    "(max-width: 600px) and (pointer: coarse), (max-width: 480px)",
-  );
   const timer = table.querySelector<HTMLElement>(".table-timer");
-  const defaultCorner = () => {
-    const { x, y } = actions.state();
-    return x === 1 && y === 0;
-  };
+
+  function positionTimer() {
+    if (!timer) return;
+    const chip = timer.getBoundingClientRect();
+    const overlay = panel.getBoundingClientRect();
+    const covered =
+      !panel.hidden &&
+      !timer.hidden &&
+      chip.top < overlay.bottom &&
+      chip.bottom > overlay.top &&
+      chip.left < overlay.right &&
+      chip.right > overlay.left;
+    timer.classList.toggle("timer-covered", covered);
+    panel.classList.toggle("navigator-shows-timer", covered);
+  }
 
   function position() {
-    panel.style.removeProperty("--navigator-top");
     const travel = {
       x: Math.max(
         1,
@@ -99,29 +106,15 @@ export function bindNavigator(
       y: Math.max(1, window.innerHeight - panel.offsetHeight - 24),
     };
     const { x, y } = actions.state();
-    const left = 12 + x * travel.x;
-    let top = 12 + y * travel.y;
-    if (defaultCorner() && timer && !timer.hidden) {
-      const box = timer.getBoundingClientRect();
-      const panelTop = drawer.matches
-        ? window.innerHeight - panel.offsetHeight
-        : top;
-      if (
-        (drawer.matches ||
-          (left < box.right && left + panel.offsetWidth > box.left)) &&
-        panelTop < box.bottom &&
-        panelTop + panel.offsetHeight > box.top &&
-        box.bottom + 8 < window.innerHeight - 12
-      ) {
-        top = box.bottom + 8;
-        panel.style.setProperty("--navigator-top", `${top}px`);
-      }
-    }
-    panel.style.left = `${left}px`;
-    panel.style.top = `${top}px`;
+    panel.style.left = `${12 + x * travel.x}px`;
+    panel.style.top = `${12 + y * travel.y}px`;
+    positionTimer();
     return travel;
   }
 
+  const drawer = matchMedia(
+    "(max-width: 600px) and (pointer: coarse), (max-width: 480px)",
+  );
   function positionRestore() {
     if (restore.hidden) return;
     const { offsetWidth: width, offsetHeight: height } = restore;
@@ -179,6 +172,7 @@ export function bindNavigator(
     restore.hidden = open || !actions.remembered();
     chip.setAttribute("aria-expanded", String(open));
     if (!open) {
+      positionTimer();
       if (!restore.hidden) {
         restore.textContent = `${Math.floor((100 * placed.size) / cut.grid.count)}% · Navigator`;
         positionRestore();
@@ -346,14 +340,8 @@ export function bindNavigator(
 
   function movePanel(delta: TablePoint) {
     const travel = position();
-    // Start a drag from the displayed corner when the timer shifted it down.
     const { x, y } = actions.state();
-    const offset = parseFloat(panel.style.getPropertyValue("--navigator-top"));
-    const fromY = Number.isFinite(offset) ? (offset - 12) / travel.y : y;
-    actions.update({
-      x: x + delta.x / travel.x,
-      y: fromY + delta.y / travel.y,
-    });
+    actions.update({ x: x + delta.x / travel.x, y: y + delta.y / travel.y });
   }
 
   const arrows = new Map([
@@ -397,7 +385,7 @@ export function bindNavigator(
   observer.observe(document.documentElement);
   if (timer) observer.observe(timer);
   function positionOnScroll() {
-    if (timer && !panel.hidden && defaultCorner()) position();
+    positionTimer();
     positionRestore();
   }
   window.addEventListener("scroll", positionOnScroll, { passive: true });

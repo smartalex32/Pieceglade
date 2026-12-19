@@ -106,7 +106,8 @@
   filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
 }
 
-.table-timer:not([hidden]) {
+.table-timer:not([hidden]),
+.navigator-shows-timer .navigator-timer:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: 0.4em;
@@ -118,7 +119,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-.table-timer::before {
+.table-timer.timer-covered {
+  visibility: hidden;
+}
+
+.navigator-timer {
+  display: none;
+}
+
+.table-timer::before,
+.navigator-timer::before {
   content: "";
   display: block;
   flex: none;

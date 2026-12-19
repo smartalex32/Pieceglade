@@ -41,6 +41,9 @@ export function bindTableActivity(
   timerLabel.textContent = "Active time: ";
   const timerValue = document.createElement("span");
   timer.append(timerLabel, timerValue);
+  const navigatorTimer = timer.cloneNode(true) as HTMLElement;
+  navigatorTimer.className = "navigator-timer";
+  const navigatorTimerValue = navigatorTimer.lastElementChild!;
   let lastTick = now();
   let timeTrackingRevision = owner().preferences?.timeTrackingRevision ?? 0;
   let savedActivity = attempt.activity;
@@ -192,7 +195,7 @@ export function bindTableActivity(
     const at = now();
     sync(at);
     const player = owner();
-    timer.hidden = !timerVisible(player);
+    timer.hidden = navigatorTimer.hidden = !timerVisible(player);
     if (!timer.hidden) {
       const activity = tracker.snapshot(at);
       const total = activeMilliseconds(activity);
@@ -202,7 +205,10 @@ export function bindTableActivity(
           : total === undefined && !activity.fullyTimed
             ? "Not fully timed"
             : `${activeTimeLabel(total ?? 0)}${activity.fullyTimed ? "" : " · not fully timed"}`;
-      if (timerValue.textContent !== label) timerValue.textContent = label;
+      if (timerValue.textContent !== label) {
+        timerValue.textContent = label;
+        navigatorTimerValue.textContent = label;
+      }
     }
     const minutes =
       player.kind === "named" && player.permissions?.breakAfterMinutes;
@@ -254,6 +260,9 @@ export function bindTableActivity(
     id: attempt.id,
     mount() {
       app.querySelector(".table-player")?.append(timer);
+      app
+        .querySelector(".table-navigator header strong")
+        ?.after(navigatorTimer);
       tick();
     },
     reference: () => record("reference"),

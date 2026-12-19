@@ -5,7 +5,7 @@
   display: grid;
   gap: 0.75rem;
   width: min(var(--navigator-width, 320px), calc(100vw - 24px));
-  max-height: calc(100dvh - var(--navigator-top, 12px) - 12px);
+  max-height: calc(100dvh - 24px);
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0.75rem;
@@ -118,13 +118,13 @@
   .table-navigator:not([hidden]) {
     inset: auto 0 0 !important;
     width: 100%;
-    max-height: min(60dvh, calc(100dvh - var(--navigator-top, 0px)));
+    max-height: 60dvh;
     border-radius: 1rem 1rem 0 0;
     padding-block-end: max(0.75rem, env(safe-area-inset-bottom));
   }
 
   .table-navigator.navigator-tall {
-    max-height: min(88dvh, calc(100dvh - var(--navigator-top, 0px)));
+    max-height: 88dvh;
   }
 
   .table-navigator .navigator-height {
