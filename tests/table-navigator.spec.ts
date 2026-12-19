@@ -257,11 +257,19 @@ test("find reveals off-screen work and Gather can be undone after resume", async
   await idle(page);
   await button(page, "Navigator").click();
   await idle(page);
+  await expect(navigator(page).getByRole("status")).toHaveText(
+    "0 off-screen pieces",
+  );
+  for (let i = 0; i < 3; i++) {
+    await map.press("Shift+ArrowRight");
+    await idle(page);
+  }
   await button(page, "Gather").press("Enter");
   await idle(page);
   await expect(page.locator(".group-feedback")).toHaveText(
     "1 stray gathered in the work area.",
   );
+  await capture(page, info, "navigator-gathered");
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
@@ -308,4 +316,64 @@ test("the card gets out of a carried piece's way while its scale stays fixed", a
   await page.mouse.up();
   await expect(panel).toBeVisible();
   await expect(carried).toHaveCount(0);
+});
+
+test("a piece can be placed on the board beneath the hidden card", async ({
+  page,
+}, info) => {
+  test.skip(
+    !["desktop", "tablet"].includes(info.project.name),
+    "Floating card",
+  );
+  await start(page);
+  const handle = button(page, "Move navigator");
+  for (let i = 0; i < 3; i++) {
+    await handle.press("Enter");
+    await idle(page);
+  }
+  const panel = navigator(page);
+  const candidate = () =>
+    page.evaluate(() => {
+      const board = document
+        .querySelector(".seeded-board")!
+        .getBoundingClientRect();
+      const panel = document.querySelector(".table-navigator")!;
+      for (const piece of document.querySelectorAll<HTMLElement>(
+        ".seeded-shelf [data-piece]",
+      )) {
+        const id = Number(piece.dataset.piece);
+        const box = piece.getBoundingClientRect();
+        const from = {
+          x: box.left + box.width / 2,
+          y: box.top + box.height / 2,
+        };
+        const to = {
+          x: board.left + (((id % 7) + 0.5) / 7) * board.width,
+          y: board.top + ((Math.floor(id / 7) + 0.5) / 5) * board.height,
+        };
+        if (
+          piece.contains(document.elementFromPoint(from.x, from.y)) &&
+          panel.contains(document.elementFromPoint(to.x, to.y))
+        )
+          return { from, to };
+      }
+    });
+  let target = await candidate();
+  if (!target) {
+    await button(page, "Next tray page").press("Enter");
+    await idle(page);
+    target = await candidate();
+  }
+  expect(target).toBeDefined();
+  const { from, to } = target!;
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await expect(page.locator(".seeded-held-piece")).toBeVisible();
+  await page.mouse.move(to.x, to.y);
+  await expect(panel).toBeHidden();
+  await page.mouse.up();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 35 pieces placed");
+  await expect(panel).toBeVisible();
 });

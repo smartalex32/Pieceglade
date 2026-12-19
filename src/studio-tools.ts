@@ -31,8 +31,8 @@ export function studioView(saved?: Partial<StudioView>): StudioView {
     boardZoom: clamp(number(saved?.boardZoom, 100), 75, 250),
     trayZoom: clamp(number(saved?.trayZoom, 100), 75, 250),
     trayWidth: clamp(number(saved?.trayWidth, 28), 24, 48),
-    x: clamp(number(saved?.x, 0), -1, 1),
-    y: clamp(number(saved?.y, 0), -1, 1),
+    x: clamp(number(saved?.x, 0), -8, 8),
+    y: clamp(number(saved?.y, 0), -8, 8),
     fit: saved?.fit === true,
     workOpen: typeof saved?.workOpen === "boolean" ? saved.workOpen : undefined,
     referenceOpen:

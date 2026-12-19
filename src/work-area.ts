@@ -1,4 +1,5 @@
 import { groupPaths, paintPieceAt, pieceOutline } from "./cut-canvas";
+import type { BoardRect } from "./navigator-state";
 import type { GroupPoint, PieceGroup } from "./piece-groups";
 import { boardHeight, boardWidth, units, type SeededCut } from "./seeded-cut";
 import { hitPadding, type TablePoint } from "./table-gesture";
@@ -10,6 +11,7 @@ export function workArea(
   cut: SeededCut,
   image: HTMLImageElement,
   groups: ReturnType<typeof createTableGroups>,
+  camera?: () => BoardRect | undefined,
 ) {
   const canvas = button.querySelector("canvas")!;
   const marker = button.querySelector<HTMLElement>(".spatial-cursor")!;
@@ -30,6 +32,7 @@ export function workArea(
     (boardHeight * units) / 2,
   ];
   let carried: PieceGroup | undefined;
+  let gathered: BoardRect | undefined;
   let visible: {
     group: PieceGroup;
     piece: number;
@@ -77,7 +80,10 @@ export function workArea(
       boardWidth / (right - left),
       boardHeight / (bottom - top),
     );
-    if (!carried)
+    const shared = camera?.();
+    if (shared)
+      view = { x: shared.x, y: shared.y, scale: boardWidth / shared.width };
+    else if (!carried)
       view = {
         x: (left + right - boardWidth / fit) / 2,
         y: (top + bottom - boardHeight / fit) / 2,
@@ -88,6 +94,14 @@ export function workArea(
     ctx.save();
     ctx.scale(scale, scale);
     ctx.translate(-view.x, -view.y);
+    if (gathered) {
+      ctx.save();
+      ctx.lineWidth = 2 / scale;
+      ctx.setLineDash([6 / scale, 4 / scale]);
+      ctx.strokeStyle = "#394263";
+      ctx.strokeRect(gathered.x, gathered.y, gathered.width, gathered.height);
+      ctx.restore();
+    }
     for (const { group, piece, x, y, path } of visible) {
       if (group === carried || piece !== group.members[0]) continue;
       paintGroup(ctx, group, x, y, group === active, path);
@@ -263,5 +277,16 @@ export function workArea(
     if (feedback.textContent !== message) feedback.textContent = message;
   });
 
-  return { aim, paint, hit, point, lift, screenScale, cursor: () => cursor };
+  return {
+    aim,
+    paint,
+    hit,
+    point,
+    lift,
+    screenScale,
+    cursor: () => cursor,
+    markGathered: (area?: BoardRect) => {
+      gathered = area;
+    },
+  };
 }

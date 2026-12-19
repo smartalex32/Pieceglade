@@ -38,7 +38,7 @@ function eligibleContact(event: PointerEvent) {
 }
 
 export type NavigationArea =
-  "board" | "tray" | "resize" | "navigator" | "navigator-move";
+  "board" | "work" | "tray" | "resize" | "navigator" | "navigator-move";
 
 type Hit = { piece: number; offset?: TablePoint };
 
