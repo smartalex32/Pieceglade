@@ -84,6 +84,7 @@ export function applyTableAccessibility(
     "--table-text-scale",
     String(settings.textScale / 100),
   );
+  table.toggleAttribute("data-table-scaled", settings.textScale > 100);
   table.toggleAttribute("data-table-mirrored", settings.mirrored);
   table.toggleAttribute("data-table-contrast", settings.highContrast);
   table.toggleAttribute("data-table-thick-outlines", settings.thickOutlines);

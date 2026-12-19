@@ -1300,6 +1300,10 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   applyTableAccessibility(table, mode, settings);
   const tools = document.createElement("div");
   tools.className = "table-feedback";
+  const cue = document.createElement("p");
+  cue.className = "placement-cue";
+  cue.setAttribute("role", "status");
+  table.querySelector(".seeded-play-area, .play-area")!.after(cue);
   tools.innerHTML = `<div class="table-tools">
       ${preferencesButton()}
       <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>
@@ -1350,7 +1354,7 @@ function renderTable() {
   if (current.engineVersion === seededEngineVersion) {
     const header = `<header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">${artOf(current).title}</h1>
-      <div class="table-player">${playerButton()}<p>${status.textContent}</p><p class="placement-cue" role="status"></p></div>
+      <div class="table-player">${playerButton()}<p>${status.textContent}</p></div>
     </header>`;
     const table = seededTable(
       current,
@@ -1388,7 +1392,7 @@ function renderTable() {
   app.innerHTML = `<section class="table">
     <header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 tabindex="-1">${artOf(currentAttempt).title}</h1>
-      <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div><p class="placement-cue" role="status"></p></div>
+      <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div></div>
     </header>
     <div class="play-area">
       <div class="board" role="group" aria-label="Puzzle board">

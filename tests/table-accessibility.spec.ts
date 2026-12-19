@@ -14,6 +14,11 @@ async function savePreferences(page: Page) {
 
 async function seeded(page: Page, size = 4, title = "Fern Creek") {
   await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  if (title === "Cosmic Cliffs")
+    await page
+      .getByRole("navigation", { name: "Collections" })
+      .getByRole("button", { name: /^Space/ })
+      .click();
   await page
     .getByRole("button", { name: `Play ${title}`, exact: true })
     .click();
@@ -25,7 +30,9 @@ async function seeded(page: Page, size = 4, title = "Fern Creek") {
       .getByRole("button", { name: new RegExp(`^${size} pieces,`) })
       .click();
   }
-  await playSetup(page);
+  if (size > 24)
+    await page.getByRole("button", { name: /^Start puzzle/ }).click();
+  else await playSetup(page);
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),
   ).toBeEnabled();
@@ -36,6 +43,7 @@ const cue = (page: Page) => page.locator(".placement-cue");
 
 test("mirrored 200 percent Playroom reflows and places at unchanged board coordinates", async ({
   page,
+  browserName,
 }, info) => {
   await page.goto("/");
   const dialog = await preferences(page);
@@ -46,7 +54,7 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
   await dialog.getByRole("checkbox", { name: "High contrast" }).check();
   await dialog.getByRole("checkbox", { name: "Thick outlines" }).check();
   await savePreferences(page);
-  await seeded(page);
+  await seeded(page, 6);
 
   const board = page.getByRole("button", { name: "Puzzle board", exact: true });
   const cut = await board.getAttribute("data-cut");
@@ -58,7 +66,9 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     const controls = [...root.querySelectorAll("button, select")].filter(
       (control) => control.getClientRects().length,
     );
-    const shelf = [...root.querySelectorAll("[data-piece]")].slice(0, 2);
+    const shelf = [...root.querySelectorAll("[data-piece]")].filter(
+      (piece) => piece.getClientRects().length,
+    );
     const [first, second] = shelf.map((piece) => piece.getBoundingClientRect());
     return {
       overflow: document.documentElement.scrollWidth > width,
@@ -85,14 +95,17 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     undersized: [],
   });
   expect(result.gap).toBeGreaterThanOrEqual(12);
-  await page.keyboard.press("Shift+Tab");
+  // WebKit uses Option-Tab to include buttons in keyboard navigation.
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await table.locator("h1").focus();
+  await page.keyboard.press(`Shift+${tab}`);
   await expect(
     page.getByRole("button", { name: "Home", exact: true }),
   ).toBeFocused();
   await expect(
     page.getByRole("button", { name: "Home", exact: true }),
   ).toHaveCSS("outline-width", "3px");
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(
     page.getByRole("button", { name: /Switch player, current player Guest/ }),
   ).toBeFocused();
@@ -103,11 +116,11 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
   });
   const shelfPieces = table.locator(".seeded-shelf [data-piece]:visible");
   await shelfPieces.nth(0).focus();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(shelfPieces.nth(1)).toBeFocused();
-  await placeSeeded(page, 0);
+  await placeSeeded(page, 0, 3, 2);
   await expect(cue(page)).toBeVisible();
-  await expect(cue(page)).toHaveText("Nice fit! 1 of 4 pieces placed.");
+  await expect(cue(page)).toHaveText("Nice fit! 1 of 6 pieces placed.");
   await expect(board).toHaveAttribute("data-cut", cut!);
 });
 
@@ -132,6 +145,9 @@ test("profile access and Guest access survive independent appearance and access 
   const create = page.getByRole("dialog", { name: "New player" });
   await create.getByRole("textbox", { name: "Name" }).fill("Mia");
   await create.getByRole("button", { name: "Create player" }).click();
+  await expect(
+    page.getByRole("button", { name: "Switch player, current player Mia" }),
+  ).toBeVisible();
 
   const other = await context.newPage();
   await other.goto("/");
@@ -144,7 +160,7 @@ test("profile access and Guest access survive independent appearance and access 
     .getByRole("checkbox", { name: "Mirror table controls" })
     .check();
   await savePreferences(page);
-  await stale.locator('[name="appearance"][value="classic"]').check();
+  await stale.getByText("Classic", { exact: true }).click();
   await stale.getByRole("checkbox", { name: "High contrast" }).check();
   await savePreferences(other);
 
