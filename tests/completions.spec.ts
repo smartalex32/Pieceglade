@@ -532,8 +532,13 @@ test("reward books show the highest ring and its first qualifying finish across 
   const firstGlade = new Date(2026, 1, 8, 12).toLocaleDateString();
   await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
   const retiredId = "retired-artwork";
+  const retiredSource = records["replay-3"];
+  if (retiredSource?.engineVersion !== 2)
+    throw new Error(
+      "Expected a seeded finish for the retired artwork fixture.",
+    );
   records.retired = {
-    ...records["replay-3"],
+    ...retiredSource,
     attemptId: "retired",
     artwork: retiredId,
     artworkVersion: retiredId,
