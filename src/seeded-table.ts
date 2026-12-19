@@ -1046,12 +1046,14 @@ export function seededTable(
       if (!playroom) adjustView({ workOpen: true });
     }
 
-    function takeOut(piece: number, at?: TablePoint) {
-      const next = groups.takeOut(piece, at && workspacePoint(at));
+    function takeOut(piece: number, point?: ReturnType<typeof workspacePoint>) {
+      const next = groups.takeOut(piece, point);
       if (!next) return;
-      if (at) openWork();
+      if (point) openWork();
       else workshopPage = 0;
-      void apply(next, !at, { message: `${position(piece)} piece taken out.` });
+      void apply(next, !point, {
+        message: `${position(piece)} piece taken out.`,
+      });
     }
 
     function skipped(pieces: number[], reason: string) {
@@ -1108,7 +1110,7 @@ export function seededTable(
         const joinedExistingGroups =
           result.connected > 0 &&
           groupProgress(result.attempt.layout?.groups ?? []).connected ===
-            groupProgress(groups.staged()).connected;
+            groupProgress(attempt.layout?.groups ?? []).connected;
         if (panel.hidden) {
           reveal(true);
           if (!playroom) adjustView({ workOpen: true });
@@ -1482,7 +1484,7 @@ export function seededTable(
           if (
             workshopMember !== undefined &&
             !additive &&
-            !workshopUI?.adding() &&
+            (movingSelection || !workshopUI?.adding()) &&
             ((surface.contains(target) &&
               (movingSelection || selection === undefined)) ||
               (movingSelection && openWorkspace(target)))
@@ -1547,7 +1549,11 @@ export function seededTable(
         const onWork = surface.contains(target) || openWorkspace(target);
         if (extract) {
           if (shelf.contains(target)) takeOut(piece);
-          else if (onWork || board.contains(target)) takeOut(piece, at);
+          else if (onWork) takeOut(piece, workspacePoint(at));
+          else if (board.contains(target)) {
+            const { x, y } = boardPoint(at);
+            takeOut(piece, [Math.round(x * units), Math.round(y * units)]);
+          }
           return;
         }
         if (

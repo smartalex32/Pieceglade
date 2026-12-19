@@ -7,8 +7,8 @@ export type SnapStrength = "Gentle" | "Normal" | "Precise";
 export type PieceGroup = Readonly<{
   // Sorted row-major piece IDs. The first member is the anchor.
   members: readonly number[];
-  // World position of the anchor. Its solved pivot is the cell centre
-  // rounded down on each axis, in cut units.
+  // World position of the anchor in cut units, or [tray order, 0].
+  // The solved pivot is the cell centre rounded down on each axis.
   position: GroupPoint;
   rotation: GroupRotation;
   status: "unplaced" | "placed" | "locked" | "tray";

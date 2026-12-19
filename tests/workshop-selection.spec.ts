@@ -570,3 +570,30 @@ test("Workshop mixed lock selection announces skipped pieces", async ({
     path: info.outputPath("workshop-organise-lock.png"),
   });
 });
+
+test("Workshop Alt-drag extracts just the grabbed member", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse modifier and drag");
+  await start(page);
+  const canvas = work(page).locator("canvas");
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  const x = box.x + (600 * box.width) / 1200;
+  const y = box.y + box.height / 2;
+  await page.keyboard.down("Alt");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 35, y + 45, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  await expect(page.locator(".group-feedback")).toHaveText(/piece taken out/);
+  const { current } = (await table(page)) as {
+    current: { layout: AttemptLayout };
+  };
+  expect(
+    current.layout.groups.slice(0, 2).map(({ members }) => members),
+  ).toEqual([[0], [1]]);
+  expect(current.layout.groups[0].position).toEqual([560 * units, 450 * units]);
+  expect(current.layout.groups[1].position[1]).toBeGreaterThan(450 * units);
+});
