@@ -685,7 +685,7 @@ export function seededTable(
         feedback.textContent = `${position(piece)} piece${orientation(piece)} selected${count > 1 ? ` · group of ${count}` : ""}.`;
     }
 
-    function reportBoard() {
+    function reportBoard(announce = true) {
       if (frameStatus) frameStatus.hidden = !groups.frameLocked();
       const col = cursor % grid.columns;
       const row = Math.floor(cursor / grid.columns);
@@ -703,7 +703,9 @@ export function seededTable(
         navigator.style.height = cursorMarker.style.height;
       }
       const locked = groups.group(cursor)?.status === "locked";
-      boardFeedback.textContent = `${position(cursor)}${boardPlaced.has(cursor) ? (locked ? " · locked" : " · placed") : ""}`;
+      const positionText = `${position(cursor)}${boardPlaced.has(cursor) ? (locked ? " · locked" : " · placed") : ""}`;
+      if (announce && boardFeedback.textContent !== positionText)
+        boardFeedback.textContent = positionText;
       if (lock) {
         lock.disabled = !boardPlaced.has(cursor);
         lock.textContent = locked ? "Unlock placed group" : "Lock placed group";
@@ -1128,7 +1130,7 @@ export function seededTable(
           feedback.textContent = options.message;
         else if (selection !== undefined)
           feedback.textContent = `${position(selection)} piece${orientation(selection)} selected.`;
-        if (changedBoard || lock) reportBoard();
+        if (changedBoard || lock) reportBoard(!options.cell);
         snap.disabled = picker.disabled = false;
         if (movedFocus) {
           if (movedToPiece !== undefined && !activeAfterSave?.isConnected)
@@ -1201,7 +1203,7 @@ export function seededTable(
       if (selection !== undefined && !workshopUI?.adding()) board.focus();
     });
 
-    board.addEventListener("focus", reportBoard);
+    board.addEventListener("focus", () => reportBoard());
     board.addEventListener("keydown", (event) => {
       if (gesture.active() || pending) return;
       let col = cursor % grid.columns;

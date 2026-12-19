@@ -1697,8 +1697,7 @@ function renderTable(workshopTrayPage = 0) {
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
-        if (placedMore && (!cell || placed.size !== total))
-          reportPlacement(!hasUnsavedChanges, cell);
+        if (placedMore) reportPlacement(!hasUnsavedChanges, cell);
         if (placed.size === total) {
           finish(fromKeyboard, saved ? saved.newFinish : undefined);
           if (cell)
