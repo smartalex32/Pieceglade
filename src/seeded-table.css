@@ -641,10 +641,12 @@
 .studio-table .seeded-shelf .seeded-shelf-pieces {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.studio-table .shelf-content {
+.studio-table .shelf-viewport {
   max-block-size: min(58svh, 32rem);
   overflow-y: auto;
   padding-block: 4px;
+  padding-inline-end: 16px;
+  touch-action: none;
 }
 .studio-tray-grip {
   display: none;

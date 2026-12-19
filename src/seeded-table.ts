@@ -95,7 +95,7 @@ export function seededTable(
     const shelf = loose.slice(page * capacity, (page + 1) * capacity);
     const waiting = loose.length - shelf.length;
     const shelfMembers = new Set(shelf);
-    return `<div class="seeded-shelf-pieces">
+    return `<div class="shelf-viewport"><div class="seeded-shelf-pieces">
       ${(scatter ? attempt.order : shelf)
         .map((piece) =>
           groups.onShelf(piece)
@@ -104,7 +104,7 @@ export function seededTable(
         )
         .join("")}
       ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(studio ? 0 : shelfCapacity - shelf.length)}
-    </div>
+    </div></div>
     <div class="seeded-shelf-controls">
       ${studio ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
       ${mixUpButton(loose.length)}
@@ -242,9 +242,11 @@ export function seededTable(
       paintView();
     }
 
+    const trayViewport = () =>
+      shelfContent.querySelector<HTMLElement>(".shelf-viewport")!;
     function refreshShelf() {
       shelfContent.innerHTML = shelfMarkup();
-      if (studio) shelfContent.scrollTop = view.trayScroll;
+      if (studio) trayViewport().scrollTop = view.trayScroll;
       paintShelf();
       reportTray();
     }
@@ -265,14 +267,14 @@ export function seededTable(
     }
     if (!playroom) paintView();
     if (studio) {
-      shelfContent.scrollTop = view.trayScroll;
+      trayViewport().scrollTop = view.trayScroll;
       shelfContent.addEventListener(
         "scroll",
         () => {
-          view = studioView({ ...view, trayScroll: shelfContent.scrollTop });
+          view = studioView({ ...view, trayScroll: trayViewport().scrollTop });
           saveView();
         },
-        { passive: true },
+        { passive: true, capture: true },
       );
     }
     fit?.addEventListener("click", toggleFit);
@@ -576,7 +578,10 @@ export function seededTable(
         if (
           focused instanceof HTMLElement &&
           focused.isConnected &&
-          (keyboard || focused === previouslyFocused)
+          (keyboard || focused === previouslyFocused) &&
+          (document.activeElement === document.body ||
+            document.activeElement === previouslyFocused ||
+            document.activeElement === focused)
         )
           focused.focus({ preventScroll: true });
       } finally {
@@ -774,7 +779,7 @@ export function seededTable(
       if (
         studio &&
         shelfContent.contains(target) &&
-        target.closest(".seeded-shelf-pieces")
+        target.closest(".shelf-viewport")
       )
         return "tray";
     }
@@ -794,8 +799,9 @@ export function seededTable(
         return;
       }
       if (surface === "tray") {
-        if (scale !== 1) adjustView({ trayZoom: view.trayZoom * scale });
-        else shelfContent.scrollTop -= delta.y;
+        if (Math.abs(scale - 1) > 0.015)
+          adjustView({ trayZoom: view.trayZoom * scale });
+        else trayViewport().scrollTop -= delta.y;
         return;
       }
       const box = board.getBoundingClientRect();
@@ -828,8 +834,20 @@ export function seededTable(
       table.addEventListener(
         "wheel",
         (event) => {
-          const area = navigationArea(event.target as Element);
-          if (!area || area === "resize" || !event.deltaY || event.shiftKey)
+          const target = event.target as Element;
+          const area =
+            navigationArea(target) ??
+            (studio && shelf.contains(target) && target.closest(".studio-zoom")
+              ? "tray"
+              : undefined);
+          if (!area || area === "resize" || !event.deltaY) return;
+          if (
+            area === "tray" &&
+            target.closest(".shelf-viewport") &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !gesture.active()
+          )
             return;
           event.preventDefault();
           if (gesture.active()) return;
@@ -885,6 +903,11 @@ export function seededTable(
       return exact ?? padded;
     }
 
+    const openWorkspace = (target: Element) =>
+      !playroom &&
+      !target.closest("button, input, select, a") &&
+      area.contains(target) &&
+      !target.closest(".seeded-shelf, .studio-controls");
     const gesture = bindTableGesture(table, {
       navigation: playroom
         ? undefined
@@ -892,7 +915,11 @@ export function seededTable(
       changed: () => refreshHistory(),
       available: () => ready && !pending,
       destination: (target) =>
-        board.contains(target) || surface.contains(target),
+        board.contains(target) ||
+        surface.contains(target) ||
+        (selection !== undefined &&
+          boardPlaced.has(selection) &&
+          openWorkspace(target)),
       hit(target, at) {
         if (surface.contains(target)) {
           const point = work.point(at);
@@ -986,19 +1013,19 @@ export function seededTable(
           placeOnBoard(selection, at);
         } else if (piece !== undefined) {
           select(selection === piece ? undefined : piece);
+        } else if (
+          selection !== undefined &&
+          boardPlaced.has(selection) &&
+          openWorkspace(target)
+        ) {
+          placeOnWork(selection, at);
         }
       },
       drop(piece, at) {
         const target = document.elementFromPoint(at.x, at.y);
         if (target && board.contains(target)) placeOnBoard(piece, at, true);
         else if (target && surface.contains(target)) placeOnWork(piece, at);
-        else if (
-          !playroom &&
-          boardPlaced.has(piece) &&
-          target &&
-          !target.closest("button, input, select, a") &&
-          area.contains(target)
-        )
+        else if (target && boardPlaced.has(piece) && openWorkspace(target))
           placeOnWork(piece, at);
       },
     });

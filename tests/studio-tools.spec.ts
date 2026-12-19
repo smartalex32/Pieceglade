@@ -102,6 +102,13 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
       .evaluateAll((pieces) =>
         pieces.map((piece) => Number((piece as HTMLElement).dataset.piece)),
       );
+  const trayViewport = page.locator(".shelf-viewport");
+  const trayScroll = () =>
+    trayViewport.evaluate((element) => element.scrollTop);
+  await trayViewport.evaluate((element) => {
+    element.scrollTop = 120;
+  });
+  await expect.poll(trayScroll).toBe(120);
   const before = await visiblePieces();
   expect(before).toHaveLength(grid.count - edges.length);
   expect(before.every((piece) => !edges.includes(piece))).toBe(true);
@@ -119,6 +126,7 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   await expect(width).toHaveValue("48");
   await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
   expect(await visiblePieces()).toEqual(before);
+  await expect.poll(trayScroll).toBe(120);
   await button(page, "Restore view").click();
   await expect(layer).toHaveCSS("transform", restored!);
   await button(page, "Puzzle board").scrollIntoViewIfNeeded();

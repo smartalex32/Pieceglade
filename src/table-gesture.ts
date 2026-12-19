@@ -208,12 +208,7 @@ export function bindTableGesture(
       ) >= pickupDistance;
     if (current.moved) pickUp(current);
     if (current.carry) moveProxy(current);
-    else if (
-      current.moved &&
-      (current.area === "board" || current.area === "resize") &&
-      !current.hit &&
-      !current.partner
-    )
+    else if (current.moved && current.area && !current.hit && !current.partner)
       navigation?.move(
         current.area,
         { x: current.last.x - before.x, y: current.last.y - before.y },
