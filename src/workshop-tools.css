@@ -304,8 +304,10 @@
   background: #232a45;
 }
 
-.workshop-move-prompt button {
+.workshop-table .workshop-move-prompt button {
   min-block-size: 44px;
+  color: #232a45;
+  background: #fffaf1;
 }
 
 .workshop-table [data-piece]:has(.workshop-tray-group-count) {

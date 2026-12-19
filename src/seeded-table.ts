@@ -75,6 +75,7 @@ export function seededTable(
   save: string,
   owner: () => PlayOwner,
   saveTimer: (visible: boolean) => Promise<void>,
+  initialWorkshopPage = 0,
 ) {
   const grid = findGrid(initial.grid)!;
   const cut = createCut(grid, initial);
@@ -113,7 +114,7 @@ export function seededTable(
     const count = groups.group(piece)?.members.length ?? 0;
     return count > 1 ? count : undefined;
   };
-  let workshopPage = 0;
+  let workshopPage = initialWorkshopPage;
   const sorting = workshop
     ? workshopSelection(
         grid.count,
@@ -170,12 +171,7 @@ export function seededTable(
     </div></div>
     <div class="seeded-shelf-controls">
       ${studio ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
-      ${mixUpButton(
-        workshop &&
-          loose.slice(0, capacity).every((piece) => groups.group(piece))
-          ? 0
-          : loose.filter((piece) => !groups.group(piece)).length,
-      )}
+      ${mixUpButton(loose.filter((piece) => !groups.group(piece)).length)}
       ${
         (studio || workshop) && pages > 1
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">

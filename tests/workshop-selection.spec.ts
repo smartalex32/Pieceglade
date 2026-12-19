@@ -525,6 +525,14 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   await tray(page).first().press("Enter");
   await button(page, "Move").press("Enter");
   await expect(work(page)).toBeFocused();
+  await expect(button(page, "Cancel move")).toHaveCSS(
+    "color",
+    "rgb(35, 42, 69)",
+  );
+  await expect(button(page, "Cancel move")).toHaveCSS(
+    "background-color",
+    "rgb(255, 250, 241)",
+  );
   await capture(
     page,
     info,
@@ -636,4 +644,37 @@ test("Workshop Alt-drag extracts just the grabbed member", async ({
   expect(current.layout.groups[0].position).toEqual([560 * units, 450 * units]);
   expect(current.layout.groups[1].position[1]).toBeGreaterThan(450 * units);
   await capture(page, info, "workshop-organise-after-alt-drag", work(page));
+});
+
+test("Workshop Mix up reveals shuffled pieces beyond pinned tray tiles", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Tray page regression");
+  await start(page);
+  const pinned = await tray(page).evaluateAll((tiles) =>
+    tiles.map((tile) => (tile as HTMLElement).dataset.piece),
+  );
+  expect(pinned).toHaveLength(8);
+  await button(page, "Add or remove").press("Enter");
+  for (const tile of await tray(page).all()) await tile.press("Enter");
+  await expect(selected(page)).toHaveText("8 selected");
+  await button(page, "To tray").press("Enter");
+  await expect(page.locator(".group-feedback")).toHaveText(
+    "Selection sent to tray.",
+  );
+  const before = (await table(page)) as {
+    current: { layout: AttemptLayout; order: number[] };
+  };
+  await expect(button(page, "Mix up")).toBeEnabled();
+  await button(page, "Mix up").press("Enter");
+  await expect(page.getByRole("group", { name: "Tray pages" })).toContainText(
+    "2 of",
+  );
+  const visible = await tray(page).evaluateAll((tiles) =>
+    tiles.map((tile) => (tile as HTMLElement).dataset.piece),
+  );
+  expect(visible.some((piece) => pinned.includes(piece))).toBe(false);
+  const after = (await table(page)) as typeof before;
+  expect(after.current.layout).toEqual(before.current.layout);
+  expect(after.current.order).not.toEqual(before.current.order);
 });
