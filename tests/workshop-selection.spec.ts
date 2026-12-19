@@ -155,7 +155,10 @@ async function start(page: Page, detail = false, turning = false) {
   await button(page, "Continue Guest table").click();
   await expect(matches(page)).toHaveText("749 match");
   const collapse = button(page, "Collapse navigator");
-  if (await collapse.isVisible()) await collapse.click();
+  if (await collapse.isVisible()) {
+    await collapse.click();
+    await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
+  }
   await expect(
     page.getByText(`${detail ? 6 : 2} connected off the board`),
   ).toBeVisible();
