@@ -353,6 +353,52 @@ test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tool
   await expect(undo).toBeHidden();
 });
 
+test("iPad mini landscape Workshop starts with the Navigator collapsed and the tray clear", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
+  await page.setViewportSize({ width: 1133, height: 654 });
+  const touch = await page.evaluate(
+    () => matchMedia("(pointer: coarse)").matches,
+  );
+  info.annotations.push({
+    type: "pointer",
+    description: touch ? "coarse" : "fine",
+  });
+  await openSetup(page, "Dino Valley");
+  await page.getByText("More options", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "750 pieces, 30 columns by 25 rows" })
+    .click();
+  await page.getByRole("button", { name: "Start puzzle · 750 pieces" }).click();
+  await expect(board(page)).toBeEnabled();
+  const card = page.getByRole("region", { name: "Navigator" });
+  const mix = page.getByRole("button", { name: "Mix up" });
+  // Touch tablets open the card on purpose; desktop pointers keep it open by default.
+  if (touch) await expect(card).toBeHidden();
+  await expect(mix).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("ipad-mini-workshop.png") });
+  if (touch) {
+    await page
+      .getByRole("button", { name: "Navigator", exact: true })
+      .first()
+      .click();
+    await expect(card).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("ipad-mini-workshop-navigator.png"),
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Continue Guest table" }).click();
+    await expect(board(page)).toBeEnabled();
+    // A restored session starts collapsed, with the chip to reopen it.
+    await expect(card).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Restore navigator" }),
+    ).toBeInViewport();
+    await expect(mix).toBeInViewport();
+  }
+});
+
 test("Playroom scatters, refills and finishes 24 pieces across orientation changes", async ({
   page,
 }, info) => {

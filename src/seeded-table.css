@@ -342,14 +342,7 @@
   }
 }
 
-.seeded-playroom .table-player {
-  grid-auto-flow: column;
-  align-items: center;
-}
-.seeded-playroom .table-player p {
-  order: -1;
-}
-.seeded-playroom .seeded-board-frame {
+.seeded-playroom .seeded-board-frame:has(.playroom-bar) {
   display: grid;
   grid-template-columns: 100%;
 }
@@ -381,8 +374,18 @@
   > :is(.snap-control, .effective-help, details) {
   display: none;
 }
-.seeded-playroom .seeded-board-frame {
+.seeded-playroom .seeded-board-frame:has(.playroom-bar) {
   position: relative;
+}
+/* Fitted Playroom: one header row so the board gets the height. */
+@media (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom .table-player {
+    grid-auto-flow: column;
+    align-items: center;
+  }
+  .seeded-playroom .table-player p {
+    order: -1;
+  }
 }
 .playroom-bar .board-reference {
   position: absolute;
@@ -875,14 +878,4 @@
   flex-basis: 100%;
   padding-inline: 4px;
   font-weight: 750;
-}
-
-/* Portrait phones: Peek, Hint and More sit after the tray, so the board and tray keep main's size. */
-@media (orientation: portrait) and (max-width: 699px) {
-  .seeded-playroom .seeded-play-area {
-    position: relative;
-  }
-  .seeded-play-area > .playroom-bar {
-    margin-block-start: 0;
-  }
 }

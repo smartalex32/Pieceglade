@@ -111,7 +111,7 @@
     .workshop-tools,
     .playroom-listen,
     .playroom-bar,
-    .board-help-actions
+    .playroom-bar .board-help-actions
   ) {
   direction: rtl;
 }
@@ -287,15 +287,6 @@
       min-block-size: calc(
         var(--board-size) * 0.75 + var(--table-target) + 12px
       );
-    }
-
-    /* Peek, Hint and More start below the shelf controls row under the board. */
-    .seeded-playroom[data-table-mode]:not([data-table-scaled])
-      .seeded-play-area:not(:has(#group-work-area:not([hidden])))
-      .playroom-bar {
-      margin-block-start: calc(var(--table-target) + 24px);
-      /* Wrap within the board column rather than over the tray. */
-      max-width: 100%;
     }
 
     .seeded-playroom[data-table-mode]:not([data-table-scaled])
