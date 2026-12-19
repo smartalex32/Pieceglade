@@ -145,7 +145,7 @@ export function gatherWorkspace(
     2 * boardWidth,
     -boardHeight,
   );
-  const bounds = nearby.filled.length ? nearby.filled : fallback.filled;
+  const bounds = [...nearby.filled, ...fallback.filled];
   const x = Math.min(...bounds.map((item) => item.x));
   const y = Math.min(...bounds.map((item) => item.y));
   const area = bounds.length

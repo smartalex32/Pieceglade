@@ -81,9 +81,21 @@ export function workArea(
       boardHeight / (bottom - top),
     );
     const shared = camera?.();
-    if (shared)
+    if (shared) {
       view = { x: shared.x, y: shared.y, scale: boardWidth / shared.width };
-    else if (!carried)
+      const [x, y] = cursor;
+      if (
+        x < shared.x * units ||
+        x > (shared.x + shared.width) * units ||
+        y < shared.y * units ||
+        y > (shared.y + shared.height) * units
+      ) {
+        cursor = [
+          Math.round((shared.x + shared.width / 2) * units),
+          Math.round((shared.y + shared.height / 2) * units),
+        ];
+      }
+    } else if (!carried)
       view = {
         x: (left + right - boardWidth / fit) / 2,
         y: (top + bottom - boardHeight / fit) / 2,

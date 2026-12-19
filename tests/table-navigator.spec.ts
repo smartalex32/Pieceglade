@@ -15,7 +15,7 @@ const idle = (page: Page) =>
 const navigator = (page: Page) =>
   page.getByRole("region", { name: "Navigator" });
 
-async function start(page: Page) {
+async function start(page: Page, placePiece = false) {
   await page.goto("/");
   await button(page, "Browse all 12 collections").click();
   await button(page, "Play Fern Creek").click();
@@ -25,6 +25,20 @@ async function start(page: Page) {
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await button(page, "Close reference picture").click();
   await idle(page);
+  if (placePiece) {
+    const board = button(page, "Puzzle board");
+    const shelf = page.locator(".seeded-shelf [data-piece]").first();
+    const piece = Number(await shelf.getAttribute("data-piece"));
+    await shelf.press("Enter");
+    for (let x = 0; x < piece % 7; x++) await board.press("ArrowRight");
+    for (let y = 0; y < Math.floor(piece / 7); y++)
+      await board.press("ArrowDown");
+    await board.press("Enter");
+    await expect(
+      page.getByRole("status", { name: "Puzzle progress" }),
+    ).toHaveText("1 of 35 pieces placed");
+    await idle(page);
+  }
   await button(page, "Navigator").click();
   await expect(navigator(page)).toBeVisible();
   await idle(page);
@@ -72,13 +86,14 @@ async function checkViewport(page: Page) {
 test("navigator tracks the board through zoom and pan and resumes exactly", async ({
   page,
 }, info) => {
-  await start(page);
+  await start(page, true);
   const map = button(page, "Move board viewport");
   await checkViewport(page);
   await capture(page, info, "navigator-picture");
   for (const mode of ["Picture", "Progress", "Workspace"]) {
     await button(page, mode).click();
     await idle(page);
+    if (mode === "Progress") await capture(page, info, "navigator-progress");
     await map.press("ArrowRight");
     await idle(page);
     await map.press("Shift+ArrowDown");
@@ -87,7 +102,7 @@ test("navigator tracks the board through zoom and pan and resumes exactly", asyn
     await button(page, "Zoom in board").click();
     await idle(page);
     await checkViewport(page);
-    if (mode !== "Picture")
+    if (mode === "Workspace")
       await capture(page, info, `navigator-${mode.toLowerCase()}`);
   }
   const panel = navigator(page);
@@ -121,14 +136,18 @@ test("navigator tracks the board through zoom and pan and resumes exactly", asyn
   const before = await geometry();
   await button(page, "Collapse navigator").click();
   await idle(page);
-  await expect(button(page, "Navigator")).toBeFocused();
+  await expect(button(page, "Restore navigator")).toBeFocused();
   await expect(panel).toBeHidden();
+  const collapsed = button(page, "Restore navigator");
+  await expect(collapsed).toHaveText("2% · Navigator");
+  const chipPosition = await collapsed.boundingBox();
   await capture(page, info, "navigator-collapsed");
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(panel).toBeHidden();
-  await button(page, "Navigator").click();
+  expect(await collapsed.boundingBox()).toEqual(chipPosition);
+  await collapsed.click();
   await idle(page);
   await expect(button(page, "Workspace")).toHaveAttribute(
     "aria-pressed",
@@ -223,7 +242,7 @@ test("navigator controls remain reachable at 200 percent text", async ({
   await expect(navigator(page)).toBeInViewport();
   await capture(page, info, "navigator-large-text");
   await page.keyboard.press("Escape");
-  await expect(button(page, "Navigator")).toBeFocused();
+  await expect(button(page, "Restore navigator")).toBeFocused();
 });
 
 test("find reveals off-screen work and Gather can be undone after resume", async ({
@@ -251,6 +270,10 @@ test("find reveals off-screen work and Gather can be undone after resume", async
     "1 off-screen piece",
   );
   await capture(page, info, "navigator-off-screen");
+  if (info.project.name === "desktop" || info.project.name === "tablet") {
+    await button(page, "Work surface").scrollIntoViewIfNeeded();
+    await capture(page, info, "navigator-work-surface");
+  }
   await button(page, "Find").press("Enter");
   await expect(button(page, "Work surface")).toBeFocused();
   await expect(page.locator(".group-feedback")).toContainText(" selected");
@@ -270,15 +293,20 @@ test("find reveals off-screen work and Gather can be undone after resume", async
     "1 stray gathered in the work area.",
   );
   await capture(page, info, "navigator-gathered");
+  const aimAtStaged = async () => {
+    await page.locator("#staged-piece").selectOption({ index: 1 });
+    return page.locator(".work-cursor").getAttribute("style");
+  };
+  const gathered = await aimAtStaged();
+  const camera = await page.locator(".board-layer").getAttribute("style");
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
+  expect(await aimAtStaged()).toBe(gathered);
   await button(page, "Undo").press("Enter");
   await idle(page);
-  await button(page, "Navigator").click();
-  await expect(navigator(page).getByRole("status")).toHaveText(
-    "1 off-screen piece",
-  );
+  expect(await aimAtStaged()).not.toBe(gathered);
+  await expect(page.locator(".board-layer")).toHaveAttribute("style", camera!);
 });
 
 test("the card gets out of a carried piece's way while its scale stays fixed", async ({
@@ -310,6 +338,7 @@ test("the card gets out of a carried piece's way while its scale stays fixed", a
   const camera = await page.locator(".board-layer").getAttribute("style");
   await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
   await expect(panel).toBeHidden();
+  await capture(page, info, "navigator-carrying");
   expect((await carried.boundingBox())?.width).toBe(initial.width);
   expect(await page.locator(".board-layer").getAttribute("style")).toBe(camera);
   await page.keyboard.press("Escape");
@@ -376,4 +405,35 @@ test("a piece can be placed on the board beneath the hidden card", async ({
     page.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 35 pieces placed");
   await expect(panel).toBeVisible();
+});
+
+test("keyboard placement on the Workspace follows the panned viewport", async ({
+  page,
+}) => {
+  await start(page);
+  await button(page, "Workspace").press("Enter");
+  await idle(page);
+  const map = button(page, "Move board viewport");
+  for (let i = 0; i < 2; i++) {
+    await map.press("Shift+ArrowRight");
+    await idle(page);
+  }
+  await button(page, "Collapse navigator").click();
+  await idle(page);
+  const cursor = await page.locator(".work-cursor").evaluate((marker) => ({
+    x: parseFloat((marker as HTMLElement).style.left),
+    y: parseFloat((marker as HTMLElement).style.top),
+  }));
+  expect(cursor.x).toBeGreaterThan(0);
+  expect(cursor.x).toBeLessThan(100);
+  expect(cursor.y).toBeGreaterThan(0);
+  expect(cursor.y).toBeLessThan(100);
+  await page.locator(".seeded-shelf [data-piece]").first().press("Enter");
+  await button(page, "Work surface").press("Enter");
+  await idle(page);
+  await expect(page.locator("#staged-piece option")).toHaveCount(2);
+  await button(page, "Navigator").press("Enter");
+  await expect(navigator(page).getByRole("status")).toHaveText(
+    "0 off-screen pieces",
+  );
 });

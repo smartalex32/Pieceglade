@@ -10,7 +10,8 @@ import "./table-navigator.css";
 
 export const navigatorChip = `<button type="button" class="navigator-chip secondary" data-studio-view aria-expanded="false" aria-controls="table-navigator">Navigator</button>`;
 
-export const navigatorPanel = `<section class="table-navigator" id="table-navigator" aria-label="Navigator" hidden>
+export const navigatorPanel = `<button type="button" class="navigator-restore" data-studio-view aria-label="Restore navigator" aria-expanded="false" aria-controls="table-navigator" hidden></button>
+<section class="table-navigator" id="table-navigator" aria-label="Navigator" hidden>
   <header>
     <button type="button" class="navigator-move" data-studio-view aria-label="Move navigator" title="Move navigator to the next corner or use arrow keys">✥</button>
     <strong>Navigator</strong>
@@ -24,6 +25,7 @@ export const navigatorPanel = `<section class="table-navigator" id="table-naviga
     <canvas width="720" height="540" aria-hidden="true"></canvas>
     <span class="navigator-viewport" aria-hidden="true"></span>
   </button>
+  <p class="navigator-map-hint" aria-hidden="true">Drag the box</p>
   <span id="navigator-map-help" class="visually-hidden">Drag or tap the map, or use arrow keys to move the board viewport.</span>
   <div class="navigator-strays" hidden>
     <p role="status"></p>
@@ -41,6 +43,7 @@ export function bindNavigator(
   image: HTMLImageElement,
   actions: {
     state: () => NavigatorState;
+    remembered: () => boolean;
     camera: () => BoardRect;
     update: (next: Partial<NavigatorState>) => void;
     pan: (x: number, y: number) => void;
@@ -52,6 +55,7 @@ export function bindNavigator(
 ) {
   const panel = table.querySelector<HTMLElement>(".table-navigator")!;
   const chip = table.querySelector<HTMLButtonElement>(".navigator-chip")!;
+  const restore = table.querySelector<HTMLButtonElement>(".navigator-restore")!;
   const map = panel.querySelector<HTMLButtonElement>(".navigator-map")!;
   const close = panel.querySelector<HTMLButtonElement>(".navigator-close")!;
   const handle = panel.querySelector<HTMLButtonElement>(".navigator-move")!;
@@ -75,25 +79,32 @@ export function bindNavigator(
   let left = 0;
   let top = 0;
 
-  function position() {
+  function position(element: HTMLElement = panel) {
     const travel = {
       x: Math.max(
         1,
-        document.documentElement.clientWidth - panel.offsetWidth - 24,
+        document.documentElement.clientWidth - element.offsetWidth - 24,
       ),
-      y: Math.max(1, window.innerHeight - panel.offsetHeight - 24),
+      y: Math.max(1, window.innerHeight - element.offsetHeight - 24),
     };
     const { x, y } = actions.state();
-    panel.style.left = `${12 + x * travel.x}px`;
-    panel.style.top = `${12 + y * travel.y}px`;
+    element.style.left = `${12 + x * travel.x}px`;
+    element.style.top = `${12 + y * travel.y}px`;
     return travel;
   }
 
   function paint() {
     const { mode, open, width, tall } = actions.state();
     panel.hidden = !open;
+    restore.hidden = open || !actions.remembered();
     chip.setAttribute("aria-expanded", String(open));
-    if (!open) return;
+    if (!open) {
+      if (!restore.hidden) {
+        restore.textContent = `${Math.floor((100 * placed.size) / cut.grid.count)}% · Navigator`;
+        position(restore);
+      }
+      return;
+    }
     panel.style.setProperty("--navigator-width", `${width}px`);
     size.value = String(width);
     panel.classList.toggle("navigator-tall", tall);
@@ -167,8 +178,13 @@ export function bindNavigator(
           for (const piece of placed)
             progress.addPath(pieceOutline(cut, piece));
         }
+        context.save();
         context.clip(progress);
         drawArt(context, image);
+        context.restore();
+        context.strokeStyle = "#a6abc1";
+        context.lineWidth = 3 / scale;
+        context.strokeRect(0, 0, boardWidth, boardHeight);
       }
     }
     context.restore();
@@ -196,10 +212,11 @@ export function bindNavigator(
     if (!actions.available()) return;
     const open = !actions.state().open;
     update({ open });
-    (open ? close : chip).focus({ preventScroll: true });
+    (open ? close : restore).focus({ preventScroll: true });
   }
 
   chip.addEventListener("click", toggle);
+  restore.addEventListener("click", toggle);
   close.addEventListener("click", toggle);
   height.addEventListener("click", () =>
     update({ tall: !actions.state().tall }),
@@ -286,8 +303,10 @@ export function bindNavigator(
 
   const observer = new ResizeObserver(() => {
     if (!panel.hidden) position();
+    if (!restore.hidden) position(restore);
   });
   observer.observe(panel);
+  observer.observe(restore);
   observer.observe(document.documentElement);
   // The table can be replaced on Home or player changes.
   const removal = new MutationObserver(() => {
@@ -325,17 +344,19 @@ export function bindNavigator(
     },
     avoid(proxy?: HTMLCanvasElement) {
       const piece = proxy?.getBoundingClientRect();
-      const card = panel.getBoundingClientRect();
-      panel.classList.toggle(
-        "navigator-obscured",
-        Boolean(
-          piece &&
-          card.left < piece.right &&
-          card.right > piece.left &&
-          card.top < piece.bottom &&
-          card.bottom > piece.top,
-        ),
-      );
+      for (const element of [panel, restore]) {
+        const card = element.getBoundingClientRect();
+        element.classList.toggle(
+          "navigator-obscured",
+          Boolean(
+            piece &&
+            card.left < piece.right &&
+            card.right > piece.left &&
+            card.top < piece.bottom &&
+            card.bottom > piece.top,
+          ),
+        );
+      }
     },
   };
 }

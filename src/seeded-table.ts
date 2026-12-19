@@ -253,18 +253,18 @@ export function seededTable(
 
     function paintNavigator() {
       if (!navigator) return;
-      if (navigatorSettings().open) {
-        const rect = camera();
-        navigator.setPieces(
-          boardPlaced,
-          workspace.flatMap(({ pieces }) =>
-            pieces.map((piece) => ({
-              ...piece,
-              outside: offScreen(piece, rect),
-            })),
-          ),
-        );
-      }
+      const rect = camera();
+      navigator.setPieces(
+        boardPlaced,
+        navigatorSettings().open
+          ? workspace.flatMap(({ pieces }) =>
+              pieces.map((piece) => ({
+                ...piece,
+                outside: offScreen(piece, rect),
+              })),
+            )
+          : [],
+      );
       navigator.paint();
     }
     let lastTap: { at: TablePoint; time: number } | undefined;
@@ -1232,6 +1232,7 @@ export function seededTable(
     if (!playroom) {
       navigator = bindNavigator(table, cut, image, {
         state: navigatorSettings,
+        remembered: () => view.navigator !== undefined,
         camera,
         available: () => ready && !gesture.active(),
         update(next) {
@@ -1266,10 +1267,11 @@ export function seededTable(
         },
         gather() {
           if (pending) return;
+          const rect = camera();
           const { moves, count, area, remaining } = gatherWorkspace(
             cut,
             workspace,
-            camera(),
+            rect,
           );
           const next = groups.relocate(moves);
           if (!next) {
@@ -1277,6 +1279,33 @@ export function seededTable(
             return;
           }
           reveal(true);
+          const needsRoom =
+            area &&
+            (area.x < rect.x ||
+              area.y < rect.y ||
+              area.x + area.width > rect.x + rect.width ||
+              area.y + area.height > rect.y + rect.height);
+          if (needsRoom) {
+            const boardZoom = Math.max(
+              75,
+              Math.min(
+                view.fit ? 100 : view.boardZoom,
+                (100 * boardWidth) / (area.width * 1.1),
+                (100 * boardHeight) / (area.height * 1.1),
+              ),
+            );
+            adjustView({
+              fit: false,
+              boardZoom,
+              ...cameraOffset(
+                ((0.5 - (area.x + area.width / 2) / boardWidth) * boardZoom) /
+                  100,
+                ((0.5 - (area.y + area.height / 2) / boardHeight) * boardZoom) /
+                  100,
+                boardZoom,
+              ),
+            });
+          }
           adjustView({
             workOpen: true,
             navigator: { ...navigatorSettings(), open: false },
