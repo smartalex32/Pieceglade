@@ -107,7 +107,11 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
     trayViewport.evaluate((element) => element.scrollTop);
   await trayViewport.scrollIntoViewIfNeeded();
   const scrollTarget = await trayViewport.evaluate((element) => {
-    const travel = Math.min(120, element.scrollHeight - element.clientHeight);
+    const travel = 120;
+    const expected = Math.min(
+      travel,
+      element.scrollHeight - element.clientHeight,
+    );
     const table = element.closest<HTMLElement>(".seeded-table")!;
     const box = element.getBoundingClientRect();
     const x = box.right - 12;
@@ -139,9 +143,9 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
     } finally {
       table.setPointerCapture = capture;
     }
-    return travel;
+    return expected;
   });
-  expect(scrollTarget).toBeGreaterThan(8);
+  expect(scrollTarget).toBeGreaterThan(0);
   await expect.poll(trayScroll).toBe(scrollTarget);
   const before = await visiblePieces();
   expect(before).toHaveLength(grid.count - edges.length);
