@@ -379,10 +379,6 @@ test("a piece can be placed on the board beneath the hidden card", async ({
   );
   await start(page);
   const handle = button(page, "Move navigator");
-  for (let i = 0; i < 3; i++) {
-    await handle.press("Enter");
-    await idle(page);
-  }
   const panel = navigator(page);
   const candidate = () =>
     page.evaluate(() => {
@@ -410,11 +406,18 @@ test("a piece can be placed on the board beneath the hidden card", async ({
           return { from, to };
       }
     });
-  let target = await candidate();
-  if (!target) {
-    await button(page, "Next tray page").press("Enter");
-    await idle(page);
-    target = await candidate();
+  // The default corner depends on the pointer; try each corner over a board cell.
+  let target: Awaited<ReturnType<typeof candidate>>;
+  for (let page_ = 0; page_ < 2 && !target; page_++) {
+    if (page_) {
+      await button(page, "Next tray page").press("Enter");
+      await idle(page);
+    }
+    for (let corner = 0; corner < 4 && !target; corner++) {
+      await handle.press("Enter");
+      await idle(page);
+      target = await candidate();
+    }
   }
   expect(target).toBeDefined();
   const { from, to } = target!;
