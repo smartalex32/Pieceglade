@@ -12,7 +12,7 @@ export function appearanceSettings(
   const dialog = document.createElement("dialog");
   dialog.className = "player-dialog appearance-dialog";
   dialog.setAttribute("aria-labelledby", "appearance-title");
-  dialog.innerHTML = `<h2 id="appearance-title">Player preferences</h2>
+  dialog.innerHTML = `<h2 id="appearance-title" tabindex="-1" autofocus>Player preferences</h2>
     <form class="player-form">
       ${preferencesFields(player, named, permissions, false)}
       <p class="player-feedback" role="status"></p>

@@ -77,6 +77,40 @@ async function startStudio(page: Page) {
   await expect(button(page, "Puzzle board")).toBeEnabled();
 }
 
+test("Guest preferences open at the heading from a fitted Studio table", async ({
+  page,
+  hasTouch,
+}, info) => {
+  await startStudio(page);
+  await button(page, "Fit board").click();
+  await showMore(page);
+  const opener = button(page, "Player preferences");
+  const dialog = page.getByRole("dialog", { name: "Player preferences" });
+  const heading = dialog.getByRole("heading", { name: "Player preferences" });
+  const tableMode = dialog.getByRole("combobox", { name: "Table mode" });
+  if (hasTouch) await opener.tap();
+  else await opener.click();
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(heading).toHaveCSS("outline-style", "none");
+  await page.screenshot({ path: info.outputPath("studio-preferences.png") });
+
+  await page.keyboard.press("Tab");
+  await expect(tableMode).toBeFocused();
+  await expect(tableMode).not.toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+
+  await opener.press("Enter");
+  if (hasTouch) await tableMode.tap();
+  else await tableMode.click();
+  await expect(tableMode).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
 test("Studio keeps filter, felt, width, zooms, and fitted or restored board across reopening", async ({
   page,
 }, info) => {

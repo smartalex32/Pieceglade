@@ -79,6 +79,10 @@ test("age suggestions and appearance are editable without replacing a player’s
   await expect(page.getByText("Nice fit!")).toBeVisible();
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expect(
+    preferences(page).getByRole("heading", { name: "Player preferences" }),
+  ).toBeFocused();
+  await page.screenshot({ path: info.outputPath("named-preferences.png") });
   await preferences(page).getByText("8–12", { exact: true }).click();
   await expect(
     preferences(page).getByText(/Suggested for age 8–12/),

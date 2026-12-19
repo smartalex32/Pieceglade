@@ -417,6 +417,10 @@ dialog .secondary {
   font-weight: 900;
 }
 
+#appearance-title:focus {
+  outline: none;
+}
+
 .player-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
