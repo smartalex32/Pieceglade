@@ -1330,12 +1330,17 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
     table.addEventListener(type, unlockTableSound);
 }
 
-function reportPlacement() {
+function reportPlacement(saved: boolean) {
   const cue = app.querySelector<HTMLElement>(".placement-cue");
-  if (cue) showPlacementCue(cue, voice().placed, attemptSound(), soundContext);
+  if (!cue || !currentAttempt) return;
+  const progress = `${placed.size} of ${pieceCount(currentAttempt)} pieces placed`;
+  const message = saved
+    ? `${voice().placed} ${progress}.`
+    : `${progress} in this tab. Changes are unsaved.`;
+  showPlacementCue(cue, message, saved && attemptSound(), soundContext);
 }
 
-function renderTable(justPlaced = false) {
+function renderTable() {
   app.classList.remove("appearance-shell");
   clearGesture();
   const current = currentAttempt!;
@@ -1363,7 +1368,7 @@ function renderTable(justPlaced = false) {
       async (change, fromKeyboard) => {
         if (saving || currentAttempt?.id !== current.id) return false;
         const next = { ...change, sound: attemptSound() };
-        if (next.placed.length > placed.size) reportPlacement();
+        const placedMore = next.placed.length > placed.size;
         hasUnsavedChanges = !(await persist(next));
         currentAttempt = next;
         placed = new Set(change.placed);
@@ -1372,6 +1377,7 @@ function renderTable(justPlaced = false) {
         const note = app.querySelector(".save-note");
         if (note) note.textContent = saveMessage();
         saveAnnouncements.textContent = notice;
+        if (placedMore) reportPlacement(!hasUnsavedChanges);
         if (placed.size === total) finish(fromKeyboard, true);
         return true;
       },
@@ -1422,15 +1428,12 @@ function renderTable(justPlaced = false) {
   });
   app.querySelectorAll<HTMLButtonElement>("[data-piece]").forEach(bindPiece);
   bindTableAccessibility(grid.mode);
-  if (justPlaced)
-    app.querySelector(".placement-cue")!.textContent = voice().placed;
 }
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
   if (saving || !currentAttempt) return;
   const next = place(placed, piece, slot);
   if (next === placed) return;
-  reportPlacement();
   const attempt = {
     ...currentAttempt,
     placed: [...next],
@@ -1441,9 +1444,11 @@ async function attempt(piece: number, slot: number, fromKeyboard = false) {
   placed = next;
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
+    reportPlacement(!hasUnsavedChanges);
     finish(fromKeyboard, true);
   } else {
-    renderTable(true);
+    renderTable();
+    reportPlacement(!hasUnsavedChanges);
     if (fromKeyboard)
       app.querySelector<HTMLButtonElement>("[data-piece]")!.focus();
   }

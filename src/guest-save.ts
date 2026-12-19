@@ -161,7 +161,7 @@ function checksum(snapshot: TableAttempt) {
   }
   if (snapshot.layout !== undefined)
     payload.push(layoutPayload(snapshot.layout));
-  if (snapshot.sound !== undefined) payload.push(["sound", snapshot.sound]);
+  // Sound is live presentation metadata. Older builds can still open this board.
   return hashText(JSON.stringify(payload)).toString(16);
 }
 
@@ -197,7 +197,6 @@ function validSnapshot(value: unknown): value is Snapshot {
     validPieces(snapshot.order, grid.count) &&
     snapshot.order.length === grid.count &&
     validLayout(snapshot) &&
-    (snapshot.sound === undefined || typeof snapshot.sound === "boolean") &&
     snapshot.checksum === checksum(snapshot)
   );
 }

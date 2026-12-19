@@ -70,7 +70,7 @@ export function playroomListenControls() {
   return `<div class="playroom-listen">
     <label>Control to hear <select class="table-control listen-choice"></select></label>
     <button type="button" class="secondary table-control listen" aria-describedby="listen-instructions">Listen</button>
-    <p id="listen-instructions">Hold Listen and release, or activate it with your keyboard or assistive technology.</p>
+    <p id="listen-instructions">Tap Listen, or hold and release. You can also use a keyboard or assistive technology.</p>
     <p class="listen-message" role="status"></p>
   </div>`;
 }
@@ -80,14 +80,26 @@ export function bindPlayroomListen(table: HTMLElement, spokenLabels: boolean) {
   if (!button) return;
   const choices = table.querySelector<HTMLSelectElement>(".listen-choice")!;
   const status = table.querySelector<HTMLElement>(".listen-message")!;
-  for (const control of table.querySelectorAll<HTMLButtonElement>("button")) {
-    if (control === button || control.getClientRects().length === 0) continue;
-    const label =
-      control.getAttribute("aria-label") || control.textContent?.trim();
-    if (label) choices.add(new Option(label, label));
+  function refreshChoices() {
+    const selected = choices.value;
+    const labels = new Set<string>();
+    for (const control of table.querySelectorAll<HTMLButtonElement>(
+      ".home, .seeded-board, .work-toggle, .work-surface, .turn-left, .turn-right, .group-lock, .clear-group-selection, .mix-up, [data-piece], [data-slot]",
+    )) {
+      if (control.getClientRects().length === 0) continue;
+      const label =
+        control.getAttribute("aria-label") || control.textContent?.trim();
+      if (label) labels.add(label);
+    }
+    choices.replaceChildren(...[...labels].map((label) => new Option(label)));
+    if (labels.has(selected)) choices.value = selected;
   }
+  refreshChoices();
+  choices.addEventListener("focus", refreshChoices);
+  choices.addEventListener("pointerdown", refreshChoices);
 
   function listen() {
+    refreshChoices();
     presentPlayroomLabel(
       status,
       choices.value,
@@ -105,12 +117,19 @@ export function bindPlayroomListen(table: HTMLElement, spokenLabels: boolean) {
         held: boolean;
       }
     | undefined;
+  let suppressPointerClick = false;
   function cancel() {
     window.clearTimeout(press?.timer);
     press = undefined;
   }
+  function cancelPress() {
+    if (!press) return;
+    suppressPointerClick = true;
+    cancel();
+  }
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !event.isPrimary || press) return;
+    suppressPointerClick = false;
     button.setPointerCapture(event.pointerId);
     press = {
       id: event.pointerId,
@@ -130,21 +149,27 @@ export function bindPlayroomListen(table: HTMLElement, spokenLabels: boolean) {
       press?.id === event.pointerId &&
       Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 8
     )
-      cancel();
+      cancelPress();
   });
   button.addEventListener("pointerup", (event) => {
     if (!press || press.id !== event.pointerId) return;
     const held = press.held;
     cancel();
-    if (held) listen();
+    if (held) {
+      suppressPointerClick = true;
+      listen();
+    }
   });
   for (const type of ["pointercancel", "lostpointercapture"] as const)
     button.addEventListener(type, (event) => {
-      if (press?.id === event.pointerId) cancel();
+      if (press?.id === event.pointerId) cancelPress();
     });
-  button.addEventListener("blur", cancel);
+  button.addEventListener("blur", cancelPress);
+  button.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") cancelPress();
+  });
   button.addEventListener("contextmenu", (event) => event.preventDefault());
   button.addEventListener("click", (event) => {
-    if (event.detail === 0) listen();
+    if (event.detail === 0 || !suppressPointerClick) listen();
   });
 }

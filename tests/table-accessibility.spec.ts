@@ -101,9 +101,13 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     fullPage: true,
     scale: "css",
   });
+  const shelfPieces = table.locator(".seeded-shelf [data-piece]:visible");
+  await shelfPieces.nth(0).focus();
+  await page.keyboard.press("Tab");
+  await expect(shelfPieces.nth(1)).toBeFocused();
   await placeSeeded(page, 0);
   await expect(cue(page)).toBeVisible();
-  await expect(cue(page)).toHaveText("Nice fit!");
+  await expect(cue(page)).toHaveText("Nice fit! 1 of 4 pieces placed.");
   await expect(board).toHaveAttribute("data-cut", cut!);
 });
 
@@ -218,7 +222,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(sound(page)).toHaveAttribute("aria-pressed", "false");
   await placeSeeded(page, 1, 3, 2);
-  await expect(cue(page)).toHaveText("Nice fit!");
+  await expect(cue(page)).toHaveText("Nice fit! 2 of 6 pieces placed.");
   await expect(page.locator("html")).not.toHaveAttribute(
     "data-placement-tones",
   );
@@ -281,6 +285,11 @@ test("system reduced motion is authoritative and Listen has its own stationary h
   await listen.press("Enter");
   await expect(message).toHaveText("Puzzle board");
   await expect(page.locator("html")).not.toHaveAttribute("data-spoke");
+  await page
+    .getByRole("combobox", { name: "Control to hear" })
+    .selectOption("Work area");
+  await listen.click();
+  await expect(message).toHaveText("Work area");
   await page
     .getByRole("combobox", { name: "Control to hear" })
     .selectOption("Home");
@@ -352,7 +361,7 @@ test("legacy controls mirror without flipping board spaces", async ({
   );
   await page.getByRole("button", { name: "Top left piece" }).press("Enter");
   await left.press("Enter");
-  await expect(cue(page)).toHaveText("Nice fit!");
+  await expect(cue(page)).toHaveText("Nice fit! 1 of 4 pieces placed.");
 });
 
 test("Studio and Workshop retain their target sizes at 200 percent", async ({
