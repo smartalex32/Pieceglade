@@ -176,7 +176,8 @@ async function capture(
   if (
     info.project.name === "compact-touch" &&
     name !== "workshop-phone-landscape" &&
-    name !== "sorting-area-200-percent"
+    name !== "sorting-area-200-percent" &&
+    !name.startsWith("switch-control-")
   )
     return;
   const path = info.outputPath(`${name}.png`);
@@ -965,6 +966,7 @@ test("scan a large tray, sort and place through explicit cell confirmation", asy
   const confirm = scan.getByRole("button", { name: "Place at this cell" });
   await expect(column).toBeHidden();
   await row.selectOption("25");
+  await expect(scan.getByRole("status")).toHaveText("Choose a column.");
   await expect(confirm).toBeHidden();
   await column.selectOption("29");
   expect((await snapshot()).placed).toEqual(original.placed);
@@ -984,6 +986,9 @@ test("scan a large tray, sort and place through explicit cell confirmation", asy
   await expect(scan.getByRole("status")).toHaveText(
     "Placed at row 25, column 30. 2 of 750 pieces placed.",
   );
+  await expect(confirm).toBeHidden();
+  await expect(scan.locator(".cell-outcome")).toBeFocused();
+  await capture(page, info, "switch-control-placed");
   const placed = await snapshot();
   expect(placed.placed).toContain(749);
   expect(placed.boardHelp).toEqual(original.boardHelp);

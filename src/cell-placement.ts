@@ -31,7 +31,7 @@ export function cellPlacementMarkup(
       <p id="cell-board-details"></p>
       ${turning ? '<button class="secondary cell-turn" type="button" aria-disabled="true">Turn piece right</button>' : ""}
       <button class="secondary" type="submit" aria-disabled="true">Place at this cell</button>
-      <p class="cell-outcome"></p>
+      <p class="cell-outcome" tabindex="-1"></p>
       <p class="visually-hidden cell-announcement" role="status"></p>
     </form>
   </details>
@@ -62,8 +62,12 @@ export function bindCellPlacement(
   scan: {
     launcher: HTMLButtonElement;
     toolbar: () => void;
-    select: (piece: number) => boolean;
-    toArea?: (piece: number) => void;
+    canAct: () => boolean;
+    select: (piece: number) => void;
+    area?: {
+      pieces: (piece: number) => ReadonlySet<number>;
+      open: (pieces: ReadonlySet<number>) => void;
+    };
   },
 ) {
   const { rows, columns } = cut.grid;
@@ -295,7 +299,10 @@ export function bindCellPlacement(
       dialog.dataset.stage = scanStage;
       rowPicker.closest("label")!.hidden = !cells;
       columnPicker.closest("label")!.hidden = !cells || !rowPicker.value;
-      submit.hidden = scanStage !== "place" || target === undefined;
+      submit.hidden =
+        scanStage !== "place" ||
+        target === undefined ||
+        (piece !== undefined && placed().has(piece));
     }
   }
 
@@ -328,11 +335,22 @@ export function bindCellPlacement(
     scan.launcher.focus();
   }
 
+  function say(message: string) {
+    outcome.textContent = announcement.textContent = message;
+  }
+
+  function canAct() {
+    if (scan.canAct()) return true;
+    say("Try again after the current move saves.");
+    return false;
+  }
+
   function actions(back: () => void) {
     scanStage = "actions";
     const piece = chosenPiece()!;
     const movable = !placed().has(piece);
     const before = pieceLocation(piece);
+    const destination = movable ? scan.area?.pieces(piece) : undefined;
     report(false);
     picker.show(
       "Piece actions",
@@ -358,25 +376,34 @@ export function bindCellPlacement(
           ? [
               {
                 label: "Turn piece right",
-                choose: () => turnButton.click(),
+                choose: () => {
+                  if (canAct()) turnButton.click();
+                },
               },
             ]
           : []),
-        ...(scan.toArea && movable
+        ...(destination
           ? [
               {
-                label: "To area…",
-                choose: () => scan.toArea?.(piece),
+                label:
+                  destination.size > 1
+                    ? `To area… (${destination.size} pieces)`
+                    : "To area…",
+                choose: () => {
+                  if (!canAct()) return;
+                  closeScan();
+                  scan.area?.open(destination);
+                },
               },
             ]
           : []),
         {
-          label: scan.toArea ? "Add to selection" : "Select piece",
+          label: scan.area ? "Add to selection" : "Select piece",
           choose: () => {
-            if (scan.select(piece)) {
-              outcome.textContent = "Piece selected.";
-              announcement.textContent = outcome.textContent;
-            }
+            if (!canAct()) return;
+            scan.select(piece);
+            if (scan.area) actions(back);
+            say("Piece selected.");
           },
         },
       ],
@@ -441,12 +468,15 @@ export function bindCellPlacement(
     announcement.textContent =
       event.target === piecePicker || event.target === memberPicker
         ? pieceDetails.textContent
-        : boardDetails.textContent;
+        : dialog.open && event.target === rowPicker && rowPicker.value
+          ? "Choose a column."
+          : boardDetails.textContent;
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (submit.hidden || submit.getAttribute("aria-disabled") === "true")
       return;
+    if (dialog.open && !canAct()) return;
     const piece = chosenPiece();
     const target = chosenCell();
     if (piece !== undefined && target !== undefined) {
@@ -454,8 +484,8 @@ export function bindCellPlacement(
       const session = scanSession;
       place(piece, target, (message) => {
         if (session !== scanSession) return;
-        outcome.textContent = message;
-        announcement.textContent = message;
+        say(message);
+        if (dialog.open && placed().has(piece)) outcome.focus();
       });
     }
   });
@@ -476,7 +506,6 @@ export function bindCellPlacement(
       report();
     },
     scanDialog: dialog,
-    closeScan,
     announcePiece() {
       announcement.textContent = pieceDetails.textContent;
     },

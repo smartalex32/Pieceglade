@@ -838,8 +838,12 @@ export function seededTable(
       return true;
     }
 
-    function openAreaDialog() {
+    let areaPieces: ReadonlySet<number> | undefined;
+    function openAreaDialog(
+      pieces: ReadonlySet<number> | undefined = sorting?.selected,
+    ) {
       if (!areaDialog) return;
+      areaPieces = pieces;
       areaForm.reset();
       areaDialog.classList.remove("workshop-tall");
       areaDialog
@@ -876,7 +880,7 @@ export function seededTable(
       ?.addEventListener("click", () => areaDialog?.close());
     areaForm?.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (!sorting?.selected.size || pending || gesture.active()) return;
+      if (!areaPieces?.size || pending || gesture.active()) return;
       const name = areaName.value.trim();
       const existing =
         areaDestination.value === ""
@@ -898,7 +902,7 @@ export function seededTable(
         return;
       }
       fileSelection(
-        sorting.selected,
+        areaPieces,
         existing ?? { name, band: areaBand.value as SortingArea["band"] },
         true,
       );
@@ -962,22 +966,24 @@ export function seededTable(
           table
             .querySelector<HTMLButtonElement>(".table-header .home")!
             .focus(),
+        canAct: () => ready && !pending && !gesture.active(),
         select: (piece) => {
-          if (!ready || pending || gesture.active()) return false;
           if (sorting) {
             if (movingSelection) setMovingSelection(false);
             workshopMember = piece;
             sorting.choose([piece], true);
             syncWorkshop();
           } else select(piece);
-          return true;
         },
-        toArea: sorting
-          ? (piece) => {
-              if (!ready || pending || gesture.active()) return;
-              cellPlacement.closeScan();
-              if (!sorting.selected.has(piece)) select(piece, false);
-              openAreaDialog();
+        area: sorting
+          ? {
+              pieces: (piece) =>
+                new Set(
+                  sorting.selected.has(piece)
+                    ? sorting.selected
+                    : (groups.group(piece)?.members ?? [piece]),
+                ),
+              open: openAreaDialog,
             }
           : undefined,
       },
