@@ -553,12 +553,29 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
     page.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("0 of 35 pieces placed");
   await expect(page.locator("[data-piece][aria-pressed=true]")).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("studio-space-drag-camera.png"),
+    scale: "css",
+  });
   await page.keyboard.press("0");
   await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
+  await expect(board).toBeFocused();
   await page.keyboard.press("0");
   await expect.poll(camera).toEqual(panned);
+  await expect(board).toBeFocused();
   await page.keyboard.press("-");
   await expect
     .poll(async () => (await camera()).scale)
     .toBeLessThan(panned.scale);
+  const keyboardZoom = await camera();
+  await page.keyboard.press("+");
+  await expect
+    .poll(async () => (await camera()).scale)
+    .toBeGreaterThan(keyboardZoom.scale);
+  const beforeWheelOut = await camera();
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 100);
+  await expect
+    .poll(async () => (await camera()).scale)
+    .toBeLessThan(beforeWheelOut.scale);
 });

@@ -273,23 +273,27 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   let row = 0;
   let col = 0;
   for (let placed = 0; placed < 6; placed++) {
-    await expect(tray.first()).toBeFocused();
-    const piece = Number(await tray.first().getAttribute("data-piece"));
+    const first = tray.first();
+    await expect(first).toBeFocused();
+    const piece = Number(await first.getAttribute("data-piece"));
+    const targetRow = Math.floor(piece / 3);
+    const targetCol = piece % 3;
+    const position = `Row ${targetRow + 1}, column ${targetCol + 1}`;
+    const label = (degrees: number) => `${position} piece · ${degrees}°`;
     const degrees = Number(
-      (await tray.first().getAttribute("aria-label"))?.match(/(\d+)°/)?.[1],
+      (await first.getAttribute("aria-label"))?.match(/(\d+)°/)?.[1],
     );
     expect([0, 90, 180, 270]).toContain(degrees);
     await page.keyboard.press(placed % 2 ? "Enter" : "Space");
     await expect(board(page)).toBeFocused();
+    await expect(first).toHaveAttribute("aria-pressed", "true");
     if (placed === 0) {
       await page.keyboard.press("e");
-      await expect(tray.first()).toHaveAccessibleName(
-        new RegExp(`${(degrees + 90) % 360}°$`),
-      );
+      await expect(first).toHaveAccessibleName(label((degrees + 90) % 360));
+      await expect(board(page)).toBeFocused();
       await page.keyboard.press("q");
-      await expect(tray.first()).toHaveAccessibleName(
-        new RegExp(`${degrees}°$`),
-      );
+      await expect(first).toHaveAccessibleName(label(degrees));
+      await expect(board(page)).toBeFocused();
       await page.screenshot({
         path: info.outputPath("keyboard-board-focus.png"),
         scale: "css",
@@ -297,12 +301,9 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
     }
     for (let turn = degrees; turn > 0; turn -= 90) {
       await page.keyboard.press("q");
-      await expect(tray.first()).toHaveAccessibleName(
-        new RegExp(`${turn - 90}°$`),
-      );
+      await expect(first).toHaveAccessibleName(label(turn - 90));
+      await expect(board(page)).toBeFocused();
     }
-    const targetRow = Math.floor(piece / 3);
-    const targetCol = piece % 3;
     while (row !== targetRow) {
       await page.keyboard.press(row < targetRow ? "ArrowDown" : "ArrowUp");
       row += Math.sign(targetRow - row);
@@ -311,6 +312,7 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
       await page.keyboard.press(col < targetCol ? "ArrowRight" : "ArrowLeft");
       col += Math.sign(targetCol - col);
     }
+    await expect(page.locator("#board-position")).toHaveText(position);
     await page.keyboard.press(placed % 2 ? "Space" : "Enter");
     if (placed < 5)
       await expect(progress(page)).toHaveText(
