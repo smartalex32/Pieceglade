@@ -45,6 +45,53 @@ self.addEventListener("message", (event) => {
   );
 });
 
+// Every open window must understand the handover. Older builds and browsers
+// without Web Locks use the browser's normal waiting lifecycle.
+function canReload(client) {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    const timeout = setTimeout(() => finish(false), 3000);
+    function finish(ready) {
+      clearTimeout(timeout);
+      channel.port1.close();
+      resolve(ready);
+    }
+    channel.port1.onmessage = ({ data }) => finish(data === true);
+    try {
+      client.postMessage("ready-for-pieceglade-update", [channel.port2]);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data !== "apply-pieceglade-update" || !event.ports[0]) return;
+  event.waitUntil(
+    (async () => {
+      try {
+        const windows = (
+          await self.clients.matchAll({
+            type: "window",
+            includeUncontrolled: true,
+          })
+        ).filter(({ url }) => url.startsWith(scope.href));
+        if (
+          !windows.some(({ id }) => id === event.source?.id) ||
+          !(await Promise.all(windows.map(canReload))).every(Boolean)
+        ) {
+          event.ports[0].postMessage(false);
+          return;
+        }
+        await self.skipWaiting();
+        event.ports[0].postMessage(true);
+      } catch {
+        event.ports[0].postMessage(false);
+      }
+    })(),
+  );
+});
+
 self.addEventListener("activate", (event) => {
   // Use the normal waiting phase so an update cannot swap assets under an open table.
   event.waitUntil(

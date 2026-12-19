@@ -418,8 +418,10 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
 
   await mix.press("Enter");
   await expect(mix).toBeFocused();
+  await expect
+    .poll(async () => (await tableRecord(page)).current.order)
+    .not.toEqual(before.order);
   const after = (await tableRecord(page)).current;
-  expect(after.order).not.toEqual(before.order);
   expect(after.order.indexOf(placed)).toBe(before.order.indexOf(placed));
   expect(after).toEqual({
     ...before,

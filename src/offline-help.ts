@@ -1,3 +1,4 @@
+import { offlineRegistration } from "./app-update";
 import "./offline-help.css";
 
 let offlineStatus =
@@ -48,9 +49,8 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("online", checkOfflineShell);
   if (navigator.serviceWorker.controller) checkOfflineShell();
   else showOfflineStatus("Preparing Dino Valley for offline play…");
-  void navigator.serviceWorker
-    .register("/sw.js")
-    .then((registration) => {
+  void offlineRegistration
+    ?.then((registration) => {
       const installing = registration.installing;
       installing?.addEventListener("statechange", () => {
         if (

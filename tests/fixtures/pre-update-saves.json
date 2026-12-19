@@ -1,0 +1,115 @@
+{
+  "provenance": {
+    "sourceCommit": "93758eb",
+    "sourceFile": "tests/attempts.spec.ts",
+    "sourceLines": "17-37, 360-398",
+    "kind": "copied test literals; synthetic fixture values, not a captured production database"
+  },
+  "snapshotFixtures": {
+    "v1Current": {
+      "id": "release-build-attempt",
+      "artwork": "dino-valley-1",
+      "engineVersion": 1,
+      "grid": "2x2",
+      "order": [2, 0, 3, 1],
+      "placed": [0],
+      "checksum": "c4db1b0a"
+    },
+    "v1PreviousSameAttempt": {
+      "id": "release-build-attempt",
+      "artwork": "dino-valley-1",
+      "engineVersion": 1,
+      "grid": "2x2",
+      "order": [2, 0, 3, 1],
+      "placed": [],
+      "checksum": "55610586"
+    },
+    "seededV2": {
+      "id": "frozen-v2",
+      "artwork": "dino-valley-1",
+      "engineVersion": 2,
+      "grid": "3x2",
+      "order": [5, 1, 2, 0, 4, 3],
+      "placed": [2],
+      "checksum": "4226f537",
+      "artworkVersion": "dino-valley-1",
+      "seed": 4294967295
+    }
+  },
+  "rawKeyValueExamples": {
+    "table": {
+      "schema": 1,
+      "revision": 11,
+      "current": {
+        "id": "frozen-v2",
+        "artwork": "dino-valley-1",
+        "engineVersion": 2,
+        "grid": "3x2",
+        "order": [5, 1, 2, 0, 4, 3],
+        "placed": [2],
+        "checksum": "4226f537",
+        "artworkVersion": "dino-valley-1",
+        "seed": 4294967295
+      },
+      "previous": {
+        "id": "release-build-attempt",
+        "artwork": "dino-valley-1",
+        "engineVersion": 1,
+        "grid": "2x2",
+        "order": [2, 0, 3, 1],
+        "placed": [0],
+        "checksum": "c4db1b0a"
+      }
+    },
+    "attempts:tableAfterArchiveAssertion": {
+      "schema": 1,
+      "pairs": [
+        {
+          "current": {
+            "id": "release-build-attempt",
+            "artwork": "dino-valley-1",
+            "engineVersion": 1,
+            "grid": "2x2",
+            "order": [2, 0, 3, 1],
+            "placed": [0],
+            "checksum": "c4db1b0a"
+          },
+          "previous": null
+        }
+      ]
+    },
+    "attempts:tableUnknownSchemaTest": {
+      "schema": 2,
+      "pairs": []
+    },
+    "attempts:tableDamagedChecksumTest": {
+      "schema": 1,
+      "pairs": [
+        {
+          "current": {
+            "id": "release-build-attempt",
+            "artwork": "dino-valley-1",
+            "engineVersion": 1,
+            "grid": "2x2",
+            "order": [2, 0, 3, 1],
+            "placed": [0],
+            "checksum": "damaged"
+          },
+          "previous": null
+        }
+      ]
+    },
+    "tableClearedTest": {
+      "schema": 1,
+      "revision": 20,
+      "current": null,
+      "previous": null
+    }
+  },
+  "observedFormatsWithoutFrozenValues": {
+    "players": "{schema:1, profiles:[...], active:string|null, guestLook?}",
+    "household-pin": "{version:1, revision, hash:null|{salt,digest}}; use fake deterministic test values only",
+    "favourites:guest": "string[] artwork IDs",
+    "favourites:player:<id>": "string[] artwork IDs"
+  }
+}
