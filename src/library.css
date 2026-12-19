@@ -451,20 +451,16 @@
 }
 
 @media (max-width: 540px) {
-  .library-view-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .library-view-actions .collection-heading {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    order: 1;
+    flex: 1 0 100%;
     padding-block: 10px;
   }
 
   .library-view-actions > button {
-    min-width: 0;
+    flex: 1 1 10rem;
     padding-inline: 8px;
+    overflow-wrap: normal;
   }
 
   .collection-statuses {
