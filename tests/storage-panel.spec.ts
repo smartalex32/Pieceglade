@@ -57,6 +57,14 @@ test("full storage keeps playing and retries two moves with undo after reload", 
   await page.clock.install();
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
+  await expect(
+    page.getByRole("button", { name: "Top left piece" }),
+  ).toBeEnabled();
+  await expect
+    .poll(() => getRecord(page, "table"))
+    .toMatchObject({
+      current: { placed: [] },
+    });
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {

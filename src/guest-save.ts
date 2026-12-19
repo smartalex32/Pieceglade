@@ -895,8 +895,6 @@ function updateTable(
         ),
         archived,
         completions: finish ? finishes : undefined,
-        awardEvidence:
-          finishes && [...finishes.values()].filter((row) => row.awardOnly),
         newFinish,
         clearedBoard:
           !next &&
@@ -969,22 +967,24 @@ function playerTable(
     records = decodeCompletions(history);
   } catch (error) {
     if (!(error instanceof CompletionError)) throw error;
+    const recovered = completionHistory(new Map(), attempts);
     return {
       ...state,
-      completions: completionHistory(new Map(), attempts),
-      awardEvidence: [],
+      completions: recovered,
+      rewardHistory: recovered,
       completionDamaged: true,
       undo: false,
       redo: false,
     };
   }
   const sealed = state.attempt && records.has(state.attempt.id);
+  const rewardHistory = completionHistory(records, attempts, true);
   return {
     ...state,
     undo: !sealed && state.undo,
     redo: !sealed && state.redo,
-    completions: completionHistory(records, attempts),
-    awardEvidence: [...records.values()].filter((row) => row.awardOnly),
+    completions: rewardHistory.filter((row) => !row.awardOnly),
+    rewardHistory,
     completionDamaged: false,
   };
 }

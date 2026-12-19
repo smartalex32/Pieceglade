@@ -683,6 +683,17 @@ test("reward books show the highest ring and its first qualifying finish across 
   );
   const firstGlade = new Date(2026, 1, 8, 12).toLocaleDateString();
   await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  // Hiding an attempt from live history cannot move its first-earned sticker.
+  await replaceHistory(page, {
+    schema: 1,
+    records: { ...records, [first.attemptId]: { ...first, awardOnly: true } },
+  });
+  await page.reload();
+  await nav(page, "Stickers").click();
+  await expect(dinoCard(page)).toContainText(
+    `Earned: ${new Date(first.finishedAt!).toLocaleDateString()}`,
+  );
+  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
   const retiredId = "retired-artwork";
   const retiredSource = records["replay-3"];
   if (retiredSource?.engineVersion !== 2)

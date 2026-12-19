@@ -31,9 +31,7 @@ export function pictureRewards(history: readonly Completion[]) {
   const rewards = new Map<string, PictureReward>();
   for (const finish of [
     ...legacy,
-    ...history
-      .filter((row) => row.finishedAt !== null)
-      .sort((a, b) => a.finishedAt! - b.finishedAt!),
+    ...history.filter((row) => row.finishedAt !== null),
   ]) {
     let reward = rewards.get(finish.artwork);
     if (!reward) {

@@ -322,7 +322,7 @@ let created: number | undefined;
 let archived: SavedAttempt[] = [];
 let archiveDamaged = false;
 let completions: Completion[] = [];
-let awardEvidence: Completion[] = [];
+let rewardHistory: Completion[] = [];
 let completionDamaged = false;
 let viewingPaused = false;
 const savedBoards = () =>
@@ -659,9 +659,8 @@ async function persist(
       const attempts = archived.map(({ attempt }) => attempt);
       if (saved.attempt) attempts.push(saved.attempt);
       if (saved.earlier) attempts.push(saved.earlier);
-      completions = completionHistory(saved.completions, attempts);
-      if ("awardEvidence" in saved && saved.awardEvidence)
-        awardEvidence = saved.awardEvidence;
+      rewardHistory = completionHistory(saved.completions, attempts, true);
+      completions = rewardHistory.filter((row) => !row.awardOnly);
       sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
       completionDamaged = false;
     }
@@ -811,7 +810,7 @@ async function syncPhotoLibrary(force = false) {
         earlierAttempt = loaded.state.earlier;
       }
       completions = loaded.state.completions;
-      awardEvidence = loaded.state.awardEvidence;
+      rewardHistory = loaded.state.rewardHistory;
     }
     for (const id of removed) favourites.delete(id);
     if (tableRemoved || !app.querySelector(".table-header")) {
@@ -1048,7 +1047,7 @@ function renderDestination(manageOffline = false) {
   if (showBook) {
     mountRewardBook(
       app.querySelector<HTMLElement>(".reward-book")!,
-      [...completions, ...awardEvidence],
+      rewardHistory,
       appearance,
       style.reward,
       lastRewardPage,
@@ -2731,7 +2730,7 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
   const exception = exceptionLabel(current);
   const reward =
     !pending && style.rewards && !completionDamaged
-      ? pictureRewards([...completions, ...awardEvidence]).get(art.id)
+      ? pictureRewards(rewardHistory).get(art.id)
       : undefined;
   const pictureFinishes = classic
     ? completions.filter(({ artwork }) => artwork === art.id)
@@ -2861,7 +2860,7 @@ function applyTable(
   archived = loaded.archived;
   archiveDamaged = loaded.archiveDamaged;
   completions = loaded.completions;
-  awardEvidence = loaded.awardEvidence;
+  rewardHistory = loaded.rewardHistory;
   completionDamaged = loaded.completionDamaged;
   historyMoves = { undo: loaded.undo, redo: loaded.redo };
   sealedAttemptIds = new Set(loaded.completions.map((row) => row.attemptId));
@@ -3131,7 +3130,7 @@ app.addEventListener("click", (event) => {
       }
       archived = loaded.state.archived;
       completions = loaded.state.completions;
-      awardEvidence = loaded.state.awardEvidence;
+      rewardHistory = loaded.state.rewardHistory;
       sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
       if (app.querySelector(".welcome") && !app.querySelector(".table"))
         welcome();
