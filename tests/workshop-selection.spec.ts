@@ -763,6 +763,8 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await capture(page, info, "sorting-areas-workspace");
   await find.click();
   await expect(button(page, /^Expand Sandy bits/)).toBeFocused();
+  await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
+  await expect(button(page, /^Expand Sandy bits/)).toBeFocused();
   await capture(
     page,
     info,

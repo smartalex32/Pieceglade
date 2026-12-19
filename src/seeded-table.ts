@@ -729,6 +729,7 @@ export function seededTable(
         const button = document.createElement("button");
         button.type = "button";
         button.dataset.areaToggle = String(index);
+        button.dataset.studioView = "";
         button.style.setProperty("--area-band", areaBands[area.band]);
         button.setAttribute("aria-expanded", String(!area.collapsed));
         const count = area.anchors.reduce(
