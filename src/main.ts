@@ -614,7 +614,8 @@ function renderDestination(manageOffline = false) {
     destination,
   );
   const photoPanel = app.querySelector<HTMLElement>(".photo-import");
-  if (photoPanel) closePhotoImport = mountPhotoImport(photoPanel, playerId());
+  if (photoPanel)
+    closePhotoImport = mountPhotoImport(photoPanel, playerId(), playChannel);
   bindPlayerButton();
   if (profile) {
     app.querySelector(".profile-name")!.textContent =

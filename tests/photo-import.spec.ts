@@ -14,6 +14,16 @@ async function openCreate(page: Page) {
     .click();
 }
 
+async function openPicker(page: Page, source: string) {
+  await button(page, source).click();
+  await expect(page.getByText("Ready to open the picker.")).toBeVisible();
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    button(page, "Open picker").click(),
+  ]);
+  return picker;
+}
+
 async function readingCheck(page: Page) {
   await button(page, "Start two-second wait").click();
   await button(page, "Continue to reading check").click();
@@ -234,11 +244,8 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
       /could not be read/,
     ],
   ] as const) {
-    const chooser = page.waitForEvent("filechooser");
-    await button(page, "From files").click();
-    await (
-      await chooser
-    ).setFiles({
+    const picker = await openPicker(page, "From files");
+    await picker.setFiles({
       name,
       mimeType: type || "application/octet-stream",
       buffer:
@@ -261,9 +268,8 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     }
   }
 
-  const chooser = page.waitForEvent("filechooser");
-  await button(page, "Choose a photo").click();
-  await (await chooser).setFiles(await taggedPortrait(page));
+  const picker = await openPicker(page, "Choose a photo");
+  await picker.setFiles(await taggedPortrait(page));
   await expect(
     page.getByRole("heading", { name: "Crop your photo" }),
   ).toBeFocused();
@@ -433,9 +439,7 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
   await setPermission("allow");
   await openCreate(page);
   for (const [index, label] of sourceNames.entries()) {
-    const chooser = page.waitForEvent("filechooser");
-    await button(page, label).click();
-    const picker = await chooser;
+    const picker = await openPicker(page, label);
     expect(await picker.element().getAttribute("capture")).toBe(
       index === 1 ? "environment" : null,
     );

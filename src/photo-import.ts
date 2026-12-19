@@ -1,5 +1,5 @@
 import "./photo-import.css";
-import { withPhotoPermission } from "./guest-save";
+import { readPhotoPermission } from "./guest-save";
 import { grownUpGate } from "./grown-up-gate";
 import {
   cropFrame,
@@ -17,14 +17,17 @@ const sources = [
   { label: "From files", accept: "" },
 ];
 
-export function mountPhotoImport(panel: HTMLElement, player: string | null) {
+export function mountPhotoImport(
+  panel: HTMLElement,
+  player: string | null,
+  playSettings: BroadcastChannel,
+) {
   const status = panel.querySelector<HTMLElement>(".photo-status")!;
   const body = panel.querySelector<HTMLElement>(".photo-body")!;
   let worker: Worker | undefined;
   let preview: ImageBitmap | undefined;
   let url: string | undefined;
-  let pending = false;
-  let revision: number | undefined;
+  let invalidatePicker: (() => void) | undefined;
   let disposed = false;
 
   function clear() {
@@ -34,8 +37,7 @@ export function mountPhotoImport(panel: HTMLElement, player: string | null) {
     preview = undefined;
     if (url) URL.revokeObjectURL(url);
     url = undefined;
-    revision = undefined;
-    pending = false;
+    invalidatePicker = undefined;
   }
 
   const current = () => !disposed && panel.isConnected;
@@ -75,62 +77,51 @@ export function mountPhotoImport(panel: HTMLElement, player: string | null) {
       ".photo-permission-actions",
     )!;
     const open = actions.querySelector<HTMLButtonElement>(".photo-open")!;
-    let source = sources[0];
+    let pending = false;
+    let revision: number | undefined;
+    let awaitingFile = false;
+    let source = 0;
 
-    function ready() {
-      actions.hidden = false;
-      message("Ready to open the picker.");
-      open.focus();
-    }
+    invalidatePicker = () => {
+      if (!actions.hidden)
+        choose("Play permissions changed. Choose a source again.", true);
+    };
 
-    function launch() {
-      if (!current()) return;
-      if (navigator.userActivation?.isActive === false) {
-        ready();
-        return;
-      }
-      input.accept = source.accept;
-      if (source.capture) input.setAttribute("capture", source.capture);
-      else input.removeAttribute("capture");
-      try {
-        if (input.showPicker) input.showPicker();
-        else input.click();
-        actions.hidden = true;
-        message("");
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "NotAllowedError")
-          ready();
-        else
-          message(
-            "The picker could not open. Try again or choose another source.",
-          );
-      }
-    }
-
-    async function request(fromApproval = false) {
+    async function request(index: number) {
       if (pending || !current()) return;
+      source = index;
+      awaitingFile = false;
+      revision = undefined;
+      actions.hidden = true;
       pending = true;
       message("Checking photo permission.");
       try {
-        const decision = await withPhotoPermission(
-          player,
-          revision,
-          (permission) => {
-            if (permission === "open") launch();
-            return permission;
-          },
-        );
-        if (!current()) return;
-        if (decision === "off") denied();
-        if (decision === "ask" && !fromApproval) {
+        let decision = await readPhotoPermission(player);
+        if (!current() || !input.isConnected) return;
+        if (decision === "ask") {
           revision = await grownUpGate("photo");
-          if (!current()) return;
+          if (!current() || !input.isConnected) return;
           if (revision === undefined) {
             message("Photo access was cancelled.");
-          } else ready();
+            buttons[source].focus();
+            return;
+          }
+          decision = await readPhotoPermission(player, revision);
         }
+        if (!current() || !input.isConnected) return;
+        if (decision === "off") {
+          denied();
+          return;
+        }
+        const { accept, capture } = sources[source];
+        input.accept = accept;
+        if (capture) input.setAttribute("capture", capture);
+        else input.removeAttribute("capture");
+        actions.hidden = false;
+        message("Ready to open the picker.");
+        open.focus();
       } catch {
-        if (current())
+        if (current() && input.isConnected)
           choose("Photo permission could not be checked. Try again.", true);
       } finally {
         pending = false;
@@ -138,35 +129,35 @@ export function mountPhotoImport(panel: HTMLElement, player: string | null) {
     }
 
     buttons.forEach((button, index) =>
-      button.addEventListener("click", () => {
-        if (pending) return;
-        source = sources[index];
-        revision = undefined;
-        actions.hidden = true;
-        void request();
-      }),
+      button.addEventListener("click", () => void request(index)),
     );
-    open.addEventListener("click", () => void request(true));
+    open.addEventListener("click", () => {
+      if (!current() || actions.hidden) return;
+      actions.hidden = true;
+      awaitingFile = true;
+      message("");
+      buttons[source].focus();
+      // WebKit needs the native file input activated during this tap.
+      input.click();
+    });
     actions
       .querySelector(".photo-cancel")!
       .addEventListener("click", () => choose("", true));
     input.addEventListener("cancel", () => {
+      awaitingFile = false;
       revision = undefined;
       message("No photo was chosen.");
     });
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
       input.value = "";
-      if (!file) return;
+      if (!file || !awaitingFile) return;
+      awaitingFile = false;
       const approval = revision;
       revision = undefined;
       let decision;
       try {
-        decision = await withPhotoPermission(
-          player,
-          approval,
-          (permission) => permission,
-        );
+        decision = await readPhotoPermission(player, approval);
       } catch {
         if (current())
           choose("Photo permission could not be checked. Try again.", true);
@@ -430,8 +421,11 @@ export function mountPhotoImport(panel: HTMLElement, player: string | null) {
     body.querySelector("h2")!.focus();
   }
 
+  const permissionsChanged = () => invalidatePicker?.();
+  playSettings.addEventListener("message", permissionsChanged);
   choose();
   return () => {
+    playSettings.removeEventListener("message", permissionsChanged);
     disposed = true;
     clear();
   };
