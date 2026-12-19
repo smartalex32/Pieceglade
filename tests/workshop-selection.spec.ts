@@ -431,7 +431,8 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
   await board.click({
     position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
   });
-  await expect(button(page, "Unlock placed group")).toBeEnabled();
+  await expect(button(page, "Unlock")).toBeEnabled();
+  await capture(page, info, "workshop-lock-control", button(page, "Unlock"));
   await board.press("Escape");
   const lockedPath = info.outputPath("workshop-zoomed-locked.png");
   await page.screenshot({
@@ -448,12 +449,6 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
     path: lockedPath,
     contentType: "image/png",
   });
-  await capture(
-    page,
-    info,
-    "workshop-lock-control",
-    button(page, "Unlock placed group"),
-  );
   const staged = page.getByLabel("Piece in work area");
   await staged.selectOption("0");
   await expect(staged.locator("option:checked")).toContainText("group of 3");
@@ -473,4 +468,213 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
       page.getByRole("status", { name: "Puzzle progress" }),
     ).toHaveText("2 of 750 pieces placed");
   }
+});
+
+test("Workshop Take out, tray, move and Spread out work with keyboard controls", async ({
+  page,
+}, info) => {
+  await start(page, true);
+  const layout = async () =>
+    ((await table(page)) as { current: { layout: AttemptLayout } }).current
+      .layout;
+  const original = await layout();
+  const staged = page.getByLabel("Piece in work area");
+  await staged.selectOption("0");
+  const takeOut = button(page, "Take out");
+  await expect(takeOut).toBeEnabled();
+  await capture(
+    page,
+    info,
+    "workshop-organise-selected",
+    page.locator(".workshop-tools"),
+  );
+  await takeOut.press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: /piece taken out/ }),
+  ).toBeVisible();
+  await capture(page, info, "workshop-organise-after-split", work(page));
+  const split = await layout();
+  expect(
+    split.groups.slice(0, 3).map(({ members, status }) => [members, status]),
+  ).toEqual([
+    [[0], "tray"],
+    [[1], "unplaced"],
+    [[30], "unplaced"],
+  ]);
+
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await button(page, "Undo").press("Enter");
+  await expect.poll(layout).toEqual(original);
+  await button(page, "Redo").press("Enter");
+  await expect.poll(layout).toEqual(split);
+
+  await staged.selectOption("60");
+  await button(page, "To tray").press("Enter");
+  await expect(tray(page).first()).toHaveAccessibleName(/group of 3/);
+  await capture(
+    page,
+    info,
+    "workshop-organise-tray",
+    page.getByRole("region", { name: "Loose pieces" }),
+  );
+  const inTray = await layout();
+  expect(inTray.groups.find((group) => group.members[0] === 60)?.status).toBe(
+    "tray",
+  );
+  await tray(page).first().press("Enter");
+  await button(page, "Move").press("Enter");
+  await expect(work(page)).toBeFocused();
+  await expect(button(page, "Cancel move")).toHaveCSS(
+    "color",
+    "rgb(35, 42, 69)",
+  );
+  await expect(button(page, "Cancel move")).toHaveCSS(
+    "background-color",
+    "rgb(255, 250, 241)",
+  );
+  await capture(
+    page,
+    info,
+    "workshop-organise-move-target",
+    page.getByRole("region", { name: "Work area" }),
+  );
+  await button(page, "Cancel move").click();
+  await expect(button(page, "Move")).toBeFocused();
+  await expect(button(page, "Cancel move")).toBeHidden();
+  await expect.poll(layout).toEqual(inTray);
+  await button(page, "Move").press("Enter");
+  await work(page).press("Shift+ArrowRight");
+  await work(page).press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Selection moved." }),
+  ).toBeVisible();
+  await capture(page, info, "workshop-organise-after-move", work(page));
+  const moved = await layout();
+  expect(moved.groups.find((group) => group.members[0] === 60)?.status).toBe(
+    "unplaced",
+  );
+  await button(page, "Spread out").press("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: "3 pieces spread out." }),
+  ).toBeVisible();
+  await capture(
+    page,
+    info,
+    "workshop-organise-spread",
+    page.locator(".workshop-tools"),
+  );
+  await button(page, "Undo").press("Enter");
+  await expect.poll(layout).toEqual(moved);
+});
+
+test("Workshop mixed lock selection announces skipped pieces", async ({
+  page,
+}, info) => {
+  await start(page, true);
+  const board = button(page, "Puzzle board");
+  await board.scrollIntoViewIfNeeded();
+  const box = (await board.boundingBox())!;
+  await board.click({
+    position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
+  });
+  await expect(button(page, "Unlock")).toBeVisible();
+  const more = button(page, "Selection tools");
+  if (await more.isVisible()) await more.click();
+  await button(page, "Add or remove").press("Enter");
+  await tray(page).first().press("Enter");
+  await expect(selected(page)).toHaveText("2 selected");
+  await button(page, "Unlock").press("Enter");
+  const feedback = page.locator(".group-feedback");
+  await expect(feedback).toHaveText(
+    /Placed selection unlocked\. Skipped .* \(not placed\)\./,
+  );
+  await button(page, "Lock").press("Enter");
+  await expect(feedback).toHaveText(
+    /Placed selection locked\. Skipped .* \(not placed\)\./,
+  );
+  await capture(
+    page,
+    info,
+    "workshop-organise-lock",
+    page.locator(".workshop-tools"),
+  );
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(button(page, "Take out")).toHaveAccessibleDescription(
+    /Choose one unlocked group/,
+  );
+  await capture(
+    page,
+    info,
+    "workshop-organise-200-percent",
+    page.locator(".workshop-tools"),
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("Workshop Alt-drag extracts just the grabbed member", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Mouse modifier and drag");
+  await start(page);
+  const canvas = work(page).locator("canvas");
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  const x = box.x + (600 * box.width) / 1200;
+  const y = box.y + box.height / 2;
+  await page.keyboard.down("Alt");
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 35, y + 45, { steps: 5 });
+  await page.mouse.up();
+  await page.keyboard.up("Alt");
+  await expect(page.locator(".group-feedback")).toHaveText(/piece taken out/);
+  const { current } = (await table(page)) as {
+    current: { layout: AttemptLayout };
+  };
+  expect(
+    current.layout.groups.slice(0, 2).map(({ members }) => members),
+  ).toEqual([[0], [1]]);
+  expect(current.layout.groups[0].position).toEqual([560 * units, 450 * units]);
+  expect(current.layout.groups[1].position[1]).toBeGreaterThan(450 * units);
+  await capture(page, info, "workshop-organise-after-alt-drag", work(page));
+});
+
+test("Workshop Mix up reveals shuffled pieces beyond pinned tray tiles", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Tray page regression");
+  await start(page);
+  const pinned = await tray(page).evaluateAll((tiles) =>
+    tiles.map((tile) => (tile as HTMLElement).dataset.piece),
+  );
+  expect(pinned).toHaveLength(8);
+  await button(page, "Add or remove").press("Enter");
+  for (const tile of await tray(page).all()) await tile.press("Enter");
+  await expect(selected(page)).toHaveText("8 selected");
+  await button(page, "To tray").press("Enter");
+  await expect(page.locator(".group-feedback")).toHaveText(
+    "Selection sent to tray.",
+  );
+  const before = (await table(page)) as {
+    current: { layout: AttemptLayout; order: number[] };
+  };
+  await expect(button(page, "Mix up")).toBeEnabled();
+  await button(page, "Mix up").press("Enter");
+  await expect(page.getByRole("group", { name: "Tray pages" })).toContainText(
+    "2 of",
+  );
+  const visible = await tray(page).evaluateAll((tiles) =>
+    tiles.map((tile) => (tile as HTMLElement).dataset.piece),
+  );
+  expect(visible.some((piece) => pinned.includes(piece))).toBe(false);
+  const after = (await table(page)) as typeof before;
+  expect(after.current.layout).toEqual(before.current.layout);
+  expect(after.current.order).not.toEqual(before.current.order);
 });

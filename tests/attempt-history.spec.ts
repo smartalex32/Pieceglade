@@ -16,7 +16,7 @@ import {
 } from "../src/piece-groups";
 import type { TableAttempt } from "../src/guest-save";
 import { findGrid } from "../src/puzzle-grids";
-import { createCut, hashText } from "../src/seeded-cut";
+import { boardWidth, createCut, hashText, units } from "../src/seeded-cut";
 import { createTableGroups, type SeededAttempt } from "../src/table-groups";
 
 test.beforeEach(({}, info) => {
@@ -455,4 +455,161 @@ test("a table join, placement and lock each take one replay step, and a new move
     "unavailable",
   );
   assert.deepEqual(step(branch, newHistory, "undo").attempt, first);
+});
+
+test("Workshop history restores split, move, turn, tray and lock as separate steps", () => {
+  const blank = fresh("30x25");
+  const grid = findGrid(blank.grid)!;
+  const cut = createCut(grid, blank);
+  const groups = createTableGroups(cut, blank, undefined, true);
+  const initial: SeededAttempt = {
+    ...blank,
+    placed: [35, 36],
+    layout: {
+      ...blank.layout!,
+      groups: [
+        {
+          members: [0, 1, 2, 3, 31, 61],
+          position: [18000, 14000],
+          rotation: 1,
+          status: "unplaced",
+        },
+        {
+          members: [35],
+          position: groups.center(35),
+          rotation: 0,
+          status: "placed",
+        },
+        {
+          members: [36],
+          position: groups.center(36),
+          rotation: 0,
+          status: "locked",
+        },
+      ],
+    },
+  };
+  groups.update(initial);
+  let history: AttemptHistory | undefined;
+  const states = [initial];
+  const save = (next: SeededAttempt) => {
+    history = record(states.at(-1)!, next, history);
+    states.push(next);
+    groups.update(next);
+  };
+  const oldGroup = groups.group(1)!;
+  save(groups.takeOut(1, [9000, 9000])!);
+  assert.deepEqual(
+    groups.staged().map(({ members }) => members),
+    [[0], [1], [2, 3], [31, 61]],
+  );
+  for (const id of [0, 2, 3, 31, 61])
+    assert.deepEqual(
+      groups.position(groups.group(id)!, id),
+      groups.position(oldGroup, id),
+    );
+
+  const selection = new Set([2, 3, 31, 61, 36]);
+  const start = groups.group(2)!.position;
+  const other = groups.group(31)!.position;
+  save(
+    groups.translated(
+      selection,
+      2,
+      [start[0] + 1200, start[1] + 800],
+      new Map(),
+    )!,
+  );
+  assert.deepEqual(groups.group(31)!.position, [
+    other[0] + 1200,
+    other[1] + 800,
+  ]);
+  assert.equal(groups.group(36)!.status, "locked");
+
+  const midpoint = (id: number) => {
+    const group = groups.group(id)!;
+    const [, [x, y]] = [...groups.positions(group)][1];
+    return [(group.position[0] + x) / 2, (group.position[1] + y) / 2];
+  };
+  const centres = [midpoint(2), midpoint(31)];
+  save(groups.batchTurn(selection, 1)!);
+  for (const [index, id] of [2, 31].entries())
+    for (const [axis, value] of midpoint(id).entries())
+      assert.ok(Math.abs(value - centres[index][axis]) <= 0.5);
+  assert.equal(groups.rotation(2), 2);
+
+  save(groups.sendToTray(selection)!);
+  assert.deepEqual(groups.shelfOrder().slice(0, 2), [2, 31]);
+  assert.deepEqual(groups.group(31)!.members, [31, 61]);
+  save(groups.lockSelection(new Set([35, 2, 3]))!);
+  assert.equal(groups.group(35)!.status, "locked");
+  assert.equal(groups.group(2)!.status, "tray");
+
+  let current = JSON.parse(JSON.stringify(states.at(-1))) as SeededAttempt;
+  let reopened = restored(history!);
+  for (const [direction, expected] of [
+    ["undo", states.slice(0, -1).reverse()],
+    ["redo", states.slice(1)],
+  ] as const) {
+    for (const state of expected) {
+      const next = step(current, reopened, direction);
+      assert.deepEqual(next.attempt.layout, state.layout);
+      assert.deepEqual(next.attempt.placed, state.placed);
+      current = next.attempt;
+      reopened = restored(next.history);
+    }
+  }
+});
+
+test("Workshop splits a group that overhangs the workspace boundary", () => {
+  const blank = fresh("30x25", false);
+  const cut = createCut(findGrid(blank.grid)!, blank);
+  const initial: SeededAttempt = {
+    ...blank,
+    layout: {
+      ...blank.layout!,
+      groups: [
+        {
+          members: [0, 1, 2],
+          position: [2 * boardWidth * units, 0],
+          rotation: 0,
+          status: "unplaced",
+        },
+      ],
+    },
+  };
+  const groups = createTableGroups(cut, initial, undefined, true);
+  const split = groups.takeOut(0, [9000, 9000])!;
+  const history = record(initial, split);
+  assert.deepEqual(split.layout!.groups[1], {
+    members: [1, 2],
+    position: [2 * boardWidth * units, 0],
+    rotation: 0,
+    status: "unplaced",
+  });
+  assert.deepEqual(
+    step(split, restored(history), "undo").attempt.layout,
+    initial.layout,
+  );
+});
+
+test("Workshop Move uses the same layout across tray pages", () => {
+  const initial = fresh("30x25");
+  const cut = createCut(findGrid(initial.grid)!, initial);
+  const groups = createTableGroups(cut, initial, undefined, true);
+  const selection = new Set([0, 730]);
+  const fromFirst = groups.translated(
+    selection,
+    0,
+    [18000, 14000],
+    new Map([[0, [26000, 30000]]]),
+  );
+  const fromLast = groups.translated(
+    selection,
+    0,
+    [18000, 14000],
+    new Map([[730, [4000, 30000]]]),
+  );
+  assert.ok(fromFirst);
+  assert.deepEqual(fromFirst, fromLast);
 });

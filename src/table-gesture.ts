@@ -40,7 +40,12 @@ function eligibleContact(event: PointerEvent) {
 export type NavigationArea =
   "board" | "work" | "tray" | "resize" | "navigator" | "navigator-move";
 
-type Hit = { piece: number; offset?: TablePoint; fixed?: boolean };
+type Hit = {
+  piece: number;
+  offset?: TablePoint;
+  fixed?: boolean;
+  extract?: boolean;
+};
 
 type Carry = { canvas: HTMLCanvasElement; restore: () => void };
 
@@ -85,16 +90,22 @@ export function bindTableGesture(
       finish: (points: readonly TablePoint[], additive: boolean) => void;
     };
     available: () => boolean;
-    hit: (target: Element, at: TablePoint) => Hit | undefined;
+    hit: (target: Element, at: TablePoint, alt?: boolean) => Hit | undefined;
     destination: (target: Element) => boolean;
-    lift: (piece: number) => Carry;
+    lift: (piece: number, extract?: boolean) => Carry;
     tap: (
       target: Element,
       at: TablePoint,
       piece?: number,
       additive?: boolean,
+      extract?: boolean,
     ) => void;
-    drop: (piece: number, at: TablePoint, target: Element | null) => void;
+    drop: (
+      piece: number,
+      at: TablePoint,
+      target: Element | null,
+      extract?: boolean,
+    ) => void;
   },
 ) {
   let gesture: Gesture | undefined;
@@ -130,7 +141,7 @@ export function bindTableGesture(
     )
       return;
     window.clearTimeout(current.timer);
-    current.carry = actions.lift(current.hit.piece);
+    current.carry = actions.lift(current.hit.piece, current.hit.extract);
     const proxy = current.carry.canvas;
     proxy.className = "held-piece seeded-held-piece";
     proxy.setAttribute("aria-hidden", "true");
@@ -205,7 +216,7 @@ export function bindTableGesture(
     )
       return;
     const at = point(event);
-    const hit = actions.hit(target, at);
+    const hit = actions.hit(target, at, event.altKey);
     const area = navigation?.area(target);
     if (!hit && !area && !actions.destination(target)) return;
     if (touch) touchContacts.add(event.pointerId);
@@ -339,10 +350,16 @@ export function bindTableGesture(
             current.last,
             current.hit?.piece,
             current.additive,
+            current.hit?.extract,
           );
       }
     } else if (current.hit && dropPoint) {
-      actions.drop(current.hit.piece, dropPoint, dropTarget);
+      actions.drop(
+        current.hit.piece,
+        dropPoint,
+        dropTarget,
+        current.hit.extract,
+      );
     }
     if (current.carry) navigation?.finish();
   });

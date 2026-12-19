@@ -1,4 +1,5 @@
 import {
+  clampWorkspaceAnchor,
   defaultSnap,
   emptyLayout,
   openingRotation,
@@ -8,12 +9,16 @@ import { isEdge } from "./studio-tools";
 import type { TableAttempt } from "./guest-save";
 import {
   createGroupOperations,
+  isPlaced,
   type GroupPoint,
   type PieceGroup,
   type GroupRotation,
   type SnapStrength,
 } from "./piece-groups";
 import {
+  boardHeight,
+  boardWidth,
+  units,
   pieceBounds,
   type SeededCut,
   type seededEngineVersion,
@@ -49,7 +54,20 @@ export function createTableGroups(
   }
   update(initial);
 
-  const onShelf = (piece: number) => !placed.has(piece) && !members.has(piece);
+  const onShelf = (piece: number) => {
+    const group = members.get(piece);
+    return !placed.has(piece) && (!group || group.status === "tray");
+  };
+  const tray = () =>
+    (
+      attempt.layout?.groups.filter((group) => group.status === "tray") ?? []
+    ).sort((a, b) => a.position[0] - b.position[0]);
+  const shelfOrder = () => [
+    ...tray().map((group) => group.members[0]),
+    ...attempt.order.filter(
+      (piece) => !placed.has(piece) && !members.has(piece),
+    ),
+  ];
   const savedSnap = () => attempt.layout?.snap ?? defaultSnap(cut.grid);
   const snap = effectiveSnap ?? savedSnap;
   const shelfRotation = (piece: number) =>
@@ -95,14 +113,13 @@ export function createTableGroups(
       ...layout.groups.filter((entry) => !removed.has(entry.members[0])),
       group,
     ].sort((a, b) => a.members[0] - b.members[0]);
-    const nextPlaced =
-      group.status === "unplaced"
-        ? moving && moving.status !== "unplaced"
-          ? attempt.placed.filter((piece) => !moving.members.includes(piece))
-          : attempt.placed
-        : placed.has(group.members[0])
-          ? attempt.placed
-          : [...attempt.placed, ...group.members];
+    const nextPlaced = !isPlaced(group)
+      ? moving && isPlaced(moving)
+        ? attempt.placed.filter((piece) => !moving.members.includes(piece))
+        : attempt.placed
+      : placed.has(group.members[0])
+        ? attempt.placed
+        : [...attempt.placed, ...group.members];
     return {
       ...attempt,
       placed: nextPlaced,
@@ -131,7 +148,8 @@ export function createTableGroups(
     for (const member of moving.members) {
       for (const neighbour of ops().neighbours(member)) {
         const stationary = members.get(neighbour);
-        if (!stationary || stationary === existing) continue;
+        if (stationary?.status !== "unplaced" || stationary === existing)
+          continue;
         const joined = ops().join(
           moving,
           member,
@@ -163,6 +181,181 @@ export function createTableGroups(
       }
     }
     return { ...attempt, layout: { ...layout, groups } };
+  }
+
+  function updateUnits(
+    changes: ReadonlyMap<PieceGroup, readonly PieceGroup[]>,
+    turns = shelfTurns,
+  ) {
+    if (!changes.size && turns === shelfTurns) return;
+    const layout = extend();
+    const removed = new Set(
+      [...changes.keys()].map((group) => group.members[0]),
+    );
+    const added = [...changes.values()].flat();
+    if (
+      added.some(
+        (group) => group.status === "unplaced" && !validWorkspaceGroup(group),
+      )
+    )
+      return;
+    const nextGroups = [
+      ...layout.groups.filter((group) => !removed.has(group.members[0])),
+      ...added,
+    ].sort((a, b) => a.members[0] - b.members[0]);
+    const lifted = new Set(
+      added
+        .filter((group) => !isPlaced(group))
+        .flatMap((group) => group.members),
+    );
+    const staged = new Set(added.flatMap((group) => group.members));
+    return {
+      ...attempt,
+      placed: lifted.size
+        ? attempt.placed.filter((piece) => !lifted.has(piece))
+        : attempt.placed,
+      layout: {
+        ...layout,
+        groups: nextGroups,
+        shelfTurns: [...turns]
+          .filter(([piece]) => !staged.has(piece))
+          .sort(([a], [b]) => a - b),
+      },
+    };
+  }
+
+  function unitsFor(selected: ReadonlySet<number>) {
+    const picked: PieceGroup[] = [];
+    const seen = new Set<number>();
+    const order = [...shelfOrder(), ...attempt.order];
+    for (const piece of order) {
+      if (!selected.has(piece) || seen.has(piece)) continue;
+      const group =
+        members.get(piece) ??
+        (placed.has(piece)
+          ? placedGroup(piece)
+          : {
+              ...ops().singleton(piece, center(piece))!,
+              rotation: shelfRotation(piece),
+            });
+      for (const member of group.members) seen.add(member);
+      picked.push(group);
+    }
+    return picked;
+  }
+
+  function sendToTray(selected: ReadonlySet<number>) {
+    const items = unitsFor(selected).filter(
+      (group) => group.status !== "locked",
+    );
+    if (!items.length) return;
+    const anchors = new Set(items.map((group) => group.members[0]));
+    const changes = new Map<PieceGroup, PieceGroup[]>();
+    [
+      ...items,
+      ...tray().filter((group) => !anchors.has(group.members[0])),
+    ].forEach((group, rank) => {
+      changes.set(group, [{ ...group, status: "tray", position: [rank, 0] }]);
+    });
+    return updateUnits(changes);
+  }
+
+  function takeOut(piece: number, point?: GroupPoint) {
+    const group = members.get(piece);
+    if (!group || group.status === "locked" || group.members.length < 2) return;
+    const extracted: PieceGroup = {
+      members: [piece],
+      rotation: group.rotation,
+      status: point ? "unplaced" : "tray",
+      position: point ?? [Math.min(0, tray()[0]?.position[0] ?? 0) - 1, 0],
+    };
+    const clusters = ops()
+      .split(group, piece)
+      .map((cluster) =>
+        cluster.status === "unplaced" && !validWorkspaceGroup(cluster)
+          ? { ...cluster, position: clampWorkspaceAnchor(cluster.position) }
+          : cluster,
+      );
+    return updateUnits(new Map([[group, [...clusters, extracted]]]));
+  }
+
+  function batchTurn(selected: ReadonlySet<number>, steps: -1 | 1 | 2) {
+    if (!turning) return;
+    const changes = new Map<PieceGroup, PieceGroup[]>();
+    const turns = new Map(shelfTurns);
+    for (const group of unitsFor(selected)) {
+      const piece = group.members[0];
+      const turned = ops().turnAroundCentre(group, steps);
+      if (!turned) continue;
+      if (members.has(piece)) {
+        if (turned.status === "tray" || validWorkspaceGroup(turned))
+          changes.set(group, [turned]);
+      } else if (turned.rotation === openingRotation(attempt.seed, piece))
+        turns.delete(piece);
+      else turns.set(piece, turned.rotation);
+    }
+    return updateUnits(changes, turns);
+  }
+
+  function lockSelection(selected: ReadonlySet<number>) {
+    const items = unitsFor(selected);
+    const locking = items.some((group) => group.status === "placed");
+    const changes = new Map<PieceGroup, PieceGroup[]>();
+    for (const group of items) {
+      if (group.status === (locking ? "placed" : "locked"))
+        changes.set(group, [ops().setLocked(group, locking)!]);
+    }
+    return updateUnits(changes);
+  }
+
+  function translated(
+    selected: ReadonlySet<number>,
+    source: number,
+    destination: GroupPoint,
+    trayPoints: ReadonlyMap<number, GroupPoint>,
+  ) {
+    const items = unitsFor(selected);
+    const shelf = items.filter((group) => onShelf(group.members[0]));
+    const columns = Math.max(1, Math.ceil(Math.sqrt(shelf.length)));
+    const onePage = shelf.every((group) => trayPoints.has(group.members[0]));
+    const trayPositions = new Map(
+      shelf.map((group, index) => [
+        group.members[0],
+        onePage
+          ? trayPoints.get(group.members[0])!
+          : ([
+              Math.round(
+                ((index % columns) * boardWidth * units * 1.6) /
+                  cut.grid.columns,
+              ),
+              Math.round(
+                (Math.floor(index / columns) * boardHeight * units * 1.6) /
+                  cut.grid.rows,
+              ),
+            ] as const),
+      ]),
+    );
+    const anchor = items.find((group) => group.members.includes(source));
+    if (!anchor) return;
+    const start =
+      trayPositions.get(anchor.members[0]) ??
+      ops().memberPosition(anchor, source)!;
+    const changes = new Map<PieceGroup, PieceGroup[]>();
+    for (const group of items) {
+      if (group.status === "locked") continue;
+      const [x, y] = trayPositions.get(group.members[0]) ?? group.position;
+      changes.set(group, [
+        {
+          ...group,
+          status: "unplaced",
+          position: [
+            x + destination[0] - start[0],
+            y + destination[1] - start[1],
+          ],
+        },
+      ]);
+    }
+    return updateUnits(changes);
   }
 
   function turn(piece: number, steps: -1 | 1 | 2) {
@@ -235,14 +428,12 @@ export function createTableGroups(
     // The rim is connected. Whole placed groups touching it stay intact.
     const groups = next.layout.groups.filter(
       (group) =>
-        group.status === "unplaced" ||
-        !group.members.some((id) => frameMembers.has(id)),
+        !isPlaced(group) || !group.members.some((id) => frameMembers.has(id)),
     );
     const members = next.layout.groups
       .filter(
         (group) =>
-          group.status !== "unplaced" &&
-          group.members.some((id) => frameMembers.has(id)),
+          isPlaced(group) && group.members.some((id) => frameMembers.has(id)),
       )
       .flatMap((group) => group.members)
       .sort((a, b) => a - b);
@@ -265,6 +456,14 @@ export function createTableGroups(
   return {
     update,
     onShelf,
+    shelfOrder,
+    unitsFor,
+    takeOut,
+    sendToTray,
+    batchTurn,
+    lockSelection,
+    translated,
+    updateUnits,
     rotation,
     center,
     snap,

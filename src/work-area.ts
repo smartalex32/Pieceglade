@@ -198,11 +198,19 @@ export function workArea(
     piece: number,
     selected: number | undefined,
     boardScale?: number,
+    extract = false,
   ) {
-    const group =
+    const original =
       boardScale === undefined
         ? groups.group(piece)!
         : groups.placedGroup(piece);
+    const group = extract
+      ? {
+          ...original,
+          members: [piece],
+          position: groups.position(original, piece),
+        }
+      : original;
     const [cx, cy] = groups
       .position(group, piece)
       .map((value) => value / units);

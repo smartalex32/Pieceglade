@@ -14,7 +14,9 @@ function option(category: WorkshopCategory, index: number) {
   return `${glyph ? `<span class="workshop-glyph" aria-hidden="true"${swatch}>${glyph}</span>` : ""}${label}`;
 }
 
-export const workshopTools = `<div class="workshop-tools" aria-label="Workshop selection and filters" role="group">
+export const workshopTools = (
+  turnButtons: string,
+) => `<div class="workshop-tools" aria-label="Workshop selection and filters" role="group">
   <div class="workshop-selection-bar">
     <span class="workshop-selected" role="status">0 selected</span>
     <button type="button" data-workshop-more aria-expanded="false" aria-controls="workshop-selection-actions workshop-replace">Selection tools</button>
@@ -24,6 +26,15 @@ export const workshopTools = `<div class="workshop-tools" aria-label="Workshop s
     <button type="button" data-workshop-clear>Clear selection</button>
     </div>
   </div>
+  <div class="workshop-batch" role="group" aria-label="Organise selection" hidden>
+    <button type="button" data-workshop-action="extract" aria-describedby="workshop-extract-instructions">Take out</button>
+    <button type="button" data-workshop-action="move">Move</button>
+    <button type="button" data-workshop-action="tray">To tray</button>
+    <button type="button" data-workshop-action="spread">Spread out</button>
+    <button type="button" data-workshop-action="lock">Lock</button>
+    ${turnButtons}
+    <span id="workshop-extract-instructions" class="visually-hidden">Choose one unlocked group and select the member to take out.</span>
+  </div>
   <div class="workshop-filter-bar">
     <button type="button" data-workshop-filters aria-haspopup="dialog" aria-controls="workshop-filters">Filters</button>
     <div class="workshop-chips" aria-label="Active filters" role="group"></div>
@@ -32,6 +43,7 @@ export const workshopTools = `<div class="workshop-tools" aria-label="Workshop s
     <button type="button" data-workshop-matches="add">Add all matching</button>
     <button type="button" id="workshop-replace" data-workshop-matches="replace">Select only these</button>
   </div>
+  <p class="group-feedback" role="status"></p>
   <dialog id="workshop-filters" aria-labelledby="workshop-filter-title">
     <header>
       <h2 id="workshop-filter-title">Filters</h2>

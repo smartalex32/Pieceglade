@@ -12,6 +12,7 @@
 .workshop-selection-bar,
 .workshop-selection-actions,
 .workshop-filter-bar,
+.workshop-batch:not([hidden]),
 .workshop-chips {
   display: flex;
   align-items: center;
@@ -276,4 +277,55 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.workshop-batch:not([hidden]) {
+  margin-block-end: 12px;
+}
+
+.workshop-tools .group-feedback {
+  margin: 0;
+  min-block-size: 1lh;
+  text-align: start;
+}
+
+.workshop-tools .group-feedback:not(:empty) {
+  padding-block-start: 0.5rem;
+}
+
+.workshop-move-prompt:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0.75rem;
+  color: #fffaf1;
+  background: #232a45;
+}
+
+.workshop-table .workshop-move-prompt button {
+  min-block-size: 44px;
+  color: #232a45;
+  background: #fffaf1;
+}
+
+.workshop-table [data-piece]:has(.workshop-tray-group-count) {
+  position: relative;
+}
+
+.workshop-tray-group-count {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  min-inline-size: 1.3em;
+  padding-inline: 0.2em;
+  border-radius: 1em;
+  color: #fffaf1;
+  background: #232a45;
+  font-weight: 800;
+}
+
+.workshop-batch #turn-instructions {
+  flex-basis: 100%;
 }

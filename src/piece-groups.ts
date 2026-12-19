@@ -7,11 +7,11 @@ export type SnapStrength = "Gentle" | "Normal" | "Precise";
 export type PieceGroup = Readonly<{
   // Sorted row-major piece IDs. The first member is the anchor.
   members: readonly number[];
-  // World position of the anchor. Its solved pivot is the cell centre
-  // rounded down on each axis, in cut units.
+  // World position of the anchor in cut units, or [tray order, 0].
+  // The solved pivot is the cell centre rounded down on each axis.
   position: GroupPoint;
   rotation: GroupRotation;
-  status: "unplaced" | "placed" | "locked";
+  status: "unplaced" | "placed" | "locked" | "tray";
 }>;
 
 // Groups are sorted by anchor and never share members. Omitted pieces
@@ -168,6 +168,58 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
     return atMember(group, member, pivot, rotation);
   }
 
+  function turnAroundCentre(group: PieceGroup, steps: -1 | 1 | 2) {
+    if (!turning || isPlaced(group)) return null;
+    const rotation = ((group.rotation + steps + 4) % 4) as GroupRotation;
+    if (group.status === "tray") return { ...group, rotation };
+    let x = 0;
+    let y = 0;
+    for (const [, point] of memberPositions(group)) {
+      x += point[0] - group.position[0];
+      y += point[1] - group.position[1];
+    }
+    const centre: GroupPoint = [
+      x / group.members.length,
+      y / group.members.length,
+    ];
+    const nextCentre = rotate(centre, ((steps + 4) % 4) as GroupRotation);
+    return atMember(
+      group,
+      group.members[0],
+      [
+        group.position[0] + Math.round(centre[0]) - Math.round(nextCentre[0]),
+        group.position[1] + Math.round(centre[1]) - Math.round(nextCentre[1]),
+      ],
+      rotation,
+    );
+  }
+
+  function split(group: PieceGroup, member: number) {
+    const remaining = new Set(group.members);
+    remaining.delete(member);
+    const clusters: PieceGroup[] = [];
+    const positions = new Map(memberPositions(group));
+    for (const anchor of remaining) {
+      remaining.delete(anchor);
+      const cluster = [anchor];
+      for (let index = 0; index < cluster.length; index++)
+        for (const next of neighbours(cluster[index]))
+          if (remaining.delete(next)) cluster.push(next);
+      cluster.sort((a, b) => a - b);
+      clusters.push(
+        makeGroup(
+          cluster,
+          group.status === "tray" ? group.position : positions.get(anchor)!,
+          group.rotation,
+          group.status === "placed" && cluster.length === 1
+            ? "unplaced"
+            : group.status,
+        ),
+      );
+    }
+    return clusters;
+  }
+
   function withinSnap(error: GroupPoint, size: number, snap: SnapStrength) {
     const [dx, dy] = error;
     const radius = size * snapPercent[snap];
@@ -234,7 +286,7 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
   }
 
   function canPlace(group: PieceGroup) {
-    return group.status === "unplaced" && group.rotation === 0;
+    return !isPlaced(group) && group.rotation === 0;
   }
 
   function placeBySnap(group: PieceGroup, member: number, snap: SnapStrength) {
@@ -257,7 +309,7 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
   }
 
   function setLocked(group: PieceGroup, locked: boolean) {
-    if (group.status === "unplaced") return null;
+    if (!isPlaced(group)) return null;
     return makeGroup(
       group.members,
       group.position,
@@ -299,7 +351,10 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
           rotation !== 2 &&
           rotation !== 3) ||
         (!turning && rotation !== 0) ||
-        (status !== "unplaced" && status !== "placed" && status !== "locked")
+        (status !== "unplaced" &&
+          status !== "placed" &&
+          status !== "locked" &&
+          status !== "tray")
       )
         return null;
 
@@ -321,7 +376,7 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
       );
       if (!validPosition(group)) return null;
       if (
-        status !== "unplaced" &&
+        isPlaced(group) &&
         (rotation !== 0 ||
           difference(position, cells[anchor].center).some(Boolean))
       )
@@ -338,6 +393,8 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
     memberPositions,
     move,
     turn,
+    turnAroundCentre,
+    split,
     join,
     placeBySnap,
     placeAtCell,
@@ -346,11 +403,16 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
   };
 }
 
+export function isPlaced(group: PieceGroup) {
+  return group.status === "placed" || group.status === "locked";
+}
+
 export function groupProgress(groups: readonly PieceGroup[]) {
   let connected = 0;
   let placed = 0;
-  for (const { members, status } of groups) {
-    if (status !== "unplaced") placed += members.length;
+  for (const group of groups) {
+    const { members } = group;
+    if (isPlaced(group)) placed += members.length;
     else if (members.length > 1) connected += members.length;
   }
   return { connected, placed };
