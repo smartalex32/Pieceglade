@@ -95,7 +95,11 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   await expect(zoom).toHaveText("75%");
   await width.press("End");
   await expect(width).toHaveValue("48");
+  // Touch tablets keep the table colour behind More.
+  await showMore(page);
   await button(page, "Sage").click();
+  await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
+  await hideMore(page);
   await button(page, "Middle").click();
   const visiblePieces = () =>
     page
@@ -163,7 +167,9 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   await expect(zoom).toHaveText("100%");
   await expect(tray).toHaveText("250%");
   await expect(width).toHaveValue("48");
+  await showMore(page);
   await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
+  await hideMore(page);
   expect(await visiblePieces()).toEqual(before);
   await expect.poll(trayScroll).toBe(scrollTarget);
   await button(page, "Restore view").click();
@@ -248,7 +254,9 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await expect(page.locator(".held-piece")).toHaveCount(0);
   expect(await matrix()).not.toBe(initial);
   await page.mouse.up();
+  await showMore(page);
   await expect(button(page, "Unlock placed group")).toBeEnabled();
+  await hideMore(page);
   const panned = await matrix();
   await page.reload();
   await button(page, "Continue Guest table").click();
@@ -256,7 +264,9 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await expect(layer).toHaveCSS("transform", panned);
   await aimAtPiece();
   await button(page, "Undo").click();
+  await showMore(page);
   await expect(button(page, "Lock placed group")).toBeEnabled();
+  await hideMore(page);
   await expect(progress).toHaveText("1 of 35 pieces placed");
   await button(page, "Fit board").click();
   await expect(button(page, "Restore view")).toBeEnabled();
@@ -421,7 +431,10 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
     await expect(board).toBeEnabled();
   }
   await expect(page.getByText("Frame locked", { exact: true })).toBeVisible();
+  await showMore(page);
   await button(page, "Sage").click();
+  await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
+  await hideMore(page);
   await button(page, "Middle").click();
   await expect(board).toBeEnabled();
   await button(page, "Reference picture").click();

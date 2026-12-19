@@ -432,6 +432,28 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind More", 
   await expect(page.locator(".studio-table")).toBeAttached();
   await page.screenshot({ path: info.outputPath("ipad-mini-studio-108.png") });
   await checkFittedTools(page, touch);
+  if (!touch) return;
+  // The table colour is a More setting on touch tablets.
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Sage" }).click();
+  await expect(page.getByRole("button", { name: "Sage" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-studio-108-more.png"),
+  });
+  await page.getByRole("button", { name: "Close More" }).click();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-studio-108-200.png"),
+    fullPage: true,
+  });
 });
 
 test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Navigator", async ({
