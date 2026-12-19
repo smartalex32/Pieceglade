@@ -159,6 +159,18 @@ test("Focus options reflow at 200% and persist with the attempt", async ({
   await button(page, "Options").click();
   const options = page.getByRole("dialog", { name: "Focus options" });
   await capture(page, info, "focus-options");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(button(page, "Done")).toBeInViewport({ ratio: 1 });
+  await capture(page, info, "focus-options-defaults-200");
+  await button(page, "Done").click();
+  await expect(exit(page)).toBeInViewport({ ratio: 1 });
+  await capture(page, info, "focus-defaults-200");
+  await page.evaluate(() => {
+    document.documentElement.style.removeProperty("font-size");
+  });
+  await button(page, "Options").click();
   await options.getByLabel("Dim table around the board").check();
   await options.getByLabel("Hide progress").check();
   await options.getByLabel("Keep Navigator chip").uncheck();

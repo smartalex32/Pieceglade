@@ -359,7 +359,7 @@ function boardPoint(event: MouseEvent, offset = 0) {
 function saveStatus() {
   if (saveAnnouncements.textContent !== notice)
     saveAnnouncements.textContent = notice;
-  return `<p class="save-note">${saveMessage()}</p>`;
+  return `<p class="save-note" ${notice ? "data-save-warning" : ""}>${saveMessage()}</p>`;
 }
 
 function saveMessage() {
@@ -467,6 +467,9 @@ async function persist(
   } finally {
     saving = false;
     app.removeAttribute("aria-busy");
+    app
+      .querySelector(".save-note")
+      ?.toggleAttribute("data-save-warning", !!notice);
     controls.forEach((button) => {
       button.disabled = false;
     });

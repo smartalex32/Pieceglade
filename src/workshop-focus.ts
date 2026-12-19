@@ -28,13 +28,15 @@ export const focusBar = `<div class="focus-bar" role="group" aria-label="Focus" 
 </div>
 <dialog class="focus-dialog" aria-labelledby="focus-heading">
   <h2 id="focus-heading">Focus options</h2>
+  <div class="focus-dialog-options">
   ${Object.entries(options)
     .map(
       ([option, label]) =>
         `<label><input type="checkbox" name="${option}"> ${label}</label>`,
     )
     .join("")}
-  <p>Press F or tap the table with two fingers to exit. Tap or swipe up on the tray handle to peek.</p>
+  <p>Use Exit, press F or tap the table with two fingers to leave Focus. Tap or swipe up on the tray handle to peek.</p>
+  </div>
   <form method="dialog"><button data-studio-view>Done</button></form>
 </dialog>`;
 
