@@ -2403,10 +2403,7 @@ async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
 
 async function changePlayer<T>(action: () => Promise<T>) {
   try {
-    const result = await action();
-    lastRewardPage = 0;
-    rewardEntry = undefined;
-    return result;
+    return await action();
   } catch (error) {
     if (
       error instanceof ProfileError ||
@@ -2425,6 +2422,8 @@ async function changePlayer<T>(action: () => Promise<T>) {
 }
 
 function returnHomeAfterSwitch() {
+  lastRewardPage = 0;
+  rewardEntry = undefined;
   document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();
   collection = collections[0];
   filters = { ...defaultFilters };
