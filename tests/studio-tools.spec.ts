@@ -265,8 +265,12 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await expect(progress).toHaveText("1 of 35 pieces placed");
   await expect(board).toBeEnabled();
   await board.press("Enter");
+  await expect(page.locator(".group-feedback")).toHaveText(
+    `Row ${Math.floor(piece / grid.columns) + 1}, column ${(piece % grid.columns) + 1} piece selected.`,
+  );
   await board.press("w");
   const work = button(page, "Work surface");
+  await expect(work).toBeEnabled();
   await expect(work).toBeFocused();
   await work.press("Enter");
   await expect(progress).toHaveText("0 of 35 pieces placed");
@@ -280,9 +284,11 @@ test("two touch contacts zoom only the surface where they start", async ({
   await startStudio(page);
   const zoom = page.locator("[data-zoom-value=boardZoom]");
   const tray = page.locator("[data-zoom-value=trayZoom]");
+  const board = button(page, "Puzzle board");
   async function pinch(selector: string) {
     const surface = page.locator(selector);
     await surface.scrollIntoViewIfNeeded();
+    await expect(board).toBeEnabled();
     await surface.evaluate((node) => {
       // Synthetic touch contacts exercise routing without requiring a multitouch device.
       const table = node.closest<HTMLElement>(".seeded-table")!;
@@ -290,13 +296,35 @@ test("two touch contacts zoom only the surface where they start", async ({
       table.setPointerCapture = () => {};
       try {
         const box = node.getBoundingClientRect();
-        const y = Math.min(
-          innerHeight - 30,
-          Math.max(30, box.top + box.height / 2),
+        const viewport = window.visualViewport;
+        const left = Math.max(box.left, (viewport?.offsetLeft ?? 0) + 25);
+        const right = Math.min(
+          box.right,
+          (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth) - 25,
         );
-        const x = box.left + box.width / 2;
+        const top = Math.max(box.top, (viewport?.offsetTop ?? 0) + 25);
+        const bottom = Math.min(
+          box.bottom,
+          (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight) - 25,
+        );
+        if (right - left < 60 || bottom <= top)
+          throw new Error(
+            "The pinch surface needs room for two visible contacts.",
+          );
+        const x = (left + right) / 2 - 10;
+        const y = (top + bottom) / 2;
+        const first = document.elementFromPoint(x - 20, y);
+        const second = document.elementFromPoint(x + 20, y);
+        if (
+          !first ||
+          !second ||
+          !node.contains(first) ||
+          !node.contains(second)
+        )
+          throw new Error("Both pinch contacts must hit the same surface.");
         function send(type: string, pointerId: number, clientX: number) {
-          node.dispatchEvent(
+          const target = pointerId === 20 ? first! : second!;
+          target.dispatchEvent(
             new PointerEvent(type, {
               bubbles: true,
               cancelable: true,
@@ -318,15 +346,14 @@ test("two touch contacts zoom only the surface where they start", async ({
         table.setPointerCapture = capture;
       }
     });
-    await expect(button(page, "Fit board")).toBeEnabled();
+    await expect(board).toBeEnabled();
   }
-  await pinch(".seeded-shelf-pieces");
+  await pinch(".shelf-viewport");
   await expect(tray).toHaveText("150%");
   await expect(zoom).toHaveText("100%");
   await pinch(".seeded-board");
   await expect(tray).toHaveText("150%");
   await expect(zoom).toHaveText("150%");
-  const board = button(page, "Puzzle board");
   await board.dispatchEvent("wheel", {
     deltaY: 80,
     bubbles: true,
