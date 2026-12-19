@@ -338,11 +338,12 @@ test("Playroom saves revealed aids without treating settings as play", async ({
   await expect(page.locator(".seeded-board")).toBeEnabled();
   const more = page.getByRole("button", { name: "More", exact: true });
   await more.press("Enter");
+  await expect(more).toHaveAttribute("aria-expanded", "true");
   await page.getByText("Help settings", { exact: true }).press("Enter");
   const help = page.getByRole("region", { name: "Puzzle help" });
   const effective = help.locator(".effective-help");
-  const snap = help.getByLabel("Snap", { exact: true });
-  const ghost = help.getByLabel("Ghost", { exact: true });
+  const snap = help.getByRole("combobox", { name: "Snap", exact: true });
+  const ghost = help.getByRole("combobox", { name: "Ghost", exact: true });
   await snap.selectOption("Normal");
   await expect(effective).toContainText("Normal snap");
   await snap.selectOption("Gentle");
