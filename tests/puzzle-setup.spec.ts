@@ -14,6 +14,10 @@ async function openSetup(page: Page, title = "Fern Creek") {
   await page.goto("/");
   await page.getByRole("button", { name: "Browse all 12 collections" }).click();
   await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
+  await page
     .getByRole("button", { name: `Play ${title}`, exact: true })
     .click();
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();

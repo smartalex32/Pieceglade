@@ -18,6 +18,10 @@ const navigator = (page: Page) =>
 async function start(page: Page, placePiece = false) {
   await page.goto("/");
   await button(page, "Browse all 12 collections").click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   await button(page, "Play Fern Creek").click();
   await page.getByText("More options", { exact: true }).click();
   await button(page, "35 pieces, 7 columns by 5 rows").click();

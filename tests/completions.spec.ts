@@ -416,6 +416,10 @@ test("seeded finishes keep their cut inputs and partial placements contribute on
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
   const art = page.getByRole("button", {
     name: "Play Dino Valley",
     exact: true,

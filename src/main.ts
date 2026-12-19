@@ -72,6 +72,7 @@ import {
   libraryResults,
   progressText,
   watchThumbnails,
+  type LibraryFilters,
 } from "./library";
 import {
   ArchiveError,
@@ -188,8 +189,16 @@ function unlockTableSound() {
   }
 }
 let destination: Destination = 0;
-let collection = collections[0];
+let libraryView = "";
+let collectionStatus = "";
 let filters = { ...defaultFilters };
+let filtersOpen = false;
+type LibraryPosition = { scroll: number; focus?: string };
+let libraryPosition: LibraryPosition = { scroll: 0 };
+let gridPosition: LibraryPosition = { scroll: 0 };
+let beforeResults: LibraryPosition = { scroll: 0 };
+let libraryFocus: string | undefined;
+
 let favourites = new Set<string>();
 let favouriteRead = 0;
 const favouriteChannel = new BroadcastChannel("pieceglade-favourites");
@@ -590,14 +599,18 @@ async function persist(
   }
 }
 
-function openDestination(next: Destination) {
+function openDestination(next: Destination, resetLibrary = false) {
   if (saving) return;
+  if (next === 1 && resetLibrary) resetLibraryView();
   destination = next;
   viewingPaused = false;
   if (next === 0) welcome();
   else renderDestination();
-  app.querySelector("h1")?.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  if (next === 1) restoreLibraryPosition(libraryPosition);
+  else {
+    app.querySelector("h1")?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
 }
 
 let closePhotoImport: (() => void) | undefined;
@@ -607,12 +620,19 @@ function shell(content: string, active: Destination | null) {
   closePhotoImport?.();
   closePhotoImport = undefined;
   app.classList.add("appearance-shell");
+  if (app.querySelector(".library") && active !== 1)
+    libraryPosition = currentLibraryPosition();
   app.innerHTML = `${navigation(look(), active)}<div class="appearance-page">${content}</div>`;
   app
     .querySelectorAll<HTMLButtonElement>("[data-destination]")
     .forEach((button) => {
       button.addEventListener("click", () =>
-        openDestination(Number(button.dataset.destination) as Destination),
+        openDestination(
+          Number(button.dataset.destination) as Destination,
+          button.dataset.destination === "1" &&
+            destination === 1 &&
+            Boolean(app.querySelector(".library, .offline-collections")),
+        ),
       );
     });
 }
@@ -705,7 +725,7 @@ function renderDestination(manageOffline = false) {
   const content = manageOffline
     ? offlineCollections()
     : destination === 1
-      ? library(collection, filters)
+      ? library(style.destinations[destination], playerButton(), filtersOpen)
       : destination === 2
         ? '<section class="destination-panel photo-import" aria-label="Photo puzzles"><p class="photo-status" role="status"></p><div class="photo-body"></div></section>'
         : `<section class="destination-panel">
@@ -724,7 +744,7 @@ function renderDestination(manageOffline = false) {
         </section>`;
   shell(
     `<section class="destination">
-    <header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${playerButton()}</header>
+    ${destination === 1 && !manageOffline ? "" : `<header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${playerButton()}</header>`}
     ${profile ? `<p class="profile-name"></p>${preferencesButton()}${permissionsButton()}` : ""}
     ${content}
     ${saveStatus()}
@@ -756,7 +776,10 @@ function renderDestination(manageOffline = false) {
       .querySelector("[data-back-to-library]")!
       .addEventListener("click", () => {
         renderDestination();
-        app.querySelector<HTMLButtonElement>("[data-manage-offline]")?.focus();
+        restoreLibraryPosition({
+          ...libraryPosition,
+          focus: "[data-manage-offline]",
+        });
       });
     panel.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) return;
@@ -774,20 +797,53 @@ function renderDestination(manageOffline = false) {
 }
 
 function showOfflineCollections() {
+  if (app.querySelector(".library")) libraryPosition = currentLibraryPosition();
   destination = 1;
   renderDestination(true);
   app.querySelector("h1")?.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
+function currentLibraryPosition(): LibraryPosition {
+  return { scroll: window.scrollY, focus: libraryFocus };
+}
+
+function restoreLibraryPosition({ scroll, focus }: LibraryPosition) {
+  const section = app.querySelector(".library")!;
+  const target = focus && section.querySelector<HTMLElement>(focus);
+  (
+    (target && !target.matches(":disabled") ? target : null) ||
+    section.querySelector<HTMLElement>("#collection-title") ||
+    section.querySelector<HTMLElement>("#library-title")!
+  ).focus({ preventScroll: true });
+  window.scrollTo({ top: scroll, behavior: "instant" });
+}
+
+function resetLibraryView(view = "") {
+  pictureRequest++;
+  libraryView = view;
+  collectionStatus = "";
+  filters = { ...defaultFilters };
+  filtersOpen = false;
+  libraryPosition = {
+    scroll: 0,
+    focus: view ? "#collection-title" : undefined,
+  };
+  gridPosition = {
+    scroll: 0,
+    focus: view ? `[data-collection="${view}"]` : undefined,
+  };
+  beforeResults = { scroll: 0 };
+  libraryFocus = undefined;
+}
+
 function renderLibraryResults() {
   const results = app.querySelector<HTMLElement>(".library-results")!;
-  results
-    .closest(".library")!
-    .toggleAttribute("data-filtering", hasFilters(filters));
+  const filtering = hasFilters(filters);
   const html = document.createElement("div");
   html.innerHTML = libraryResults(
-    collection,
+    libraryView,
+    collectionStatus,
     filters,
     savedBoards().map(({ attempt }) => attempt),
     needsClear,
@@ -802,17 +858,7 @@ function renderLibraryResults() {
   const count = results.querySelector(".results-count")?.textContent ?? "";
   if (liveCount.textContent !== count) liveCount.textContent = count;
   const feedback = app.querySelector<HTMLElement>(".picture-feedback")!;
-  watchThumbnails(html, feedback, hasFilters(filters));
-  app
-    .querySelectorAll<HTMLButtonElement>(".collection-picker [data-collection]")
-    .forEach((button) => {
-      button.setAttribute(
-        "aria-pressed",
-        String(
-          !hasFilters(filters) && button.dataset.collection === collection.id,
-        ),
-      );
-    });
+  watchThumbnails(html, feedback, filtering || libraryView === "favourites");
 }
 
 function bindLibrary() {
@@ -820,90 +866,193 @@ function bindLibrary() {
   const search = section.querySelector<HTMLInputElement>(
     'input[type="search"]',
   )!;
-  const category = section.querySelector<HTMLSelectElement>(
-    '[data-library-filter="category"]',
+  const disclosure = section.querySelector<HTMLButtonElement>(
+    "[data-toggle-filters]",
   )!;
-  const statusFilter = section.querySelector<HTMLSelectElement>(
-    '[data-library-filter="status"]',
-  )!;
-  const size = section.querySelector<HTMLSelectElement>(
-    '[data-library-filter="size"]',
-  )!;
-  const order = section.querySelector<HTMLSelectElement>(
-    '[data-library-filter="order"]',
-  )!;
-  const onlyFavourites = section.querySelector<HTMLInputElement>(
-    '[data-library-filter="favourites"]',
-  )!;
+  const panel = section.querySelector<HTMLElement>(".library-filters")!;
+  const active = section.querySelector<HTMLElement>(".library-active-filters")!;
+  const controls = [
+    ...section.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+      "[data-library-filter]",
+    ),
+  ];
 
-  const onlyDownloaded = section.querySelector<HTMLInputElement>(
-    '[data-library-filter="downloaded"]',
-  )!;
-  section
-    .querySelector("[data-manage-offline]")!
-    .addEventListener("click", showOfflineCollections);
+  function toggleFilters(open: boolean) {
+    filtersOpen = open;
+    disclosure.setAttribute("aria-expanded", String(open));
+    panel.hidden = !open;
+  }
 
   function syncControls() {
-    search.value = filters.query;
-    category.value = filters.category;
-    statusFilter.value = filters.status;
-    size.value = filters.size;
-    order.value = filters.order;
-    onlyFavourites.checked = filters.favourites;
-    onlyDownloaded.checked = filters.downloaded;
+    active.replaceChildren();
+    for (const control of controls) {
+      const key = control.dataset.libraryFilter as keyof LibraryFilters;
+      const value = filters[key];
+      if (control instanceof HTMLInputElement && control.type === "checkbox")
+        control.checked = Boolean(value);
+      else control.value = String(value);
+      if (key === "query" || !value) continue;
+      const label =
+        control instanceof HTMLSelectElement
+          ? control.selectedOptions[0].textContent!.trim()
+          : control.labels![0].textContent!.trim();
+      const chip = document.createElement("button");
+      chip.className = "secondary";
+      chip.type = "button";
+      chip.dataset.removeFilter = key;
+      chip.textContent = `${label} ×`;
+      chip.setAttribute("aria-label", `Remove filter: ${label}`);
+      active.append(chip);
+    }
+    if (active.childElementCount)
+      active.insertAdjacentHTML(
+        "beforeend",
+        '<button type="button" class="secondary" data-clear-options>Clear all</button>',
+      );
   }
 
-  function applyFilters() {
+  function applyFilters(next: LibraryFilters, returnFocus = false) {
+    const hadResults = hasFilters(filters);
+    const hasResults = hasFilters(next);
+    if (!hadResults && hasResults) {
+      beforeResults = {
+        scroll: window.scrollY,
+        focus: libraryView
+          ? "#collection-title"
+          : "[data-library-filter=query]",
+      };
+    }
     pictureRequest++;
+    filters = next;
     section.querySelector(".picture-feedback")!.textContent = "";
+    syncControls();
     renderLibraryResults();
+    if (hadResults && !hasResults) {
+      restoreLibraryPosition(
+        returnFocus ? beforeResults : { ...beforeResults, focus: libraryFocus },
+      );
+    }
   }
 
+  libraryFocus = undefined;
+  section.addEventListener("focusin", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    libraryFocus = target.id ? `#${CSS.escape(target.id)}` : undefined;
+    for (const key of [
+      "data-library-filter",
+      "data-toggle-filters",
+      "data-manage-offline",
+      "data-collection",
+      "data-collection-status",
+      "data-picture",
+      "data-favourite",
+    ]) {
+      const value = target.getAttribute(key);
+      if (value !== null) {
+        libraryFocus = `[${key}="${CSS.escape(value)}"]`;
+        break;
+      }
+    }
+  });
   syncControls();
   renderLibraryResults();
   void refreshFavourites();
   void refreshCollections();
+
   section.addEventListener("input", (event) => {
-    if (
-      !(event.target instanceof HTMLElement) ||
-      !event.target.matches("[data-library-filter]")
-    )
+    const control = event.target;
+    if (!(
+      control instanceof HTMLInputElement ||
+      control instanceof HTMLSelectElement
+    ))
       return;
-    filters = {
-      query: search.value,
-      category: category.value,
-      status: statusFilter.value,
-      size: size.value,
-      order: order.value,
-      favourites: onlyFavourites.checked,
-      downloaded: onlyDownloaded.checked,
-    };
-    applyFilters();
+    const key = control.dataset.libraryFilter as
+      keyof LibraryFilters | undefined;
+    if (!key) return;
+    const value =
+      control instanceof HTMLInputElement && control.type === "checkbox"
+        ? control.checked
+        : control.value;
+    applyFilters({ ...filters, [key]: value });
+  });
+  section.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && (filtersOpen || filters.query)) {
+      event.preventDefault();
+      if (filtersOpen) {
+        toggleFilters(false);
+        disclosure.focus();
+      } else {
+        search.focus({ preventScroll: true });
+        applyFilters({ ...filters, query: "" });
+      }
+    } else if (
+      event.key === "Enter" &&
+      event.target === search &&
+      hasFilters(filters)
+    ) {
+      section.querySelector<HTMLElement>("#collection-title")?.focus();
+    }
   });
   section.addEventListener("click", (event) => {
     if (!(event.target instanceof Element) || saving) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
-    if (button.hasAttribute("data-show-downloaded")) {
-      filters = { ...defaultFilters, downloaded: true };
-      syncControls();
-      applyFilters();
+    if (button === disclosure) {
+      toggleFilters(!filtersOpen);
+    } else if (button.hasAttribute("data-manage-offline")) {
+      showOfflineCollections();
+    } else if (
+      button.dataset.removeFilter ||
+      button.hasAttribute("data-clear-options")
+    ) {
+      const key = button.dataset.removeFilter as
+        keyof LibraryFilters | undefined;
+      applyFilters(
+        key
+          ? { ...filters, [key]: defaultFilters[key] }
+          : { ...defaultFilters, query: filters.query },
+      );
+      (active.querySelector("button") ?? disclosure).focus({
+        preventScroll: true,
+      });
+    } else if (button.hasAttribute("data-clear-search")) {
+      search.focus({ preventScroll: true });
+      applyFilters({ ...defaultFilters });
+    } else if (button.hasAttribute("data-show-downloaded")) {
+      applyFilters({ ...defaultFilters, downloaded: true });
       section.querySelector<HTMLElement>("#collection-title")?.focus();
     } else if (
-      button.dataset.collection ||
-      button.hasAttribute("data-clear-filters")
+      button.hasAttribute("data-library-back") &&
+      hasFilters(filters)
     ) {
-      const next = button.dataset.collection;
-      if (next) collection = collections.find((world) => world.id === next)!;
-      else if (!navigator.onLine) collection = collections[0];
-      filters = { ...defaultFilters };
-      syncControls();
-      applyFilters();
-      if (next)
-        section
-          .querySelector<HTMLElement>("#collection-title")!
-          .focus({ preventScroll: true });
-      else search.focus();
+      applyFilters({ ...defaultFilters }, true);
+    } else if (
+      button.dataset.collection ||
+      button.hasAttribute("data-library-back")
+    ) {
+      pictureRequest++;
+      const next = button.dataset.collection ?? "";
+      if (!libraryView)
+        gridPosition = {
+          scroll: window.scrollY,
+          focus: `[data-collection="${next}"]`,
+        };
+      libraryView = next;
+      collectionStatus = "";
+      renderLibraryResults();
+      restoreLibraryPosition(
+        next ? { scroll: 0, focus: "#collection-title" } : gridPosition,
+      );
+    } else if (button.dataset.collectionStatus !== undefined) {
+      pictureRequest++;
+      collectionStatus = button.dataset.collectionStatus;
+      const position = {
+        scroll: window.scrollY,
+        focus: `[data-collection-status="${collectionStatus}"]`,
+      };
+      renderLibraryResults();
+      restoreLibraryPosition(position);
     } else if (button.dataset.picture) {
       button.focus({ preventScroll: true });
       void openPicture(
@@ -912,7 +1061,9 @@ function bindLibrary() {
         "library",
       );
     } else if (button.classList.contains("surprise")) {
-      const choices = availablePictures(collection);
+      const choices = availablePictures(
+        collections.find(({ id }) => id === libraryView)!,
+      );
       if (choices.length) {
         button.focus({ preventScroll: true });
         void openPicture(
@@ -931,10 +1082,7 @@ function bindCollectionButtons() {
     .forEach((button) => {
       button.addEventListener("click", () => {
         if (saving) return;
-        collection = collections.find(
-          (world) => world.id === button.dataset.collection,
-        )!;
-        filters = { ...defaultFilters };
+        resetLibraryView(button.dataset.collection);
         openDestination(1);
       });
     });
@@ -952,10 +1100,14 @@ async function refreshFavourites() {
     favourites = next;
     if (
       changed &&
-      filters.favourites &&
+      (filters.favourites ||
+        libraryView === "favourites" ||
+        !libraryView ||
+        collectionStatus === "favourites") &&
       app.querySelector(".library-results")
     ) {
       const active = document.activeElement;
+      const position = currentLibraryPosition();
       const focused = active?.closest(".library-card");
       const control = active?.getAttribute("data-picture")
         ? "data-picture"
@@ -971,7 +1123,8 @@ async function refreshFavourites() {
         (
           replacement || app.querySelector<HTMLElement>("#collection-title")
         )?.focus({ preventScroll: true });
-      }
+      } else if (active && !active.isConnected)
+        restoreLibraryPosition(position);
     }
     for (const button of app.querySelectorAll<HTMLButtonElement>(
       "[data-favourite]",
@@ -1378,7 +1531,7 @@ function welcome() {
   bindCollectionButtons();
   app
     .querySelector(".home-browse")!
-    .addEventListener("click", () => openDestination(1));
+    .addEventListener("click", () => openDestination(1, true));
   if (!viewingPaused) {
     addOfflineHelp(
       app.querySelector<HTMLElement>(
@@ -2393,12 +2546,11 @@ async function changePlayer<T>(action: () => Promise<T>) {
 
 function returnHomeAfterSwitch() {
   document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();
-  collection = collections[0];
-  filters = { ...defaultFilters };
   favourites = new Set();
   announceFavourite("");
   void refreshFavourites();
   welcome();
+  resetLibraryView();
   app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
 }
 
@@ -2410,8 +2562,11 @@ function refreshLibraryAvailability() {
     rendered.dataset.online !== String(navigator.onLine) &&
     !saving &&
     !document.querySelector("dialog[open]")
-  )
+  ) {
+    const position = currentLibraryPosition();
     renderDestination();
+    restoreLibraryPosition(position);
+  }
 }
 
 function refreshDownloadsUI() {
@@ -2442,35 +2597,12 @@ function refreshDownloadedPictures() {
     return;
   downloadedPicturesChanged = false;
   if (app.querySelector(".library")) {
-    const focused = document.activeElement;
-    const results = app.querySelector(".library-results");
-    const replacement =
-      focused instanceof HTMLElement && results?.contains(focused)
-        ? focused.getAttribute("aria-label")
-        : null;
-    if (!navigator.onLine) {
-      const picker = app.querySelector(".collection-picker")!;
-      const selected = (focused as HTMLElement | null)?.dataset.collection;
-      picker.innerHTML = collections
-        .map((world) => collectionButton(world))
-        .join("");
-      if (selected)
-        picker
-          .querySelector<HTMLButtonElement>(`[data-collection="${selected}"]`)
-          ?.focus({ preventScroll: true });
-    }
+    const position = currentLibraryPosition();
+    const inResults = app
+      .querySelector(".library-results")
+      ?.contains(document.activeElement);
     renderLibraryResults();
-    if (replacement) {
-      const next = [
-        ...app.querySelectorAll<HTMLButtonElement>(".library-results button"),
-      ].find(
-        (button) =>
-          button.getAttribute("aria-label") === replacement && !button.disabled,
-      );
-      (next ?? app.querySelector<HTMLElement>("#collection-title"))?.focus({
-        preventScroll: true,
-      });
-    }
+    if (inResults) restoreLibraryPosition(position);
   }
 }
 
