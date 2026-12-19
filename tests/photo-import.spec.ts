@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { placeSeeded, playSetup } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -782,6 +783,341 @@ test("saves before play, then replays a larger photo locally after reload", asyn
         method === "GET" &&
         body === null &&
         !url.includes("local-replay"),
+    ),
+  ).toBe(true);
+});
+
+test("shares only after consent and removes photo bytes across profiles and stale tabs", async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(90_000);
+  const visits: { url: string; method: string; body: string | null }[] = [];
+  context.on("request", (request) => {
+    if (request.url().startsWith("http"))
+      visits.push({
+        url: request.url(),
+        method: request.method(),
+        body: request.postData(),
+      });
+  });
+  const switcher = (tab: Page) =>
+    tab.getByRole("button", { name: /^Switch player/ });
+  const player = (tab: Page, name: string) =>
+    tab
+      .getByRole("dialog")
+      .getByRole("button", { name: new RegExp(`^${name} `) });
+  const shot = (name: string) =>
+    page.screenshot({
+      path: info.outputPath(`family-photo-${name}.png`),
+      fullPage: true,
+    });
+  const add = async (name: string) => {
+    await button(page, "Add a player").click();
+    await page.getByRole("textbox", { name: "Name" }).fill(name);
+    await button(page, "Create player").click();
+    await expect(switcher(page)).toContainText(name);
+  };
+  const switchTo = async (tab: Page, name: string) => {
+    await switcher(tab).click();
+    await player(tab, name).click();
+    await expect(switcher(tab)).toContainText(name);
+  };
+  const photoButton = (tab: Page) => button(tab, "Photo puzzle · 4 pieces");
+  const manage = () =>
+    page.getByRole("button", { name: /^Manage photo:/ }).click();
+  const startPhoto = async (tab: Page) => {
+    await photoButton(tab).click();
+    await playSetup(tab);
+    await expect(
+      tab.getByRole("button", { name: "Puzzle board" }),
+    ).toBeEnabled();
+  };
+  const openPermissions = async () => {
+    await button(page, "Play permissions").click();
+    await readingCheck(page);
+  };
+
+  await page.goto("/");
+  await button(page, "Set up players").click();
+  await add("Mia");
+  await switcher(page).click();
+  await add("Noah");
+  await switchTo(page, "Mia");
+  await openCreate(page);
+  await (
+    await openPicker(page, "Choose a photo")
+  ).setFiles(await taggedPortrait(page));
+  const retain = page.getByLabel("Also keep the uncropped photo");
+  await expect(retain).not.toBeChecked();
+  await retain.check();
+  await shot("01-retention");
+  await button(page, "Preview crop").click();
+  await page.getByLabel("All sizes").selectOption("2x2");
+  await button(page, "Make 4-piece puzzle").click();
+  await button(page, "Later").click();
+  await expect(photoButton(page)).toBeVisible();
+
+  const stored = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("pieceglade");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const values = await new Promise<unknown[]>((resolve) => {
+      const all = db.transaction("guest").objectStore("guest").getAll();
+      all.onsuccess = () => resolve(all.result);
+    });
+    db.close();
+    const photo = values
+      .filter(Array.isArray)
+      .flat()
+      .find((entry) => entry?.id?.startsWith("photo-"));
+    const image = await createImageBitmap(
+      new Blob([photo.original.bytes], { type: photo.original.type }),
+    );
+    const text = new TextDecoder().decode(photo.original.bytes);
+    const size = [image.width, image.height];
+    image.close();
+    return {
+      id: photo.id as string,
+      size,
+      containsMetadata: /Exif|portrait-fixture/.test(text),
+    };
+  });
+  expect(stored.size).toEqual([120, 240]);
+  expect(stored.containsMetadata).toBe(false);
+
+  await switchTo(page, "Noah");
+  await openCreate(page);
+  await expect(photoButton(page)).toHaveCount(0);
+  await switchTo(page, "Mia");
+  await openCreate(page);
+  await manage();
+  await button(page, "Share with the family").click();
+  await expect(button(page, "Cancel")).toBeFocused();
+  await shot("02-share-consent");
+  await button(page, "Cancel").click();
+  await expect(
+    page.getByRole("heading", { name: "Family photos" }),
+  ).toHaveCount(0);
+  await manage();
+  await button(page, "Share with the family").click();
+  await button(page, "Share with the family").click();
+  await expect(page.getByRole("dialog", { name: "Grown-ups" })).toBeVisible();
+  await readingCheck(page);
+  await expect(
+    page.getByRole("heading", { name: "Family photos" }),
+  ).toBeVisible();
+  await startPhoto(page);
+  for (let piece = 0; piece < 4; piece++) await placeSeeded(page, piece);
+  await expect(page.locator(".finish")).toBeVisible();
+  await page.getByRole("button", { name: "Favourite Photo puzzle" }).click();
+  await button(page, "Home").click();
+
+  // The pre-feature update journal included photo assets and table snapshots.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("pieceglade");
+      open.onsuccess = () => resolve(open.result);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction("guest", "readwrite");
+      const store = transaction.objectStore("guest");
+      const snapshot: [IDBValidKey, unknown][] = [];
+      const cursor = store.openCursor();
+      cursor.onsuccess = () => {
+        const row = cursor.result;
+        if (!row)
+          store.put({ migration: 1, snapshot }, "pieceglade:update-journal");
+        else {
+          if (
+            typeof row.key === "string" &&
+            /^(photo-puzzles|table):/.test(row.key)
+          )
+            snapshot.push([row.key, row.value]);
+          row.continue();
+        }
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error);
+    });
+    db.close();
+  });
+  await page.reload();
+  await expect(button(page, "Play permissions")).toBeVisible();
+  const checkpoint = (await databaseRecords(page)).find(
+    (row) => row && typeof row === "object" && "snapshot" in row,
+  );
+  expect(JSON.stringify(checkpoint)).not.toContain(stored.id);
+
+  await openPermissions();
+  await page.getByLabel("Make photo puzzles").selectOption("off");
+  await page.getByLabel("Allow keeping uncropped photos").uncheck();
+  await expect(
+    page.getByLabel(/Remove kept uncropped photos/),
+  ).not.toBeChecked();
+  await shot("03-permissions");
+  await button(page, "Save permissions").click();
+  await expect(
+    page.getByRole("dialog", { name: "Play permissions" }),
+  ).toBeVisible();
+  await page.getByLabel(/Remove kept uncropped photos/).check();
+  await button(page, "Save permissions").click();
+  await expect(
+    page.getByRole("dialog", { name: "Play permissions" }),
+  ).toBeHidden();
+  const savedPhotos = (values: unknown[]) =>
+    values
+      .filter(Array.isArray)
+      .flat()
+      .filter((entry) => entry?.id === stored.id);
+  expect(savedPhotos(await databaseRecords(page))[0].original).toBeUndefined();
+  await openCreate(page);
+  await expect(photoButton(page)).toBeVisible();
+  await button(page, "Home").click();
+
+  const other = await context.newPage();
+  await other.addInitScript(() => {
+    const photoUrls: string[] = [];
+    Object.assign(window, { photoUrls });
+    const create = URL.createObjectURL;
+    URL.createObjectURL = (blob) => {
+      const url = create(blob);
+      if (blob instanceof Blob && blob.type.startsWith("image/"))
+        photoUrls.push(url);
+      return url;
+    };
+  });
+  await other.goto("/");
+  await switchTo(other, "Noah");
+  await button(other, "Pictures").click();
+  await expect(
+    other.getByRole("heading", { name: "Family photos" }),
+  ).toBeVisible();
+  await other.screenshot({
+    path: info.outputPath("family-photo-06-library.png"),
+    fullPage: true,
+  });
+  await startPhoto(other);
+  const boardUrls = await other.evaluate(
+    () => (window as Window & { photoUrls?: string[] }).photoUrls ?? [],
+  );
+  expect(boardUrls.length).toBeGreaterThanOrEqual(3);
+  const states = await databaseRecords(page);
+  const attempts = states.flatMap((row) => {
+    const table = row as {
+      current?: { artwork: string; id: string; placed: number[] };
+    };
+    return table?.current?.artwork === stored.id ? [table.current] : [];
+  });
+  expect(attempts.map(({ placed }) => placed.length).sort()).toEqual([0, 4]);
+  expect(new Set(attempts.map(({ id }) => id)).size).toBe(2);
+
+  // Select Mia in the owner tab while Noah keeps playing in the other tab.
+  await switchTo(page, "Noah");
+  await switchTo(page, "Mia");
+  await openCreate(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key);
+      if (
+        typeof key === "string" &&
+        key.startsWith("table:") &&
+        !value.current
+      ) {
+        IDBObjectStore.prototype.put = put;
+        this.transaction.abort();
+      }
+      return request;
+    };
+  });
+  await manage();
+  await button(page, "Delete photo puzzle").click();
+  await expect(button(page, "Cancel")).toBeFocused();
+  await shot("04-delete-confirmation");
+  await button(page, "Delete photo puzzle").click();
+  await readingCheck(page);
+  await expect(
+    page
+      .getByRole("dialog", { name: "Delete photo puzzle?" })
+      .getByRole("status"),
+  ).not.toBeEmpty();
+  expect(savedPhotos(await databaseRecords(page))).toHaveLength(1);
+  await expect(
+    other.getByRole("button", { name: "Puzzle board" }),
+  ).toBeVisible();
+
+  await button(page, "Delete photo puzzle").click();
+  await readingCheck(page);
+  await expect(photoButton(page)).toHaveCount(0);
+  await expect(other.getByRole("button", { name: "Puzzle board" })).toHaveCount(
+    0,
+  );
+  expect(
+    await other.evaluate(
+      (urls) =>
+        Promise.all(
+          urls.map((url) =>
+            fetch(url).then(
+              () => true,
+              () => false,
+            ),
+          ),
+        ),
+      boardUrls,
+    ),
+  ).not.toContain(true);
+  await page.reload();
+  const forbidden = await databaseRecords(page);
+  expect(savedPhotos(forbidden)).toHaveLength(0);
+  const references: unknown[] = [];
+  function collect(value: unknown) {
+    if (value === null || typeof value !== "object") return;
+    if ("artwork" in value && value.artwork === stored.id)
+      references.push(value);
+    for (const child of Object.values(value)) collect(child);
+  }
+  collect(forbidden);
+  expect(references).toEqual([
+    expect.objectContaining({
+      photoDeleted: true,
+      pieces: 4,
+      finishedAt: expect.any(Number),
+    }),
+  ]);
+  expect(references[0]).not.toHaveProperty("photoColours");
+  expect(forbidden.filter(Array.isArray).flat()).not.toContain(stored.id);
+  await button(page, "Stickers").click();
+  await expect(
+    page.getByText(/Photo puzzle \(deleted\) · 4 pieces/),
+  ).toBeVisible();
+  await shot("05-text-only-finish");
+  expect(
+    await page.evaluate(async (id) => {
+      for (const key of await caches.keys()) {
+        if (
+          (await (await caches.open(key)).keys()).some(
+            ({ url }) => url.includes(id) || url.startsWith("blob:"),
+          )
+        )
+          return false;
+      }
+      return true;
+    }, stored.id),
+  ).toBe(true);
+  await info.attach("family-photo-network.json", {
+    body: JSON.stringify(visits, null, 2),
+    contentType: "application/json",
+  });
+  expect(
+    visits.every(
+      ({ url, method, body }) =>
+        new URL(url).origin === new URL(page.url()).origin &&
+        method === "GET" &&
+        body === null &&
+        !url.includes(stored.id) &&
+        !url.includes("portrait-fixture"),
     ),
   ).toBe(true);
 });

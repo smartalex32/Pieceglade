@@ -159,3 +159,36 @@
   width: 100%;
   accent-color: var(--teal);
 }
+
+.photo-saved-list > div {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+
+.library-photo-puzzles,
+.saved-photo-puzzles {
+  margin-block: 1rem;
+}
+
+.library-photo-puzzles h2,
+.saved-photo-puzzles h2 {
+  margin-block: 0.75rem 0.5rem;
+}
+
+.photo-original {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.photo-original[hidden],
+.confirm-originals[hidden] {
+  display: none;
+}
+
+.player-dialog:has(#manage-photo-title) > button + button {
+  margin-block-start: 0.5rem;
+}

@@ -1,7 +1,9 @@
 import "./photo-import.css";
 import {
+  changePhotoPuzzle,
   newId,
   PhotoPermissionChanged,
+  photoChangeKey,
   readSavedPhotos,
   readPhotoPermission,
   savePhotoPuzzle,
@@ -28,6 +30,7 @@ import {
   photoPuzzles,
   setPhotoPuzzles,
   sharpAt,
+  type ListedPhoto,
   type PhotoPuzzle,
 } from "./photo-puzzles";
 import { renderPhoto } from "./photo-render";
@@ -89,7 +92,7 @@ export function mountPhotoImport(
     panel.insertBefore(status, body);
     body.innerHTML = `
       <h2>Choose a source</h2>
-      <p>Choose a still JPEG, PNG or WebP. Photos stay on this device.</p>
+      <p>Choose a still JPEG, PNG or WebP. Photos stay on this device and are stored without encryption.</p>
       <div class="photo-sources">${sources
         .map(
           ({ label }, index) =>
@@ -230,27 +233,7 @@ export function mountPhotoImport(
     const saved = body.querySelector<HTMLElement>(".saved-photo-puzzles")!;
     function showSaved() {
       if (!current() || !saved.isConnected) return;
-      const puzzles = photoPuzzles();
-      saved.hidden = !puzzles.length;
-      saved.innerHTML =
-        '<h2>Saved photo puzzles</h2><div class="photo-saved-list"></div>';
-      const list = saved.querySelector(".photo-saved-list")!;
-      for (const { photo, artwork } of puzzles) {
-        const button = document.createElement("button");
-        button.className = "secondary";
-        button.type = "button";
-        const thumb = new Image();
-        thumb.src = artwork.thumb;
-        thumb.alt = "";
-        button.append(
-          thumb,
-          `${artwork.title} · ${countLabel(findGrid(photo.grid)!.count)} pieces`,
-        );
-        button.addEventListener("click", (event) =>
-          play(photo.id, event.detail === 0),
-        );
-        list.append(button);
-      }
+      renderPhotoLists(saved, play, player, owner, message);
     }
     showSaved();
     void readSavedPhotos(player)
@@ -337,6 +320,7 @@ export function mountPhotoImport(
             <button class="secondary photo-reset" type="button" aria-label="Reset to suggested crop">Reset</button>
             <button class="secondary photo-thirds" type="button" aria-pressed="false">Thirds</button>
           </div>
+          <label class="photo-original"><input type="checkbox"> Also keep the uncropped photo</label>
           <button class="primary photo-export" type="button">Preview crop</button>
           <button class="secondary photo-replace" type="button">Choose another photo</button>
         </div>
@@ -530,6 +514,18 @@ export function mountPhotoImport(
     const ready = body.querySelector<HTMLElement>(".photo-ready")!;
     const quick = result.querySelector(".photo-quick-sizes")!;
     let master: Blob;
+    let uncropped: Blob | undefined;
+    const retain = body.querySelector<HTMLInputElement>(
+      ".photo-original input",
+    )!;
+    const canKeepOriginal = () => {
+      const player = owner();
+      return (
+        player.kind === "guest" ||
+        player.permissions?.keepPhotoOriginals !== false
+      );
+    };
+    retain.parentElement!.hidden = !canKeepOriginal();
     let chosen = quickPlayGrid(owner());
     let free: number | undefined;
     let retry = false;
@@ -540,7 +536,12 @@ export function mountPhotoImport(
       controls.insertBefore(status, controls.lastElementChild);
     }
     const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
-    const estimate = () => master.size + 480 * 360 * 4 + 160 * 120 * 4 + 4096;
+    const estimate = () =>
+      master.size +
+      (uncropped?.size ?? 0) +
+      480 * 360 * 4 +
+      160 * 120 * 4 +
+      4096;
 
     function showSizes() {
       const allowed = permittedGrids(owner());
@@ -672,7 +673,11 @@ export function mountPhotoImport(
         const thumbnails = output.thumbnails!;
         if (
           free !== undefined &&
-          free < master.size + thumbnails[0].size + thumbnails[1].size
+          free <
+            master.size +
+              (uncropped?.size ?? 0) +
+              thumbnails[0].size +
+              thumbnails[1].size
         )
           throw new DOMException("Insufficient space", "QuotaExceededError");
         progress.value = 90;
@@ -685,6 +690,7 @@ export function mountPhotoImport(
           source: original,
           turns,
           master,
+          original: uncropped,
           thumbnails,
           grid: grid.id,
         };
@@ -749,7 +755,15 @@ export function mountPhotoImport(
       editor.setAttribute("aria-busy", "true");
       body.querySelector("h2")!.focus();
       message("Preparing the crop.");
-      session.postMessage({ crop: frame, turns } satisfies PhotoRequest);
+      if (!canKeepOriginal()) {
+        retain.checked = false;
+        retain.parentElement!.hidden = true;
+      }
+      session.postMessage({
+        crop: frame,
+        turns,
+        keepOriginal: retain.checked,
+      } satisfies PhotoRequest);
     });
     session.onmessage = ({ data }: MessageEvent<PhotoResponse>) => {
       if (!current() || worker !== session) return;
@@ -760,6 +774,7 @@ export function mountPhotoImport(
         exportButton.focus();
       } else if ("jpeg" in data) {
         master = data.jpeg;
+        uncropped = data.uncropped;
         url = URL.createObjectURL(master);
         result.querySelector("img")!.src = url;
         intro.hidden = true;
@@ -787,12 +802,205 @@ export function mountPhotoImport(
     body.querySelector("h2")!.focus();
   }
 
+  const updateList = () => {
+    const saved = body.querySelector<HTMLElement>(".saved-photo-puzzles");
+    if (saved) renderPhotoLists(saved, play, player, owner, message);
+  };
+  panel.addEventListener(photoChangeKey, updateList);
   const permissionsChanged = () => invalidatePicker?.();
   playSettings.addEventListener("message", permissionsChanged);
   choose();
   return () => {
     playSettings.removeEventListener("message", permissionsChanged);
+    panel.removeEventListener(photoChangeKey, updateList);
     disposed = true;
     clear();
   };
+}
+
+export function renderPhotoLists(
+  panel: HTMLElement,
+  play: (id: string, fromKeyboard: boolean) => void,
+  player?: string | null,
+  owner?: () => PlayOwner,
+  message?: (text: string) => void,
+) {
+  const active = document.activeElement as HTMLElement | null;
+  const focused =
+    active && panel.contains(active) ? active.dataset.photoControl : undefined;
+  panel.replaceChildren();
+  const records = photoPuzzles();
+  panel.hidden = !records.length;
+  for (const [visibility, title] of [
+    ["personal", "Personal photos"],
+    ["family", "Family photos"],
+  ] as const) {
+    const pictures = records.filter(
+      ({ photo }) => photo.visibility === visibility,
+    );
+    if (!pictures.length) continue;
+    const group = document.createElement("section");
+    group.innerHTML = `<h2>${title}</h2><div class="photo-saved-list"></div>`;
+    const list = group.querySelector(".photo-saved-list")!;
+    for (const { photo, artwork } of pictures) {
+      const item = document.createElement("div");
+      const button = document.createElement("button");
+      button.className = "secondary";
+      button.type = "button";
+      button.dataset.photoControl = photo.id;
+      const thumb = new Image();
+      thumb.src = artwork.thumb;
+      thumb.alt = "";
+      button.append(
+        thumb,
+        `${artwork.title} · ${countLabel(findGrid(photo.grid)!.count)} pieces`,
+      );
+      button.addEventListener("click", (event) =>
+        play(photo.id, event.detail === 0),
+      );
+      item.append(button);
+      if (owner && message && player !== undefined && photo.owner === player) {
+        const manage = document.createElement("button");
+        manage.className = "secondary manage-photo";
+        manage.type = "button";
+        manage.dataset.photoControl = `${photo.id}-manage`;
+        manage.textContent = "Manage photo";
+        manage.setAttribute("aria-label", `Manage photo: ${artwork.title}`);
+        manage.addEventListener("click", () =>
+          managePhoto(player, owner, photo, artwork.title, message),
+        );
+        item.append(manage);
+      }
+      list.append(item);
+    }
+    panel.append(group);
+  }
+  if (focused)
+    (
+      panel.querySelector<HTMLButtonElement>(
+        `[data-photo-control="${CSS.escape(focused)}"]`,
+      ) ??
+      panel.querySelector("button") ??
+      panel.parentElement?.querySelector<HTMLElement>("button, h1")
+    )?.focus();
+}
+
+function managePhoto(
+  player: string | null,
+  owner: () => PlayOwner,
+  photo: Pick<ListedPhoto, "id" | "visibility" | "hasOriginal">,
+  title: string,
+  message: (text: string) => void,
+) {
+  if (document.querySelector("dialog[open]")) return;
+  const dialog = document.createElement("dialog");
+  dialog.className = "player-dialog";
+  dialog.setAttribute("aria-labelledby", "manage-photo-title");
+  const profile = owner();
+  const share =
+    profile.kind === "named" && profile.permissions?.photoSharing !== "off";
+  let pending = false;
+  const buttons = (content: string) => {
+    dialog.innerHTML = `<h2 id="manage-photo-title"></h2>
+      ${content}<p role="status"></p>
+      <div class="player-actions"><button class="secondary photo-dialog-cancel" type="button">Cancel</button></div>`;
+    dialog
+      .querySelector(".photo-dialog-cancel")!
+      .addEventListener("click", () => dialog.close());
+  };
+  buttons(`
+    <p>${photo.visibility === "family" ? "Family photos appear for every player profile. Each player has their own attempts." : "Personal photos appear only in your profile. Photos on this device are stored without encryption."}</p>
+    ${photo.visibility !== "family" && share ? '<button class="secondary share-photo" type="button">Share with the family</button>' : ""}
+    ${photo.hasOriginal ? '<button class="secondary remove-original" type="button">Remove uncropped photo</button>' : ""}
+    <button class="secondary delete-photo" type="button">Delete photo puzzle</button>`);
+  dialog.querySelector("h2")!.textContent = title;
+
+  function confirm(
+    action: Parameters<typeof changePhotoPuzzle>[2],
+    label: string,
+    detail: string,
+    success: string,
+  ) {
+    buttons(`<p>${detail}</p>`);
+    dialog.querySelector("h2")!.textContent = `${label}?`;
+    const commit = document.createElement("button");
+    commit.className = "primary";
+    commit.type = "button";
+    commit.textContent = label;
+    dialog.querySelector(".player-actions")!.append(commit);
+    dialog.querySelector<HTMLButtonElement>(".photo-dialog-cancel")!.focus();
+    commit.addEventListener("click", async () => {
+      if (pending) return;
+      pending = true;
+      commit.disabled = true;
+      const cancel = dialog.querySelector<HTMLButtonElement>(
+        ".photo-dialog-cancel",
+      )!;
+      cancel.disabled = true;
+      try {
+        const latest = owner();
+        let pin: number | undefined;
+        if (
+          action !== "share" ||
+          (latest.kind === "named" &&
+            latest.permissions?.photoSharing !== "anyone")
+        ) {
+          pin = await grownUpGate(
+            action === "share" ? "share-photo" : "delete-photo",
+          );
+          if (pin === undefined) return;
+        }
+        await changePhotoPuzzle(player, photo.id, action, pin);
+        dialog.close();
+        message(success);
+      } catch (error) {
+        dialog.querySelector('[role="status"]')!.textContent =
+          error instanceof Error
+            ? error.message
+            : "Could not save this change. Try again.";
+      } finally {
+        pending = false;
+        cancel.disabled = commit.disabled = false;
+        if (dialog.open) cancel.focus();
+      }
+    });
+  }
+
+  dialog
+    .querySelector(".share-photo")
+    ?.addEventListener("click", () =>
+      confirm(
+        "share",
+        "Share with the family",
+        "Every player profile will be able to see and play this photo. Each player keeps separate progress. Share only with permission from the people in the photo.",
+        "Photo shared with the family.",
+      ),
+    );
+  dialog
+    .querySelector(".remove-original")
+    ?.addEventListener("click", () =>
+      confirm(
+        "remove-original",
+        "Remove uncropped photo",
+        "This permanently removes the uncropped copy. The puzzle crop and saved progress stay.",
+        "Uncropped photo removed.",
+      ),
+    );
+  dialog
+    .querySelector(".delete-photo")!
+    .addEventListener("click", () =>
+      confirm(
+        "delete",
+        "Delete photo puzzle",
+        "This permanently removes this photo, its uncropped copy and its saved puzzles from every player profile. Finished puzzles keep a text-only entry.",
+        "Photo puzzle deleted.",
+      ),
+    );
+  dialog.addEventListener("cancel", (event) => {
+    if (pending) event.preventDefault();
+  });
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.querySelector<HTMLButtonElement>(".photo-dialog-cancel")!.focus();
 }

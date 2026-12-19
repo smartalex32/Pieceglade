@@ -25,10 +25,16 @@ import {
   boardMode,
   liveHelpMarkup,
 } from "./play-controls";
-import { photoPuzzle, setPhotoPuzzles } from "./photo-puzzles";
+import {
+  isPhotoId,
+  photoPuzzle,
+  photoPuzzles,
+  setPhotoPuzzles,
+  type ListedPhoto,
+} from "./photo-puzzles";
 import { renderPhoto } from "./photo-render";
 import type { PhotoOutput } from "./photo-import-worker";
-import { mountPhotoImport } from "./photo-import";
+import { mountPhotoImport, renderPhotoLists } from "./photo-import";
 import { editPlayPermissions } from "./play-permissions";
 import {
   checkNewAttempt,
@@ -86,6 +92,9 @@ import {
   createProfile,
   loadPlayers,
   loadActiveTable,
+  photoChangeKey,
+  readPhotoChange,
+  readPhotoLibraryState,
   profileLimit,
   resumeTable,
   type SavedAttempt,
@@ -307,7 +316,7 @@ function openingOrder(count: number) {
 }
 let currentAttempt: TableAttempt | null = null;
 const artOf = (attempt: TableAttempt | null) =>
-  attempt ? findArtwork(attempt.artwork)! : starter;
+  (attempt && findArtwork(attempt.artwork)) || starter;
 let earlierAttempt: TableAttempt | null = null;
 let touched: number | undefined;
 let created: number | undefined;
@@ -684,6 +693,101 @@ function openDestination(next: Destination, resetLibrary = false) {
 let closePhotoImport: (() => void) | undefined;
 let photoBoard: { id: string; grid: string; url: string } | undefined;
 
+let photoRender: { id: string; controller: AbortController } | undefined;
+
+async function preparePhotoBoard(photo: ListedPhoto, grid: GridPreset) {
+  photoRender?.controller.abort();
+  const run = { id: photo.id, controller: new AbortController() };
+  photoRender = run;
+  try {
+    return await renderPhoto(photo.master, grid, {
+      signal: run.controller.signal,
+    });
+  } finally {
+    if (photoRender === run) photoRender = undefined;
+  }
+}
+
+function clearPhotoBoard() {
+  if (photoBoard) URL.revokeObjectURL(photoBoard.url);
+  photoBoard = undefined;
+}
+
+let photoLibraryVersion = readPhotoChange();
+let photoLibraryRead = 0;
+
+async function syncPhotoLibrary(force = false) {
+  const version = readPhotoChange();
+  if (!force && version !== undefined && version === photoLibraryVersion)
+    return;
+  const id = playerId();
+  const request = ++photoLibraryRead;
+  const loaded = await readPhotoLibraryState(id);
+  if (request !== photoLibraryRead || id !== playerId()) return;
+  photoLibraryVersion = version;
+  const visible = new Set(loaded.photos.map(({ id }) => id));
+  const removed = new Set(
+    photoPuzzles()
+      .map(({ photo }) => photo.id)
+      .filter((id) => !visible.has(id)),
+  );
+  setPhotoPuzzles(loaded.photos);
+  if (photoRender && removed.has(photoRender.id))
+    photoRender.controller.abort();
+  if (photoBoard && removed.has(photoBoard.id)) clearPhotoBoard();
+  if (removed.size) {
+    ++pictureRequest;
+    const tableRemoved = currentAttempt && removed.has(currentAttempt.artwork);
+    if (tableRemoved) {
+      applyTable(loaded.state);
+      void releasePlayLock();
+    } else {
+      archived = archived.filter(
+        ({ attempt }) => !removed.has(attempt.artwork),
+      );
+      if (earlierAttempt && removed.has(earlierAttempt.artwork)) {
+        earlierAttempt = loaded.state.earlier;
+      }
+      completions = loaded.state.completions;
+    }
+    for (const id of removed) favourites.delete(id);
+    if (tableRemoved || !app.querySelector(".table-header")) {
+      clearGesture();
+      refreshOpenHelp = refreshTableHistory = undefined;
+      for (const canvas of app.querySelectorAll("canvas"))
+        canvas.width = canvas.height = 1;
+      for (const dialog of document.querySelectorAll<HTMLDialogElement>(
+        "dialog[open]",
+      )) {
+        if (dialog.querySelector("#manage-photo-title, #grown-up-title"))
+          continue;
+        dialog.close();
+      }
+      if (app.querySelector(".destination")) renderDestination();
+      else welcome();
+    }
+  }
+  const library = app.querySelector<HTMLElement>(".library-photo-puzzles");
+  if (library) showLibraryPhotos(library);
+  app.querySelector(".photo-import")?.dispatchEvent(new Event(photoChangeKey));
+}
+
+const checkPhotoLibrary = () => void syncPhotoLibrary().catch(() => {});
+window.addEventListener(
+  photoChangeKey,
+  () => void syncPhotoLibrary(true).catch(() => {}),
+);
+window.addEventListener("storage", (event) => {
+  if (event.key === photoChangeKey) checkPhotoLibrary();
+});
+window.addEventListener("focus", checkPhotoLibrary);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) void syncPhotoLibrary(true).catch(() => {});
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkPhotoLibrary();
+});
+
 function usePhotoBoard(id: string, grid: string, board: Blob) {
   if (photoBoard) URL.revokeObjectURL(photoBoard.url);
   photoBoard = { id, grid, url: URL.createObjectURL(board) };
@@ -791,6 +895,20 @@ function applyAppearance() {
 let lastRewardPage = 0;
 let rewardEntry: { artwork: string; earned: string } | undefined;
 
+function deletedPhotoFinishes() {
+  const rows = completions.filter(({ photoDeleted }) => photoDeleted);
+  return rows.length
+    ? `<section class="deleted-photo-finishes">
+    <h2>Deleted photo finishes</h2>
+    <ul>${rows
+      .map(
+        ({ pieces, finishedAt }) =>
+          `<li>Photo puzzle (deleted) · ${pieces.toLocaleString()} pieces · ${finishedAt === null ? "Date unknown" : new Date(finishedAt).toLocaleDateString()}</li>`,
+      )
+      .join("")}</ul></section>`
+    : "";
+}
+
 function renderDestination(manageOffline = false) {
   clearGesture();
   status.textContent = "";
@@ -823,6 +941,7 @@ function renderDestination(manageOffline = false) {
                 ? ""
                 : "<h2>Rewards are off</h2><p>You can turn rewards on in Player preferences.</p>"
           }
+          ${deletedPhotoFinishes()}
           ${finished ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>' : '<button type="button" class="secondary browse-puzzles">Browse puzzles</button>'}
           <p class="picture-feedback" role="status"></p>
         </section>`;
@@ -959,6 +1078,18 @@ function resetLibraryView(view = "") {
   libraryFocus = undefined;
 }
 
+function showLibraryPhotos(panel: HTMLElement) {
+  if (hasFilters(filters) || libraryView) {
+    panel.hidden = true;
+    panel.replaceChildren();
+    return;
+  }
+  renderPhotoLists(panel, (id, fromKeyboard) => {
+    const entry = photoPuzzle(id);
+    if (entry) void openPicture(entry.artwork, fromKeyboard, "library");
+  });
+}
+
 function renderLibraryResults() {
   const results = app.querySelector<HTMLElement>(".library-results")!;
   const filtering = hasFilters(filters);
@@ -973,6 +1104,7 @@ function renderLibraryResults() {
     voice().nubbin ? nubbin : "",
   );
   results.replaceChildren(html);
+  showLibraryPhotos(app.querySelector<HTMLElement>(".library-photo-puzzles")!);
   const query = results.querySelector(".no-match-query");
   if (query && filters.query.trim())
     query.textContent = ` “${filters.query.trim()}”`;
@@ -1277,7 +1409,8 @@ app.addEventListener("click", async (event) => {
   if (!(event.target instanceof Element) || saving) return;
   const button = event.target.closest<HTMLButtonElement>("[data-favourite]");
   if (!button) return;
-  const art = findArtwork(button.dataset.favourite!)!;
+  const art = findArtwork(button.dataset.favourite!);
+  if (!art) return;
   const id = playerId();
   const key = JSON.stringify([id, art.id]);
   if (favouriteWrites.has(key)) return;
@@ -1312,7 +1445,9 @@ async function loadPicture(art: Artwork, request: number) {
   if (art.id === starter.id) return true;
   const page = app.firstElementChild;
   const isCurrent = () =>
-    request === pictureRequest && page === app.firstElementChild;
+    request === pictureRequest &&
+    (!isPhotoId(art.id) || Boolean(photoPuzzle(art.id))) &&
+    page === app.firstElementChild;
   const image = new Image();
   const timer = window.setTimeout(() => {
     if (feedback && isCurrent())
@@ -1817,13 +1952,21 @@ async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
     return;
   }
   const photo = photoPuzzle(attempt.artwork)?.photo;
+  if (isPhotoId(attempt.artwork) && !photo) {
+    releaseIdlePlayLock();
+    return;
+  }
   if (
     photo &&
     (photoBoard?.id !== photo.id || photoBoard.grid !== attempt.grid)
   ) {
     try {
-      const output = await renderPhoto(photo.master, findGrid(attempt.grid)!);
-      if (page !== app.firstElementChild || currentAttempt?.id !== attempt.id) {
+      const output = await preparePhotoBoard(photo, findGrid(attempt.grid)!);
+      if (
+        !photoPuzzle(photo.id) ||
+        page !== app.firstElementChild ||
+        currentAttempt?.id !== attempt.id
+      ) {
         releaseIdlePlayLock();
         return;
       }
@@ -1879,10 +2022,14 @@ async function start(
   }
   const grid = findGrid(cut.grid) ?? defaultGrid;
   const photo = photoPuzzle(art.id)?.photo;
+  if (isPhotoId(art.id) && !photo) {
+    releaseIdlePlayLock();
+    return;
+  }
   let output = preparedPhoto;
   if (photo && !output) {
     try {
-      output = await renderPhoto(photo.master, grid);
+      output = await preparePhotoBoard(photo, grid);
     } catch {
       showPictureError(
         "Couldn’t prepare the photo. Try again or choose a smaller size.",
@@ -1956,6 +2103,10 @@ async function start(
     showPictureError(
       `Couldn’t start the new attempt. ${notice || "Reload to reopen your saved puzzles."}`,
     );
+    releaseIdlePlayLock();
+    return;
+  }
+  if (photo && (!saved || !photoPuzzle(photo.id))) {
     releaseIdlePlayLock();
     return;
   }
@@ -2674,7 +2825,6 @@ async function openPlayers(keepGuest = false) {
         );
         profiles = result.profiles;
         activePlayer = result.profile;
-        if (!converting) setPhotoPuzzles([]);
         applyTable(result.state);
         returnHomeAfterSwitch();
       },
@@ -2732,8 +2882,8 @@ async function changePlayer<T>(action: () => Promise<T>) {
 }
 
 function returnHomeAfterSwitch() {
-  if (photoBoard) URL.revokeObjectURL(photoBoard.url);
-  photoBoard = undefined;
+  photoRender?.controller.abort();
+  clearPhotoBoard();
   lastRewardPage = 0;
   rewardEntry = undefined;
   document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();

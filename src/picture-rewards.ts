@@ -123,7 +123,9 @@ export function mountRewardBook(
       total + pictures.filter(({ id }) => !rewards.has(id)).length,
     0,
   );
-  const removed = [...rewards.keys()].filter((id) => !findArtwork(id));
+  const removed = [...rewards.keys()].filter(
+    (id) => !findArtwork(id) && !rewards.get(id)?.sticker.photoDeleted,
+  );
   if (removed.length)
     pages.push({
       title: "Unavailable pictures",

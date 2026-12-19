@@ -22,7 +22,7 @@ const tooLarge =
 
 export type PhotoRequest =
   | { file: File }
-  | { crop: Crop; turns: number }
+  | { crop: Crop; turns: number; keepOriginal: boolean }
   | { master: Blob; grid: GridPreset; thumbnails: boolean };
 export type PhotoOutput = {
   board: Blob;
@@ -31,7 +31,7 @@ export type PhotoOutput = {
 };
 export type PhotoResponse =
   | { width: number; height: number; preview: ImageBitmap; suggestion: Point }
-  | { jpeg: Blob }
+  | { jpeg: Blob; uncropped?: Blob }
   | { progress: number; stage: string }
   | { output: PhotoOutput }
   | { error: string };
@@ -165,6 +165,35 @@ function artwork(width: number, height: number) {
   const context = canvas.getContext("2d", { alpha: false });
   if (!context) throw new Error(tooLarge);
   return { canvas, context };
+}
+
+async function strippedJpeg(canvas: OffscreenCanvas) {
+  const jpeg = await canvas.convertToBlob({
+    type: "image/jpeg",
+    quality: 0.92,
+  });
+  if (jpeg.type !== "image/jpeg")
+    throw new Error(
+      "This browser could not encode the photo. Try a current browser.",
+    );
+  // Some encoders add EXIF even when the source was only canvas pixels.
+  const bytes = new Uint8Array(await jpeg.arrayBuffer());
+  const parts: BlobPart[] = [];
+  let start = 0;
+  for (let offset = 2; offset + 4 <= bytes.length && bytes[offset] === 0xff;) {
+    const marker = bytes[offset + 1];
+    if (marker === 0xda || marker === 0xd9) break;
+    const next = offset + 2 + ((bytes[offset + 2] << 8) | bytes[offset + 3]);
+    if (next < offset + 4 || next > bytes.length) throw new Error(damaged);
+    if (marker === 0xe1 || marker === 0xed || marker === 0xfe) {
+      parts.push(jpeg.slice(start, offset));
+      start = next;
+    }
+    offset = next;
+  }
+  return parts.length
+    ? new Blob([...parts, jpeg.slice(start)], { type: jpeg.type })
+    : jpeg;
 }
 
 function suggest(image: ImageBitmap) {
@@ -302,15 +331,19 @@ worker.onmessage = async ({ data }: MessageEvent<PhotoRequest>) => {
       context.scale(scale, scale);
       context.translate(-crop.x, -crop.y);
       drawTurned(context, image, turnedSize(image, turns), turns);
-      const jpeg = await canvas.convertToBlob({
-        type: "image/jpeg",
-        quality: 0.92,
-      });
-      if (jpeg.type !== "image/jpeg")
-        throw new Error(
-          "This browser could not encode the crop. Try a current browser.",
-        );
-      worker.postMessage({ jpeg } satisfies PhotoResponse);
+      const jpeg = await strippedJpeg(canvas);
+      canvas.width = canvas.height = 1;
+      let uncropped: Blob | undefined;
+      if (data.keepOriginal) {
+        const full = artwork(image.width, image.height);
+        try {
+          drawTurned(full.context, image, image, 0);
+          uncropped = await strippedJpeg(full.canvas);
+        } finally {
+          full.canvas.width = full.canvas.height = 1;
+        }
+      }
+      worker.postMessage({ jpeg, uncropped } satisfies PhotoResponse);
     }
   } catch (error) {
     if ("file" in data) {

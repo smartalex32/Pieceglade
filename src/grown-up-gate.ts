@@ -19,7 +19,14 @@ const pinPurpose =
 export const profilePrivacy = privacy;
 
 export function grownUpGate(
-  purpose: "settings" | "add" | "clear" | "permissions" | "photo",
+  purpose:
+    | "settings"
+    | "add"
+    | "clear"
+    | "permissions"
+    | "photo"
+    | "share-photo"
+    | "delete-photo",
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "grown-up-dialog";
@@ -245,7 +252,7 @@ export function grownUpGate(
     render(
       "Parent PIN",
       `
-      <p>Enter the four-digit PIN to ${purpose === "add" ? "add a player" : purpose === "clear" ? "clear this saved table" : purpose === "photo" ? "choose a photo for a puzzle" : "open grown-up settings"}.</p>
+      <p>Enter the four-digit PIN to ${purpose === "add" ? "add a player" : purpose === "clear" ? "clear this saved table" : purpose === "photo" ? "choose a photo for a puzzle" : purpose === "share-photo" ? "share this photo with the family" : purpose === "delete-photo" ? "confirm photo removal" : "open grown-up settings"}.</p>
       <form class="gate-form">
         <label for="parent-pin">Four-digit PIN</label>
         <input id="parent-pin" type="password" inputmode="none" autocomplete="off" maxlength="4" required pattern="[0-9]{4}">
@@ -335,7 +342,9 @@ export function grownUpGate(
         else if (
           purpose === "settings" ||
           purpose === "permissions" ||
-          purpose === "photo"
+          purpose === "photo" ||
+          purpose === "share-photo" ||
+          purpose === "delete-photo"
         )
           hold();
         else close(pin.revision);
