@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { Profile } from "../src/guest-save";
 
 const picker = (page: Page) => page.getByRole("dialog");
 const switchButton = (page: Page) =>
@@ -37,6 +38,144 @@ async function progress(page: Page, count: number) {
     page.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText(`${count} of 4 pieces placed`);
 }
+
+const pickerProfiles = [
+  { name: "Aleksandra Marianna Wiśniewska-Kowalczyk", avatar: "Dinosaur" },
+  { name: "Christopher Alexander Montgomery III", avatar: "Rocket" },
+  { name: "Ame\u0301lie", avatar: "Rabbit" },
+  { name: "👩🏽‍💻 Priya", avatar: "Fox" },
+  { name: "王秀英", avatar: "Turtle" },
+  { name: "نور الهدى عبد الرحمن", avatar: "Butterfly" },
+  { name: "Đặng Thị Ngọc Hân", avatar: "Dinosaur" },
+  { name: "J", avatar: "Rabbit" },
+] satisfies Omit<Profile, "id">[];
+
+async function openFullRoster(page: Page, textSize = "100%") {
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Set up players" }),
+  ).toBeVisible();
+  await page.evaluate(
+    async (roster) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("pieceglade");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = database.transaction("guest", "readwrite");
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+          tx.objectStore("guest").put(roster, "players");
+        });
+      } finally {
+        database.close();
+      }
+    },
+    {
+      schema: 1,
+      profiles: pickerProfiles.map((profile, index) => ({
+        ...profile,
+        id: `picker-player-${index}`,
+      })),
+      active: "picker-player-0",
+    },
+  );
+  await page.reload();
+  await page.evaluate((size) => {
+    document.documentElement.style.fontSize = size;
+  }, textSize);
+  await switchButton(page).press("Enter");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+test("full roster keeps several columns and a visible keyboard focus at regular text size", async ({
+  page,
+}, testInfo) => {
+  await openFullRoster(page);
+  const cards = picker(page).locator(".player-card");
+  await expect(cards).toHaveCount(9);
+  const first = cards.nth(0);
+  const second = cards.nth(1);
+  await expect(first).toHaveAttribute("aria-current", "true");
+  await expect(first).toBeFocused();
+  expect(await second.boundingBox()).toMatchObject({
+    y: (await first.boundingBox())!.y,
+  });
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+  await expect(second).toHaveCSS("outline-style", "solid");
+  await page.screenshot({ path: testInfo.outputPath("picker-regular.png") });
+});
+
+test("full roster reflows long names and keeps every player reachable at 200% text", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "320px Chromium reproduction");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await openFullRoster(page, "200%");
+  const dialog = picker(page);
+  const cards = dialog.locator(".player-card");
+  const names = [...pickerProfiles.map(({ name }) => name), "Guest"];
+  expect(names[0]).toHaveLength(40);
+  await expect(cards.locator("strong")).toHaveText(names);
+  await expect(cards.first()).toHaveAttribute("aria-current", "true");
+  expect(await dialog.evaluate((node) => node.scrollWidth)).toBe(
+    await dialog.evaluate((node) => node.clientWidth),
+  );
+  await page.screenshot({ path: testInfo.outputPath("picker-320-200.png") });
+
+  for (const [index, name] of names.entries()) {
+    const card = cards.nth(index);
+    if (index > 0) await page.keyboard.press("Tab");
+    await expect(card).toBeFocused();
+    await expect(card).toBeInViewport({ ratio: 1 });
+    const label = card.locator("strong");
+    const geometry = await label.evaluate((node) => {
+      const cardBounds = node.parentElement!.getBoundingClientRect();
+      const text = node.firstChild!;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const lines = Array.from(range.getClientRects());
+      const fits =
+        lines.length > 0 &&
+        lines.every(
+          (line) =>
+            line.left >= cardBounds.left &&
+            line.right <= cardBounds.right &&
+            line.top >= cardBounds.top &&
+            line.bottom <= cardBounds.bottom,
+        );
+      range.setStart(text, 0);
+      range.setEnd(text, node.textContent!.split(" ")[0].length);
+      return { fits, firstWordLines: range.getClientRects().length };
+    });
+    expect(geometry.fits, name).toBe(true);
+    if (index < 2) expect(geometry.firstWordLines, name).toBe(1);
+    if (index === 1) {
+      await page.screenshot({
+        path: testInfo.outputPath("picker-320-200-second-player.png"),
+      });
+    }
+  }
+
+  await expect(
+    dialog.getByRole("button", { name: "Add a player" }),
+  ).toBeDisabled();
+  for (const name of ["Grown-ups", "Close"]) {
+    await page.keyboard.press("Tab");
+    const action = dialog.getByRole("button", { name, exact: true });
+    await expect(action).toBeFocused();
+    await expect(action).toBeInViewport({ ratio: 1 });
+  }
+  await page.screenshot({
+    path: testInfo.outputPath("picker-320-200-actions.png"),
+  });
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeHidden();
+  await expect(switchButton(page)).toBeFocused();
+});
 
 test("players switch from the table and Home, and reopen their own saved pieces", async ({
   page,

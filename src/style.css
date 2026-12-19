@@ -414,7 +414,7 @@ dialog .secondary {
 
 .player-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
   gap: 12px;
 }
 
@@ -589,7 +589,7 @@ dialog .secondary {
 
 @media (max-width: 470px) {
   .player-list {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 88px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
   }
 
   .player-card {
