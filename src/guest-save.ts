@@ -1,3 +1,8 @@
+import {
+  achievementProgress,
+  readAchievementEvidence,
+  type AchievementEvidence,
+} from "./achievements";
 import { readPlayActivity, type PlayActivity } from "./active-play";
 import {
   readTableAccessibility,
@@ -41,7 +46,7 @@ import {
   type PhotoPuzzle,
   type StoredPhoto,
 } from "./photo-puzzles";
-import { findArtwork } from "./catalogue";
+import { achievementCatalogue, findArtwork } from "./catalogue";
 import { favouriteKey } from "./favourites";
 import {
   authorizePhotoPicker,
@@ -559,6 +564,8 @@ export function stepTable(
         archived: undefined,
         completions: undefined,
         newFinish: undefined,
+        achievements: undefined as AchievementEvidence | undefined,
+        newAchievementIds: undefined as string[] | undefined,
         historyApplied: result.kind === "applied",
       };
     },
@@ -646,7 +653,7 @@ function updateTable(
   const archive = archiveKey(player);
   const finishKey = completionKey(player);
   const photo = next && isPhotoId(next.artwork) ? next.artwork : undefined;
-  const keys = next ? [key, playersKey] : [key];
+  const keys = [key, playersKey];
   if (pinRevision !== undefined) keys.push(pinKey);
   const incomingId = resumeId ?? next?.id;
   const switchesAttempt = (active: Snapshot | null) =>
@@ -667,7 +674,8 @@ function updateTable(
     active: Snapshot | null,
   ) =>
     switchesAttempt(active) ||
-    (!resumeId && Boolean(legacyRecovery(record, active)));
+    (!resumeId && Boolean(legacyRecovery(record, active))) ||
+    Boolean(completionToWrite(active, next, resumeId, null));
   return readOrWrite(
     "readwrite",
     keys,
@@ -800,15 +808,47 @@ function updateTable(
       )
         throw new Error("This puzzle is already finished.");
       let newFinish: Completion | undefined;
+      let achievements: AchievementEvidence | undefined;
+      let newAchievementIds: string[] | undefined;
       if (finish && finishes) {
         const existing = finishes.get(finish.attemptId);
         if (existing && !samePuzzle(existing, finish))
           throw new CompletionError();
         if (!existing) {
+          const analytics =
+            playOwner(decodePlayers(values[1]), player).preferences
+              ?.performanceAnalytics !== false;
+          if (!analytics) finish.recordsEnabled = false;
           finishes.set(finish.attemptId, finish);
           if (finish.finishedAt !== null) newFinish = finish;
+          const attempts = readArchive(values[keys.length]).archived.map(
+            ({ attempt }) => attempt,
+          );
+          if (active) attempts.push(active);
+          if (record?.previous && validSnapshot(record.previous))
+            attempts.push(record.previous);
+          const history = completionHistory(finishes, attempts);
+          const previous = readAchievementEvidence(finishValue);
+          achievements = achievementProgress(
+            history,
+            [],
+            previous,
+            achievementCatalogue,
+            analytics,
+          ).evidence;
+          const known = new Set(previous?.awards.map(([id]) => id));
+          newAchievementIds = achievements.awards
+            .filter(
+              ([id, evidence]) =>
+                !known.has(id) && evidence.id === newFinish?.attemptId,
+            )
+            .map(([id]) => id);
           store.put(
-            { schema: schemaVersion, records: Object.fromEntries(finishes) },
+            {
+              schema: schemaVersion,
+              records: Object.fromEntries(finishes),
+              achievements,
+            },
             finishKey,
           );
         }
@@ -892,6 +932,8 @@ function updateTable(
         archived,
         completions: finish ? finishes : undefined,
         newFinish,
+        achievements,
+        newAchievementIds,
         historyApplied: false,
       };
     },
@@ -956,6 +998,7 @@ function playerTable(
       ...state,
       completions: completionHistory(new Map(), attempts),
       completionDamaged: true,
+      achievements: undefined,
       undo: false,
       redo: false,
     };
@@ -967,6 +1010,7 @@ function playerTable(
     redo: !sealed && state.redo,
     completions: completionHistory(records, attempts),
     completionDamaged: false,
+    achievements: readAchievementEvidence(history),
   };
 }
 
@@ -1151,7 +1195,15 @@ export async function changePhotoPuzzle(
             index * 4,
             index * 4 + 4,
           );
-          deletePhotoAttempts(store, player, id, table, archive, history);
+          deletePhotoAttempts(
+            store,
+            player,
+            id,
+            table,
+            archive,
+            history,
+            player === owner ? records : undefined,
+          );
           if (Array.isArray(favourites) && favourites.includes(id))
             store.put(
               favourites.filter((entry) => entry !== id),
@@ -1198,6 +1250,7 @@ function deletePhotoAttempts(
   table: unknown,
   archive: unknown,
   history: unknown,
+  ownedPhotos?: StoredPhoto[],
 ) {
   const record = table as TableRecord | undefined;
   const savedArchive = archive as Partial<Archive> | undefined;
@@ -1255,14 +1308,22 @@ function deletePhotoAttempts(
   for (const [id, row] of Object.entries(records)) {
     if (row?.artwork !== photo) continue;
     changed = true;
-    delete records[id];
     try {
       const finish = decodeCompletions({
         schema: schemaVersion,
         records: { [id]: row },
       }).get(id)!;
-      const { attemptId, artwork, pieces, rules, finishedAt, activity, grid } =
-        finish;
+      const {
+        attemptId,
+        artwork,
+        pieces,
+        rules,
+        finishedAt,
+        activity,
+        grid,
+        mode,
+        recordsEnabled,
+      } = finish;
       const cut: TableCut =
         finish.engineVersion === seededEngineVersion
           ? {
@@ -1272,7 +1333,8 @@ function deletePhotoAttempts(
               artworkVersion: finish.artworkVersion,
             }
           : { engineVersion, grid: "2x2" };
-      deleted.set(id, {
+      // Keep the commit order used for record comparisons.
+      records[id] = {
         ...cut,
         attemptId,
         artwork,
@@ -1280,22 +1342,57 @@ function deletePhotoAttempts(
         rules: { turning: rules.turning },
         finishedAt,
         activity,
+        ...(mode && { mode }),
+        ...(recordsEnabled === false && { recordsEnabled }),
         photoDeleted: true,
-      });
+      };
     } catch (error) {
       if (!(error instanceof CompletionError)) throw error;
+      delete records[id];
     }
   }
   for (const snapshot of removed.filter(validSnapshot)) {
     const finish = completionFor(snapshot, null);
-    if (finish && !deleted.has(finish.attemptId))
+    if (
+      finish &&
+      !Object.hasOwn(records, finish.attemptId) &&
+      !deleted.has(finish.attemptId)
+    )
       deleted.set(finish.attemptId, { ...finish, photoDeleted: true });
   }
-  if (changed || deleted.size)
+  let achievements = readAchievementEvidence(history);
+  if (ownedPhotos) {
+    achievements = achievementProgress(
+      [],
+      readPhotoPuzzles(ownedPhotos),
+      achievements,
+      achievementCatalogue,
+    ).evidence;
+    achievements.removedPhotos = (achievements.removedPhotos ?? 0) + 1;
+  }
+  const hasPhotoAward = achievements?.awards.some(
+    ([, evidence]) => evidence.artwork === photo,
+  );
+  if (hasPhotoAward && achievements) {
+    achievements.awards = achievements.awards.map(([key, evidence]) =>
+      evidence.artwork !== photo
+        ? [key, evidence]
+        : [
+            key,
+            {
+              ...evidence,
+              id: evidence.id === photo ? "photo-deleted" : evidence.id,
+              artwork: "photo-deleted",
+            },
+          ],
+    );
+  }
+  if (changed || deleted.size || ownedPhotos || hasPhotoAward)
     store.put(
       {
         schema: schemaVersion,
         ...savedHistory,
+        ...(achievements && { achievements }),
         records: { ...records, ...Object.fromEntries(deleted) },
       },
       completionKey(player),
@@ -1313,8 +1410,8 @@ export async function savePhotoPuzzle(
     throw new Error("Invalid photo puzzle.");
   await readOrWrite(
     "readwrite",
-    [playersKey, key],
-    ([value, stored], store) => {
+    [playersKey, key, completionKey(id)],
+    ([value, stored, history], store) => {
       const roster = decodePlayers(value);
       if (roster.active !== id) throw new PhotoPermissionChanged();
       const owner = playOwner(roster, id);
@@ -1345,9 +1442,34 @@ export async function savePhotoPuzzle(
         ) + 1;
       const records = [
         ...existing,
-        { ...encoded, owner: id, visibility: "personal", number },
+        {
+          ...encoded,
+          owner: id,
+          visibility: "personal",
+          number,
+          createdAt: Date.now(),
+        },
       ];
       store.put(records, key);
+      try {
+        const completions = decodeCompletions(history);
+        const achievements = achievementProgress(
+          [],
+          readPhotoPuzzles(records),
+          readAchievementEvidence(history),
+          achievementCatalogue,
+        ).evidence;
+        store.put(
+          {
+            schema: schemaVersion,
+            records: Object.fromEntries(completions),
+            achievements,
+          },
+          completionKey(id),
+        );
+      } catch (error) {
+        if (!(error instanceof CompletionError)) throw error;
+      }
     },
   );
   return readSavedPhotos(id);

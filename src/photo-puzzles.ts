@@ -4,6 +4,7 @@ import { findGrid, type GridPreset } from "./puzzle-grids";
 
 export type PhotoPuzzle = {
   number?: number;
+  createdAt?: number;
   owner?: string | null;
   visibility?: "personal" | "family";
   original?: Blob;
@@ -103,6 +104,10 @@ export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
           Number.isSafeInteger(entry.number) && entry.number! > 0
             ? entry.number
             : index + 1,
+        createdAt:
+          Number.isSafeInteger(entry.createdAt) && entry.createdAt! >= 0
+            ? entry.createdAt
+            : undefined,
         master,
         visibility: entry.visibility === "family" ? "family" : "personal",
         original: readImage(entry.original, ["image/jpeg"]),
