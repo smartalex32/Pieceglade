@@ -1099,3 +1099,35 @@ test("#20 a finished board opens under its original rules while Again obeys curr
   await expect(button(page, "Again")).toHaveCount(0);
   expect((await storage<Record>(page, "table:mia")).current).toEqual(original);
 });
+
+test("a turned piece returned to the Playroom tray can be turned and placed by cell", async ({
+  page,
+}) => {
+  await startTurning(page);
+  await turnShelfTo(page, 0, 1);
+  await button(page, "Work area").click();
+  await work(page).press("Enter");
+  await expect(picker(page).locator('option[value="0"]')).toHaveCount(1);
+
+  await page.getByText("Explore and place by cell", { exact: true }).click();
+  const cells = page.getByRole("form", { name: "Place by cell" });
+  const details = cells.locator("#cell-piece-details");
+  const place = cells.getByRole("button", { name: "Place at this cell" });
+  await combobox(cells, "Piece").selectOption("0");
+  await combobox(cells, "Row").selectOption("1");
+  await combobox(cells, "Column").selectOption("1");
+  await place.click();
+  await expect(cells.getByRole("status")).toHaveText(
+    "Turn it upright before placing at row 1, column 1. Back in the tray.",
+  );
+  await expect(details).toContainText("In the tray. Turned 90 degrees.");
+  for (const angle of [180, 270, 0]) {
+    await cells.getByRole("button", { name: "Turn piece right" }).click();
+    await expect(details).toContainText(
+      `In the tray. Turned ${angle} degrees.`,
+    );
+  }
+  await place.click();
+  await expect(placed(page)).toContainText("Placed at row 1, column 1.");
+  await expect.poll(async () => (await current(page)).placed).toEqual([0]);
+});
