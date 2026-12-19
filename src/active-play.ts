@@ -17,11 +17,8 @@ export type PlayActivity = {
   highestHelp?: HelpTier;
 };
 
-function helpTier(
-  help: Pick<LiveHelp, "snap" | "ghost" | "outlines">,
-  hint: boolean,
-) {
-  if (hint || help.snap === "Gentle" || help.ghost === "Clear") return 2;
+function helpTier(help: Pick<LiveHelp, "snap" | "ghost" | "outlines">) {
+  if (help.snap === "Gentle" || help.ghost === "Clear") return 2;
   return help.outlines || help.ghost === "Faint" ? 1 : 0;
 }
 
@@ -39,14 +36,66 @@ function recordInterval(session: Session, start: number, end: number) {
   }
 }
 
-export function activePlay(tracking: boolean) {
-  const sessions: Session[] = [];
+export function activeMilliseconds(activity: PlayActivity | undefined) {
+  return activity?.sessions.length
+    ? activity.sessions.reduce((sum, session) => sum + session.activeMs, 0)
+    : undefined;
+}
+
+export function activeTimeLabel(duration: number) {
+  const seconds = Math.floor(duration / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} active`;
+}
+
+export function readPlayActivity(value: unknown): PlayActivity | undefined {
+  if (!value || typeof value !== "object") return;
+  const activity = value as PlayActivity;
+  if (
+    typeof activity.fullyTimed !== "boolean" ||
+    (activity.highestHelp !== undefined &&
+      !tiers.includes(activity.highestHelp)) ||
+    !Array.isArray(activity.sessions)
+  )
+    return;
+  for (const session of activity.sessions) {
+    if (
+      !session ||
+      !Number.isSafeInteger(session.startedAt) ||
+      session.startedAt < 0 ||
+      !Number.isSafeInteger(session.activeMs) ||
+      session.activeMs < 0 ||
+      !session.days ||
+      Object.getPrototypeOf(session.days) !== Object.prototype
+    )
+      return;
+    let total = 0;
+    for (const [key, duration] of Object.entries(session.days)) {
+      if (
+        !/^\d{4,}-\d{2}-\d{2}$/.test(key) ||
+        !Number.isSafeInteger(duration) ||
+        duration <= 0
+      )
+        return;
+      total += duration;
+    }
+    if (total !== session.activeMs) return;
+  }
+  return activity;
+}
+
+export function activePlay(
+  tracking: boolean,
+  prior?: PlayActivity,
+  legacy = false,
+) {
+  const sessions = prior?.sessions.slice() ?? [];
   let session: Session | undefined;
-  let highest = -1;
+  let highest = prior?.highestHelp ? tiers.indexOf(prior.highestHelp) : -1;
   let lastInput: number | undefined;
   let backgroundSince: number | undefined;
   let available = true;
-  let fullyTimed = true;
+  let fullyTimed = prior?.fullyTimed ?? !legacy;
+  let breakMs = 0;
   let countedThrough = -Infinity;
   let activeUntil = -Infinity;
 
@@ -59,8 +108,10 @@ export function activePlay(tracking: boolean) {
   function advance(at: number) {
     at = Math.max(at, countedThrough);
     const end = Math.min(at, activeUntil);
-    if (available && tracking && session && end > countedThrough)
-      recordInterval(session, countedThrough, end);
+    if (available && end > countedThrough) {
+      breakMs += end - countedThrough;
+      if (tracking && session) recordInterval(session, countedThrough, end);
+    }
     countedThrough = at;
     if (
       (lastInput !== undefined && at - lastInput >= 30 * minute) ||
@@ -73,18 +124,15 @@ export function activePlay(tracking: boolean) {
   return {
     input(
       at: number,
-      help: Pick<LiveHelp, "snap" | "ghost" | "outlines">,
+      help: Pick<LiveHelp, "snap" | "ghost" | "outlines"> | undefined,
       options: { studyingReference?: boolean; hint?: boolean } = {},
     ) {
       at = advance(at);
       if (!available) return;
       lastInput = at;
-      highest = Math.max(highest, helpTier(help, options.hint === true));
-      if (!tracking) {
-        fullyTimed = false;
-        return;
-      }
-      if (!session) {
+      highest = Math.max(highest, options.hint ? 2 : help ? helpTier(help) : 0);
+      if (!tracking) fullyTimed = false;
+      if (tracking && !session) {
         session = { startedAt: at, activeMs: 0, days: {} };
         sessions.push(session);
       }
@@ -108,9 +156,34 @@ export function activePlay(tracking: boolean) {
       tracking = enabled;
       activeUntil = -Infinity;
     },
+    reconcileTiming(
+      at: number,
+      saved: PlayActivity | undefined,
+      enabled: boolean,
+    ) {
+      advance(at);
+      if (
+        sessions.length !== (saved?.sessions.length ?? 0) ||
+        sessions.some(
+          (value, index) => value.activeMs !== saved?.sessions[index]?.activeMs,
+        )
+      )
+        fullyTimed = false;
+      if (saved?.fullyTimed === false) fullyTimed = false;
+      sessions.splice(0, sessions.length, ...(saved?.sessions ?? []));
+      tracking = enabled;
+      closeSession();
+    },
     end(at: number) {
       advance(at);
       closeSession();
+    },
+    minutesUntilBreak(at: number, minutes: number) {
+      advance(at);
+      return minutes - breakMs / minute;
+    },
+    resetBreak() {
+      breakMs = 0;
     },
     snapshot(at: number): PlayActivity {
       advance(at);

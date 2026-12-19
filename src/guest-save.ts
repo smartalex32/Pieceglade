@@ -1,3 +1,4 @@
+import { readPlayActivity, type PlayActivity } from "./active-play";
 import {
   readTableAccessibility,
   type TableAccessibility,
@@ -71,6 +72,7 @@ export type TableAttempt = TableCut & {
   layout?: AttemptLayout;
   boardHelp?: BoardHelp;
   sound?: boolean;
+  activity?: PlayActivity;
 };
 
 type Snapshot = TableAttempt & { checksum: string; history?: AttemptHistory };
@@ -79,9 +81,10 @@ type HistoryDirection = "undo" | "redo";
 function withoutHistory(snapshot: Snapshot): Snapshot;
 function withoutHistory(snapshot: Snapshot | null): Snapshot | null;
 function withoutHistory(snapshot: Snapshot | null): Snapshot | null {
-  if (!snapshot || !("history" in snapshot)) return snapshot;
-  const { history: _, ...board } = snapshot;
-  return board;
+  if (!snapshot) return snapshot;
+  const { history: _, activity: rawActivity, ...board } = snapshot;
+  const activity = readPlayActivity(rawActivity);
+  return activity ? { ...board, activity } : board;
 }
 
 export function pieceCount(attempt: TableAttempt) {
@@ -454,6 +457,7 @@ export function writeTable(
   next: TableAttempt | null,
   pinRevision?: number,
   recover = false,
+  timeTrackingRevision?: number,
 ) {
   return updateTable(
     player,
@@ -462,6 +466,7 @@ export function writeTable(
     undefined,
     pinRevision,
     recover,
+    timeTrackingRevision,
   );
 }
 
@@ -490,6 +495,7 @@ export function stepTable(
       if (result.kind === "applied") {
         const current = {
           ...result.attempt,
+          activity: active.activity,
           checksum: checksum(result.attempt),
           history: result.history,
         };
@@ -525,6 +531,55 @@ export function stepTable(
   );
 }
 
+function activityForSave(
+  activity: PlayActivity | undefined,
+  stored: PlayActivity | undefined,
+  preferences: PlayPreferences | undefined,
+  trackingRevision: number | undefined,
+) {
+  if (!activity) return stored;
+  if ((preferences?.timeTrackingRevision ?? 0) === trackingRevision)
+    return activity;
+  return { ...activity, fullyTimed: false, sessions: stored?.sessions ?? [] };
+}
+
+export function checkpointPlayActivity(
+  player: string | null,
+  expectedRevision: number,
+  id: string,
+  activity: PlayActivity,
+  trackingRevision: number,
+) {
+  const key = tableKey(player);
+  return readOrWrite(
+    "readwrite",
+    [key, playersKey],
+    ([value, roster], store) => {
+      const record = decodeRecord(value);
+      checkRevision(record, expectedRevision);
+      const current = record?.current;
+      if (
+        !validSnapshot(current) ||
+        current.id !== id ||
+        completionFor(current, null)
+      )
+        throw new TableConflict();
+      const revision = expectedRevision + 1;
+      const accepted = activityForSave(
+        activity,
+        current.activity,
+        playOwner(decodePlayers(roster), player).preferences,
+        trackingRevision,
+      );
+      store.put(
+        { ...record, revision, current: { ...current, activity: accepted } },
+        key,
+      );
+      return { revision, activity: accepted };
+    },
+  );
+}
+
 export function resumeTable(
   player: string | null,
   revision: number,
@@ -541,6 +596,7 @@ function updateTable(
   resumeId?: string,
   pinRevision?: number,
   recover = false,
+  trackingRevision?: number,
 ) {
   if (next && !validLayout(next)) throw new Error("Invalid puzzle layout.");
   const key = tableKey(player);
@@ -589,9 +645,10 @@ function updateTable(
         if (!rules.ok) throw new PlayRuleError(rules.reasons);
         const profile = roster.profiles.find(({ id }) => id === player);
         const recent = profile ? profile.recentGrids : roster.guestRecentGrids;
+        const grid = next.grid;
         const recentGrids = [
-          next.grid,
-          ...(recent ?? []).filter((grid) => grid !== next.grid),
+          grid,
+          ...(recent ?? []).filter((entry) => entry !== grid),
         ];
         if (recent?.[0] !== next.grid) {
           const updated = profile
@@ -608,6 +665,18 @@ function updateTable(
       const finishValue =
         values[keys.length + Number(readsArchive(record, active))];
       let finishes: ReturnType<typeof decodeCompletions> | undefined;
+      if (next && !recover && active?.id === next.id) {
+        const activity =
+          trackingRevision === undefined
+            ? readPlayActivity(active.activity)
+            : activityForSave(
+                readPlayActivity(next.activity),
+                readPlayActivity(active.activity),
+                playOwner(decodePlayers(values[1]), player).preferences,
+                trackingRevision,
+              );
+        next = { ...next, activity };
+      }
       const finish = completionToWrite(active, next, resumeId, touched);
       if (incomingId || finish) {
         try {
@@ -620,7 +689,14 @@ function updateTable(
       }
       const candidate =
         next && !resumeId
-          ? withoutHistory({ ...next, checksum: checksum(next) })
+          ? withoutHistory({
+              ...next,
+              activity:
+                recover && active?.id === next.id
+                  ? (active.activity ?? next.activity)
+                  : next.activity,
+              checksum: checksum(next),
+            })
           : null;
       if (candidate && !validSnapshot(candidate))
         throw new Error("Invalid puzzle snapshot.");
@@ -971,6 +1047,7 @@ export function createProfile(
           help: profile.help ?? roster.guestPlay?.help,
           pinnedMode: profile.pinnedMode ?? roster.guestPlay?.pinnedMode,
           showTimer: profile.showTimer ?? roster.guestPlay?.showTimer,
+          trackTime: profile.trackTime ?? roster.guestPlay?.trackTime,
           recentGrids: roster.guestRecentGrids,
         };
         const record = decodeRecord(guestTable);
@@ -1061,12 +1138,21 @@ export function savePlayerPreferences(
       initial.help,
       preferences.help,
     );
+    const trackTime =
+      initial.trackTime === preferences.trackTime
+        ? storedPlay?.trackTime
+        : preferences.trackTime;
     const play = {
       help,
       pinnedMode:
         initial.pinnedMode === preferences.pinnedMode
           ? storedPlay?.pinnedMode
           : preferences.pinnedMode,
+      trackTime,
+      timeTrackingRevision:
+        (storedPlay?.trackTime !== false) === (trackTime !== false)
+          ? storedPlay?.timeTrackingRevision
+          : (storedPlay?.timeTrackingRevision ?? 0) + 1,
       showTimer:
         initial.showTimer === preferences.showTimer
           ? storedPlay?.showTimer

@@ -87,8 +87,9 @@ export function bindLiveHelp(
   owner: () => PlayOwner,
   commit: (choices: LiveHelp) => Promise<void>,
   saveTimer: (visible: boolean) => Promise<void>,
-  hint: () => string,
+  hint: () => string | undefined,
   paint: (help: LiveHelp) => void,
+  activity?: { reference: () => void; hint: () => void },
 ) {
   const panel = root.querySelector<HTMLElement>(".board-help")!;
   const field = (name: string) =>
@@ -151,9 +152,13 @@ export function bindLiveHelp(
   toggle.addEventListener("click", () => {
     open = !open;
     refresh();
+    activity?.reference();
   });
   hintButton.addEventListener("click", () => {
-    if (effective().hints) hintText.textContent = hint();
+    if (!effective().hints) return;
+    const message = hint();
+    if (message) activity?.hint();
+    hintText.textContent = message ?? "All pieces are in place.";
   });
   panel.addEventListener("change", async (event) => {
     const input = event.target;

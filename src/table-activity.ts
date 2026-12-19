@@ -1,0 +1,228 @@
+import {
+  activeMilliseconds,
+  activePlay,
+  activeTimeLabel,
+  type PlayActivity,
+} from "./active-play";
+import type { TableAttempt } from "./guest-save";
+import { boardChoices, boardMode } from "./play-controls";
+import { effectiveLiveHelp, timerVisible, type PlayOwner } from "./play-rules";
+
+const boardInput = ".play-area, .seeded-play-area, .group-tools, .work-details";
+const navigationInput =
+  ".work-toggle, .staged-picker, .seeded-shelf-controls, .mix-up, [data-history]";
+const referenceInput = ".board-reference, .picture-peek";
+const now = () => Math.floor(performance.timeOrigin + performance.now());
+
+export function bindTableActivity(
+  app: HTMLElement,
+  attempt: TableAttempt,
+  current: () => TableAttempt | null,
+  owner: () => PlayOwner,
+  checkpoint: () => Promise<boolean>,
+) {
+  const tracker = activePlay(
+    owner().preferences?.trackTime !== false,
+    attempt.activity,
+    attempt.placed.length > 0,
+  );
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal, capture: true };
+  const timer = document.createElement("p");
+  timer.className = "table-timer";
+  let lastTick = now();
+  let timeTrackingRevision = owner().preferences?.timeTrackingRevision ?? 0;
+  let savedActivity = attempt.activity;
+  let lastCheckpoint = lastTick;
+  let background = false;
+  let paused = false;
+  let takingBreak = false;
+
+  function sync(at: number, hidden = document.hidden) {
+    // A sleeping or frozen page may deliver no blur or visibility event.
+    if (!paused && at - lastTick > 5_000) tracker.pause(lastTick);
+    lastTick = at;
+    const unavailable =
+      hidden ||
+      !document.hasFocus() ||
+      takingBreak ||
+      Boolean(document.querySelector("dialog[open]"));
+    if (unavailable) tracker.pause(at, hidden);
+    else tracker.resume(at);
+    const leaving = (unavailable && !paused) || (hidden && !background);
+    paused = unavailable;
+    background = hidden;
+    const preferences = owner().preferences;
+    const latestRevision = preferences?.timeTrackingRevision ?? 0;
+    if (latestRevision !== timeTrackingRevision) {
+      tracker.reconcileTiming(
+        at,
+        savedActivity,
+        preferences?.trackTime !== false,
+      );
+      timeTrackingRevision = latestRevision;
+    }
+    if (leaving && !takingBreak) queueMicrotask(() => void checkpoint());
+  }
+
+  function record(kind: "board" | "reference" | "hint") {
+    const at = now();
+    sync(at);
+    const board = current();
+    if (!board || board.id !== attempt.id) return;
+    tracker.input(
+      at,
+      kind === "board"
+        ? effectiveLiveHelp(owner(), boardMode(board), boardChoices(board))
+        : undefined,
+      {
+        hint: kind === "hint",
+        studyingReference: Boolean(
+          app.querySelector(".board-reference:not([hidden])"),
+        ),
+      },
+    );
+  }
+
+  function input(event: Event) {
+    if (!(event.target instanceof Element)) return;
+    const target = event.target;
+    if (
+      event.type === "pointermove" &&
+      event instanceof PointerEvent &&
+      !event.buttons
+    )
+      return;
+    if (target.closest("button:disabled, [aria-disabled=true]")) return;
+    if (
+      event instanceof KeyboardEvent &&
+      ![
+        "Enter",
+        " ",
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Home",
+        "End",
+        "r",
+        "l",
+      ].includes(event.key)
+    )
+      return;
+    if (target.closest(".picture-peek, .piece-hint")) return;
+    if (target.closest(referenceInput) || target.closest(navigationInput))
+      record("reference");
+    else if (target.closest(boardInput)) record("board");
+  }
+
+  async function takeBreak() {
+    takingBreak = true;
+    sync(now());
+    const saved = await checkpoint();
+    if (listeners.signal.aborted) return;
+    if (!saved) {
+      takingBreak = false;
+      tracker.resetBreak();
+      return;
+    }
+    const dialog = document.createElement("dialog");
+    dialog.className = "player-dialog";
+    dialog.setAttribute("aria-labelledby", "break-title");
+    dialog.innerHTML = `<h2 id="break-title">Time for a break</h2>
+      <p>Your puzzle is saved.</p>
+      <form method="dialog"><button class="primary">Keep playing</button></form>`;
+    dialog.addEventListener(
+      "close",
+      () => {
+        dialog.remove();
+        sync(now());
+      },
+      { once: true },
+    );
+    document.body.append(dialog);
+    dialog.showModal();
+    takingBreak = false;
+    tracker.resetBreak();
+  }
+
+  function tick() {
+    const at = now();
+    sync(at);
+    const player = owner();
+    timer.hidden = !timerVisible(player);
+    if (!timer.hidden) {
+      const activity = tracker.snapshot(at);
+      const total = activeMilliseconds(activity);
+      const label =
+        total === undefined && player.preferences?.trackTime === false
+          ? "Time tracking is off"
+          : `${activeTimeLabel(total ?? 0)}${activity.fullyTimed ? "" : " · not fully timed"}`;
+      if (timer.textContent !== label) timer.textContent = label;
+    }
+    const minutes =
+      player.kind === "named" && player.permissions?.breakAfterMinutes;
+    if (!paused && minutes && tracker.minutesUntilBreak(at, minutes) <= 0)
+      void takeBreak();
+    else if (!paused && at - lastCheckpoint >= 15_000) {
+      lastCheckpoint = at;
+      void checkpoint();
+    }
+  }
+
+  const status = () => sync(now());
+  for (const type of [
+    "pointerdown",
+    "pointermove",
+    "pointerup",
+    "click",
+    "keydown",
+    "wheel",
+  ])
+    app.addEventListener(type, input, options);
+  document.addEventListener("visibilitychange", status, options);
+  window.addEventListener("focus", status, options);
+  window.addEventListener("blur", status, options);
+  window.addEventListener(
+    "pagehide",
+    () => {
+      tracker.end(now());
+      void checkpoint();
+    },
+    options,
+  );
+  const observer = new MutationObserver(status);
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["open"],
+  });
+  const heartbeat = window.setInterval(tick, 1000);
+
+  return {
+    id: attempt.id,
+    mount() {
+      app.querySelector(".table-player")?.append(timer);
+      tick();
+    },
+    reference: () => record("reference"),
+    hint: () => record("hint"),
+    update: tick,
+    accepted(activity: PlayActivity | undefined) {
+      savedActivity = activity;
+    },
+    trackingRevision: () => timeTrackingRevision,
+    snapshot(end = false): PlayActivity {
+      const at = now();
+      sync(at);
+      if (end) tracker.end(at);
+      return tracker.snapshot(at);
+    },
+    dispose() {
+      listeners.abort();
+      observer.disconnect();
+      window.clearInterval(heartbeat);
+    },
+  };
+}

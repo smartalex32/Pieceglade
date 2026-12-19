@@ -78,6 +78,10 @@ export function preferencesFields(
       <label><input type="checkbox" name="showTimer" ${timer ? "" : 'disabled aria-describedby="timer-limit"'}> Show timer</label>
       ${timer ? "" : '<small id="timer-limit">Timer display is off for this player.</small>'}
     </fieldset>
+    <fieldset class="play-profile-options" ${creating ? "hidden" : ""}>
+      <legend>Privacy</legend>
+      <label><input type="checkbox" name="trackTime" ${player.trackTime === false ? "" : "checked"}> Track active play time</label>
+    </fieldset>
     <div class="look-preferences">
       <fieldset><legend>Look and feel</legend><div class="appearance-options">
         ${Object.entries(appearances)
@@ -112,6 +116,7 @@ export function bindPreferences(
   let help = initial.help;
   let pinnedMode = initial.pinnedMode;
   let showTimer = initial.showTimer;
+  let trackTime = initial.trackTime;
   let appearanceEdited = false;
   let helpEdited = false;
   const appearance = form.elements.namedItem("appearance") as RadioNodeList;
@@ -202,6 +207,7 @@ export function bindPreferences(
     }
     if (!(input instanceof HTMLInputElement)) return;
     if (input.name === "showTimer") showTimer = input.checked;
+    if (input.name === "trackTime") trackTime = input.checked;
     if (input.name === "age") {
       if (creating) {
         const proposal = suggest(currentAge());
@@ -232,6 +238,7 @@ export function bindPreferences(
     help,
     pinnedMode,
     showTimer,
+    trackTime,
     accessibility: readAccessibilityFields(form),
   });
 }

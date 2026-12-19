@@ -38,6 +38,7 @@ export function seededTable(
   save: string,
   owner: () => PlayOwner,
   saveTimer: (visible: boolean) => Promise<void>,
+  activity?: { reference: () => void; hint: () => void },
 ) {
   const grid = findGrid(initial.grid)!;
   const cut = createCut(grid, initial);
@@ -618,10 +619,11 @@ export function seededTable(
           groups.staged()[0]?.members[0];
         repaintBoard();
         return hintPiece === undefined
-          ? "All pieces are in place."
+          ? undefined
           : `Try ${position(hintPiece).toLowerCase()}.`;
       },
       repaintBoard,
+      activity,
     );
     const toggleLock = () => {
       const next = groups.lock(cursor);
