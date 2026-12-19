@@ -1029,9 +1029,14 @@
         padding-inline: 0.65em;
         direction: ltr;
       }
+      .seeded-play-area {
+        /* Reserve the fitted board height plus its 12px frame on each edge. */
+        --studio-board-height: calc(100svh - 200px);
+        min-block-size: calc(var(--studio-board-height) + 24px);
+      }
       .board-viewport {
         /* Table padding, header, two grid gaps, board frame and lower controls. */
-        width: min(100%, calc((100svh - 200px) * 4 / 3));
+        width: min(100%, calc(var(--studio-board-height) * 4 / 3));
       }
       .seeded-shelf .studio-controls {
         gap: 8px;
