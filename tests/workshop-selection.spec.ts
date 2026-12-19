@@ -898,7 +898,10 @@ test("scan a large tray, sort and place through explicit cell confirmation", asy
     await launcher.press("Enter");
     await expect(heading).toHaveText("Choose a region");
     await expect(heading).toBeFocused();
-    await expect(button(page, "Puzzle board")).toHaveCount(0);
+    await button(page, "Puzzle board").evaluate((board: HTMLButtonElement) =>
+      board.focus(),
+    );
+    await expect(heading).toBeFocused();
   };
   const chooseNumber = async (number: number) => {
     for (let level = 0; level < 5; level++) {
@@ -945,7 +948,7 @@ test("scan a large tray, sort and place through explicit cell confirmation", asy
   await open();
   await pick("Sorting areas");
   await pick("Coral bits (1)");
-  await pick("All pieces (1)");
+  await pick("Corner pieces (1)");
   await chooseNumber(750);
   await capture(page, info, "switch-control-actions");
   const details = scan.locator("#cell-piece-details");

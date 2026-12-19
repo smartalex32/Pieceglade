@@ -419,6 +419,7 @@ export function bindCellPlacement(
     resetCell();
     piecePicker.value = "";
     scanStage = "picker";
+    // Share the cell controls while the modal makes the rest of the table inert.
     dialog.insertBefore(form, footer);
     dialog.showModal();
     report();

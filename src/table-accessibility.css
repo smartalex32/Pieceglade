@@ -478,6 +478,10 @@
   overflow-wrap: anywhere;
 }
 
+.scan-dialog .secondary {
+  margin: 0;
+}
+
 .scan-dialog::backdrop {
   background: #211b27a6;
 }
