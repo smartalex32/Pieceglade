@@ -16,7 +16,12 @@ import {
   cutDigest,
   units,
 } from "./seeded-cut";
-import { bindTableGesture, shelfHit, type TablePoint } from "./table-gesture";
+import {
+  bindTableGesture,
+  hitPadding,
+  shelfHit,
+  type TablePoint,
+} from "./table-gesture";
 import { createTableGroups, type SeededAttempt } from "./table-groups";
 import { bindTurnControl } from "./turn-control";
 import {
@@ -224,9 +229,11 @@ export function seededTable(
 
     const viewDirty = () =>
       JSON.stringify(view) !== JSON.stringify(studioView(attempt.studio));
+    let queuedViewSave = false;
     function saveView() {
-      if (!pending && !gesture.active() && viewDirty())
-        void apply({ ...attempt, studio: view }, false);
+      if (gesture.active()) return;
+      if (pending) queuedViewSave = true;
+      else if (viewDirty()) void apply({ ...attempt, studio: view }, false);
     }
 
     function toggleFit() {
@@ -238,7 +245,7 @@ export function seededTable(
     fit?.addEventListener("click", toggleFit);
     for (const control of controls) {
       control.addEventListener("input", () => {
-        if (pending || gesture.active()) {
+        if (gesture.active()) {
           paintView();
           return;
         }
@@ -397,12 +404,13 @@ export function seededTable(
       if (open) work.paint(selection);
     }
     toggle.addEventListener("click", (event) => {
+      if (gesture.active() || pending) return;
       reveal(panel.hidden === true);
+      if (!panel.hidden && event.detail === 0) surface.focus();
       if (studio) {
         adjustView({ workOpen: !panel.hidden });
         saveView();
       }
-      if (!panel.hidden && event.detail === 0) surface.focus();
     });
     clear.addEventListener("click", () => {
       select(undefined);
@@ -522,6 +530,10 @@ export function seededTable(
         snap.disabled = picker.disabled = false;
         pending = false;
         refreshHistory();
+        if (queuedViewSave) {
+          queuedViewSave = false;
+          if (board.isConnected) saveView();
+        }
         if (
           stepping &&
           document.activeElement === document.body &&
@@ -584,6 +596,25 @@ export function seededTable(
       event.preventDefault();
       cursor = row * grid.columns + col;
       reportBoard();
+      if (!playroom) {
+        const bounds = board.getBoundingClientRect();
+        const content = canvas.getBoundingClientRect();
+        const [cx, cy] = groups.center(cursor);
+        const x = content.left + (cx / units / boardWidth) * content.width;
+        const y = content.top + (cy / units / boardHeight) * content.height;
+        const dx =
+          x < bounds.left || x > bounds.right
+            ? bounds.left + bounds.width / 2 - x
+            : 0;
+        const dy =
+          y < bounds.top || y > bounds.bottom
+            ? bounds.top + bounds.height / 2 - y
+            : 0;
+        if (dx || dy) {
+          navigate("board", { x: dx, y: dy }, 1, { x, y });
+          saveView();
+        }
+      }
     });
     function placeOnBoard(
       piece: number | undefined,
@@ -626,9 +657,17 @@ export function seededTable(
             : "",
       });
     }
+    function canLiftPlaced(piece: number) {
+      return (
+        !playroom &&
+        boardPlaced.has(piece) &&
+        groups.group(piece)?.status !== "locked"
+      );
+    }
     board.addEventListener("click", (event) => {
-      if (event.detail === 0 && selection !== undefined && !gesture.active())
-        placeOnBoard(selection);
+      if (event.detail !== 0 || gesture.active() || pending) return;
+      if (selection !== undefined) placeOnBoard(selection);
+      else if (canLiftPlaced(cursor)) select(cursor);
     });
 
     picker.addEventListener("change", () => {
@@ -711,18 +750,8 @@ export function seededTable(
     }
 
     function edge(at: TablePoint) {
-      const box = board.getBoundingClientRect();
-      if (
-        at.x < box.left ||
-        at.x > box.right ||
-        at.y < box.top ||
-        at.y > box.bottom
-      )
-        return;
-      const x = at.x - box.left;
-      const y = at.y - box.top;
-      const dx = x < 24 ? 1 : box.width - x < 24 ? -1 : 0;
-      const dy = y < 24 ? 1 : box.height - y < 24 ? -1 : 0;
+      const dx = at.x < 24 ? 1 : innerWidth - at.x < 24 ? -1 : 0;
+      const dy = at.y < 24 ? 1 : innerHeight - at.y < 24 ? -1 : 0;
       if (dx || dy) return { x: dx, y: dy };
     }
 
@@ -731,9 +760,9 @@ export function seededTable(
         "wheel",
         (event) => {
           const area = navigationArea(event.target as Element);
-          if (!area || (!event.ctrlKey && !event.metaKey)) return;
+          if (!area || !event.deltaY) return;
           event.preventDefault();
-          if (gesture.active() || pending) return;
+          if (gesture.active()) return;
           navigate(area, { x: 0, y: 0 }, Math.exp(-event.deltaY * 0.005), {
             x: event.clientX,
             y: event.clientY,
@@ -742,6 +771,49 @@ export function seededTable(
         },
         { passive: false },
       );
+
+    const boardOutlines = new Map<number, Path2D>();
+    function placedHit(x: number, y: number) {
+      const padding =
+        (hitPadding * boardWidth) / canvas.getBoundingClientRect().width;
+      const width = boardWidth / grid.columns;
+      const height = boardHeight / grid.rows;
+      const ctx = canvas.getContext("2d")!;
+      let exact: number | undefined;
+      let padded: number | undefined;
+      ctx.save();
+      ctx.lineWidth = padding * 2;
+      for (
+        let row = Math.max(0, Math.floor((y - padding) / height) - 1);
+        row <=
+          Math.min(grid.rows - 1, Math.floor((y + padding) / height) + 1) &&
+        exact === undefined;
+        row++
+      ) {
+        for (
+          let col = Math.max(0, Math.floor((x - padding) / width) - 1);
+          col <=
+          Math.min(grid.columns - 1, Math.floor((x + padding) / width) + 1);
+          col++
+        ) {
+          const piece = row * grid.columns + col;
+          if (!boardPlaced.has(piece)) continue;
+          let outline = boardOutlines.get(piece);
+          if (!outline) {
+            outline = pieceOutline(cut, piece);
+            boardOutlines.set(piece, outline);
+          }
+          if (ctx.isPointInPath(outline, x, y)) {
+            exact = piece;
+            break;
+          }
+          if (padded === undefined && ctx.isPointInStroke(outline, x, y))
+            padded = piece;
+        }
+      }
+      ctx.restore();
+      return exact ?? padded;
+    }
 
     const gesture = bindTableGesture(table, {
       navigation: playroom
@@ -765,12 +837,8 @@ export function seededTable(
         }
         if (!playroom && board.contains(target)) {
           const { x, y } = boardPoint(at);
-          const col = cut.x.findIndex((value) => value > x * units) - 1;
-          const row = cut.y.findIndex((value) => value > y * units) - 1;
-          if (col < 0 || row < 0) return;
-          const cell = row * grid.columns + col;
-          if (!boardPlaced.has(cell) || groups.group(cell)?.status === "locked")
-            return;
+          const cell = placedHit(x, y);
+          if (cell === undefined || !canLiftPlaced(cell)) return;
           const [cx, cy] = groups.center(cell);
           const scale = canvas.getBoundingClientRect().width / boardWidth;
           return {
@@ -823,7 +891,15 @@ export function seededTable(
             work.aim(piece);
           }
         } else if (board.contains(target)) {
-          if (studio && selection === undefined) {
+          if (
+            piece !== undefined &&
+            (selection === undefined || boardPlaced.has(selection))
+          ) {
+            placeOnBoard(undefined, at);
+            select(selection === piece ? undefined : piece);
+            return;
+          }
+          if (!playroom && selection === undefined) {
             const now = performance.now();
             if (
               lastTap &&
@@ -955,11 +1031,30 @@ export function seededTable(
       } else if (gesture.active()) return;
       else if (key === "w") {
         reveal(true);
+        surface.focus();
         if (studio) {
           adjustView({ workOpen: true });
           saveView();
         }
-        surface.focus();
+      } else if (!playroom && ["+", "=", "-", "0"].includes(key)) {
+        const focused = event.target as Element;
+        const area = board.contains(focused)
+          ? "board"
+          : studio && shelf.contains(focused)
+            ? "tray"
+            : undefined;
+        if (!area) return;
+        if (key === "0") {
+          if (area === "board") toggleFit();
+          else adjustView({ trayZoom: 100 });
+        } else {
+          const box = board.getBoundingClientRect();
+          navigate(area, { x: 0, y: 0 }, key === "-" ? 0.9 : 1.1, {
+            x: box.left + box.width / 2,
+            y: box.top + box.height / 2,
+          });
+        }
+        saveView();
       } else if (key === "l" && lock && !lock.disabled) toggleLock();
       else if (
         (key === "q" || key === "e") &&

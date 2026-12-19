@@ -268,14 +268,15 @@ export function bindTableGesture(
     cancel(!current.carry);
     const target = document.elementFromPoint(current.last.x, current.last.y);
     if (!current.moved) {
-      if (!target) return;
-      const released = actions.hit(target, current.last);
-      if (released?.piece === current.hit?.piece)
-        actions.tap(target, current.last, current.hit?.piece);
+      if (target) {
+        const released = actions.hit(target, current.last);
+        if (released?.piece === current.hit?.piece)
+          actions.tap(target, current.last, current.hit?.piece);
+      }
     } else if (current.hit && current.carry) {
       actions.drop(current.hit.piece, carriedPoint(current));
-      navigation?.finish();
     }
+    if (current.carry) navigation?.finish();
   });
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
     table.addEventListener(type, (event) => {

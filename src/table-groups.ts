@@ -146,7 +146,7 @@ export function createTableGroups(
           };
       }
     }
-    return { attempt: changeGroup(moving), connected: 0 };
+    return { attempt: changeGroup(moving, existing), connected: 0 };
   }
 
   function turn(piece: number, steps: -1 | 1 | 2) {

@@ -35,7 +35,9 @@ export function studioView(saved?: Partial<StudioView>): StudioView {
       typeof saved?.referenceOpen === "boolean"
         ? saved.referenceOpen
         : undefined,
-    trayPage: Math.floor(clamp(number(saved?.trayPage, 0), 0, 62)),
+    trayPage: Math.floor(
+      clamp(number(saved?.trayPage, 0), 0, Number.MAX_SAFE_INTEGER),
+    ),
   };
 }
 

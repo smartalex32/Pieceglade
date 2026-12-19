@@ -25,6 +25,14 @@ test("the last edge locks the frame in one undoable move and one unlock releases
   const cut = createCut(grid, initial);
   const table = createTableGroups(cut, initial, undefined, true);
   const last = edges.at(-1)!;
+  const legacyLift = table.dropOnWorkArea(
+    edges[0],
+    table.center(edges[0]),
+  )!.attempt;
+  expect(legacyLift.placed).toEqual(initial.placed.slice(1));
+  expect(recordAttemptMove(initial, legacyLift, undefined).kind).toBe(
+    "recorded",
+  );
   const framed = table.place(last, last)!;
   table.update(framed);
   expect(table.frameLocked()).toBe(true);
@@ -176,7 +184,7 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
     cancelable: true,
   });
   expect(await matrix()).toBe(carrying);
-  await page.mouse.move(fixed.x + 8, fixed.y + fixed.height / 2);
+  await page.mouse.move(8, fixed.y + fixed.height / 2);
   expect(await matrix()).toBe(carrying);
   await expect.poll(matrix).not.toBe(carrying);
   await page.keyboard.press("Escape");
@@ -239,11 +247,56 @@ test("two touch contacts zoom only the surface where they start", async ({
   await expect(zoom).toHaveValue("150");
   const board = button(page, "Puzzle board");
   await board.dispatchEvent("wheel", {
-    ctrlKey: true,
     deltaY: 80,
     bubbles: true,
     cancelable: true,
   });
   await expect(zoom).not.toHaveValue("150");
   await expect(tray).toHaveValue("150");
+});
+
+test("Studio layout shows the reference, tray controls and finished frame at each viewport", async ({
+  page,
+}, info) => {
+  await startStudio(page);
+  const capture = (name: string) =>
+    page.screenshot({
+      path: info.outputPath(name),
+      scale: "css",
+      fullPage: true,
+      animations: "disabled",
+    });
+  const board = button(page, "Puzzle board");
+  await expect(page.locator("#board-reference")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await capture("studio-default.png");
+  const filter = page.getByLabel("Tray filter");
+  await filter.selectOption("Edges");
+  const progress = page.getByRole("status", { name: "Puzzle progress" });
+  for (let count = 1; count <= edges.length; count++) {
+    const first = page.locator("[data-piece]").first();
+    const piece = Number(await first.getAttribute("data-piece"));
+    await first.click();
+    const { width, height } = (await board.boundingBox())!;
+    await board.click({
+      position: {
+        x: (((piece % grid.columns) + 0.5) * width) / grid.columns,
+        y: ((Math.floor(piece / grid.columns) + 0.5) * height) / grid.rows,
+      },
+    });
+    await expect(progress).toHaveText(`${count} of 35 pieces placed`);
+    await expect(board).toBeEnabled();
+  }
+  await expect(page.getByText("Frame locked", { exact: true })).toBeVisible();
+  await page.getByLabel("Table colour").selectOption("Sage");
+  await filter.selectOption("Middle");
+  await expect(board).toBeEnabled();
+  await capture("studio-frame-locked.png");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  await capture("studio-frame-locked-200.png");
 });
