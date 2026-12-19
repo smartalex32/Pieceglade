@@ -400,6 +400,11 @@ dialog .secondary {
   padding: clamp(16px, 4vw, 40px);
 }
 
+.player-dialog:has(.player-list) {
+  /* The browser's default dialog cap subtracts text-sized side margins. */
+  max-width: 100%;
+}
+
 .player-dialog:has(.player-form) {
   width: min(calc(100% - 32px), 650px);
 }
