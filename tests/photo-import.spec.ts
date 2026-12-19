@@ -95,7 +95,8 @@ async function cropSample(page: Page) {
   await expect(image).toBeVisible();
   const result = await image.evaluate(async (img: HTMLImageElement) => {
     await img.decode();
-    const { lastCrop } = window as Window & { lastCrop: Blob };
+    const { lastCrop } = window as Window & { lastCrop?: Blob };
+    if (!lastCrop) throw new Error("Encoded crop was not created.");
     const encoded = new Uint8Array(await lastCrop.arrayBuffer());
     const canvas = document.createElement("canvas");
     canvas.width = img.naturalWidth;
