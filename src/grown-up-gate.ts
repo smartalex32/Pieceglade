@@ -1,5 +1,6 @@
 import "./grown-up-gate.css";
 import { readOrWrite } from "./guest-save";
+import { invalidatePhotoPermission } from "./photo-permission-version";
 import { bindHold, holdDuration } from "./grown-up-hold";
 import {
   checkPinRevision,
@@ -166,6 +167,7 @@ export function grownUpGate(
           revision: pin.revision + 1,
           hash,
         };
+        invalidatePhotoPermission();
         store.put(record, pinKey);
         return record;
       });

@@ -1,6 +1,7 @@
 import "./photo-import.css";
 import { readPhotoPermission } from "./guest-save";
 import { grownUpGate } from "./grown-up-gate";
+import { photoPermissionVersion } from "./photo-permission-version";
 import {
   cropFrame,
   drawTurned,
@@ -80,11 +81,14 @@ export function mountPhotoImport(
     let pending = false;
     let revision: number | undefined;
     let awaitingFile = false;
+    let version: string | undefined;
     let source = 0;
+    const changed = "Photo permission changed. Choose a source again.";
+    const playerChanged =
+      "The active player changed. Use the player menu to choose who is making the puzzle.";
 
     invalidatePicker = () => {
-      if (!actions.hidden)
-        choose("Play permissions changed. Choose a source again.", true);
+      if (!actions.hidden) choose(changed, true);
     };
 
     async function request(index: number) {
@@ -92,13 +96,14 @@ export function mountPhotoImport(
       source = index;
       awaitingFile = false;
       revision = undefined;
+      version = undefined;
       actions.hidden = true;
       pending = true;
       message("Checking photo permission.");
       try {
-        let decision = await readPhotoPermission(player);
+        let permission = await readPhotoPermission(player);
         if (!current() || !input.isConnected) return;
-        if (decision === "ask") {
+        if (permission.decision === "ask") {
           revision = await grownUpGate("photo");
           if (!current() || !input.isConnected) return;
           if (revision === undefined) {
@@ -106,13 +111,21 @@ export function mountPhotoImport(
             buttons[source].focus();
             return;
           }
-          decision = await readPhotoPermission(player, revision);
+          permission = await readPhotoPermission(player, revision);
         }
         if (!current() || !input.isConnected) return;
-        if (decision === "off") {
+        if (permission.decision === "off") {
           denied();
           return;
         }
+        if (permission.decision !== "open") {
+          choose(
+            permission.decision === "player-changed" ? playerChanged : changed,
+            true,
+          );
+          return;
+        }
+        version = permission.version;
         const { accept, capture } = sources[source];
         input.accept = accept;
         if (capture) input.setAttribute("capture", capture);
@@ -133,6 +146,15 @@ export function mountPhotoImport(
     );
     open.addEventListener("click", () => {
       if (!current() || actions.hidden) return;
+      try {
+        if (!version || photoPermissionVersion() !== version) {
+          choose(changed, true);
+          return;
+        }
+      } catch {
+        choose("Photo permission could not be checked. Try again.", true);
+        return;
+      }
       actions.hidden = true;
       awaitingFile = true;
       message("");
@@ -155,18 +177,23 @@ export function mountPhotoImport(
       awaitingFile = false;
       const approval = revision;
       revision = undefined;
-      let decision;
+      let permission;
       try {
-        decision = await readPhotoPermission(player, approval);
+        permission = await readPhotoPermission(player, approval);
       } catch {
         if (current())
           choose("Photo permission could not be checked. Try again.", true);
         return;
       }
       if (!current() || !input.isConnected) return;
-      if (decision === "open") decode(file);
-      else if (decision === "off") denied();
-      else choose("Ask a grown-up before choosing a photo.", true);
+      if (permission.decision === "open" && permission.version === version)
+        decode(file);
+      else if (permission.decision === "off") denied();
+      else
+        choose(
+          permission.decision === "player-changed" ? playerChanged : changed,
+          true,
+        );
     });
     if (focus) buttons[0].focus();
   }

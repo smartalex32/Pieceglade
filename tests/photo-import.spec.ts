@@ -458,3 +458,113 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
     await button(page, "Choose another photo").click();
   }
 });
+
+test("revoked approval cannot open a picker before another tab's notification", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    const NativeChannel = window.BroadcastChannel;
+    window.BroadcastChannel = class extends NativeChannel {
+      constructor(name: string) {
+        super(name);
+        if (name === "pieceglade-play-settings")
+          this.addEventListener("message", (event) =>
+            event.stopImmediatePropagation(),
+          );
+      }
+    };
+  });
+  await page.goto("/");
+  await button(page, "Set up players").click();
+  await button(page, "Add a player").click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await button(page, "Create player").click();
+  await openCreate(page);
+  let opened = 0;
+  page.on("filechooser", () => opened++);
+
+  const other = await context.newPage();
+  await other.goto("/");
+  const setPermission = async (value: "off" | "ask") => {
+    await button(other, "Play permissions").click();
+    await readingCheck(other);
+    await other
+      .getByRole("combobox", { name: "Make photo puzzles" })
+      .selectOption(value);
+    await button(other, "Save permissions").click();
+    await expect(
+      other.getByRole("dialog", { name: "Play permissions" }),
+    ).toBeHidden();
+  };
+  const switcher = (tab: Page) =>
+    tab.getByRole("button", { name: /^Switch player/ });
+  const pinSettings = async () => {
+    await switcher(other).click();
+    await other
+      .getByRole("dialog")
+      .getByRole("button", { name: "Grown-ups" })
+      .click();
+  };
+  const unlock = async (tab: Page, pin: string) => {
+    await tab.getByLabel("Four-digit PIN", { exact: true }).fill(pin);
+    await button(tab, "Continue").click();
+  };
+  const savePin = async (pin: string) => {
+    await other.getByLabel("New four-digit PIN").fill(pin);
+    await other.getByLabel("Repeat PIN").fill(pin);
+    await button(other, "Save PIN").click();
+    await expect(other.getByText("Parent PIN saved.")).toBeVisible();
+  };
+  const verifyRevoked = async () => {
+    await expect(button(page, "Open picker")).toBeVisible();
+    await button(page, "Open picker").click();
+    await expect(
+      page.getByText("Photo permission changed. Choose a source again."),
+    ).toBeVisible();
+    expect(opened).toBe(0);
+  };
+
+  await button(page, "From files").click();
+  await expect(button(page, "Open picker")).toBeVisible();
+  await button(page, "Cancel").click();
+  await expect(button(page, "Open picker")).toBeHidden();
+
+  await button(page, "From files").click();
+  await expect(button(page, "Open picker")).toBeVisible();
+  await setPermission("off");
+  await verifyRevoked();
+  await button(page, "From files").click();
+  await expect(
+    page.getByText(/Photo puzzles are off for this player/),
+  ).toBeVisible();
+
+  await setPermission("ask");
+  await pinSettings();
+  await readingCheck(other);
+  await button(other, "Set PIN").click();
+  await savePin("3672");
+  await button(other, "Lock and go back").click();
+  await button(other, "Close").click();
+
+  await button(page, "Take a photo").click();
+  await unlock(page, "3672");
+  await expect(button(page, "Open picker")).toBeVisible();
+  await pinSettings();
+  await unlock(other, "3672");
+  await button(other, "Change PIN").click();
+  await savePin("5821");
+  await verifyRevoked();
+
+  await button(page, "Take a photo").click();
+  await unlock(page, "5821");
+  await expect(button(page, "Open picker")).toBeVisible();
+  await switcher(page).click();
+  await page
+    .getByRole("button", { name: /^Guest Play without a profile/ })
+    .click();
+  await openCreate(page);
+  await expect(button(page, "Open picker")).toBeHidden();
+  expect(opened).toBe(0);
+});
