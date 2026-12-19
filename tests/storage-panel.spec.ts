@@ -1,8 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  achievementProgress,
+  readAchievementEvidence,
+} from "../src/achievements";
+import { achievementCatalogue } from "../src/catalogue";
+import { completionComparison } from "../src/completion-comparisons";
+import {
   completionHistory,
   completionTotals,
   decodeCompletions,
+  type Completion,
 } from "../src/completions";
 
 const places = ["Top left", "Top right", "Bottom left", "Bottom right"];
@@ -205,4 +212,103 @@ test("a stale clear leaves another tab's newer save intact", async ({
   expect(await getRecord(page, "table")).toMatchObject({
     current: { placed: [0, 1] },
   });
+});
+
+test("deleting the qualifying finish retains its achievement and recalculates records", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  const finishes: Completion[] = [9_000, 15_000, 10_000].map(
+    (activeMs, index) => ({
+      engineVersion: 2,
+      grid: "6x4",
+      artworkVersion: "dino-valley-1",
+      seed: index,
+      artwork: "dino-valley-1",
+      attemptId: `fixture-${index}`,
+      pieces: 24,
+      rules: { turning: false },
+      mode: "Playroom",
+      finishedAt: index + 1,
+      activity: {
+        fullyTimed: true,
+        highestHelp: "Unassisted",
+        sessions: [
+          { startedAt: index + 1, activeMs, days: { "2026-01-01": activeMs } },
+        ],
+      },
+    }),
+  );
+  await page.evaluate(async (rows) => {
+    const open = indexedDB.open("pieceglade");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const transaction = db.transaction("guest", "readwrite");
+      transaction.objectStore("guest").put(
+        {
+          schema: 1,
+          records: Object.fromEntries(rows.map((row) => [row.attemptId, row])),
+        },
+        "completions:table",
+      );
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, finishes);
+
+  expect(
+    completionComparison(finishes[2], finishes, true)?.pictureRecord,
+  ).toBeUndefined();
+  const panel = await storagePanel(page, "Storage and backup");
+  page.on("dialog", (dialog) => dialog.accept());
+  const buttons = panel.getByRole("button", { name: "Delete attempt" });
+  await expect(buttons).toHaveCount(3);
+  await buttons.first().click();
+  await expect(buttons).toHaveCount(2);
+  const stored = await getRecord(page, "completions:table");
+  const rows = decodeCompletions(stored);
+  const live = completionHistory(rows, []);
+  expect(completionTotals(live, [])).toMatchObject({
+    finishes: 2,
+    piecesPlaced: 48,
+  });
+  expect(
+    completionComparison(live[1], live, true)?.pictureRecord,
+  ).toMatchObject({
+    improvementMs: 5_000,
+    priorFinishedAt: finishes[1].finishedAt,
+  });
+  const earned = readAchievementEvidence(stored);
+  expect(earned?.awards).toContainEqual([
+    "mastery:largest:24",
+    {
+      id: finishes[0].attemptId,
+      artwork: finishes[0].artwork,
+      date: finishes[0].finishedAt,
+    },
+  ]);
+  expect(
+    achievementProgress(live, [], earned, achievementCatalogue).families.find(
+      ({ id }) => id === "mastery",
+    )?.tiers[0].earned?.id,
+  ).toBe(finishes[0].attemptId);
+  const undo = panel.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(buttons).toHaveCount(3);
+  const restored = await getRecord(page, "completions:table");
+  expect(readAchievementEvidence(restored)).toEqual(earned);
+  expect(
+    completionHistory(decodeCompletions(restored), []).map(
+      ({ attemptId }) => attemptId,
+    ),
+  ).toEqual(finishes.map(({ attemptId }) => attemptId));
 });

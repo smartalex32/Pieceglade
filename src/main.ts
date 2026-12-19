@@ -1,3 +1,5 @@
+import { achievementProgress, type AchievementEvidence } from "./achievements";
+import { finishAchievements, mountAchievements } from "./achievement-view";
 import type { PlayActivity } from "./active-play";
 import { bindTableActivity } from "./table-activity";
 import { defaultSnap, emptyLayout } from "./attempt-layout";
@@ -61,6 +63,7 @@ import {
 import { addOfflineHelp } from "./offline-help";
 import {
   collections,
+  achievementCatalogue,
   findArtwork,
   pictureImage,
   pictureCredit,
@@ -323,6 +326,7 @@ let archived: SavedAttempt[] = [];
 let archiveDamaged = false;
 let completions: Completion[] = [];
 let rewardHistory: Completion[] = [];
+let achievementEvidence: AchievementEvidence | undefined;
 let completionDamaged = false;
 let viewingPaused = false;
 const savedBoards = () =>
@@ -661,6 +665,7 @@ async function persist(
       if (saved.earlier) attempts.push(saved.earlier);
       rewardHistory = completionHistory(saved.completions, attempts, true);
       completions = rewardHistory.filter((row) => !row.awardOnly);
+      achievementEvidence = saved.achievements ?? achievementEvidence;
       sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
       completionDamaged = false;
     }
@@ -811,6 +816,7 @@ async function syncPhotoLibrary(force = false) {
       }
       completions = loaded.state.completions;
       rewardHistory = loaded.state.rewardHistory;
+      achievementEvidence = loaded.state.achievements;
     }
     for (const id of removed) favourites.delete(id);
     if (tableRemoved || !app.querySelector(".table-header")) {
@@ -1057,6 +1063,20 @@ function renderDestination(manageOffline = false) {
       rewardEntry,
     );
     rewardEntry = undefined;
+    const section = document.createElement("section");
+    section.className = "achievement-section";
+    app.querySelector(".reward-book")!.after(section);
+    const progress = achievementProgress(
+      completions,
+      photoPuzzles()
+        .map(({ photo }) => photo)
+        .filter(({ owner }) => owner === playerId())
+        .reverse(),
+      achievementEvidence,
+      achievementCatalogue,
+      owner().preferences?.performanceAnalytics !== false,
+    );
+    mountAchievements(section, progress, completions);
   }
   if (profile) {
     app.querySelector(".profile-name")!.textContent =
@@ -2461,7 +2481,11 @@ function renderTable(workshopTrayPage = 0) {
         syncSaveStatus();
         if (placedMore) reportPlacement(!hasUnsavedChanges, cell);
         if (placed.size === total) {
-          finish(fromKeyboard, saved ? saved.newFinish : undefined);
+          finish(
+            fromKeyboard,
+            saved ? saved.newFinish : undefined,
+            saved ? saved.newAchievementIds : undefined,
+          );
           if (cell)
             status.textContent = `Placed at ${cell}. All ${total} pieces placed.${saved ? "" : " The finish is unsaved."}`;
         }
@@ -2624,7 +2648,11 @@ async function attempt(
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
     reportPlacement(!hasUnsavedChanges);
-    finish(fromKeyboard, saved ? saved.newFinish : undefined);
+    finish(
+      fromKeyboard,
+      saved ? saved.newFinish : undefined,
+      saved ? saved.newAchievementIds : undefined,
+    );
   } else {
     renderTable();
     reportPlacement(!hasUnsavedChanges);
@@ -2717,7 +2745,11 @@ function lift(event: PointerEvent) {
   return event.pointerType === "touch" ? 24 : 0;
 }
 
-function finish(fromKeyboard: boolean, newFinish?: Completion) {
+function finish(
+  fromKeyboard: boolean,
+  newFinish?: Completion,
+  newAchievementIds: string[] = [],
+) {
   clearStudioSave();
   if (!hasUnsavedChanges) stopTableActivity();
   clearGesture();
@@ -2732,6 +2764,24 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
     !pending && style.rewards && !completionDamaged
       ? pictureRewards(rewardHistory).get(art.id)
       : undefined;
+  const pictureAwardCount =
+    Number(
+      Boolean(reward && reward.sticker.attemptId === newFinish?.attemptId),
+    ) +
+    Number(
+      Boolean(
+        reward?.ring && reward.ring.finish.attemptId === newFinish?.attemptId,
+      ),
+    );
+  const newAchievements =
+    reward && newAchievementIds.length
+      ? finishAchievements(
+          achievementProgress([], [], achievementEvidence, achievementCatalogue)
+            .families,
+          newAchievementIds,
+          3 - pictureAwardCount,
+        )
+      : "";
   const pictureFinishes = classic
     ? completions.filter(({ artwork }) => artwork === art.id)
     : [];
@@ -2774,6 +2824,7 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
       }
       ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
       ${reward ? finishReward(art, reward, look().appearance, style.reward, newFinish) : ""}
+      ${newAchievements}
       <div class="finish-actions">
         ${
           pending
@@ -2817,13 +2868,31 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
     ?.addEventListener("click", () => openDestination(1));
   app.querySelector(".view-picture-rewards")?.addEventListener("click", () => {
     if (saving) return;
-    rewardEntry = { artwork: art.id, earned: earned.join(" · ") };
+    const pictureAwards = Array.from(
+      app.querySelectorAll(".reward-stamp [data-new-reward]"),
+      (node) => node.textContent?.trim(),
+    );
+    rewardEntry = { artwork: art.id, earned: pictureAwards.join(" · ") };
     openDestination(3);
   });
+  app
+    .querySelector(".view-achievements")
+    ?.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (saving) return;
+      openDestination(3);
+      const heading = app.querySelector<HTMLElement>("#achievements");
+      heading?.focus();
+      heading?.scrollIntoView({ block: "start" });
+    });
   app.querySelector(".retry-finish")?.addEventListener("click", async () => {
     if (saving) return;
     const saved = await persist(current);
-    finish(true, saved ? saved.newFinish : undefined);
+    finish(
+      true,
+      saved ? saved.newFinish : undefined,
+      saved ? saved.newAchievementIds : undefined,
+    );
     if (!saved) app.querySelector<HTMLButtonElement>(".retry-finish")?.focus();
   });
   bindPlayerButton();
@@ -2861,6 +2930,7 @@ function applyTable(
   archiveDamaged = loaded.archiveDamaged;
   completions = loaded.completions;
   rewardHistory = loaded.rewardHistory;
+  achievementEvidence = loaded.achievements;
   completionDamaged = loaded.completionDamaged;
   historyMoves = { undo: loaded.undo, redo: loaded.redo };
   sealedAttemptIds = new Set(loaded.completions.map((row) => row.attemptId));
@@ -3131,6 +3201,7 @@ app.addEventListener("click", (event) => {
       archived = loaded.state.archived;
       completions = loaded.state.completions;
       rewardHistory = loaded.state.rewardHistory;
+      achievementEvidence = loaded.state.achievements;
       sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
       if (app.querySelector(".welcome") && !app.querySelector(".table"))
         welcome();
