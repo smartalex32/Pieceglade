@@ -5,6 +5,7 @@ import {
   decodeCompletions,
   type Completion,
 } from "../src/completions";
+import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
 import { placeSeeded, playSetup } from "./seeded-helpers";
 
@@ -59,8 +60,14 @@ async function clear(page: Page, label = "Guest table") {
   await expect(dialog).toBeHidden();
 }
 
+type Snapshot = TableAttempt & { checksum: string; history?: AttemptHistory };
 type TestShape = {
-  table: { current: TableAttempt | null; revision: number; touched: number };
+  table: {
+    current: Snapshot | null;
+    previous: Snapshot | null;
+    revision: number;
+    touched: number;
+  };
   "attempts:table": { pairs: { current: TableAttempt }[] };
   "completions:table": { schema: number; records: Record<string, Completion> };
   players: { profiles: { id: string }[] };
@@ -90,27 +97,33 @@ async function read(page: Page, key: string) {
   }, key);
 }
 
-async function replaceHistory(page: Page, value?: unknown) {
-  await page.evaluate(async (value) => {
-    const open = indexedDB.open("pieceglade");
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    try {
-      const transaction = db.transaction("guest", "readwrite");
-      const store = transaction.objectStore("guest");
-      if (value === undefined) store.delete("completions:table");
-      else store.put(value, "completions:table");
-      await new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error);
+async function replaceStorage(page: Page, key: string, value?: unknown) {
+  await page.evaluate(
+    async ({ key, value }) => {
+      const open = indexedDB.open("pieceglade");
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
       });
-    } finally {
-      db.close();
-    }
-  }, value);
+      try {
+        const transaction = db.transaction("guest", "readwrite");
+        const store = transaction.objectStore("guest");
+        if (value === undefined) store.delete(key);
+        else store.put(value, key);
+        await new Promise<void>((resolve, reject) => {
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+        });
+      } finally {
+        db.close();
+      }
+    },
+    { key, value },
+  );
 }
+
+const replaceHistory = (page: Page, value?: unknown) =>
+  replaceStorage(page, "completions:table", value);
 
 test("a replay counts as a second attempt, with one picture, and clear and Keep Guest preserve the finishes", async ({
   page,
@@ -248,6 +261,8 @@ test("an aborted final transaction leaves the previous board and retry wins once
   ).toBeVisible();
   const baseline = await read(page, "table");
   expect(baseline.current).toEqual(before.current);
+  expect(baseline.current?.history?.cursor).toBe(3);
+  expect(baseline.previous?.history).toBeUndefined();
 
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
@@ -279,6 +294,14 @@ test("an aborted final transaction leaves the previous board and retry wins once
   await expect(reward(page)).toContainText("New sticker");
   const history = await read(page, "completions:table");
   expect(Object.keys(history.records)).toHaveLength(1);
+  const sealed = await read(page, "table");
+  expect(sealed.current?.history).toBeUndefined();
+  await second.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(second.locator(".save-note")).toContainText(
+    "changed in another tab",
+  );
+  await expect(progress(second)).toHaveText("3 of 4 pieces placed");
+  expect(await read(second, "table")).toEqual(sealed);
   await place(second, 3);
   await expect(finish(second)).toContainText("changed in another tab");
   await expect(celebration(second)).toHaveCount(0);
@@ -295,6 +318,32 @@ test("an aborted final transaction leaves the previous board and retry wins once
     finish(second).getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
   await expect(celebration(second)).toHaveCount(0);
+  expect(await read(second, "completions:table")).toEqual(history);
+
+  await replaceStorage(second, "table", {
+    ...sealed,
+    current: {
+      ...sealed.current,
+      checksum: "damaged",
+      history: { version: 0 },
+    },
+  });
+  await second.reload();
+  const damagedSave = await read(second, "table");
+  await openGuestBoard(second);
+  await expect(second.locator(".picture-feedback")).toContainText(
+    "This attempt is finished.",
+  );
+  await expect(second.getByRole("group", { name: "Puzzle board" })).toHaveCount(
+    0,
+  );
+  await expect(
+    second.getByRole("button", { name: "Use earlier Guest save" }),
+  ).toHaveCount(0);
+  await expect(
+    second.getByRole("button", { name: "Undo", exact: true }),
+  ).toHaveCount(0);
+  expect(await read(second, "table")).toEqual(damagedSave);
   expect(await read(second, "completions:table")).toEqual(history);
 });
 
@@ -487,6 +536,92 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   });
 }
+
+test("damaged optional move history leaves the board playable and a new move starts fresh", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await place(page, 0);
+  const record = await read(page, "table");
+  const history = record.current!.history!;
+  expect(history.cursor).toBe(1);
+
+  // The board checksum does not include the history envelope.
+  await replaceStorage(page, "table", {
+    ...record,
+    current: { ...record.current, history: { ...history, digest: null } },
+  });
+  await page.reload();
+  await openGuestBoard(page);
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeDisabled();
+  await place(page, 1);
+  await undo.click();
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  await expect(undo).toBeDisabled();
+});
+
+test("an aborted undo leaves both the board and its cursor at the saved state", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await place(page, 0);
+  const before = await read(page, "table");
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key);
+      if (key === "table") {
+        IDBObjectStore.prototype.put = put;
+        request.addEventListener("success", () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await undo.click();
+  await expect(page.locator(".save-note")).toContainText(
+    "Couldn’t save the history change",
+  );
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  expect(await read(page, "table")).toEqual(before);
+  await undo.click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  expect((await read(page, "table")).current?.history?.cursor).toBe(0);
+});
+
+test("retry saves each placement as a separate undo step", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await expect(
+    page.getByRole("button", { name: "Top left piece" }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      const request = put.call(this, value, key);
+      if (key === "table") {
+        IDBObjectStore.prototype.put = put;
+        request.addEventListener("success", () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  await place(page, 0);
+  expect((await read(page, "table")).current?.placed).toEqual([]);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeDisabled();
+
+  await place(page, 1);
+  expect((await read(page, "table")).current?.history?.cursor).toBe(2);
+  await undo.click();
+  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
+  await undo.click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+});
 
 test("reward books show the highest ring and its first qualifying finish across appearances", async ({
   page,

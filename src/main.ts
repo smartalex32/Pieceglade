@@ -83,6 +83,7 @@ import {
   selectPlayer,
   savePlayerPreferences,
   writeTable,
+  stepTable,
   type Profile,
   type TableAttempt,
 } from "./guest-save";
@@ -114,6 +115,11 @@ import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
 import { mixLooseOrder, mixUpButton } from "./loose-pieces";
 import { seededTable } from "./seeded-table";
+import {
+  bindHistoryControls,
+  historyControls,
+  type HistoryDirection,
+} from "./history-controls";
 
 const app = document.querySelector<HTMLElement>("#app")!;
 const mark = `<svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="9" r="4.1" fill="#f47b3b" stroke="#1e2440" stroke-width="2.5"/><rect x="5" y="15" width="38" height="28" rx="8" fill="#1e2440"/><path fill="#6cbca5" d="M5 33q11-10 23-3 8 5 15 0v5a8 8 0 0 1-8 8H13a8 8 0 0 1-8-8Z"/><path fill="#157669" d="M5 38q11-8 23-3 8 4 15 1a8 8 0 0 1-8 7H13a8 8 0 0 1-8-5Z"/></svg>`;
@@ -249,6 +255,8 @@ function nextOrder(attempt: TableAttempt) {
 
 let revision: number | undefined;
 let saving = false;
+let historyMoves = { undo: false, redo: false };
+let sealedAttemptIds = new Set<string>();
 let notice = "";
 let hasUnsavedChanges = false;
 let needsClear = false;
@@ -263,11 +271,21 @@ const saveAnnouncements = document.createElement("div");
 saveAnnouncements.className = "visually-hidden";
 saveAnnouncements.setAttribute("role", "status");
 saveAnnouncements.setAttribute("aria-label", "Guest save status");
+const historyAnnouncements = document.createElement("div");
+historyAnnouncements.className = "visually-hidden";
+historyAnnouncements.setAttribute("role", "status");
+historyAnnouncements.setAttribute("aria-label", "Move history status");
 const rewardAnnouncements = document.createElement("div");
 rewardAnnouncements.className = "visually-hidden";
 rewardAnnouncements.setAttribute("role", "status");
 rewardAnnouncements.setAttribute("aria-label", "New picture rewards");
-app.before(status, saveAnnouncements, rewardAnnouncements, favouriteMessage);
+app.before(
+  status,
+  saveAnnouncements,
+  historyAnnouncements,
+  rewardAnnouncements,
+  favouriteMessage,
+);
 
 function progressDots() {
   return `<div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>`;
@@ -276,6 +294,7 @@ function progressDots() {
 function clearGesture() {
   gesture?.proxy?.remove();
   gesture = undefined;
+  refreshLegacyHistory?.();
 }
 
 function boardPoint(event: MouseEvent, offset = 0) {
@@ -309,33 +328,47 @@ async function persist(
   next: TableAttempt | null,
   pinRevision?: number,
   resumeId?: string,
+  history?: { direction: HistoryDirection; id: string },
+  recover = false,
 ) {
   if (saving || revision === undefined) return false;
   saving = true;
+  app.querySelectorAll("[data-history]").forEach((button) => {
+    button.setAttribute("aria-disabled", "true");
+  });
   const openDialog = document.querySelector("dialog[open]");
   if (!openDialog) app.setAttribute("aria-busy", "true");
   const controls = app.querySelectorAll<HTMLButtonElement>(
-    "button:not(:disabled)",
+    "button:not(:disabled):not([data-history])",
   );
   controls.forEach((button) => {
     button.disabled = true;
   });
   const savingFinish = next && !resumeId && isFinished(next);
-  const pendingMessage = savingFinish
-    ? "Saving finish…"
-    : next || resumeId
-      ? `Saving ${tableLabel()}…`
-      : `Clearing ${tableLabel()}…`;
+  const pendingMessage = history
+    ? history.direction === "undo"
+      ? "Undoing move…"
+      : "Redoing move…"
+    : savingFinish
+      ? "Saving finish…"
+      : next || resumeId
+        ? `Saving ${tableLabel()}…`
+        : `Clearing ${tableLabel()}…`;
   const saveNote =
     openDialog?.querySelector(".dialog-pending") ??
     app.querySelector(".save-note");
   if (saveNote) saveNote.textContent = pendingMessage;
   saveAnnouncements.textContent = pendingMessage;
   try {
-    const saved = resumeId
-      ? await resumeTable(playerId(), revision, resumeId)
-      : await writeTable(activePlayer?.id ?? null, revision, next, pinRevision);
+    const saved = history
+      ? await stepTable(playerId(), revision, history.id, history.direction)
+      : resumeId
+        ? await resumeTable(playerId(), revision, resumeId, recover)
+        : await writeTable(playerId(), revision, next, pinRevision, recover);
     revision = saved.revision;
+    historyMoves = { undo: saved.undo, redo: saved.redo };
+    if (history && saved.historyApplied && saved.attempt)
+      currentAttempt = saved.attempt;
     earlierAttempt = saved.earlier;
     touched = saved.touched;
     created = saved.created;
@@ -348,12 +381,16 @@ async function persist(
       if (saved.attempt) attempts.push(saved.attempt);
       if (saved.earlier) attempts.push(saved.earlier);
       completions = completionHistory(saved.completions, attempts);
+      sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
       completionDamaged = false;
     }
-    notice = "";
+    notice =
+      history && !saved.historyApplied
+        ? "This move is no longer available."
+        : "";
     hasUnsavedChanges = false;
     needsClear = false;
-    return saved;
+    return history && !saved.historyApplied ? false : saved;
   } catch (error) {
     if (error instanceof TableConflict) {
       revision = undefined;
@@ -371,11 +408,13 @@ async function persist(
     ) {
       notice = error.message;
     } else {
-      notice = savingFinish
-        ? "Pieceglade couldn’t save the finish. Your previous saved progress is still available."
-        : next
-          ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
-          : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
+      notice = history
+        ? "Couldn’t save the history change. Your saved table is still available."
+        : savingFinish
+          ? "Pieceglade couldn’t save the finish. Your previous saved progress is still available."
+          : next
+            ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
+            : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
     }
     return false;
   } finally {
@@ -893,6 +932,12 @@ function openHistory(
 async function openSavedBoard(entry: SavedAttempt, fromKeyboard: boolean) {
   if (saving || needsClear || document.querySelector("dialog[open]")) return;
   const { attempt } = entry;
+  if (sealedAttemptIds.has(attempt.id) && !isFinished(attempt)) {
+    showPictureError(
+      "This attempt is finished. Its complete board could not be read.",
+    );
+    return;
+  }
   const page = app.firstElementChild;
   const request = ++pictureRequest;
   if (
@@ -935,6 +980,14 @@ function showPictureError(message: string) {
 
 async function saveCurrentBoard() {
   return !hasUnsavedChanges || (await persist(currentAttempt));
+}
+
+async function saveBeforeNextMove() {
+  if (await saveCurrentBoard()) return true;
+  showPictureError(
+    notice || "Save the previous move before making another move.",
+  );
+  return false;
 }
 
 async function openPicture(
@@ -1044,6 +1097,7 @@ function welcome() {
   const canRestore =
     earlierAttempt &&
     currentAttempt &&
+    (!sealedAttemptIds.has(earlierAttempt.id) || isFinished(earlierAttempt)) &&
     (!isFinished(currentAttempt) || earlierAttempt.id !== currentAttempt.id);
   shell(
     `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
@@ -1133,7 +1187,7 @@ function welcome() {
         ? `<dialog class="earlier-dialog" aria-labelledby="earlier-title">
       <form method="dialog">
         <h2 id="earlier-title">Use the earlier ${activePlayer ? "puzzle" : "Guest"} save?</h2>
-        <p>${artOf(earlierAttempt).title} · ${progressText(earlierAttempt)}. Your current saved board stays available as the earlier copy.</p>
+        <p>${artOf(earlierAttempt).title} · ${progressText(earlierAttempt)}. Your current saved board stays available as the earlier copy. The earlier copy has no undo history.</p>
         <button class="secondary" type="submit" autofocus>Keep current table</button>
         <button class="primary confirm-earlier" type="button">Use earlier save</button>
         <p class="dialog-pending" role="status"></p>
@@ -1260,9 +1314,9 @@ function welcome() {
       }
       const wasUnsaved = hasUnsavedChanges;
       const legacyId = chosen.id !== currentAttempt?.id ? chosen.id : undefined;
-      if (await persist(chosen, undefined, legacyId)) {
+      if (await persist(chosen, undefined, legacyId, undefined, true)) {
         currentAttempt = chosen;
-        notice = `Earlier ${activePlayer ? "puzzle" : "Guest"} save opened. More recent moves may be missing from this board.`;
+        notice = `Earlier ${activePlayer ? "puzzle" : "Guest"} save opened. More recent moves may be missing from this board. The earlier copy has no undo history.`;
         showAttempt(chosen, true);
       } else {
         if (revision !== undefined) {
@@ -1439,10 +1493,42 @@ async function mixUp(event: MouseEvent) {
     app.querySelector<HTMLButtonElement>(".mix-up")!.focus();
 }
 
+let refreshLegacyHistory: (() => void) | undefined;
+
+function canStepHistory(direction: HistoryDirection) {
+  return (
+    !saving &&
+    !hasUnsavedChanges &&
+    !completionDamaged &&
+    revision !== undefined &&
+    historyMoves[direction]
+  );
+}
+
+async function playHistory(direction: HistoryDirection, id: string) {
+  if (!canStepHistory(direction) || currentAttempt?.id !== id) return;
+  historyAnnouncements.textContent = "";
+  const applied = await persist(null, undefined, undefined, { id, direction });
+  const note = app.querySelector(".save-note");
+  if (note) note.textContent = saveMessage();
+  saveAnnouncements.textContent = notice;
+  if (!applied || !currentAttempt) return;
+  placed = new Set(currentAttempt.placed);
+  selected = undefined;
+  const progress = `${placed.size} of ${pieceCount(currentAttempt)} pieces placed`;
+  historyAnnouncements.textContent =
+    direction === "undo" ? "Move undone." : "Move redone.";
+  status.textContent = progress;
+  const count = app.querySelector(".table-player p");
+  if (count) count.textContent = progress;
+  return currentAttempt;
+}
+
 function renderTable(justPlaced = false) {
   app.classList.remove("appearance-shell");
   clearGesture();
   refreshOpenHelp = undefined;
+  refreshLegacyHistory = undefined;
   const current = currentAttempt!;
   const total = pieceCount(current);
   status.textContent = `${placed.size} of ${total} pieces placed`;
@@ -1467,6 +1553,12 @@ function renderTable(justPlaced = false) {
       app,
       async (change, fromKeyboard) => {
         if (saving || currentAttempt?.id !== current.id) return false;
+        if (
+          hasUnsavedChanges &&
+          revision !== undefined &&
+          !(await saveBeforeNextMove())
+        )
+          return false;
         const saved = await persist(change);
         hasUnsavedChanges = !saved;
         currentAttempt = change;
@@ -1481,6 +1573,13 @@ function renderTable(justPlaced = false) {
         return true;
       },
       mixUp,
+      {
+        available: canStepHistory,
+        step: async (direction) => {
+          const next = await playHistory(direction, current.id);
+          if (next?.engineVersion === seededEngineVersion) return next;
+        },
+      },
     );
     return;
   }
@@ -1501,7 +1600,7 @@ function renderTable(justPlaced = false) {
         ${currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div class="starter-table-tools">${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
+    <div class="starter-table-tools">${historyControls}${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>${justPlaced ? `<strong>${voice().placed}</strong> ` : ""}Drag a piece, or tap it and then tap its space.</span></p>
       ${liveHelpMarkup(artOf(currentAttempt), current)}
       ${saveStatus()}
       ${pictureCredit(artOf(currentAttempt))}
@@ -1542,6 +1641,7 @@ function renderTable(justPlaced = false) {
       };
       hasUnsavedChanges = !(await persist(next));
       currentAttempt = next;
+      refreshLegacyHistory?.();
       const note = app.querySelector(".save-note");
       if (note) note.textContent = saveMessage();
     },
@@ -1561,10 +1661,50 @@ function renderTable(justPlaced = false) {
       if (!help.hints) hintTarget?.classList.remove("hint-target");
     },
   );
+  refreshLegacyHistory = bindHistoryControls(
+    app.querySelector<HTMLElement>(".table")!,
+    (direction) => !gesture && canStepHistory(direction),
+    async (direction) => {
+      const focused = document.activeElement;
+      let selector = "h1";
+      if (focused instanceof HTMLButtonElement) {
+        for (const attribute of ["data-history", "data-slot", "data-piece"]) {
+          const value = focused.getAttribute(attribute);
+          if (value !== null)
+            selector = `[${attribute}="${value}"]:not(:disabled)`;
+        }
+        for (const name of ["home", "mix-up", "player-switch"])
+          if (focused.classList.contains(name)) selector = `.${name}`;
+      }
+      const stepping = playHistory(direction, current.id);
+      refreshLegacyHistory?.();
+      if (await stepping) {
+        renderTable();
+        (
+          app.querySelector<HTMLElement>(selector) ??
+          app.querySelector<HTMLElement>("h1")
+        )?.focus({ preventScroll: true });
+      } else if (
+        focused instanceof HTMLElement &&
+        document.activeElement === document.body
+      ) {
+        focused.focus({ preventScroll: true });
+      }
+      refreshLegacyHistory?.();
+    },
+  );
 }
 
 async function attempt(piece: number, slot: number, fromKeyboard = false) {
   if (saving || !currentAttempt) return;
+  if (
+    hasUnsavedChanges &&
+    revision !== undefined &&
+    !(await saveBeforeNextMove())
+  ) {
+    refreshLegacyHistory?.();
+    return;
+  }
   const next = place(placed, piece, slot);
   if (next === placed) return;
   const attempt = { ...currentAttempt, placed: [...next] };
@@ -1602,6 +1742,7 @@ function bindPiece(button: HTMLButtonElement) {
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !event.isPrimary || gesture || saving) return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    refreshLegacyHistory?.();
     button.setPointerCapture(event.pointerId);
   });
 
@@ -1784,6 +1925,8 @@ function applyTable(
   archiveDamaged = loaded.archiveDamaged;
   completions = loaded.completions;
   completionDamaged = loaded.completionDamaged;
+  historyMoves = { undo: loaded.undo, redo: loaded.redo };
+  sealedAttemptIds = new Set(loaded.completions.map((row) => row.attemptId));
   viewingPaused = false;
   earlierAttempt = loaded.earlier;
   revision = loaded.revision;
@@ -1802,7 +1945,7 @@ function applyTable(
       loaded.revision === undefined
         ? `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`
         : loaded.attempt
-          ? "The latest save could not be read. The earlier save is ready. Your last move may be missing."
+          ? "The latest save could not be read. The earlier copy has no undo history. Your last move may be missing."
           : `The ${activePlayer ? "puzzle" : "Guest"} save could not be read. Clear the table before starting a new saved puzzle.`;
   }
 }
