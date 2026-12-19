@@ -631,11 +631,22 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
   const layer = page.locator(".board-layer");
   const matrix = () =>
     layer.evaluate((element) => getComputedStyle(element).transform);
-  const marker = page.locator(".board-cursor");
-  const cell = (await marker.boundingBox())!;
+  const cellCenter = () =>
+    layer.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const { left, top, width, height } =
+        element.querySelector<HTMLElement>(".board-cursor")!.style;
+      return {
+        x:
+          bounds.left +
+          (bounds.width * (parseFloat(left) + parseFloat(width) / 2)) / 100,
+        y:
+          bounds.top +
+          (bounds.height * (parseFloat(top) + parseFloat(height) / 2)) / 100,
+      };
+    });
+  const { x, y } = await cellCenter();
   const box = (await board.boundingBox())!;
-  const x = cell.x + cell.width / 2;
-  const y = cell.y + cell.height / 2;
   const dx = x < box.x + box.width / 2 ? 45 : -45;
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await expect(page.locator("body")).toBeFocused();
@@ -656,11 +667,10 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
   });
 
   // A fresh drag on the same piece can lift it after Space has been released.
-  const panned = (await marker.boundingBox())!;
-  const movedX = panned.x + panned.width / 2;
-  await page.mouse.move(movedX, panned.y + panned.height / 2);
+  const moved = await cellCenter();
+  await page.mouse.move(moved.x, moved.y);
   await page.mouse.down();
-  await page.mouse.move(movedX + dx / 2, y);
+  await page.mouse.move(moved.x + dx / 2, moved.y);
   await expect(page.locator(".held-piece")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.mouse.up();
