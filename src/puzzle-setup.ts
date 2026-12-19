@@ -1,3 +1,5 @@
+import { defaultSnap, emptyLayout, type AttemptLayout } from "./attempt-layout";
+import type { HelpDefaults } from "./guest-save";
 import { pictureCredit, pictureImage, type Artwork } from "./catalogue";
 import { paintBoard } from "./cut-canvas";
 import {
@@ -23,6 +25,7 @@ export function chooseCut(
   art: Artwork,
   initialGrid: GridPreset,
   lastGrid?: GridPreset,
+  help?: HelpDefaults,
 ) {
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   let grid = initialGrid;
@@ -61,6 +64,7 @@ export function chooseCut(
               .join("")}</div></fieldset>`,
         )
         .join("")}
+      <label class="setup-turning"><input type="checkbox" name="turning" ${help?.turning ? "checked" : ""} /> Turn pieces <small>Fixed when this puzzle starts</small></label>
     </details>
     <p class="fit-details" role="status"></p>
     <button type="button" class="primary setup-start">Start puzzle</button>
@@ -122,8 +126,10 @@ export function chooseCut(
     .catch(() => {});
   update();
 
-  return new Promise<SeededCutInputs | undefined>((resolve) => {
-    let choice: SeededCutInputs | undefined;
+  type Choice = SeededCutInputs & { layout?: AttemptLayout };
+  const turning = dialog.querySelector<HTMLInputElement>('[name="turning"]')!;
+  return new Promise<Choice | undefined>((resolve) => {
+    let choice: Choice | undefined;
     dialog.addEventListener(
       "close",
       () => {
@@ -143,7 +149,13 @@ export function chooseCut(
         grid = findGrid(button.dataset.grid) ?? defaultGrid;
         update();
       } else if (button?.matches(".setup-play, .setup-start")) {
-        choice = inputs();
+        const snap = help?.snap ?? defaultSnap(grid);
+        choice = {
+          ...inputs(),
+          ...(turning.checked || snap !== defaultSnap(grid)
+            ? { layout: emptyLayout(turning.checked, snap) }
+            : {}),
+        };
         dialog.close();
       } else if (button?.matches(".setup-back")) dialog.close();
     });

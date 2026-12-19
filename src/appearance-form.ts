@@ -52,7 +52,7 @@ export function preferencesFields(player: PlayerPreferences, named: boolean) {
           <label>Turning <select name="turning"><option>Off</option><option>On</option></select></label>
           <label>Start at <select name="pieces" aria-label="Starting piece count">${options(sizes)}</select></label>
         </div>
-        <p>Pictures use the four-piece table and existing tools.</p>
+        <p>Snap and turning prefill puzzle setup. Just play uses the four-piece table.</p>
       </fieldset>
     </div>`
         : ""

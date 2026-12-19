@@ -39,21 +39,56 @@ function traceEdge(
   line(path, points[5]);
 }
 
-export function pieceOutline(cut: SeededCut, piece: number) {
+function outlineEdges(
+  cut: SeededCut,
+  piece: number,
+): [Point, Point, number, boolean][] {
   const { left, top, right, bottom } = pieceBounds(cut, piece);
   const a: Point = [left, top];
   const b: Point = [right, top];
   const c: Point = [right, bottom];
   const d: Point = [left, bottom];
   const [north, east, south, west] = pieceEdges(cut, piece);
+  return [
+    [a, b, north, false],
+    [b, c, east, false],
+    [d, c, -south, true],
+    [a, d, -west, true],
+  ];
+}
+
+export function pieceOutline(cut: SeededCut, piece: number) {
+  const edges = outlineEdges(cut, piece);
+  const [x, y] = edges[0][0];
   const path = new Path2D();
-  path.moveTo(left / units, top / units);
-  traceEdge(path, a, b, north);
-  traceEdge(path, b, c, east);
-  traceEdge(path, d, c, -south, true);
-  traceEdge(path, a, d, -west, true);
+  path.moveTo(x / units, y / units);
+  for (const edge of edges) traceEdge(path, ...edge);
   path.closePath();
   return path;
+}
+
+export function groupPaths(cut: SeededCut, pieces: readonly number[]) {
+  const fill = new Path2D();
+  const outline = new Path2D();
+  const members = new Set(pieces);
+  const columns = cut.grid.columns;
+  for (const piece of pieces) {
+    fill.addPath(pieceOutline(cut, piece));
+    const column = piece % columns;
+    const neighbours = [
+      piece - columns,
+      column === columns - 1 ? -1 : piece + 1,
+      piece + columns,
+      column === 0 ? -1 : piece - 1,
+    ];
+    outlineEdges(cut, piece).forEach((edge, index) => {
+      if (members.has(neighbours[index])) return;
+      const [x, y] = edge[edge[3] ? 1 : 0];
+      outline.moveTo(x / units, y / units);
+      traceEdge(outline, ...edge);
+    });
+  }
+  return { fill, outline };
 }
 
 function guides(cut: SeededCut) {
@@ -142,16 +177,44 @@ export function paintPiece(
   cut: SeededCut,
   image: HTMLImageElement,
   piece: number,
+  rotation = 0,
 ) {
   const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  paintPieceAt(
+    ctx,
+    cut,
+    image,
+    piece,
+    canvas.width / 2,
+    canvas.height / 2,
+    rotation,
+  );
+}
+
+export function paintPieceAt(
+  ctx: CanvasRenderingContext2D,
+  cut: SeededCut,
+  image: HTMLImageElement,
+  piece: number,
+  x: number,
+  y: number,
+  rotation: number,
+  selected = false,
+  path = pieceOutline(cut, piece),
+  outline = path,
+) {
   const { left, top, right, bottom } = pieceBounds(cut, piece);
   ctx.save();
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.translate(-(left + right) / (2 * units), -(top + bottom) / (2 * units));
-  const path = pieceOutline(cut, piece);
+  ctx.translate(x, y);
+  ctx.rotate((rotation * Math.PI) / 2);
+  ctx.translate(
+    -Math.floor((left + right) / 2) / units,
+    -Math.floor((top + bottom) / 2) / units,
+  );
   fillPiece(ctx, image, path);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "#283048";
-  ctx.stroke(path);
+  ctx.lineWidth = selected ? 5 : 3;
+  ctx.strokeStyle = selected ? "#0c6056" : "#283048";
+  ctx.stroke(outline);
   ctx.restore();
 }
