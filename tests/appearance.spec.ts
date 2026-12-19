@@ -376,9 +376,11 @@ test("the new player form fits a narrow screen at 200 percent text", async ({
   await page.getByRole("button", { name: "Add a player" }).click();
   const form = page.getByRole("dialog", { name: "New player" });
   await form.getByText("5", { exact: true }).click();
-  expect(
-    await form.evaluate((node) => node.scrollWidth <= node.clientWidth + 1),
-  ).toBe(true);
+  const widths = await form.evaluate(({ scrollWidth, clientWidth }) => ({
+    scrollWidth,
+    clientWidth,
+  }));
+  expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth + 1);
   await expect(form.getByRole("combobox", { name: "Snap" })).toBeVisible();
   await expect(
     form.getByRole("button", { name: "Create player" }),

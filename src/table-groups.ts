@@ -23,7 +23,11 @@ export type SeededAttempt = Extract<
   { engineVersion: typeof seededEngineVersion }
 >;
 
-export function createTableGroups(cut: SeededCut, initial: SeededAttempt) {
+export function createTableGroups(
+  cut: SeededCut,
+  initial: SeededAttempt,
+  effectiveSnap?: () => SnapStrength,
+) {
   let attempt = initial;
   const turning = attempt.layout?.turning ?? false;
   let members = new Map<number, PieceGroup>();
@@ -44,7 +48,8 @@ export function createTableGroups(cut: SeededCut, initial: SeededAttempt) {
   update(initial);
 
   const onShelf = (piece: number) => !placed.has(piece) && !members.has(piece);
-  const snap = () => attempt.layout?.snap ?? defaultSnap(cut.grid);
+  const savedSnap = () => attempt.layout?.snap ?? defaultSnap(cut.grid);
+  const snap = effectiveSnap ?? savedSnap;
   const shelfRotation = (piece: number) =>
     turning
       ? (shelfTurns.get(piece) ?? openingRotation(attempt.seed, piece))
@@ -60,7 +65,7 @@ export function createTableGroups(cut: SeededCut, initial: SeededAttempt) {
   function extend() {
     if (attempt.layout) return attempt.layout;
     return {
-      ...emptyLayout(turning, snap()),
+      ...emptyLayout(turning, savedSnap()),
       groups: [...placed]
         .sort((a, b) => a - b)
         .map((piece) =>

@@ -393,6 +393,7 @@ test("an unreadable finish record survives ordinary saves and blocks a final sav
   await page.getByRole("button", { name: "Just play" }).click();
   const unreadable = { schema: 1, records: { broken: { pieces: 4 } } };
   await replaceHistory(page, unreadable);
+  const roster = await read(page, "players");
   for (let index = 0; index < 3; index++) await place(page, index);
   expect((await read(page, "table")).current?.placed).toHaveLength(3);
   await place(page, 3);
@@ -405,7 +406,7 @@ test("an unreadable finish record survives ordinary saves and blocks a final sav
   await keep.getByRole("textbox", { name: "Name" }).fill("Mia");
   await keep.getByRole("button", { name: "Keep Guest table" }).click();
   await expect(keep).toContainText("finishes could not be read");
-  expect(await read(page, "players")).toBeUndefined();
+  expect(await read(page, "players")).toEqual(roster);
   expect(await read(page, "completions:table")).toEqual(unreadable);
   expect((await read(page, "table")).current?.placed).toHaveLength(3);
 });

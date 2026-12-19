@@ -22,7 +22,7 @@ export type GroupLayout = Readonly<{
   groups: readonly PieceGroup[];
 }>;
 
-const snapPercent = { Gentle: 40, Normal: 25, Precise: 12 } as const;
+export const snapPercent = { Gentle: 40, Normal: 25, Precise: 12 } as const;
 
 function add([x, y]: GroupPoint, [dx, dy]: GroupPoint): GroupPoint {
   return [x + dx, y + dy];

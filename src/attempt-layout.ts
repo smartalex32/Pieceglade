@@ -22,7 +22,7 @@ export type AttemptLayout = GroupLayout & {
   readonly shelfTurns: readonly (readonly [number, GroupRotation])[];
 };
 
-export function defaultSnap(grid: GridPreset): SnapStrength {
+export function defaultSnap(grid: Pick<GridPreset, "mode">): SnapStrength {
   return grid.mode === "Playroom" ? "Gentle" : "Normal";
 }
 

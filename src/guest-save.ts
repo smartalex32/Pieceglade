@@ -11,6 +11,7 @@ import {
 } from "./attempt-history";
 import {
   layoutPayload,
+  snapStrengths,
   validAttemptLayout,
   type AttemptLayout,
 } from "./attempt-layout";
@@ -33,12 +34,28 @@ import {
 import { findArtwork } from "./catalogue";
 import { checkPinRevision, pinKey } from "./household-pin";
 import { engineVersion } from "./puzzle";
-import { findGrid } from "./puzzle-grids";
+import { findGrid, tableModes } from "./puzzle-grids";
 import {
   hashText,
   seededEngineVersion,
   type SeededCutInputs,
 } from "./seeded-cut";
+
+import {
+  checkNewAttempt,
+  ghostLevels,
+  type LiveHelp,
+  type PlayOwner,
+  type PlayPermissions,
+  type PlayPreferences,
+  type TableMode,
+} from "./play-rules";
+
+export type BoardHelp = Omit<LiveHelp, "snap"> & {
+  mode: TableMode;
+  // The original four-piece engine has no layout.
+  snap?: LiveHelp["snap"];
+};
 
 const guestKey = "table";
 const playersKey = "players";
@@ -52,6 +69,7 @@ export type TableAttempt = TableCut & {
   placed: number[];
   order: number[];
   layout?: AttemptLayout;
+  boardHelp?: BoardHelp;
   sound?: boolean;
 };
 
@@ -122,27 +140,22 @@ export const ageBands = [
 ] as const;
 export const profileLimit = 8;
 
-export type HelpDefaults = {
-  snap: "Gentle" | "Normal" | "Precise";
-  ghost: "Off" | "Faint" | "Clear";
-  turning: boolean;
-  pieces: number;
-};
+export type HelpDefaults = NonNullable<PlayPreferences["help"]>;
 
-export type PlayerPreferences = {
+export type PlayerPreferences = PlayPreferences & {
   age?: (typeof ageBands)[number];
   look: Look;
-  help?: HelpDefaults;
   accessibility?: TableAccessibility;
 };
 
-export type Profile = {
+export type Profile = PlayPreferences & {
   id: string;
   name: string;
   avatar: (typeof avatars)[number];
   age?: (typeof ageBands)[number];
   look?: Look;
-  help?: HelpDefaults;
+  permissions?: PlayPermissions;
+  recentGrids?: string[];
   accessibility?: TableAccessibility;
 };
 
@@ -150,6 +163,8 @@ type Players = {
   profiles: Profile[];
   active: string | null;
   guestLook?: Look;
+  guestPlay?: PlayPreferences;
+  guestRecentGrids?: string[];
   guestAccessibility?: TableAccessibility;
 };
 
@@ -177,6 +192,10 @@ function checksum(snapshot: TableAttempt) {
   }
   if (snapshot.layout !== undefined)
     payload.push(layoutPayload(snapshot.layout));
+  if (snapshot.boardHelp) {
+    const { mode, snap, ghost, outlines, hints, peek } = snapshot.boardHelp;
+    payload.push([mode, snap, ghost, outlines, hints, peek]);
+  }
   // Sound is live presentation metadata. Older builds can still open this board.
   return hashText(JSON.stringify(payload)).toString(16);
 }
@@ -213,7 +232,24 @@ function validSnapshot(value: unknown): value is Snapshot {
     validPieces(snapshot.order, grid.count) &&
     snapshot.order.length === grid.count &&
     validLayout(snapshot) &&
+    validBoardHelp(snapshot) &&
     snapshot.checksum === checksum(snapshot)
+  );
+}
+
+function validBoardHelp(attempt: TableAttempt) {
+  const help = attempt.boardHelp;
+  if (help === undefined) return true;
+  return Boolean(
+    help &&
+    tableModes.includes(help.mode) &&
+    ghostLevels.includes(help.ghost) &&
+    typeof help.outlines === "boolean" &&
+    typeof help.hints === "boolean" &&
+    typeof help.peek === "boolean" &&
+    (attempt.engineVersion === seededEngineVersion
+      ? help.snap === undefined
+      : help.snap !== undefined && snapStrengths.includes(help.snap)),
   );
 }
 
@@ -510,7 +546,8 @@ function updateTable(
   const key = tableKey(player);
   const archive = archiveKey(player);
   const finishKey = completionKey(player);
-  const keys = pinRevision === undefined ? [key] : [key, pinKey];
+  const keys = next ? [key, playersKey] : [key];
+  if (pinRevision !== undefined) keys.push(pinKey);
   const incomingId = resumeId ?? next?.id;
   const switchesAttempt = (active: Snapshot | null) =>
     incomingId !== undefined &&
@@ -537,10 +574,37 @@ function updateTable(
     (values, store) => {
       const record = decodeRecord(values[0]);
       checkRevision(record, expectedRevision);
-      if (pinRevision !== undefined) checkPinRevision(values[1], pinRevision);
+      if (pinRevision !== undefined)
+        checkPinRevision(values[keys.indexOf(pinKey)], pinRevision);
       const revision = expectedRevision + 1;
       const touched = Date.now();
       const active = latestValid(record);
+      if (next && !recover && active?.id !== next.id) {
+        const roster = decodePlayers(values[1]);
+        const owner = playOwner(roster, player);
+        const rules = checkNewAttempt(owner, {
+          grid: next.grid,
+          turning: next.layout?.turning ?? false,
+        });
+        if (!rules.ok) throw new PlayRuleError(rules.reasons);
+        const profile = roster.profiles.find(({ id }) => id === player);
+        const recent = profile ? profile.recentGrids : roster.guestRecentGrids;
+        const recentGrids = [
+          next.grid,
+          ...(recent ?? []).filter((grid) => grid !== next.grid),
+        ];
+        if (recent?.[0] !== next.grid) {
+          const updated = profile
+            ? {
+                ...roster,
+                profiles: roster.profiles.map((entry) =>
+                  entry.id === profile.id ? { ...entry, recentGrids } : entry,
+                ),
+              }
+            : { ...roster, guestRecentGrids: recentGrids };
+          store.put({ ...updated, schema: schemaVersion }, playersKey);
+        }
+      }
       const finishValue =
         values[keys.length + Number(readsArchive(record, active))];
       let finishes: ReturnType<typeof decodeCompletions> | undefined;
@@ -763,6 +827,33 @@ function decodePlayers(value: unknown): Players {
   return saved;
 }
 
+export class PlayRuleError extends Error {
+  constructor(reasons: readonly string[]) {
+    super(
+      `Choose new puzzle settings. ${[
+        reasons.includes("piece-limit") &&
+          "This size is above the current piece limit.",
+        reasons.includes("turning-forbidden") &&
+          "Turning is off for new puzzles.",
+        reasons.includes("unknown-grid") && "This puzzle size is unavailable.",
+      ]
+        .filter(Boolean)
+        .join(" ")}`,
+    );
+  }
+}
+
+function playOwner(roster: Players, id: string | null): PlayOwner {
+  if (id === null) return { kind: "guest", preferences: roster.guestPlay };
+  const profile = roster.profiles.find((entry) => entry.id === id);
+  if (!profile) throw new ProfileError("This player is unavailable.");
+  return {
+    kind: "named",
+    preferences: profile,
+    permissions: profile.permissions,
+  };
+}
+
 export function loadPlayers() {
   return readOrWrite("readonly", [playersKey], ([value]) =>
     decodePlayers(value),
@@ -772,15 +863,30 @@ export function loadPlayers() {
 export function loadActiveTable() {
   function roster(value: unknown) {
     try {
-      const { profiles, active, guestLook, guestAccessibility } =
-        decodePlayers(value);
+      const {
+        profiles,
+        active,
+        guestLook,
+        guestPlay,
+        guestRecentGrids,
+        guestAccessibility,
+      } = decodePlayers(value);
       const player = profiles.find((profile) => profile.id === active) ?? null;
-      return { profiles, player, guestLook, guestAccessibility };
+      return {
+        profiles,
+        player,
+        guestLook,
+        guestPlay,
+        guestRecentGrids,
+        guestAccessibility,
+      };
     } catch {
       return {
         profiles: [],
         player: null,
         guestLook: undefined,
+        guestPlay: undefined,
+        guestRecentGrids: undefined,
         guestAccessibility: undefined,
       };
     }
@@ -815,6 +921,8 @@ export function selectPlayer(id: string | null) {
         profiles,
         state,
         guestLook: roster.guestLook,
+        guestPlay: roster.guestPlay,
+        guestRecentGrids: roster.guestRecentGrids,
         guestAccessibility: roster.guestAccessibility,
       };
     },
@@ -832,7 +940,7 @@ export function createProfile(
   guestRevision: number | undefined,
   pinRevision: number,
 ) {
-  const profile = { ...details, name: details.name.trim(), id: newId() };
+  let profile = { ...details, name: details.name.trim(), id: newId() };
   const keys =
     guestRevision === undefined
       ? [playersKey, pinKey]
@@ -858,6 +966,13 @@ export function createProfile(
 
       let state = playerTable(undefined, undefined, undefined);
       if (guestRevision !== undefined) {
+        profile = {
+          ...profile,
+          help: profile.help ?? roster.guestPlay?.help,
+          pinnedMode: profile.pinnedMode ?? roster.guestPlay?.pinnedMode,
+          showTimer: profile.showTimer ?? roster.guestPlay?.showTimer,
+          recentGrids: roster.guestRecentGrids,
+        };
         const record = decodeRecord(guestTable);
         checkRevision(record, guestRevision);
         state = playerTable(record, guestArchive, history);
@@ -928,12 +1043,35 @@ export function savePlayerPreferences(
       initial.look,
       preferences.look,
     );
-    const help =
-      profile?.help && initial.help && preferences.help
-        ? mergePreferenceEdits(profile.help, initial.help, preferences.help)
-        : initial.help === preferences.help
-          ? profile?.help
-          : preferences.help;
+    const storedPlay = profile ?? roster.guestPlay;
+    if (
+      profile?.permissions?.allowTimer === false &&
+      initial.showTimer !== preferences.showTimer &&
+      preferences.showTimer
+    )
+      throw new ProfileError("A grown-up turned timer display off.");
+    if (
+      profile?.permissions?.allowTurning === false &&
+      initial.help?.turning !== preferences.help?.turning &&
+      preferences.help?.turning
+    )
+      throw new ProfileError("A grown-up turned turning off for new puzzles.");
+    const help = mergePlayFields(
+      storedPlay?.help,
+      initial.help,
+      preferences.help,
+    );
+    const play = {
+      help,
+      pinnedMode:
+        initial.pinnedMode === preferences.pinnedMode
+          ? storedPlay?.pinnedMode
+          : preferences.pinnedMode,
+      showTimer:
+        initial.showTimer === preferences.showTimer
+          ? storedPlay?.showTimer
+          : preferences.showTimer,
+    };
     const age =
       initial.age === preferences.age ? profile?.age : preferences.age;
     const storedAccess = profile
@@ -947,12 +1085,13 @@ export function savePlayerPreferences(
       ),
     );
     const player = profile
-      ? { ...profile, age, look, help, accessibility }
+      ? { ...profile, ...play, age, look, accessibility }
       : null;
     const profiles = player
       ? roster.profiles.map((entry) => (entry.id === id ? player : entry))
       : roster.profiles;
     const guestLook = player ? roster.guestLook : look;
+    const guestPlay = player ? roster.guestPlay : play;
     const guestAccessibility = player
       ? roster.guestAccessibility
       : accessibility;
@@ -963,9 +1102,45 @@ export function savePlayerPreferences(
         profiles,
         guestLook,
         guestAccessibility,
+        guestPlay,
       },
       playersKey,
     );
-    return { player, profiles, guestLook, guestAccessibility };
+    return { player, profiles, guestLook, guestAccessibility, guestPlay };
   });
+}
+
+function mergePlayFields<T extends object>(
+  stored?: T,
+  initial?: T,
+  edited?: T,
+) {
+  return edited === undefined
+    ? stored
+    : mergePreferenceEdits(stored ?? ({} as T), initial ?? ({} as T), edited);
+}
+
+export function savePlayPermissions(
+  id: string,
+  initial: PlayPermissions,
+  edited: PlayPermissions,
+  pinRevision: number,
+) {
+  return readOrWrite(
+    "readwrite",
+    [playersKey, pinKey],
+    ([value, pin], store) => {
+      checkPinRevision(pin, pinRevision);
+      const roster = decodePlayers(value);
+      const profile = roster.profiles.find((entry) => entry.id === id);
+      if (!profile) throw new ProfileError("This player is unavailable.");
+      const permissions = mergePlayFields(profile.permissions, initial, edited);
+      const player = { ...profile, permissions };
+      const profiles = roster.profiles.map((entry) =>
+        entry.id === id ? player : entry,
+      );
+      store.put({ ...roster, schema: schemaVersion, profiles }, playersKey);
+      return player;
+    },
+  );
 }

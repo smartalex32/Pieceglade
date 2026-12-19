@@ -182,13 +182,29 @@ export function paintBoard(
   image: HTMLImageElement,
   placed?: ReadonlySet<number>,
   lineWidth = 1.8,
+  help?: { ghost: "Off" | "Faint" | "Clear"; outlines: boolean; hint?: number },
 ) {
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, boardWidth, boardHeight);
-  ctx.globalAlpha = placed ? 0.23 : 1;
-  drawArt(ctx, image);
+  if (help?.ghost !== "Off") {
+    ctx.globalAlpha = placed ? (help?.ghost === "Clear" ? 0.65 : 0.23) : 1;
+    drawArt(ctx, image);
+  }
   ctx.globalAlpha = 1;
   placed?.forEach((piece) => fillPiece(ctx, image, pieceOutline(cut, piece)));
+  if (help?.hint !== undefined) {
+    const outline = pieceOutline(cut, help.hint);
+    ctx.save();
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 9;
+    ctx.stroke(outline);
+    ctx.strokeStyle = "#143e33";
+    ctx.lineWidth = 5;
+    ctx.setLineDash([10, 7]);
+    ctx.stroke(outline);
+    ctx.restore();
+  }
+  if (help?.outlines === false) return;
   const lines = guides(cut);
   const access = paintingAccess(canvas);
   const width = access.thickOutlines
