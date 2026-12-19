@@ -110,6 +110,7 @@ import {
   type Completion,
 } from "./completions";
 import { finishActivity } from "./finish-activity";
+import { mountJournal } from "./journal";
 import {
   finishReward,
   mountRewardBook,
@@ -228,6 +229,8 @@ let playRead = 0;
 
 async function refreshPlaySettings() {
   const id = playerId();
+  const analytics = owner().preferences?.performanceAnalytics !== false;
+  const rewards = voice().rewards;
   const request = ++playRead;
   const roster = await loadPlayers();
   if (request !== playRead || id !== playerId()) return;
@@ -243,6 +246,12 @@ async function refreshPlaySettings() {
   }
   if (app.querySelector(".board-help")) refreshOpenHelp?.();
   tableActivity?.update();
+  if (
+    app.querySelector(".journal") &&
+    (analytics !== (owner().preferences?.performanceAnalytics !== false) ||
+      rewards !== voice().rewards)
+  )
+    renderJournal();
 }
 
 function syncPlaySettings() {
@@ -759,7 +768,8 @@ async function syncPhotoLibrary(force = false) {
           continue;
         dialog.close();
       }
-      if (app.querySelector(".destination")) renderDestination();
+      if (app.querySelector(".journal")) renderJournal();
+      else if (app.querySelector(".destination")) renderDestination();
       else welcome();
     }
   }
@@ -918,7 +928,7 @@ function renderDestination(manageOffline = false) {
   const showBook = profile && style.rewards && !completionDamaged;
   const illustratedBook = showBook && appearance !== "classic";
   const profileControls = profile
-    ? `<p class="profile-name"></p><div class="reward-profile-actions">${preferencesButton()}${permissionsButton()}</div>`
+    ? `<p class="profile-name"></p><div class="reward-profile-actions"><button type="button" class="secondary open-journal">Puzzle Journal</button>${preferencesButton()}${permissionsButton()}</div>`
     : "";
   const content = manageOffline
     ? offlineCollections()
@@ -993,6 +1003,12 @@ function renderDestination(manageOffline = false) {
     rewardEntry = undefined;
   }
   if (profile) {
+    app.querySelector(".open-journal")!.addEventListener("click", () => {
+      if (saving) return;
+      renderJournal();
+      app.querySelector("h1")?.focus();
+      window.scrollTo(0, 0);
+    });
     app.querySelector(".profile-name")!.textContent =
       activePlayer?.name ?? "Guest";
     bindPreferencesButton();
@@ -1031,6 +1047,77 @@ function renderDestination(manageOffline = false) {
         );
     });
   } else if (destination === 1) bindLibrary();
+}
+
+function renderJournal() {
+  shell(
+    `<section class="destination journal">
+      <header class="destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${playerButton()}</header>
+      ${completionDamaged || archiveDamaged ? '<p role="status">Some saved puzzle history could not be read. The Journal shows the history available on this device.</p>' : ""}
+      <div class="journal-body"></div>
+      <p class="picture-feedback" role="status"></p>
+      ${saveStatus()}
+    </section>`,
+    3,
+  );
+  bindPlayerButton();
+  mountJournal(
+    app.querySelector<HTMLElement>(".journal-body")!,
+    completions,
+    savedBoards().map(({ attempt }) => attempt),
+    playerId(),
+    owner(),
+    voice().rewards && !completionDamaged,
+    (finish, grid, fromKeyboard) =>
+      void replayJournalFinish(finish, grid, fromKeyboard),
+  );
+}
+
+async function replayJournalFinish(
+  finish: Completion,
+  grid: GridPreset,
+  fromKeyboard: boolean,
+) {
+  if (saving || needsClear) return;
+  const page = app.firstElementChild;
+  const request = ++pictureRequest;
+  const isCurrent = () =>
+    request === pictureRequest && page === app.firstElementChild && !saving;
+  try {
+    await refreshPlaySettings();
+    if (isPhotoId(finish.artwork)) await syncPhotoLibrary(true);
+  } catch {
+    if (isCurrent())
+      showPictureError("Could not check current replay permissions.");
+    return;
+  }
+  if (!isCurrent() || document.querySelector("dialog[open]")) return;
+  const art = findArtwork(finish.artwork);
+  if (finish.photoDeleted || !art || grid.count < finish.pieces) return;
+  const playOwner = owner();
+  if (!permittedGrids(playOwner).includes(grid)) {
+    showPictureError("This size is above the current piece limit.");
+    return;
+  }
+  if (
+    !(await loadPicture(art, request)) ||
+    !isCurrent() ||
+    document.querySelector("dialog[open]")
+  )
+    return;
+  const { turning, choices } = newPlayDefaults(playOwner, grid);
+  await start(
+    art,
+    fromKeyboard,
+    {
+      engineVersion: seededEngineVersion,
+      artworkVersion: art.id,
+      grid: grid.id,
+      seed: crypto.getRandomValues(new Uint32Array(1))[0],
+      layout: emptyLayout(turning, choices.snap),
+    },
+    openingOrder(grid.count),
+  );
 }
 
 function showOfflineCollections() {

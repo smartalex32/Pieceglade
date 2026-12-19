@@ -914,6 +914,21 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await page.getByRole("button", { name: "Favourite Photo puzzle" }).click();
   await button(page, "Home").click();
 
+  const journal = (tab: Page) => tab.locator(".journal");
+  const openJournal = async (tab: Page) => {
+    await button(tab, "Stickers").click();
+    await button(tab, "Puzzle Journal").click();
+    await journal(tab)
+      .getByRole("button", { name: "History", exact: true })
+      .click();
+    await journal(tab)
+      .getByRole("button", { name: "Gallery", exact: true })
+      .click();
+  };
+  await openJournal(page);
+  await expect(journal(page).locator(".journal-gallery img")).toHaveCount(1);
+  await button(page, "Home").click();
+
   // The pre-feature update journal included photo assets and table snapshots.
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
@@ -990,6 +1005,13 @@ test("shares only after consent and removes photo bytes across profiles and stal
   });
   await other.goto("/");
   await switchTo(other, "Noah");
+  await openJournal(other);
+  await expect(
+    journal(other)
+      .getByRole("status")
+      .filter({ hasText: "No matching finishes." }),
+  ).toBeVisible();
+  await expect(journal(other).locator("img")).toHaveCount(0);
   await button(other, "Pictures").click();
   await expect(
     other.getByRole("heading", { name: "Family photos" }),
@@ -1095,6 +1117,13 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await expect(
     page.getByText(/Photo puzzle \(deleted\) · 4 pieces/),
   ).toBeVisible();
+  await openJournal(page);
+  await expect(journal(page).locator(".journal-text-finishes")).toContainText(
+    "Photo puzzle (deleted) · 4 pieces",
+  );
+  await expect(
+    journal(page).locator("img, [data-view], .save-picture"),
+  ).toHaveCount(0);
   await shot("05-text-only-finish");
   expect(
     await page.evaluate(async (id) => {

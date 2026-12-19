@@ -7,7 +7,7 @@ import {
 } from "../src/completions";
 import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import { placeSeeded, playSetup, showMore } from "./seeded-helpers";
 
 const positions = ["Top left", "Top right", "Bottom left", "Bottom right"];
 const progress = (page: Page) =>
@@ -1109,4 +1109,213 @@ test("Classic records and pace use this player's saved finishes and follow analy
     path: info.outputPath("classic-first-records.png"),
     fullPage: true,
   });
+});
+
+test("Journal derives lifetime totals and keeps gallery replays separate", async ({
+  page,
+}, info) => {
+  test.setTimeout(60_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await solve(page);
+  const { records } = await read(page, "completions:table");
+  const initial = Object.values(records)[0];
+  const activity = (
+    minutes: number,
+    fullyTimed = true,
+  ): Completion["activity"] => ({
+    fullyTimed,
+    highestHelp: "Light",
+    aids: ["Outlines"],
+    sessions: [
+      {
+        startedAt: Date.UTC(2026, 4, 3, 12),
+        activeMs: minutes * 60_000,
+        days: { "2026-05-03": minutes * 60_000 },
+      },
+    ],
+  });
+  const prior = {
+    ...initial,
+    attemptId: "older",
+    finishedAt: initial.finishedAt! - 172_800_000,
+    activity: activity(5),
+  };
+  const current = { ...initial, activity: activity(3) };
+  const other = {
+    ...prior,
+    artwork: "cosmic-cliffs-1",
+    artworkVersion: "cosmic-cliffs-1",
+    attemptId: "large",
+    engineVersion: 2,
+    grid: "6x4",
+    pieces: 24,
+    seed: 1,
+    finishedAt: initial.finishedAt! - 86_400_000,
+    activity: activity(2, false),
+  };
+  const missing = {
+    ...prior,
+    attemptId: "missing",
+    artwork: "photo-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    activity: undefined,
+  };
+  const deleted = {
+    ...missing,
+    attemptId: "deleted",
+    artwork: "photo-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    photoDeleted: true,
+  };
+  const fixture = {
+    older: prior,
+    [initial.attemptId]: current,
+    large: other,
+    missing,
+    deleted,
+  };
+  await replaceHistory(page, { schema: 1, records: fixture });
+  await page.reload();
+  await clear(page);
+  const journal = page.locator(".journal");
+  const open = async () => {
+    await nav(page, "Stickers").click();
+    await page
+      .getByRole("button", { name: "Puzzle Journal", exact: true })
+      .click();
+  };
+  const metric = (label: string) =>
+    journal
+      .locator(".journal-metrics div")
+      .filter({ has: page.getByText(label, { exact: true }) })
+      .locator("dd");
+
+  await open();
+  await expect(metric("Completed attempts")).toHaveText("5");
+  await expect(metric("Unique pictures")).toHaveText("4");
+  await expect(metric("Pieces placed")).toHaveText("40");
+  await expect(metric("Active playtime")).toHaveText("10 m");
+  await expect(metric("Largest completed")).toHaveText("24");
+  await expect(metric("Average size")).toHaveText("8");
+  await expect(metric("Saved photo puzzles")).toHaveText("0");
+  await expect(metric("Photo puzzles finished")).toHaveText("2");
+  if (info.project.name === "tablet")
+    await page.screenshot({
+      path: info.outputPath("journal-ipad-overview.png"),
+      fullPage: true,
+    });
+
+  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await journal.getByLabel("Records only").check();
+  await expect(journal.getByRole("row")).toHaveCount(3);
+  await journal.getByLabel("Records only").uncheck();
+  await journal.getByLabel("Collection").selectOption("space");
+  await expect(journal.getByRole("row")).toHaveCount(2);
+  await expect(journal.getByText(/not fully timed/i)).toBeVisible();
+  await journal.getByLabel("Collection").selectOption("");
+  await journal.getByLabel("Size", { exact: true }).selectOption("2x2");
+  await expect(journal.getByRole("row")).toHaveCount(5);
+  await journal.getByLabel("Size", { exact: true }).selectOption("");
+  await journal.getByLabel("Search titles").fill("dino");
+  await expect(journal.getByRole("row")).toHaveCount(3);
+  await journal
+    .getByRole("button", { name: "Dino Valley", exact: false })
+    .first()
+    .click();
+  const details = journal.getByRole("dialog", { name: "Dino Valley" });
+  await expect(details).toContainText("2 finished · 0 in progress");
+  await expect(details).toContainText("Light · Outlines");
+  await details.getByRole("button", { name: "Close" }).click();
+  await journal.getByLabel("Search titles").clear();
+  await journal.getByRole("button", { name: "Gallery", exact: true }).click();
+  const cards = journal.locator(".journal-gallery > li");
+  await expect(cards).toHaveCount(2);
+  if (info.project.name === "phone") {
+    expect(
+      await journal
+        .locator(".journal-gallery")
+        .evaluate(
+          (node) =>
+            getComputedStyle(node).gridTemplateColumns.split(" ").length,
+        ),
+    ).toBe(2);
+    await expect(
+      journal.getByRole("navigation", { name: "Journal sections" }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("journal-phone-gallery.png"),
+      fullPage: true,
+    });
+    expect(
+      await journal.evaluate((node) => node.scrollWidth),
+    ).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
+  await journal.getByLabel("Photos only").check();
+  await expect(cards).toHaveCount(0);
+  await expect(journal.locator(".journal-text-finishes")).toContainText(
+    "Photo puzzle (deleted) · 4 pieces",
+  );
+  await expect(journal.locator(".journal-text-finishes")).toContainText(
+    "Photo puzzle (unavailable) · 4 pieces",
+  );
+  await expect(
+    journal.locator(".journal-results img, .journal-results [data-view]"),
+  ).toHaveCount(0);
+  await journal.getByLabel("Photos only").uncheck();
+
+  await cards.first().getByRole("button", { name: "Dino Valley" }).click();
+  const viewer = journal.getByRole("dialog", { name: "Completed artwork" });
+  await expect(
+    viewer.getByRole("link", { name: "Save image" }),
+  ).toHaveAttribute("download", "dino-valley.svg");
+  await viewer.getByRole("button", { name: "Hide details" }).click();
+  await expect(viewer.getByRole("link", { name: "Save image" })).toBeHidden();
+  await viewer
+    .getByRole("button", { name: "Show details" })
+    .press("ArrowRight");
+  await expect(
+    viewer.getByRole("img", { name: "Cosmic Cliffs" }),
+  ).toBeVisible();
+  await viewer.getByRole("button", { name: "Show details" }).click();
+  await expect(
+    viewer.getByRole("option", { name: "4 pieces", exact: true }),
+  ).toHaveCount(0);
+  await viewer.getByRole("button", { name: "Previous picture" }).click();
+  await viewer.getByRole("button", { name: "Replay", exact: true }).click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  const replay = (await read(page, "table")).current!;
+  expect(replay.id).not.toBe(initial.attemptId);
+  expect(Object.keys((await read(page, "completions:table")).records)).toEqual(
+    Object.keys(fixture),
+  );
+  await placeSeeded(page, 0, 2, 2);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await open();
+  await expect(metric("Pieces placed")).toHaveText("41");
+  await home(page).click();
+  await openGuestBoard(page);
+  await showMore(page);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await open();
+  await expect(metric("Pieces placed")).toHaveText("40");
+  await home(page).click();
+  await clear(page);
+  await nav(page, "Stickers").click();
+  await editPreferences(page, async (dialog) => {
+    await dialog
+      .getByRole("checkbox", { name: "Performance analytics" })
+      .uncheck();
+  });
+  await open();
+  await expect(metric("Completed attempts")).toHaveText("5");
+  await expect(metric("Pieces placed")).toHaveText("40");
+  await expect(
+    journal.getByRole("button", { name: "Records", exact: true }),
+  ).toHaveCount(0);
+  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await expect(journal.getByLabel("Records only")).toHaveCount(0);
+  await expect(
+    journal.getByText("Picture record", { exact: false }),
+  ).toHaveCount(0);
 });
