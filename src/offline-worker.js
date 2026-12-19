@@ -190,13 +190,12 @@ async function collectionStatus(id, pack, names) {
       : names.includes(pack.name) || failures.has(id)
         ? "incomplete"
         : "empty");
+  const bytes = pack.files.reduce(
+    (sum, file, index) => sum + (stored[index] ? file.bytes : 0),
+    0,
+  );
   const percent = Math.floor(
-    (100 *
-      pack.files.reduce(
-        (sum, file, index) => sum + (stored[index] ? file.bytes : 0),
-        0,
-      )) /
-      pack.files.reduce((sum, file) => sum + file.bytes, 0),
+    (100 * bytes) / pack.files.reduce((sum, file) => sum + file.bytes, 0),
   );
   const pictures = [];
   for (let index = 0; index < pack.files.length; index += 2) {
@@ -205,7 +204,7 @@ async function collectionStatus(id, pack, names) {
   }
   return [
     id,
-    { state, percent, pictures: state === "removing" ? [] : pictures },
+    { state, percent, bytes, pictures: state === "removing" ? [] : pictures },
   ];
 }
 

@@ -20,6 +20,7 @@ export const profilePrivacy = privacy;
 
 export function grownUpGate(
   purpose:
+    | "storage"
     | "settings"
     | "add"
     | "clear"
@@ -342,6 +343,7 @@ export function grownUpGate(
         else if (
           purpose === "settings" ||
           purpose === "permissions" ||
+          purpose === "storage" ||
           purpose === "photo" ||
           purpose === "share-photo" ||
           purpose === "delete-photo"

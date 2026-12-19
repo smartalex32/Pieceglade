@@ -14,6 +14,7 @@ type PuzzleDefinition = TableCut & {
 export type Completion = PuzzleDefinition & {
   finishedAt: number | null;
   photoDeleted?: true;
+  awardOnly?: true;
   activity?: PlayActivity;
 };
 
@@ -129,7 +130,7 @@ export function completionHistory(
     const legacy = completionFor(attempt, null);
     if (legacy) history.set(attempt.id, legacy);
   }
-  return [...history.values()];
+  return [...history.values()].filter((row) => !row.awardOnly);
 }
 
 export function completionTotals(

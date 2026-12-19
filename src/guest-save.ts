@@ -485,6 +485,7 @@ export function writeTable(
   pinRevision?: number,
   recover = false,
   timeTrackingRevision?: number,
+  unsavedMoves: readonly TableAttempt[] = [],
 ) {
   return updateTable(
     player,
@@ -494,6 +495,7 @@ export function writeTable(
     pinRevision,
     recover,
     timeTrackingRevision,
+    unsavedMoves,
   );
 }
 
@@ -640,6 +642,7 @@ function updateTable(
   pinRevision?: number,
   recover = false,
   trackingRevision?: number,
+  unsavedMoves: readonly TableAttempt[] = [],
 ) {
   if (next && !validLayout(next)) throw new Error("Invalid puzzle layout.");
   const key = tableKey(player);
@@ -781,16 +784,17 @@ function updateTable(
           (active.layout && !candidate.layout)
         )
           throw new Error("The puzzle’s fixed rules cannot change.");
-        const result = recordAttemptMove(
-          active,
-          candidate,
-          active === record?.current ? active.history : undefined,
-        );
-        if (
-          (result.kind === "recorded" || result.kind === "unchanged") &&
-          result.history
-        )
-          candidate.history = result.history;
+        let before: TableAttempt = active;
+        let history = active === record?.current ? active.history : undefined;
+        for (const move of [...unsavedMoves, candidate]) {
+          const result = recordAttemptMove(before, move, history);
+          history =
+            result.kind === "recorded" || result.kind === "unchanged"
+              ? (result.history ?? undefined)
+              : undefined;
+          before = move;
+        }
+        if (history) candidate.history = history;
       }
       if (
         candidate &&
@@ -891,7 +895,20 @@ function updateTable(
         ),
         archived,
         completions: finish ? finishes : undefined,
+        awardEvidence:
+          finishes && [...finishes.values()].filter((row) => row.awardOnly),
         newFinish,
+        clearedBoard:
+          !next &&
+          !resumeId &&
+          pinRevision !== undefined &&
+          record &&
+          active === record.current &&
+          validSnapshot(active) &&
+          !legacy &&
+          recordBytes(record) <= smallStorageDeletion
+            ? { record, revision }
+            : undefined,
         historyApplied: false,
       };
     },
@@ -955,6 +972,7 @@ function playerTable(
     return {
       ...state,
       completions: completionHistory(new Map(), attempts),
+      awardEvidence: [],
       completionDamaged: true,
       undo: false,
       redo: false,
@@ -966,6 +984,7 @@ function playerTable(
     undo: !sealed && state.undo,
     redo: !sealed && state.redo,
     completions: completionHistory(records, attempts),
+    awardEvidence: [...records.values()].filter((row) => row.awardOnly),
     completionDamaged: false,
   };
 }
@@ -1281,6 +1300,7 @@ function deletePhotoAttempts(
         finishedAt,
         activity,
         photoDeleted: true,
+        ...(finish.awardOnly && { awardOnly: true as const }),
       });
     } catch (error) {
       if (!(error instanceof CompletionError)) throw error;
@@ -1787,4 +1807,299 @@ export function savePlayPermissions(
     if (confirmRemoveOriginals) announcePhotoChange();
     return player;
   });
+}
+
+const smallStorageDeletion = 1_000_000;
+export const storageUndoMs = 10_000;
+
+function recordBytes(value: unknown) {
+  return value === undefined
+    ? 0
+    : new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
+function storageBoard(record: TableRecord | undefined, id: string) {
+  const current = record?.current;
+  const previous = record?.previous;
+  if (validSnapshot(current) && current.id === id)
+    return {
+      ...record,
+      current,
+      previous: previous?.id === id ? previous : null,
+    };
+  if (validSnapshot(previous) && previous.id === id)
+    return { current: previous, previous: null };
+}
+
+function storageVersion(
+  board: SnapshotPair | undefined,
+  finish: Completion | undefined,
+) {
+  return JSON.stringify([board, finish]);
+}
+
+function finishVersion(finish: Completion | undefined) {
+  if (!finish) return;
+  const { activity, ...definition } = finish;
+  return JSON.stringify([definition, activity]);
+}
+
+export function readStorageUsage() {
+  const keysFor = (id: string | null) => [
+    tableKey(id),
+    archiveKey(id),
+    completionKey(id),
+    photoKey(id),
+  ];
+  return readOrWrite(
+    "readonly",
+    [playersKey, pinKey],
+    ([value, , ...data]) => {
+      const roster = decodePlayers(value);
+      return [{ id: null, name: "Guest" }, ...roster.profiles].map(
+        ({ id, name }, index) => {
+          const [table, archive, history, photos] = data.slice(
+            index * 4,
+            index * 4 + 4,
+          );
+          let record: TableRecord | undefined;
+          let damaged = false;
+          try {
+            record = decodeRecord(table);
+          } catch {
+            damaged = true;
+          }
+          const pairs = readArchive(archive);
+          damaged ||= pairs.archiveDamaged;
+          const finishes = new Map<string, Completion>();
+          try {
+            for (const [key, finish] of decodeCompletions(history))
+              finishes.set(key, finish);
+          } catch (error) {
+            if (!(error instanceof CompletionError)) throw error;
+            damaged = true;
+          }
+          const rawPairs = pairs.archiveDamaged ? [] : decodeArchive(archive);
+          const ids = new Set([
+            ...[record?.current, record?.previous]
+              .filter(validSnapshot)
+              .map(({ id }) => id),
+            ...rawPairs.map(({ current }) => current.id),
+            ...[...finishes.values()]
+              .filter((row) => !row.awardOnly)
+              .map(({ attemptId }) => attemptId),
+          ]);
+          return {
+            id,
+            name,
+            damaged,
+            progressBytes:
+              recordBytes(table) + recordBytes(archive) + recordBytes(history),
+            photos: readPhotoPuzzles(photos).map((photo) => ({
+              id: photo.id,
+              name:
+                photo.number === 1
+                  ? "Photo puzzle"
+                  : `Photo puzzle ${photo.number}`,
+              bytes:
+                photo.master.size +
+                (photo.original?.size ?? 0) +
+                photo.thumbnails.reduce((sum, image) => sum + image.size, 0),
+            })),
+            boards: [...ids].flatMap((id) => {
+              const board =
+                storageBoard(record, id) ??
+                rawPairs.find(({ current }) => current.id === id);
+              const finish = finishes.get(id);
+              const item = board?.current ?? finish;
+              return item
+                ? [
+                    {
+                      id,
+                      artwork: item.artwork,
+                      grid: item.grid,
+                      date: epoch(board?.touched) ?? finish?.finishedAt,
+                      board: Boolean(board),
+                      onTable: Boolean(storageBoard(record, id)),
+                      finish: Boolean(
+                        finish ||
+                        (board?.current && completionFor(board.current, null)),
+                      ),
+                      bytes: recordBytes(board) + recordBytes(finish),
+                      version: storageVersion(board, finish),
+                    },
+                  ]
+                : [];
+            }),
+          };
+        },
+      );
+    },
+    ([value]) =>
+      [null, ...decodePlayers(value).profiles.map(({ id }) => id)].flatMap(
+        keysFor,
+      ),
+  );
+}
+
+export async function removeStorageAttempt(
+  player: string | null,
+  id: string,
+  version: string,
+  action: "clear" | "delete",
+  pinRevision: number,
+) {
+  const key = tableKey(player);
+  const archive = archiveKey(player);
+  const finishKey = completionKey(player);
+  const keys = [key, archive, finishKey, playersKey, pinKey];
+  const change = <T>(
+    apply: (
+      record: TableRecord | undefined,
+      pairs: ArchivedPair[],
+      finishes: Map<string, Completion>,
+      store: IDBObjectStore,
+    ) => T,
+  ) =>
+    readOrWrite(
+      "readwrite",
+      keys,
+      ([table, savedArchive, history, roster, pin], store) => {
+        checkPinRevision(pin, pinRevision);
+        playOwner(decodePlayers(roster), player);
+        const record = decodeRecord(table);
+        if (table !== undefined && !record) throw new TableConflict();
+        return apply(
+          record,
+          decodeArchive(savedArchive),
+          decodeCompletions(history),
+          store,
+        );
+      },
+    );
+  const saveArchive = (store: IDBObjectStore, pairs: ArchivedPair[]) => {
+    if (pairs.length) store.put({ schema: schemaVersion, pairs }, archive);
+    else store.delete(archive);
+  };
+  const saveFinishes = (
+    store: IDBObjectStore,
+    records: Map<string, Completion>,
+  ) =>
+    store.put(
+      { schema: schemaVersion, records: Object.fromEntries(records) },
+      finishKey,
+    );
+
+  const removed = await change((record, pairs, finishes, store) => {
+    const onTable = storageBoard(record, id);
+    const index = pairs.findIndex(({ current }) => current.id === id);
+    if (onTable && index >= 0) throw new ArchiveError();
+    const board = onTable ?? pairs[index];
+    const priorFinish = finishes.get(id);
+    if (
+      (!board &&
+        (action === "clear" || !priorFinish || priorFinish.awardOnly)) ||
+      version !== storageVersion(board, priorFinish)
+    )
+      throw new TableConflict();
+    let tableRevision: number | undefined;
+    if (onTable && record) {
+      tableRevision = record.revision + 1;
+      const current = record.current?.id === id ? null : record.current;
+      const previous = record.previous?.id === id ? null : record.previous;
+      if (
+        (current && !validSnapshot(current)) ||
+        (previous && !validSnapshot(previous))
+      )
+        throw new TableConflict();
+      store.put(
+        {
+          ...record,
+          revision: tableRevision,
+          current: current ?? previous,
+          previous: current ? previous : null,
+        },
+        key,
+      );
+    } else if (index >= 0) {
+      pairs.splice(index, 1);
+      saveArchive(store, pairs);
+    }
+    const finish =
+      priorFinish ??
+      (board?.current && completionFor(board.current, null)) ??
+      undefined;
+    const written =
+      finish && action === "delete"
+        ? { ...finish, awardOnly: true as const }
+        : finish;
+    if (written && written !== priorFinish) {
+      finishes.set(id, written);
+      saveFinishes(store, finishes);
+    }
+    return { record, tableRevision, index, board, priorFinish, written };
+  });
+  if (
+    recordBytes(removed.board) + recordBytes(removed.priorFinish) >
+    smallStorageDeletion
+  )
+    return;
+  const expires = Date.now() + storageUndoMs;
+  return {
+    expires,
+    restore: () =>
+      change((record, pairs, finishes, store) => {
+        if (
+          Date.now() >= expires ||
+          (removed.tableRevision !== undefined &&
+            record?.revision !== removed.tableRevision) ||
+          storageBoard(record, id) ||
+          pairs.some(({ current }) => current.id === id) ||
+          finishVersion(finishes.get(id)) !== finishVersion(removed.written)
+        )
+          throw new TableConflict();
+        if (removed.tableRevision !== undefined)
+          store.put(
+            { ...removed.record, revision: removed.tableRevision + 1 },
+            key,
+          );
+        else if (removed.index >= 0) {
+          pairs.splice(removed.index, 0, removed.board as ArchivedPair);
+          saveArchive(store, pairs);
+        }
+        if (removed.written) {
+          if (removed.priorFinish) finishes.set(id, removed.priorFinish);
+          else finishes.delete(id);
+          saveFinishes(store, finishes);
+        }
+      }),
+  };
+}
+
+export function restoreClearedBoard(
+  player: string | null,
+  pinRevision: number,
+  cleared: { record: TableRecord; revision: number },
+  expires: number,
+) {
+  const key = tableKey(player);
+  return readOrWrite(
+    "readwrite",
+    [key, archiveKey(player), playersKey, pinKey],
+    ([value, archive, roster, pin], store) => {
+      checkPinRevision(pin, pinRevision);
+      playOwner(decodePlayers(roster), player);
+      const record = decodeRecord(value);
+      checkRevision(record, cleared.revision);
+      if (
+        Date.now() >= expires ||
+        latestValid(record) ||
+        decodeArchive(archive).some(
+          ({ current }) => current.id === cleared.record.current?.id,
+        )
+      )
+        throw new TableConflict();
+      store.put({ ...cleared.record, revision: cleared.revision + 1 }, key);
+    },
+  );
 }

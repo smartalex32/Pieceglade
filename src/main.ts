@@ -90,6 +90,8 @@ import {
   photoChangeKey,
   readPhotoChange,
   readPhotoLibraryState,
+  restoreClearedBoard,
+  storageUndoMs,
   profileLimit,
   resumeTable,
   type SavedAttempt,
@@ -150,6 +152,7 @@ import {
   showPlacementCue,
 } from "./table-feedback";
 import "./table-accessibility.css";
+import { openStoragePanel } from "./storage-panel";
 import {
   bindHistoryControls,
   historyControls,
@@ -319,6 +322,7 @@ let created: number | undefined;
 let archived: SavedAttempt[] = [];
 let archiveDamaged = false;
 let completions: Completion[] = [];
+let awardEvidence: Completion[] = [];
 let completionDamaged = false;
 let viewingPaused = false;
 const savedBoards = () =>
@@ -338,6 +342,43 @@ let historyMoves = { undo: false, redo: false };
 let sealedAttemptIds = new Set<string>();
 let notice = "";
 let hasUnsavedChanges = false;
+const quotaMoves: TableAttempt[] = [];
+let quotaRetry: number | undefined;
+
+function resetQuotaRetry() {
+  quotaMoves.length = 0;
+  window.clearTimeout(quotaRetry);
+  quotaRetry = undefined;
+}
+
+function scheduleQuotaRetry() {
+  window.clearTimeout(quotaRetry);
+  quotaRetry = window.setTimeout(() => {
+    quotaRetry = undefined;
+    void retryQuotaSave();
+  }, 60_000);
+}
+
+async function retryQuotaSave() {
+  if (!quotaMoves.length || !currentAttempt) return;
+  if (saving) {
+    scheduleQuotaRetry();
+    return;
+  }
+  const saved = await persist(quotaMoves.at(-1)!);
+  if (saved && app.querySelector(".finish")) finish(false, saved.newFinish);
+  else {
+    syncSaveStatus();
+    refreshTableHistory?.();
+  }
+}
+
+function queueQuotaMove(next: TableAttempt) {
+  if (quotaMoves.at(-1) !== next) quotaMoves.push(next);
+  notice = `This device is out of space. ${quotaMoves.length} unsaved ${quotaMoves.length === 1 ? "move" : "moves"} only in this tab. Keep playing. Pieceglade retries every minute.`;
+  if (quotaRetry === undefined) scheduleQuotaRetry();
+}
+
 let needsClear = false;
 let gesture:
   { id: number; x: number; y: number; proxy?: HTMLElement } | undefined;
@@ -422,7 +463,8 @@ function announceSaveNotice() {
 
 function saveStatus() {
   announceSaveNotice();
-  return `<p class="save-note" ${notice ? 'data-save-warning tabindex="0"' : "data-save-idle"}>${saveMessage()}</p>`;
+  return `<p class="save-note" ${notice ? 'data-save-warning tabindex="0"' : "data-save-idle"}>${saveMessage()}</p>
+    <button type="button" class="secondary storage-recovery" data-open-storage ${quotaMoves.length ? "" : "hidden"}>Free up space</button>`;
 }
 
 function syncSaveStatus() {
@@ -434,6 +476,9 @@ function syncSaveStatus() {
     if (notice) note.setAttribute("tabindex", "0");
     else note.removeAttribute("tabindex");
   }
+  app
+    .querySelector(".storage-recovery")
+    ?.toggleAttribute("hidden", !quotaMoves.length);
   announceSaveNotice();
   syncStudioSave();
 }
@@ -506,7 +551,7 @@ async function leaveTable() {
   tableActivity?.snapshot(true);
   await saveActivity(true);
   if (saving) return;
-  stopTableActivity();
+  if (!quotaMoves.length) stopTableActivity();
   welcome();
 }
 
@@ -518,6 +563,11 @@ async function persist(
   recover = false,
 ) {
   if (saving || revision === undefined) return false;
+  const requested = next;
+  if (requested && quotaMoves.length && requested !== quotaMoves.at(-1)) {
+    queueQuotaMove(requested);
+    return false;
+  }
   saving = true;
   const tracker =
     tableActivity && tableActivity.id === (history?.id ?? next?.id) && !recover
@@ -527,7 +577,7 @@ async function persist(
   if (next && tracker) {
     const activity = tracker.snapshot(isFinished(next));
     if (activity.highestHelp) next = { ...next, activity };
-    if (isFinished(next)) tracker.dispose();
+    if (isFinished(next) && !quotaMoves.length) tracker.dispose();
   }
   const trackingRevision = tracker?.trackingRevision();
   if (activityWrite) await activityWrite;
@@ -583,6 +633,7 @@ async function persist(
             pinRevision,
             recover,
             trackingRevision,
+            quotaMoves.slice(0, -1),
           );
     revision = saved.revision;
     if (tracker) {
@@ -609,6 +660,8 @@ async function persist(
       if (saved.attempt) attempts.push(saved.attempt);
       if (saved.earlier) attempts.push(saved.earlier);
       completions = completionHistory(saved.completions, attempts);
+      if ("awardEvidence" in saved && saved.awardEvidence)
+        awardEvidence = saved.awardEvidence;
       sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
       completionDamaged = false;
     }
@@ -617,6 +670,7 @@ async function persist(
         ? "This move is no longer available."
         : "";
     hasUnsavedChanges = false;
+    resetQuotaRetry();
     needsClear = false;
     if (
       !resumeId &&
@@ -634,10 +688,21 @@ async function persist(
     return history && !saved.historyApplied ? false : saved;
   } catch (error) {
     clearStudioSave();
-    if (error instanceof TableConflict) {
+    if (
+      error instanceof DOMException &&
+      error.name === "QuotaExceededError" &&
+      requested &&
+      requested.id === currentAttempt?.id &&
+      !recover &&
+      !resumeId
+    ) {
+      queueQuotaMove(requested);
+    } else if (error instanceof TableConflict) {
+      resetQuotaRetry();
       revision = undefined;
       notice = `The ${tableLabel()} changed in another tab. Reload to reopen the saved table.`;
     } else if (error instanceof ArchiveError) {
+      resetQuotaRetry();
       archiveDamaged = true;
       notice = error.message;
     } else if (error instanceof CompletionError) {
@@ -658,6 +723,7 @@ async function persist(
             ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
             : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
     }
+    if (quotaMoves.length && quotaRetry === undefined) scheduleQuotaRetry();
     return false;
   } finally {
     saving = false;
@@ -745,6 +811,7 @@ async function syncPhotoLibrary(force = false) {
         earlierAttempt = loaded.state.earlier;
       }
       completions = loaded.state.completions;
+      awardEvidence = loaded.state.awardEvidence;
     }
     for (const id of removed) favourites.delete(id);
     if (tableRemoved || !app.querySelector(".table-header")) {
@@ -981,7 +1048,7 @@ function renderDestination(manageOffline = false) {
   if (showBook) {
     mountRewardBook(
       app.querySelector<HTMLElement>(".reward-book")!,
-      completions,
+      [...completions, ...awardEvidence],
       appearance,
       style.reward,
       lastRewardPage,
@@ -1574,11 +1641,13 @@ function showPictureError(message: string) {
 }
 
 async function saveCurrentBoard() {
-  return !hasUnsavedChanges || (await persist(currentAttempt));
+  return (
+    !hasUnsavedChanges || (await persist(quotaMoves.at(-1) ?? currentAttempt))
+  );
 }
 
 async function saveBeforeNextMove() {
-  if (await saveCurrentBoard()) return true;
+  if (quotaMoves.length || (await saveCurrentBoard())) return true;
   showPictureError(
     notice || "Save the previous move before making another move.",
   );
@@ -1795,6 +1864,13 @@ function welcome() {
     0,
   );
   bindPreferencesButton();
+  if (!viewingPaused)
+    app
+      .querySelector(settingUp ? ".welcome-copy" : ".home-save-controls")
+      ?.insertAdjacentHTML(
+        "beforeend",
+        '<button type="button" class="secondary" data-open-storage>Storage and backup</button>',
+      );
   bindCollectionButtons();
   app
     .querySelector(".home-browse")!
@@ -1869,6 +1945,14 @@ function welcome() {
     .addEventListener("click", async () => {
       if (saving || clearPinRevision === undefined) return;
       if (
+        quotaMoves.length &&
+        !(await persist(currentAttempt, clearPinRevision))
+      ) {
+        dialog.querySelector(".dialog-pending")!.textContent =
+          "Your recent moves are still in this tab. Use Free up space before clearing this board.";
+        return;
+      }
+      if (
         currentAttempt &&
         isFinished(currentAttempt) &&
         hasUnsavedChanges &&
@@ -1878,12 +1962,51 @@ function welcome() {
           `Finish still pending. ${notice}`;
         return;
       }
-      if (await persist(null, clearPinRevision)) {
+      const id = playerId();
+      const pin = clearPinRevision;
+      const saved = await persist(null, pin);
+      if (saved) {
         currentAttempt = null;
         notice = "";
       }
       welcome();
       app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
+      if (saved && "clearedBoard" in saved && saved.clearedBoard) {
+        const cleared = saved.clearedBoard;
+        const expires = Date.now() + storageUndoMs;
+        const undo = document.createElement("button");
+        undo.className = "secondary";
+        undo.textContent = "Undo board clear";
+        const message = document.createElement("p");
+        message.setAttribute("role", "status");
+        message.textContent =
+          "Board cleared. Undo is available for 10 seconds.";
+        const deadline = window.setTimeout(() => {
+          undo.remove();
+          message.textContent = "Board cleared.";
+        }, storageUndoMs);
+        undo.addEventListener("click", async () => {
+          if (saving || id !== playerId() || hasUnsavedChanges) return;
+          undo.disabled = true;
+          try {
+            await restoreClearedBoard(id, pin, cleared, expires);
+            window.clearTimeout(deadline);
+            if (id !== playerId() || !undo.isConnected) return;
+            const loaded = await readPhotoLibraryState(id);
+            if (id !== playerId() || !undo.isConnected || hasUnsavedChanges)
+              return;
+            applyTable(loaded.state);
+            notice = "Board restored.";
+            welcome();
+            app.querySelector<HTMLButtonElement>(".welcome-play")?.focus();
+          } catch {
+            message.textContent =
+              "Could not restore this board. Your current saves are still available.";
+            undo.disabled = false;
+          }
+        });
+        app.querySelector(".welcome .welcome-copy")?.append(message, undo);
+      }
     });
   const olderDialog = app.querySelector<HTMLDialogElement>(".earlier-dialog");
   app
@@ -2277,6 +2400,7 @@ function renderTable(workshopTrayPage = 0) {
       saveActivity,
       async () => {
         if (!hasUnsavedChanges) return saveActivity();
+        if (quotaMoves.length) return false;
         const saved = await saveCurrentBoard();
         syncSaveStatus();
         refreshTableHistory?.();
@@ -2417,8 +2541,7 @@ function renderTable(workshopTrayPage = 0) {
       hasUnsavedChanges = !(await persist(next));
       currentAttempt = next;
       refreshTableHistory?.();
-      const note = app.querySelector(".save-note");
-      if (note) note.textContent = saveMessage();
+      syncSaveStatus();
     },
     saveTimer,
     () => {
@@ -2608,7 +2731,7 @@ function finish(fromKeyboard: boolean, newFinish?: Completion) {
   const exception = exceptionLabel(current);
   const reward =
     !pending && style.rewards && !completionDamaged
-      ? pictureRewards(completions).get(art.id)
+      ? pictureRewards([...completions, ...awardEvidence]).get(art.id)
       : undefined;
   const pictureFinishes = classic
     ? completions.filter(({ artwork }) => artwork === art.id)
@@ -2738,6 +2861,7 @@ function applyTable(
   archived = loaded.archived;
   archiveDamaged = loaded.archiveDamaged;
   completions = loaded.completions;
+  awardEvidence = loaded.awardEvidence;
   completionDamaged = loaded.completionDamaged;
   historyMoves = { undo: loaded.undo, redo: loaded.redo };
   sealedAttemptIds = new Set(loaded.completions.map((row) => row.attemptId));
@@ -2747,6 +2871,7 @@ function applyTable(
   needsClear =
     loaded.revision !== undefined && loaded.damaged && !loaded.attempt;
   hasUnsavedChanges = false;
+  resetQuotaRetry();
   saveAnnouncements.setAttribute(
     "aria-label",
     activePlayer ? "Puzzle save status" : "Guest save status",
@@ -2833,7 +2958,7 @@ async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
       );
     return;
   }
-  const saved = await persist(currentAttempt, pinRevision);
+  const saved = await persist(quotaMoves.at(-1) ?? currentAttempt, pinRevision);
   syncSaveStatus();
   if (saved) return;
   if (revision === undefined && !keepingGuest) {
@@ -2977,3 +3102,40 @@ async function reopen() {
 }
 
 void reopen();
+
+app.addEventListener("click", (event) => {
+  if (
+    !(event.target instanceof Element) ||
+    !event.target.closest("[data-open-storage]") ||
+    saving
+  )
+    return;
+  void openStoragePanel(
+    (owner, board) =>
+      owner.id === playerId() &&
+      hasUnsavedChanges &&
+      (board.onTable || board.id === currentAttempt?.id),
+    async (owner, id) => {
+      if (owner !== playerId()) return;
+      const loaded = await readPhotoLibraryState(owner);
+      if (owner !== playerId()) return;
+      if (
+        !hasUnsavedChanges &&
+        (currentAttempt?.id === id ||
+          (!currentAttempt && loaded.state.attempt?.id === id) ||
+          (app.querySelector(".welcome") && loaded.state.revision !== revision))
+      ) {
+        applyTable(loaded.state);
+        welcome();
+        return;
+      }
+      archived = loaded.state.archived;
+      completions = loaded.state.completions;
+      awardEvidence = loaded.state.awardEvidence;
+      sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
+      if (app.querySelector(".welcome") && !app.querySelector(".table"))
+        welcome();
+    },
+    retryQuotaSave,
+  );
+});

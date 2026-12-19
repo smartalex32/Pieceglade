@@ -1,0 +1,27 @@
+.storage-panel {
+  width: min(52rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+}
+
+.storage-items ul {
+  padding: 0;
+  list-style: none;
+}
+
+.storage-items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid currentColor;
+}
+
+.storage-items li span {
+  flex: 1 1 13rem;
+}
+
+.storage-recovery {
+  margin: 0.25rem;
+}
