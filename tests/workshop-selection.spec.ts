@@ -431,7 +431,8 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
   await board.click({
     position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
   });
-  await expect(button(page, "Unlock placed group")).toBeEnabled();
+  await expect(button(page, "Unlock")).toBeEnabled();
+  await capture(page, info, "workshop-lock-control", button(page, "Unlock"));
   await board.press("Escape");
   const lockedPath = info.outputPath("workshop-zoomed-locked.png");
   await page.screenshot({
@@ -448,12 +449,6 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
     path: lockedPath,
     contentType: "image/png",
   });
-  await capture(
-    page,
-    info,
-    "workshop-lock-control",
-    button(page, "Unlock placed group"),
-  );
   const staged = page.getByLabel("Piece in work area");
   await staged.selectOption("0");
   await expect(staged.locator("option:checked")).toContainText("group of 3");
@@ -497,6 +492,7 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   await expect(
     page.getByRole("status").filter({ hasText: /piece taken out/ }),
   ).toBeVisible();
+  await capture(page, info, "workshop-organise-after-split", work(page));
   const split = await layout();
   expect(
     split.groups.slice(0, 3).map(({ members, status }) => [members, status]),
@@ -529,11 +525,23 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   await tray(page).first().press("Enter");
   await button(page, "Move").press("Enter");
   await expect(work(page)).toBeFocused();
+  await capture(
+    page,
+    info,
+    "workshop-organise-move-target",
+    page.getByRole("region", { name: "Work area" }),
+  );
+  await button(page, "Cancel move").click();
+  await expect(button(page, "Move")).toBeFocused();
+  await expect(button(page, "Cancel move")).toBeHidden();
+  await expect.poll(layout).toEqual(inTray);
+  await button(page, "Move").press("Enter");
   await work(page).press("Shift+ArrowRight");
   await work(page).press("Enter");
   await expect(
     page.getByRole("status").filter({ hasText: "Selection moved." }),
   ).toBeVisible();
+  await capture(page, info, "workshop-organise-after-move", work(page));
   const moved = await layout();
   expect(moved.groups.find((group) => group.members[0] === 60)?.status).toBe(
     "unplaced",
@@ -583,6 +591,23 @@ test("Workshop mixed lock selection announces skipped pieces", async ({
     "workshop-organise-lock",
     page.locator(".workshop-tools"),
   );
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(button(page, "Take out")).toHaveAccessibleDescription(
+    /Choose one unlocked group/,
+  );
+  await capture(
+    page,
+    info,
+    "workshop-organise-200-percent",
+    page.locator(".workshop-tools"),
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("Workshop Alt-drag extracts just the grabbed member", async ({
@@ -610,4 +635,5 @@ test("Workshop Alt-drag extracts just the grabbed member", async ({
   ).toEqual([[0], [1]]);
   expect(current.layout.groups[0].position).toEqual([560 * units, 450 * units]);
   expect(current.layout.groups[1].position[1]).toBeGreaterThan(450 * units);
+  await capture(page, info, "workshop-organise-after-alt-drag", work(page));
 });

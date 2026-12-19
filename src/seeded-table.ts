@@ -109,6 +109,10 @@ export function seededTable(
     groups.turning ? ` · ${groups.rotation(piece) * 90}°` : "";
 
   const capacity = studio ? 18 : shelfCapacity;
+  const trayGroupCount = (piece: number) => {
+    const count = groups.group(piece)?.members.length ?? 0;
+    return count > 1 ? count : undefined;
+  };
   let workshopPage = 0;
   const sorting = workshop
     ? workshopSelection(
@@ -158,7 +162,7 @@ export function seededTable(
       ${(scatter ? attempt.order : shelf)
         .map((piece) =>
           groups.onShelf(piece)
-            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}" type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${(groups.group(piece)?.members.length ?? 1) > 1 ? ` · group of ${groups.group(piece)!.members.length}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas></button>`
+            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}" type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
             : '<span class="scatter-only" aria-hidden="true"></span>',
         )
         .join("")}
@@ -166,7 +170,12 @@ export function seededTable(
     </div></div>
     <div class="seeded-shelf-controls">
       ${studio ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
-      ${mixUpButton(loose.filter((piece) => !groups.group(piece)).length)}
+      ${mixUpButton(
+        workshop &&
+          loose.slice(0, capacity).every((piece) => groups.group(piece))
+          ? 0
+          : loose.filter((piece) => !groups.group(piece)).length,
+      )}
       ${
         (studio || workshop) && pages > 1
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
@@ -200,6 +209,7 @@ export function seededTable(
         <p id="board-position" class="visually-hidden" role="status"></p>
       </div>
       <section id="group-work-area" aria-label="Work area" hidden>
+      ${workshop ? '<div class="workshop-move-prompt" hidden><span id="workshop-move-instructions">Choose a destination on the work surface.</span><button type="button" class="secondary">Cancel move</button></div>' : ""}
       <button type="button" class="work-surface" aria-label="Work surface" aria-describedby="work-instructions work-position">
         <canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas><span class="spatial-cursor work-cursor" aria-hidden="true"></span>
       </button>
@@ -215,7 +225,7 @@ export function seededTable(
       ${workshop ? "" : turnButtons}
       ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
 
-      ${playroom ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
+      ${playroom || workshop ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
       <p class="connected-count" role="status"></p>
       ${workshop ? "" : '<p class="group-feedback" role="status"></p>'}
     </div>
@@ -470,11 +480,28 @@ export function seededTable(
     let hintPiece: number | undefined;
     let workshopMember: number | undefined;
     let movingSelection = false;
+    const movePrompt = panel.querySelector<HTMLElement>(
+      ".workshop-move-prompt",
+    );
     const batch = root.querySelector<HTMLElement>(".workshop-batch");
     const actionButton = (action: string) =>
       batch?.querySelector<HTMLButtonElement>(
         `[data-workshop-action="${action}"]`,
       );
+    function setMovingSelection(moving: boolean) {
+      movingSelection = moving;
+      if (movePrompt) movePrompt.hidden = !moving;
+      surface.setAttribute(
+        "aria-describedby",
+        "work-instructions work-position" +
+          (moving ? " workshop-move-instructions" : ""),
+      );
+    }
+    function cancelMove() {
+      setMovingSelection(false);
+      actionButton("move")?.focus();
+    }
+    movePrompt?.querySelector("button")?.addEventListener("click", cancelMove);
     const workshopUI =
       sorting &&
       bindWorkshopTools(
@@ -532,7 +559,7 @@ export function seededTable(
     function syncWorkshop(filters = false) {
       if (!sorting) return;
       const first = sorting.selected.values().next().value;
-      if (first === undefined) movingSelection = false;
+      if (first === undefined && movingSelection) setMovingSelection(false);
       const unit =
         first !== undefined &&
         sorting.selected.size === (groups.group(first)?.members.length ?? 1);
@@ -574,7 +601,7 @@ export function seededTable(
       workshopUI?.paint(filters);
     }
     function chooseWorkshop(piece: number, additive = false) {
-      movingSelection = false;
+      if (movingSelection) setMovingSelection(false);
       workshopMember = piece;
       sorting?.toggle(piece, additive || workshopUI?.adding() === true);
       if (boardPlaced.has(piece)) {
@@ -1096,7 +1123,7 @@ export function seededTable(
         return;
       }
       openWork();
-      movingSelection = false;
+      setMovingSelection(false);
       void apply(next, !at, {
         message: "Selection moved." + skipped(ignored, "locked"),
       });
@@ -1501,7 +1528,7 @@ export function seededTable(
             placeOnBoard(selection, at)
           )
             return;
-          movingSelection = false;
+          setMovingSelection(false);
           sorting.selected.clear();
           syncWorkshop();
         } else if (surface.contains(target)) {
@@ -1758,9 +1785,9 @@ export function seededTable(
       } else if (action === "move") {
         openWork();
         saveView();
-        movingSelection = true;
+        feedback.textContent = "";
+        setMovingSelection(true);
         surface.focus();
-        feedback.textContent = "Choose a destination on the work surface.";
       } else if (action === "tray") {
         const next = groups.sendToTray(sorting.selected);
         const ignored = [...sorting.selected].filter(
@@ -1875,10 +1902,10 @@ export function seededTable(
       const key = event.key.toLowerCase();
       if (workshop && key === "escape") {
         if (gesture.active()) gesture.cancel();
+        else if (movingSelection) cancelMove();
         else if (navigator?.panel.contains(event.target as Element))
           navigator.toggle();
         else if (sorting?.selected.size) {
-          movingSelection = false;
           select(undefined);
         } else return;
         event.preventDefault();
@@ -1947,7 +1974,11 @@ export function seededTable(
       } else if (pending) return;
       else if (key === "t" && sorting?.selected.size) organise("tray");
       else if (key === "l" && sorting?.selected.size) organise("lock");
-      else if (key === "l" && lock && !lock.disabled) toggleLock();
+      else if (
+        key === "l" &&
+        ((workshop && boardPlaced.has(cursor)) || (lock && !lock.disabled))
+      )
+        toggleLock();
       else if (
         (key === "q" || key === "e") &&
         (selection !== undefined || !!sorting?.selected.size) &&
