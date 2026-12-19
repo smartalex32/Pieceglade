@@ -332,13 +332,20 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     path: requestLog,
     contentType: "application/json",
   });
+  // Returning Home can fetch bundled art after the photo flow has started.
+  const [manifestLine] = readFileSync("dist/sw.js", "utf8").split("\n", 1);
+  const { files }: { files: string[] } = JSON.parse(
+    manifestLine.slice("const build = ".length, -1),
+  );
+  const shellPaths = new Set(["/sw.js", ...files.map((file) => `/${file}`)]);
   for (const request of net) {
     const url = new URL(request.url);
     expect(url.origin).toBe(new URL(page.url()).origin);
     expect(url.search).toBe("");
-    expect(url.pathname).toMatch(
-      /^\/(?:assets\/photo-import-worker-[\w-]+\.js|icons\/pieceglade-180\.png|sw\.js)$/,
-    );
+    expect(
+      shellPaths.has(url.pathname),
+      `Unexpected request: ${url.href}`,
+    ).toBe(true);
     expect(request.method).toBe("GET");
     expect(request.body).toBeNull();
   }
