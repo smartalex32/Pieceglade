@@ -987,7 +987,12 @@ test("Classic records and pace use this player's saved finishes and follow analy
       },
     ],
   });
-  const prior = { ...actual, attemptId: "prior", activity: evidence(4) };
+  const prior = {
+    ...actual,
+    attemptId: "prior",
+    finishedAt: new Date(2026, 11, 19, 12).getTime(),
+    activity: evidence(4),
+  };
   const current = { ...actual, activity: evidence(2) };
   const records = { prior, [actual.attemptId]: current };
   await replaceHistory(page, { schema: 1, records });
@@ -1011,11 +1016,36 @@ test("Classic records and pace use this player's saved finishes and follow analy
   await expect(metric("Sessions")).toHaveText("2");
   await expect(metric("Help")).toHaveText("Light · Outlines");
   await expect(metric("Pace")).toHaveText("2 pieces / min");
-  await expect(metric("Picture record")).toHaveText("2 min faster");
-  await expect(metric("Comparable record")).toHaveText("2 min faster");
+  const conditions = "4 pieces · 2 × 2 · Turning off · Light";
+  const improvement = "2 m faster than 19 Dec 2026";
+  await expect(metric("Picture record")).toContainText(improvement);
+  await expect(metric("Picture record").locator("small")).toHaveText(
+    `This picture · ${conditions}`,
+  );
+  await expect(metric("Comparable record")).toContainText(improvement);
+  await expect(metric("Comparable record").locator("small")).toHaveText(
+    `Any picture · ${conditions}`,
+  );
   await page.screenshot({
     path: info.outputPath("classic-comparisons.png"),
     fullPage: true,
+  });
+
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  await expect(metric("Comparable record")).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(
+    (await page.evaluate(() => document.documentElement.clientWidth)) + 1,
+  );
+  await page.screenshot({
+    path: info.outputPath("classic-comparisons-200.png"),
+    fullPage: true,
+  });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "";
   });
 
   await home(page).click();
@@ -1058,5 +1088,25 @@ test("Classic records and pace use this player's saved finishes and follow analy
       .check();
   });
   await openGuestBoard(page);
-  await expect(metric("Picture record")).toHaveText("2 min faster");
+  await expect(metric("Picture record")).toContainText(improvement);
+
+  await replaceHistory(page, {
+    schema: 1,
+    records: { [actual.attemptId]: current },
+  });
+  await home(page).click();
+  await page.reload();
+  await openGuestBoard(page);
+  await expect(metric("Picture record")).toContainText("First record");
+  await expect(metric("Picture record").locator("small")).toHaveText(
+    `This picture · ${conditions}`,
+  );
+  await expect(metric("Comparable record")).toContainText("First record");
+  await expect(metric("Comparable record").locator("small")).toHaveText(
+    `Any picture · ${conditions}`,
+  );
+  await page.screenshot({
+    path: info.outputPath("classic-first-records.png"),
+    fullPage: true,
+  });
 });

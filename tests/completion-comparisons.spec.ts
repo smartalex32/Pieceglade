@@ -68,20 +68,12 @@ test("compares this player's earlier fully timed finishes by grid, turning, tier
   // 24 pieces in 8 minutes, 4 minutes faster on this picture and 2 across pictures.
   expect(completionComparison(replay, history, true)).toEqual({
     pace: 3,
-    pictureRecord: { improvementMs: 240_000 },
-    comparableRecord: { improvementMs: 120_000 },
+    pictureRecord: { improvementMs: 240_000, priorFinishedAt: 2 },
+    comparableRecord: { improvementMs: 120_000, priorFinishedAt: 2 },
   });
   expect(completionComparison(replay, history, false)).toBeUndefined();
   expect(comparableTime(history[3])).toBeUndefined();
   expect(comparableTime(history[6])).toBeUndefined();
-  expect(
-    completionComparison(
-      replay,
-      history.filter((row) => row !== otherPicture),
-      true,
-    ),
-  ).toMatchObject({ comparableRecord: { improvementMs: 240_000 } });
-
   const tied = finish("tie", 8);
   expect(completionComparison(tied, [first, replay, tied], true)).toEqual({
     pace: 3,
@@ -90,7 +82,32 @@ test("compares this player's earlier fully timed finishes by grid, turning, tier
   });
   expect(completionComparison(replay, [replay], true)).toEqual({
     pace: 3,
-    pictureRecord: { improvementMs: undefined },
-    comparableRecord: { improvementMs: undefined },
+    pictureRecord: { improvementMs: undefined, priorFinishedAt: undefined },
+    comparableRecord: { improvementMs: undefined, priorFinishedAt: undefined },
+  });
+});
+
+test("deleting the prior record recalculates both comparisons from the remaining finishes", () => {
+  const previous = finish("previous", 15, { finishedAt: 1 });
+  const removed = finish("deleted", 9, { finishedAt: 2 });
+  const other = finish("other", 11, {
+    artwork: "second picture",
+    finishedAt: 3,
+  });
+  const current = finish("current", 10, { finishedAt: 4 });
+  const history = [previous, removed, other, current];
+  expect(completionComparison(current, history, true)).toEqual({
+    pace: 2.4,
+    pictureRecord: undefined,
+    comparableRecord: undefined,
+  });
+
+  // With the 9-minute attempt deleted, 10 minutes beats 15 by 5 on this
+  // picture and the 11-minute attempt by 1 across pictures.
+  const remaining = history.filter(({ attemptId }) => attemptId !== "deleted");
+  expect(completionComparison(current, remaining, true)).toEqual({
+    pace: 2.4,
+    pictureRecord: { improvementMs: 300_000, priorFinishedAt: 1 },
+    comparableRecord: { improvementMs: 60_000, priorFinishedAt: 3 },
   });
 });

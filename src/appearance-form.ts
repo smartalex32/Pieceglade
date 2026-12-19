@@ -83,7 +83,7 @@ export function preferencesFields(
       <label><input type="checkbox" name="trackTime" aria-describedby="tracking-description" ${player.trackTime === false ? "" : "checked"}> Track active play time</label>
       <small id="tracking-description">Studying the reference counts. Breaks and background time are excluded. Turning tracking off keeps time already recorded.</small>
       <label><input type="checkbox" name="performanceAnalytics" aria-describedby="performance-description" ${player.performanceAnalytics === false ? "" : "checked"}> Performance analytics</label>
-      <small id="performance-description">Compare your records and see your pace. Calculated on this device.</small>
+      <small id="performance-description">See your pace and compare your fully timed finishes with the same grid, turning and help tier. Calculated on this device.</small>
     </fieldset>
     <div class="look-preferences">
       <fieldset><legend>Look and feel</legend><div class="appearance-options">

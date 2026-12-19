@@ -13,10 +13,14 @@ export function comparableTime(finish: Completion) {
   return time && time > 0 ? time : undefined;
 }
 
-function recordResult(time: number, priorTime: number) {
-  if (time < priorTime)
+type PriorRecord = { time: number; finishedAt: number };
+
+function recordResult(time: number, prior: PriorRecord | undefined) {
+  if (!prior) return { improvementMs: undefined, priorFinishedAt: undefined };
+  if (time < prior.time)
     return {
-      improvementMs: Number.isFinite(priorTime) ? priorTime - time : undefined,
+      improvementMs: prior.time - time,
+      priorFinishedAt: prior.finishedAt,
     };
 }
 
@@ -34,8 +38,8 @@ export function completionComparison(
     ({ attemptId }) => attemptId === finish.attemptId,
   );
   if (position === -1) return;
-  let pictureBest = Infinity;
-  let comparableBest = Infinity;
+  let pictureBest: PriorRecord | undefined;
+  let comparableBest: PriorRecord | undefined;
   // The completion store preserves commit order even when the device clock moves.
   for (const prior of history.slice(0, position)) {
     if (
@@ -45,10 +49,14 @@ export function completionComparison(
     )
       continue;
     const time = comparableTime(prior);
-    if (time === undefined) continue;
-    comparableBest = Math.min(comparableBest, time);
-    if (prior.artwork === finish.artwork)
-      pictureBest = Math.min(pictureBest, time);
+    if (time === undefined || prior.finishedAt === null) continue;
+    const record = { time, finishedAt: prior.finishedAt };
+    if (!comparableBest || time < comparableBest.time) comparableBest = record;
+    if (
+      prior.artwork === finish.artwork &&
+      (!pictureBest || time < pictureBest.time)
+    )
+      pictureBest = record;
   }
   return {
     pace: (finish.pieces * 60_000) / activeMs,

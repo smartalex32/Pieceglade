@@ -155,6 +155,11 @@
   font-weight: 700;
 }
 
+.finish-record small {
+  display: block;
+  font-weight: 400;
+}
+
 dialog.table-break {
   width: min(calc(100% - 32px), 28rem);
   text-align: center;

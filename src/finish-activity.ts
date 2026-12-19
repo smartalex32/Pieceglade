@@ -5,9 +5,15 @@ import {
 } from "./active-play";
 import { completionComparison } from "./completion-comparisons";
 import type { Completion } from "./completions";
+import { findGrid } from "./puzzle-grids";
+import { gridLabel } from "./puzzle-setup";
 
 const paceLabel = new Intl.NumberFormat("en", { maximumFractionDigits: 1 });
-const minutesLabel = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+const recordDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
 
 export function finishActivity(
   finish: Completion,
@@ -47,25 +53,30 @@ export function finishActivity(
     ["Attempt", attemptNumber?.toString()],
   ];
   const records = [
-    ["Picture record", comparison?.pictureRecord],
-    ["Comparable record", comparison?.comparableRecord],
+    ["Picture record", "This picture", comparison?.pictureRecord],
+    ["Comparable record", "Any picture", comparison?.comparableRecord],
   ] as const;
+  const grid = findGrid(finish.grid)!;
+  const rules = `${finish.pieces.toLocaleString("en")} pieces · ${gridLabel(grid)} · Turning ${finish.rules.turning ? "on" : "off"} · ${activity?.highestHelp}`;
   return `<dl class="finish-activity">
     ${details.map(([label, value]) => (value ? `<div><dt>${label}</dt><dd>${value}</dd></div>` : "")).join("")}
     ${records
-      .map(([label, result]) => {
+      .map(([label, scope, result]) => {
         if (!result) return "";
-        const minutes =
-          result.improvementMs === undefined
-            ? undefined
-            : result.improvementMs / 60_000;
+        const { improvementMs, priorFinishedAt } = result;
+        const prior =
+          priorFinishedAt === undefined ? undefined : new Date(priorFinishedAt);
+        const date =
+          prior && Number.isFinite(prior.getTime())
+            ? ` than ${recordDate.format(prior)}`
+            : "";
         const improvement =
-          minutes === undefined
+          improvementMs === undefined
             ? "First record"
-            : minutes < 0.01
-              ? "Less than 0.01 min faster"
-              : `${minutesLabel.format(minutes)} min faster`;
-        return `<div><dt>${label}</dt><dd>${improvement}</dd></div>`;
+            : `${improvementMs < 1000 ? "Less than 1 s" : activeTimeLabel(improvementMs)} faster${date}`;
+        return `<div class="finish-record"><dt>${label}</dt><dd>
+          ${improvement}<small>${scope} · ${rules}</small>
+        </dd></div>`;
       })
       .join("")}
   </dl>`;
