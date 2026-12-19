@@ -565,6 +565,62 @@ test("a seeded Playroom carry and tap share the same placement target", async ({
   });
 });
 
+test("iPad Safari contact geometry allows tap and carry on a seeded puzzle", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad Safari touch metadata");
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  const source = page.locator("[data-piece]:visible").first();
+  const held = page.locator(".seeded-held-piece");
+
+  const contact = (drag: boolean) =>
+    source.evaluate((button, drag) => {
+      const table = button.closest<HTMLElement>(".seeded-table")!;
+      const box = button.getBoundingClientRect();
+      const clientX = box.x + box.width / 2;
+      const clientY = box.y + box.height / 2;
+      const diameter = 77.2500023022294;
+      const send = (type: string, x: number, size: number) =>
+        button.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerId: 99,
+            pointerType: "touch",
+            isPrimary: true,
+            button: type === "pointermove" ? -1 : 0,
+            clientX: x,
+            clientY,
+            width: size,
+            height: size,
+          }),
+        );
+      // Synthetic pointers cannot acquire native capture.
+      const capture = table.setPointerCapture;
+      table.setPointerCapture = () => {};
+      try {
+        send("pointerdown", clientX, diameter);
+        if (drag) send("pointermove", clientX + 10, diameter);
+        else send("pointerup", clientX, 0);
+      } finally {
+        table.setPointerCapture = capture;
+      }
+    }, drag);
+
+  await contact(false);
+  await expect(source).toHaveAttribute("aria-pressed", "true");
+  await source.press("Escape");
+  await expect(source).toHaveAttribute("aria-pressed", "false");
+  await contact(true);
+  await expect(held).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(held).toHaveCount(0);
+});
+
 test("touch pickup respects the hold, movement, edge, padding and ownership thresholds", async ({
   page,
 }, info) => {
@@ -618,10 +674,12 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
     );
   }
   await source.press("Escape");
-  await touch("touchStart", { ...start, radiusX: 22, radiusY: 22 });
-  await page.clock.runFor(120);
-  await touch("touchEnd");
-  await expect(source).toHaveAttribute("aria-pressed", "false");
+  for (const radius of [22, 77.2500023022294 / 2]) {
+    await touch("touchStart", { ...start, radiusX: radius, radiusY: radius });
+    await page.clock.runFor(120);
+    await touch("touchEnd");
+    await expect(source).toHaveAttribute("aria-pressed", "false");
+  }
 
   const palm = { ...other, radiusX: 22, radiusY: 22 };
   await touch("touchStart", palm);
