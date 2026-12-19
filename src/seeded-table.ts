@@ -59,6 +59,7 @@ import {
 } from "./workshop-selection";
 import { bindWorkshopTools, workshopTools } from "./workshop-tools";
 import "./seeded-table.css";
+import { bindWorkshopFocus, focusBar, workshopFocus } from "./workshop-focus";
 import {
   bindLiveHelp,
   boardChoices,
@@ -194,13 +195,14 @@ export function seededTable(
         <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
     : "";
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${scatter ? " seeded-playroom" : ""}">
+    ${workshop ? focusBar : ""}
     ${header}
     <div class="seeded-play-area">
       <div class="seeded-surfaces">
       <div class="seeded-board-frame">
-        ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}</div>`}
+        ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}${workshop ? '<button type="button" class="secondary focus-enter" data-studio-view aria-keyshortcuts="F">Enter Focus</button>' : ""}</div>`}
         <div class="board-viewport">
-        <button type="button" class="seeded-board" disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
+        <button type="button" class="seeded-board" ${workshop ? "data-studio-view" : ""} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
         </button>
         ${playroom ? "" : '<p class="frame-status" role="status" hidden>Frame locked</p>'}
@@ -217,7 +219,8 @@ export function seededTable(
       <p id="work-position" class="visually-hidden" role="status"></p>
       </section>
       </div>
-      <section class="seeded-shelf" aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
+      ${workshop ? `<button type="button" class="focus-tray" data-studio-view aria-controls="workshop-tray" aria-expanded="false" hidden>Peek at tray</button>` : ""}
+      <section class="seeded-shelf" ${workshop ? 'id="workshop-tray"' : ""} aria-label="Loose pieces">${studio ? studioChoices("tray") : ""}<div class="shelf-content">${shelfMarkup()}</div></section>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
@@ -235,7 +238,7 @@ export function seededTable(
       <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.</p>
     </div>
     <div><p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. On the board, use arrow keys to change row or column and Enter to place. W opens the work area.</p>
-      <p>${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
+      <p class="table-rule-summary">${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${liveHelpMarkup(art, attempt)}
       ${save}
       ${pictureCredit(art)}
@@ -280,8 +283,36 @@ export function seededTable(
       view.fit
         ? cameraRect(1, 0, 0)
         : cameraRect(view.boardZoom / 100, view.x, view.y);
-    const navigatorSettings = () =>
-      navigatorState(view.navigator, navigatorOpen);
+    let focusNavigatorOpen = false;
+    const savedNavigator = () => navigatorState(view.navigator, navigatorOpen);
+    const navigatorSettings = () => {
+      const settings = savedNavigator();
+      return workshop && view.focus?.active
+        ? { ...settings, open: view.focus.keepNavigator && focusNavigatorOpen }
+        : settings;
+    };
+    function navigatorAfterFind(close: boolean) {
+      if (view.focus?.active) {
+        if (close) focusNavigatorOpen = false;
+        return savedNavigator();
+      }
+      const settings = savedNavigator();
+      return { ...settings, open: settings.open && !close };
+    }
+    const focusUI = workshop
+      ? bindWorkshopFocus(table, {
+          state: () => workshopFocus(view.focus),
+          available: () => ready && !gesture.active(),
+          change(next) {
+            if (view.focus?.active !== next.active || !next.keepNavigator)
+              focusNavigatorOpen = false;
+            focusUI?.paint(next);
+            adjustView({ focus: next });
+            queueMicrotask(saveView);
+          },
+        })
+      : undefined;
+    focusUI?.paint();
 
     const sharedWorkspace = () => view.navigator?.mode === "Workspace";
     const cameraOffset = (x: number, y: number, zoom: number) => {
@@ -773,9 +804,8 @@ export function seededTable(
         y: ((0.5 - (y + height / 2) / boardHeight) * zoom) / 100,
         workOpen: true,
         navigator: {
-          ...navigatorSettings(),
+          ...navigatorAfterFind(closeNavigator),
           mode: "Workspace",
-          open: !closeNavigator && navigatorSettings().open,
         },
       });
       if (closeNavigator) {
@@ -891,6 +921,7 @@ export function seededTable(
     });
 
     function reportGroups() {
+      focusUI?.report(boardPlaced.size, grid.count);
       if (!playroom)
         workspace = navigatorWorkspace(
           cut,
@@ -1370,6 +1401,7 @@ export function seededTable(
     });
 
     function navigationArea(target: Element): NavigationArea | undefined {
+      if (focusUI?.handle.contains(target)) return "focus-tray";
       if (navigator?.map.contains(target)) return "navigator";
       if (navigator?.handle.contains(target)) return "navigator-move";
       if (studio && target.closest(".studio-tray-grip")) return "resize";
@@ -1389,6 +1421,7 @@ export function seededTable(
       scale: number,
       at: TablePoint,
     ) {
+      if (surface === "focus-tray") return;
       if (surface === "navigator" || surface === "navigator-move") {
         if (scale === 1) {
           if (surface === "navigator") navigator?.move(delta);
@@ -1557,6 +1590,15 @@ export function seededTable(
       ctx.setLineDash([]);
     }
     const gesture = bindTableGesture(table, {
+      twoFingerTap: focusUI && {
+        eligible: (target) =>
+          view.focus?.active === true &&
+          (board.contains(target) ||
+            surface.contains(target) ||
+            openWorkspace(target)),
+        finish: focusUI.toggle,
+      },
+      swipeTray: focusUI?.peek,
       loop: sorting && {
         eligible(target, touch) {
           if (surface.contains(target)) {
@@ -1710,7 +1752,8 @@ export function seededTable(
       },
       tap(target, at, piece, additive, extract) {
         if (!ready || pending) return;
-        if (navigator?.map.contains(target)) navigator.tap(at);
+        if (focusUI?.handle.contains(target)) focusUI.peek();
+        else if (navigator?.map.contains(target)) navigator.tap(at);
         else if (navigator?.handle.contains(target)) navigator.nextCorner();
         else if (extract && piece !== undefined) takeOut(piece);
         else if (workshop && piece !== undefined && !movingSelection)
@@ -1890,13 +1933,24 @@ export function seededTable(
     if (!playroom) {
       navigator = bindNavigator(table, cut, image, {
         state: navigatorSettings,
-        remembered: () => view.navigator !== undefined,
+        remembered: () => !view.focus?.active && view.navigator !== undefined,
         camera,
-        available: () => ready && !gesture.active(),
+        available: () =>
+          ready &&
+          !gesture.active() &&
+          (!view.focus?.active || view.focus.keepNavigator),
         update(next) {
+          if (view.focus?.active && next.open !== undefined) {
+            focusNavigatorOpen = next.open;
+            paintNavigator();
+            return;
+          }
           if (next.mode === "Workspace" && panel.hidden) reveal(true);
           adjustView({
-            navigator: navigatorState({ ...navigatorSettings(), ...next }),
+            navigator: navigatorState({
+              ...savedNavigator(),
+              ...next,
+            }),
             workOpen: !panel.hidden,
           });
         },
@@ -1917,7 +1971,7 @@ export function seededTable(
           reveal(true);
           adjustView({
             workOpen: true,
-            navigator: { ...navigatorSettings(), open: false },
+            navigator: navigatorAfterFind(true),
           });
           select(stray.piece);
           work.aim(stray.piece);
@@ -1969,7 +2023,7 @@ export function seededTable(
           }
           adjustView({
             workOpen: true,
-            navigator: { ...navigatorSettings(), open: false },
+            navigator: navigatorAfterFind(true),
           });
           surface.scrollIntoView({ block: "nearest" });
           void apply(next, true, {
@@ -2114,7 +2168,8 @@ export function seededTable(
     lock?.addEventListener("click", toggleLock);
     table.addEventListener("keydown", (input) => {
       const event = input as KeyboardEvent;
-      if (workshopUI?.dialog.open || areaDialog?.open) return;
+      if (workshopUI?.dialog.open || areaDialog?.open || focusUI?.dialog.open)
+        return;
       const key = event.key.toLowerCase();
       if (workshop && key === "escape") {
         if (gesture.active()) gesture.cancel();
@@ -2159,7 +2214,9 @@ export function seededTable(
         gesture.cancel();
         if (selection !== undefined) select(undefined);
       } else if (gesture.active()) return;
-      else if (key === "n" && navigator) navigator.toggle();
+      else if (key === "f" && focusUI) {
+        if (!event.repeat) focusUI.toggle();
+      } else if (key === "n" && navigator) navigator.toggle();
       else if (navigator?.panel.contains(event.target as Element)) return;
       else if (key === "w") {
         reveal(true);

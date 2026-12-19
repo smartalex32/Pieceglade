@@ -290,7 +290,9 @@ export function bindNavigator(
     if (!actions.available()) return;
     const open = !actions.state().open;
     update({ open });
-    (open ? close : restore).focus({ preventScroll: true });
+    (open ? close : restore.hidden ? chip : restore).focus({
+      preventScroll: true,
+    });
   }
 
   chip.addEventListener("click", toggle);

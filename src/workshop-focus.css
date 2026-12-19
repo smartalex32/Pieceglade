@@ -1,0 +1,227 @@
+.focus-bar:not([hidden]) {
+  position: sticky;
+  inset-block-start: max(12px, env(safe-area-inset-top));
+  z-index: 11;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-inline-size: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #8994b7;
+  border-radius: 1rem;
+  background: #232a45;
+  color: #fffaf1;
+}
+
+.workshop-table
+  :is(.focus-enter, .focus-bar button, .focus-dialog button, .focus-tray) {
+  min-inline-size: var(--table-target);
+  min-block-size: var(--table-target);
+  max-inline-size: 100%;
+  padding: 0.35em 0.65em;
+  font: inherit;
+  font-weight: 800;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.focus-bar button,
+.focus-dialog button,
+.focus-tray {
+  border: 1px solid #8994b7;
+  border-radius: 0.65rem;
+  color: #232a45;
+  background: #fffaf1;
+}
+
+.focus-bar .focus-exit {
+  background: #ffc93c;
+}
+
+.focus-dialog {
+  inline-size: min(29rem, calc(100% - 24px));
+  max-block-size: calc(100dvh - 24px);
+  border: 1px solid #8994b7;
+  border-radius: 1rem;
+  color: #232a45;
+  background: #fffaf1;
+}
+
+.focus-dialog::backdrop {
+  background: #171c3280;
+}
+
+.focus-dialog h2 {
+  margin-block-start: 0;
+}
+
+.focus-dialog label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-block-size: var(--table-target);
+}
+
+.focus-dialog input {
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  flex: none;
+}
+
+.focus-dialog form {
+  margin-block-start: 12px;
+}
+
+.focus-tray:not([hidden]) {
+  position: fixed;
+  z-index: 10;
+  inset-block-end: max(24px, env(safe-area-inset-bottom));
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 48px);
+  touch-action: none;
+}
+
+.workshop-table[data-focus-toolbar]
+  :is(
+    .table-header,
+    .workshop-tools,
+    .group-tools,
+    .work-details,
+    .table-tools,
+    .board-help,
+    .image-credit,
+    .table-rule-summary,
+    .seeded-shelf .mix-up
+  ) {
+  display: none;
+}
+
+.workshop-table[data-focus-dim]:not([data-table-contrast]) {
+  --table-focus: #ffc93c;
+  background: #292d46;
+  color: #fffaf1;
+}
+
+.workshop-table[data-focus-dim]:not([data-table-contrast]) a {
+  color: #fffaf1;
+}
+
+.workshop-table[data-focus-active]
+  .board-help
+  :is(.picture-peek, .board-reference) {
+  display: none;
+}
+
+.workshop-table[data-focus-active]
+  .studio-picture-toggle:has(.navigator-chip[hidden]) {
+  display: none;
+}
+
+.workshop-table[data-focus-tray-hidden] .seeded-shelf {
+  display: none;
+}
+
+.workshop-table[data-focus-tray-peek] .seeded-shelf {
+  position: fixed;
+  z-index: 9;
+  inset-inline: max(12px, env(safe-area-inset-left))
+    max(12px, env(safe-area-inset-right));
+  inset-block-end: calc(
+    max(24px, env(safe-area-inset-bottom)) + max(46px, 2em) + 8px
+  );
+  inline-size: min(32rem, calc(100% - 24px));
+  max-block-size: 45dvh;
+  margin-inline: auto;
+  overflow: auto;
+  border: 1px solid #8994b7;
+  box-shadow: 0 0 0 2px #232a45;
+}
+
+.workshop-table[data-focus-toolbar] #board-instructions {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.workshop-table[data-focus-dim]
+  :is(
+    .seeded-shelf,
+    .navigator-chip,
+    .table-header button,
+    .group-tools button,
+    .board-help button
+  ) {
+  color: var(--ink);
+}
+
+.workshop-table:is([data-focus-tray-hidden], [data-focus-tray-peek])
+  .seeded-play-area {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workshop-table:is([data-focus-tray-hidden], [data-focus-tray-peek])
+  .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
+  max-inline-size: max(19rem, calc((100svh - 9rem) * 4 / 3));
+}
+
+@media (min-width: 600px) {
+  .workshop-table[data-focus-active]:not([data-table-scaled])
+    .navigator-chip:not([hidden]) {
+    position: fixed;
+    inset-inline-end: max(24px, env(safe-area-inset-right));
+    inset-block-end: max(24px, env(safe-area-inset-bottom));
+    z-index: 10;
+    min-block-size: var(--table-target);
+    padding: 0.35em 0.65em;
+    font: inherit;
+  }
+
+  .workshop-table[data-focus-active][data-table-mirrored]:not(
+      [data-table-scaled]
+    )
+    .navigator-chip:not([hidden]) {
+    inset-inline-end: auto;
+    inset-inline-start: max(24px, env(safe-area-inset-left));
+  }
+}
+
+@media (any-pointer: coarse) {
+  .workshop-table[data-focus-tray-peek] .seeded-shelf {
+    /* Keep a native scroll lane clear of the drag gesture hit padding. */
+    padding-inline-end: calc(44px + 12px);
+    max-block-size: 55dvh;
+  }
+}
+
+@media (max-width: 599px) {
+  .focus-bar:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, auto));
+    text-align: center;
+  }
+
+  .focus-bar button {
+    padding-inline: 0.3em;
+  }
+
+  .focus-bar .focus-exit span {
+    display: none;
+  }
+
+  .focus-bar:has(.focus-progress[hidden]) strong {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-height: 420px) {
+  .workshop-table[data-focus-tray-peek] .seeded-shelf {
+    max-block-size: min(55dvh, max(96px, calc(100dvh - 7em)));
+  }
+}
