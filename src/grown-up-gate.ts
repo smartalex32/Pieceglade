@@ -21,6 +21,7 @@ export const profilePrivacy = privacy;
 export function grownUpGate(
   purpose:
     | "storage"
+    | "restore"
     | "settings"
     | "add"
     | "clear"

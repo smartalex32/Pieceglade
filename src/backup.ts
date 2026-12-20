@@ -3,7 +3,7 @@ import { isPhotoId, type PhotoPuzzle } from "./photo-puzzles";
 import { hashText } from "./seeded-cut";
 
 const lastBackupKey = "last-backup";
-const checksum = (value: unknown) =>
+export const backupChecksum = (value: unknown) =>
   hashText(JSON.stringify(value)).toString(16).padStart(8, "0");
 
 type LastBackup = {
@@ -82,7 +82,7 @@ export async function prepareBackup(
   ];
   const checksums: string[] = [];
   function append({ kind, owner, id, data }: (typeof items)[number]) {
-    const digest = checksum([kind, owner, id, data]);
+    const digest = backupChecksum([kind, owner, id, data]);
     if (checksums.length) parts.push(",");
     parts.push(
       new Blob([JSON.stringify({ kind, owner, id, data, checksum: digest })]),
@@ -97,7 +97,7 @@ export async function prepareBackup(
       id: photo.id,
       data: await photoData(photo),
     });
-  parts.push(`],"checksum":"${checksum([manifest, checksums])}"}`);
+  parts.push(`],"checksum":"${backupChecksum([manifest, checksums])}"}`);
   const file = new Blob(parts, { type: "application/json" });
   return {
     file,
@@ -112,7 +112,7 @@ export async function prepareBackup(
       scope,
       includePhotos,
       createdAt,
-      contents: checksum([fileScope, checksums]),
+      contents: backupChecksum([fileScope, checksums]),
     },
     deliver: async (download: () => void) => {
       const expected = sourceVersion(source);

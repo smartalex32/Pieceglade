@@ -78,7 +78,7 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
       empty
         ? `<section class="offline-recovery" aria-labelledby="offline-recovery-title">
       <h2 id="offline-recovery-title">No Guest table saved in this browser</h2>
-      <p>If you’ve played here before, the browser may have cleared its website data. Keep any backup file somewhere safe. Backup restore is unavailable in this build.</p>
+      <p>If you’ve played here before, the browser may have cleared its website data. If you have a backup file, open it to recover saved puzzles.</p>
     </section>`
         : ""
     }
@@ -97,7 +97,7 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
         <p>In other browsers, look for Install or Add to Home Screen in the menu.</p>
         <p class="offline-status" role="status"></p>
         <h3>Storage and backup recovery</h3>
-        <p>Your Guest table stays on this device. The browser can clear website data, even for an installed app. If you have a backup file, keep a copy outside the browser. Backup import and export are unavailable in this build.</p>
+        <p>Your Guest table stays on this device. The browser can clear website data, even for an installed app. Use Storage and backup to make or restore a backup file. Keep a copy outside this browser.</p>
         <button class="secondary">Done</button>
       </form>
     </dialog>`;

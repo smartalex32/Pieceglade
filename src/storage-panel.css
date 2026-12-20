@@ -66,3 +66,16 @@
 .table:has(.quota-warning:not([hidden])) {
   --quota-warning-space: 64px;
 }
+
+.backup-form fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.restore-file input {
+  display: block;
+  max-width: 100%;
+  margin-top: 0.5rem;
+}

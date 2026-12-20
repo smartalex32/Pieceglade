@@ -79,7 +79,10 @@ export function samePuzzle(a: PuzzleDefinition, b: PuzzleDefinition) {
   );
 }
 
-function validCompletion(id: string, value: unknown): value is Completion {
+export function validCompletion(
+  id: string,
+  value: unknown,
+): value is Completion {
   if (!value || typeof value !== "object") return false;
   const row = value as Completion;
   const grid = typeof row.grid === "string" && findGrid(row.grid);

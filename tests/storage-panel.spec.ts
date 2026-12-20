@@ -5,6 +5,8 @@ import {
   readAchievementEvidence,
 } from "../src/achievements";
 import { completionComparison } from "../src/completion-comparisons";
+import { layoutPayload, type AttemptLayout } from "../src/attempt-layout";
+import type { TableAttempt } from "../src/guest-save";
 import { hashText } from "../src/seeded-cut";
 import {
   completionHistory,
@@ -468,9 +470,10 @@ for (const source of ["Home", "Storage and backup"]) {
   });
 }
 
-test("downloads deterministic scoped backups with only permitted photo data", async ({
+test("downloads and round-trips scoped backups with only permitted photo data", async ({
   page,
 }, info) => {
+  test.setTimeout(90_000);
   const now = Date.UTC(2026, 11, 19, 12);
   await page.clock.install({ time: now });
   await page.goto("/");
@@ -925,5 +928,355 @@ test("downloads deterministic scoped backups with only permitted photo data", as
   await expect(
     panel.getByText("Data in that backup scope has changed.", { exact: false }),
   ).toBeVisible();
+  for (const [label, file] of [
+    ["everything", all],
+    ["player", player],
+    ["puzzle", puzzle],
+    ["omitted", without],
+  ] as const) {
+    const { viewport, isMobile, hasTouch, deviceScaleFactor } =
+      info.project.use;
+    const clean = await page.context().browser()!.newContext({
+      viewport,
+      isMobile,
+      hasTouch,
+      deviceScaleFactor,
+    });
+    try {
+      const restorePage = await clean.newPage();
+      await restorePage.clock.install({ time: now });
+      await restorePage.goto(page.url());
+      const restore = restorePage.getByRole("dialog", {
+        name: "Restore from a backup",
+      });
+      const openRestore = async () => {
+        const storage = await storagePanel(restorePage, "Storage and backup");
+        await storage
+          .getByRole("button", { name: "Restore from a backup" })
+          .click();
+      };
+      await restorePage
+        .getByRole("button", { name: "Restore from a backup" })
+        .click();
+      await provideBackup(restorePage, file);
+      const merge = restore.getByRole("button", { name: "Merge backup" });
+      await expect(merge).toBeEnabled();
+      expect(await getRecord(restorePage, "players")).toBeUndefined();
+      if (label === "puzzle") {
+        const path = info.outputPath("restore-merge-preview.png");
+        await restorePage.screenshot({ path, animations: "disabled" });
+        await info.attach("Restore merge preview", {
+          path,
+          contentType: "image/png",
+        });
+      }
+      await merge.click();
+      await expect(restore.getByText(/Backup merged/)).toBeVisible();
+      await restore.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(restore).toHaveCount(0);
+      const read = (key: string) => getRecord(restorePage, key);
+      const historyKey = `completions:table:${ada}`;
+      const tableKey = `table:${ada}`;
+      const archiveKey = `attempts:table:${ada}`;
+      const history = await read(historyKey);
+      const table = await read(tableKey);
+      const archive = await read(archiveKey);
+      type Pair = { current: TableAttempt };
+      const boards = [
+        ...((archive as { pairs: Pair[] } | undefined)?.pairs ?? []),
+      ];
+      if (table) boards.push(table as Pair);
+      const totals = completionTotals(
+        [...decodeCompletions(history).values()].filter(
+          (row) => !row.awardOnly,
+        ),
+        boards.map(({ current }) => current),
+      );
+      expect(totals).toEqual(
+        label === "puzzle"
+          ? { finishes: 2, piecesPlaced: 9, uniquePictures: 1 }
+          : {
+              finishes: 4,
+              piecesPlaced: label === "omitted" ? 16 : 17,
+              uniquePictures: 3,
+            },
+      );
+      if (label === "player" || label === "puzzle") {
+        expect(await read("players")).toMatchObject({
+          profiles: [{ id: ada, name: "Ada" }],
+          backupPhotoOwners: [ben],
+        });
+        const sharedPhotos = (await read(`photo-puzzles:${ben}`)) as {
+          id: string;
+          original?: unknown;
+        }[];
+        expect(sharedPhotos.map(({ id }) => id)).toEqual([shared]);
+        expect(sharedPhotos[0].original).toBeUndefined();
+      }
+      if (label === "omitted")
+        expect(await read(`photo-puzzles:${ben}`)).toBeUndefined();
+      if (label === "puzzle")
+        expect(table).toMatchObject({
+          current: { id: "ada-shared", activity },
+        });
+      await openRestore();
+      await provideBackup(restorePage, file);
+      await expect(restore.getByText("No changes to merge.")).toBeVisible();
+      await expect(merge).toBeDisabled();
+      expect(await read(historyKey)).toEqual(history);
+      expect(await read(tableKey)).toEqual(table);
+      expect(await read(archiveKey)).toEqual(archive);
+
+      if (label === "omitted") {
+        await provideBackup(restorePage, all);
+        await expect(merge).toBeEnabled();
+        await merge.click();
+        await expect(restore.getByText(/Backup merged/)).toBeVisible();
+        const restored = decodeCompletions(await read(historyKey));
+        expect(restored.get("shared-first")?.artwork).toBe(shared);
+        expect(restored.get("shared-second")?.artwork).toBe(shared);
+        expect(restored.size).toBe(5);
+        await restore.getByRole("button", { name: "Undo restore" }).click();
+        await expect(restore.getByText("Backup merge undone.")).toBeVisible();
+        expect(await read(historyKey)).toEqual(history);
+      }
+    } finally {
+      await clean.close();
+    }
+  }
   expect(outbound).toEqual([]);
+});
+
+async function provideBackup(page: Page, file: unknown) {
+  await page.getByLabel("Open a Pieceglade backup file").setInputFiles({
+    name: "synthetic.pgbackup",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(file)),
+  });
+}
+
+test("checks older backups and salvages only selected intact records", async ({
+  page,
+}, info) => {
+  await page.clock.install();
+  await page.goto("/");
+  const open = () =>
+    page.getByRole("button", { name: "Restore from a backup" }).click();
+  await open();
+  const restore = page.getByRole("dialog", { name: "Restore from a backup" });
+  const digest = (data: unknown) =>
+    hashText(JSON.stringify(data)).toString(16).padStart(8, "0");
+  const manifest = {
+    format: "pieceglade-backup",
+    version: 1,
+    createdAt: "2026-12-19T12:00:00.000Z",
+    scope: { kind: "player", player: null },
+  };
+  function entry(kind: string, id: string | null, data: unknown) {
+    return {
+      kind,
+      owner: null,
+      id,
+      data,
+      checksum: digest([kind, null, id, data]),
+    };
+  }
+  function file(entries: ReturnType<typeof entry>[]) {
+    return {
+      ...manifest,
+      entries,
+      checksum: digest([manifest, entries.map(({ checksum }) => checksum)]),
+    };
+  }
+  const player = entry("player", null, { favourites: ["dino-valley-1"] });
+  const id = "salvaged-attempt";
+  const current = {
+    id,
+    artwork: "dino-valley-1",
+    engineVersion: 1,
+    grid: "2x2",
+    order: [0, 1, 2, 3],
+    placed: [0],
+    checksum: hashText(
+      JSON.stringify([id, "dino-valley-1", "2x2", 1, [0], [0, 1, 2, 3]]),
+    ).toString(16),
+  };
+  const attempt = (board: typeof current, touched: number) =>
+    entry("attempt", id, {
+      current: board,
+      previous: null,
+      onTable: true,
+      touched,
+    });
+  const awards = (date: number) =>
+    entry("achievements", null, {
+      awards: [["pieces:total:4", { id, artwork: "dino-valley-1", date }]],
+      collections: [],
+    });
+  const layout: AttemptLayout = {
+    version: 1,
+    turning: false,
+    snap: "Normal",
+    shelfTurns: [],
+    groups: [
+      { members: [1], position: [20, 20], rotation: 0, status: "unplaced" },
+    ],
+    areas: [
+      {
+        name: "Corners",
+        band: "Blue",
+        bounds: { x: 0, y: 0, width: 20, height: 20 },
+        collapsed: false,
+        anchors: [1],
+      },
+    ],
+  };
+  const workspace = {
+    id: "workshop-archive",
+    artwork: "dino-valley-1",
+    grid: "30x25",
+    engineVersion: 2,
+    seed: 42,
+    artworkVersion: "dino-valley-1",
+    placed: [],
+    order: Array.from({ length: 750 }, (_, index) => index),
+    layout,
+    studio: { boardZoom: 125, x: 0.25, y: 0.1 },
+  };
+  const archived = entry("attempt", workspace.id, {
+    current: {
+      ...workspace,
+      checksum: hashText(
+        JSON.stringify([
+          workspace.id,
+          workspace.artwork,
+          workspace.grid,
+          workspace.engineVersion,
+          workspace.placed,
+          workspace.order,
+          workspace.artworkVersion,
+          workspace.seed,
+          layoutPayload(layout),
+        ]),
+      ).toString(16),
+    },
+    previous: null,
+    onTable: false,
+  });
+  const valid = file([player, attempt(current, 15), awards(20), archived]);
+  await provideBackup(page, { ...valid, version: 0 });
+  await expect(
+    restore.getByText("This backup version is unsupported."),
+  ).toBeVisible();
+  expect(await getRecord(page, "table")).toBeUndefined();
+  await provideBackup(page, valid);
+  await expect(
+    restore.getByRole("button", { name: "Merge backup" }),
+  ).toBeEnabled();
+  await restore.getByRole("button", { name: "Cancel" }).click();
+  expect(await getRecord(page, "table")).toBeUndefined();
+  await open();
+  const invalid = file([
+    player,
+    attempt(current, 15),
+    awards(20),
+    entry("attempt", "bad-save", {
+      current: { ...current, id: "bad-save" },
+      previous: null,
+      onTable: false,
+    }),
+  ]);
+  invalid.checksum = "00000000";
+  await provideBackup(page, invalid);
+  await expect(restore.getByText(/No saved data has changed/)).toBeVisible();
+  const selected = restore.getByRole("button", {
+    name: "Merge selected intact items",
+  });
+  await expect(selected).toBeHidden();
+  const path = info.outputPath("restore-salvage.png");
+  await page.screenshot({ path, animations: "disabled" });
+  await info.attach("Restore salvage", { path, contentType: "image/png" });
+  await restore.getByRole("checkbox", { name: /Saved board/ }).check();
+  await expect(selected).toBeHidden();
+  await expect(
+    restore.getByText(/Select intact items and their player/),
+  ).toBeVisible();
+  await restore
+    .getByRole("checkbox", { name: /Player and favourites/ })
+    .check();
+  await restore.getByRole("checkbox", { name: /Achievements/ }).check();
+  await selected.click();
+  await expect(restore.getByText(/Backup merged/)).toBeVisible();
+  expect(await getRecord(page, "table")).toMatchObject({
+    current,
+    touched: 15,
+  });
+  await restore.getByRole("button", { name: "Done", exact: true }).click();
+  const storage = await storagePanel(page, "Storage and backup");
+  await storage.getByRole("button", { name: "Restore from a backup" }).click();
+  const next = {
+    ...current,
+    placed: [0, 1],
+    checksum: hashText(
+      JSON.stringify([id, "dino-valley-1", "2x2", 1, [0, 1], [0, 1, 2, 3]]),
+    ).toString(16),
+  };
+  const newer = file([player, attempt(next, 30), awards(10), archived]);
+  await provideBackup(page, newer);
+  await expect(
+    restore.getByRole("button", { name: "Merge backup" }),
+  ).toBeEnabled();
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "completions:table") {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("Synthetic quota limit", "QuotaExceededError");
+      }
+      return put.call(this, value, key);
+    };
+  });
+  await restore.getByRole("button", { name: "Merge backup" }).click();
+  await expect(
+    restore.getByText(/not enough space to merge with an undo copy/),
+  ).toBeVisible();
+  expect(await getRecord(page, "table")).toMatchObject({
+    current,
+    touched: 15,
+  });
+  expect(await getRecord(page, "attempts:table")).toBeUndefined();
+  expect(
+    readAchievementEvidence(await getRecord(page, "completions:table"))
+      ?.awards[0][1].date,
+  ).toBe(20);
+  await restore
+    .getByRole("button", { name: "Merge without an undo copy" })
+    .click();
+  await expect(restore.getByText(/Backup merged/)).toBeVisible();
+  expect(await getRecord(page, "table")).toMatchObject({
+    current: next,
+    touched: 30,
+  });
+  expect(await getRecord(page, "attempts:table")).toMatchObject({
+    pairs: [{ current: workspace, previous: null }],
+  });
+  expect(
+    readAchievementEvidence(await getRecord(page, "completions:table"))
+      ?.awards[0][1].date,
+  ).toBe(10);
+  await restore.getByRole("button", { name: "Done", exact: true }).click();
+  await (
+    await storagePanel(page, "Storage and backup")
+  )
+    .getByRole("button", { name: "Restore from a backup" })
+    .click();
+  await provideBackup(page, valid);
+  await expect(restore.getByText("No changes to merge.")).toBeVisible();
+  expect(await getRecord(page, "table")).toMatchObject({
+    current: next,
+    touched: 30,
+  });
+  expect(await getRecord(page, "attempts:table")).toMatchObject({
+    pairs: [{ current: workspace, previous: null }],
+  });
 });
