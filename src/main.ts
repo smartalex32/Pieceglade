@@ -2300,7 +2300,7 @@ function welcome(
         currentAttempt = null;
         notice = "";
       }
-      welcome(saved ? false : settings.open);
+      welcome(false);
       app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
       if (saved && "clearedBoard" in saved && saved.clearedBoard) {
         const cleared = saved.clearedBoard;

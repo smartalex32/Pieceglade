@@ -179,7 +179,7 @@ test("a stale Guest tab cannot overwrite the table saved in another tab", async 
 
 test("failed clear and restore leave the last saved Guest table available", async ({
   page,
-}) => {
+}, info) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
   await place(page, "Top left", 1);
@@ -204,6 +204,22 @@ test("failed clear and restore leave the last saved Guest table available", asyn
   await expect(saveStatus).toContainText(
     "The Guest table could not be cleared.",
   );
+
+  await expect(page.locator(".home-settings")).not.toHaveAttribute("open");
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeFocused();
+  if (info.project.name === "tablet") {
+    const originalViewport = page.viewportSize()!;
+    for (const height of [606, 654]) {
+      await page.setViewportSize({ width: 1133, height });
+      const name = `failed-clear-recovery-${height}`;
+      const path = info.outputPath(`${name}.png`);
+      await page.screenshot({ path, scale: "css" });
+      await info.attach(name, { path, contentType: "image/png" });
+    }
+    await page.setViewportSize(originalViewport);
+  }
 
   await page.getByRole("button", { name: "Use earlier Guest save" }).click();
   await page

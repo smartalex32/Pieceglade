@@ -589,6 +589,9 @@ test("captures clean collection list and per-picture management", async ({
     await expect(browse).toBeInViewport({ ratio: 1 });
     expect(await browse.boundingBox()).toEqual(browseBefore);
     await captureOffline(page, info, "offline-home-launcher");
+    await page.setViewportSize({ width: 1133, height: 654 });
+    await captureOffline(page, info, "offline-home-launcher-654");
+    await page.setViewportSize({ width: 1133, height: 606 });
     await offlineEntry(page).click();
     await expect(
       grownUps(page).getByRole("button", { name: "Hold for two seconds" }),
