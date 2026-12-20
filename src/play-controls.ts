@@ -1,7 +1,7 @@
-import { engineVersion } from "./puzzle";
+import { boardMode } from "./attempt-start";
 import { snapStrengths } from "./attempt-layout";
 import { pictureImage, type Artwork } from "./catalogue";
-import type { BoardHelp, TableAttempt } from "./guest-save";
+import type { TableAttempt } from "./guest-save";
 import {
   effectiveLiveHelp,
   existingPlayExceptions,
@@ -12,8 +12,7 @@ import {
 } from "./play-rules";
 import { findGrid } from "./puzzle-grids";
 
-export const boardMode = (attempt: TableAttempt) =>
-  attempt.boardHelp?.mode ?? findGrid(attempt.grid)!.mode;
+export { boardMode, boardHelpSnapshot } from "./attempt-start";
 
 export function boardChoices(attempt: TableAttempt): LiveHelp {
   return effectiveLiveHelp(
@@ -22,19 +21,6 @@ export function boardChoices(attempt: TableAttempt): LiveHelp {
     attempt.boardHelp,
     attempt.layout?.snap,
   );
-}
-
-export function boardHelpSnapshot(
-  attempt: TableAttempt,
-  choices: LiveHelp,
-  mode = boardMode(attempt),
-): BoardHelp {
-  const { snap, ...help } = choices;
-  return {
-    mode,
-    ...help,
-    ...(attempt.engineVersion === engineVersion ? { snap } : {}),
-  };
 }
 
 export function boardException(owner: PlayOwner, attempt: TableAttempt) {

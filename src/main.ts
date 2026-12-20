@@ -1,8 +1,17 @@
+import {
+  attemptStartError,
+  createAttempt,
+  fixedCut,
+  openingOrder,
+  replayOrder,
+  seededAttemptCut,
+  type AttemptCut,
+} from "./attempt-start";
 import { achievementProgress } from "./achievements";
 import { finishAchievements, mountAchievements } from "./achievement-view";
 import type { PlayActivity } from "./active-play";
 import { bindTableActivity } from "./table-activity";
-import { defaultSnap, emptyLayout } from "./attempt-layout";
+import { emptyLayout } from "./attempt-layout";
 import { showUpdateOnHome } from "./app-update";
 import { holdPlayLock, releasePlayLock } from "./update-lock";
 import { SaveUpdateError } from "./update-storage";
@@ -38,7 +47,6 @@ import type { PhotoOutput } from "./photo-import-worker";
 import { mountPhotoImport, renderPhotoLists } from "./photo-import";
 import { editPlayPermissions } from "./play-permissions";
 import {
-  checkNewAttempt,
   effectiveLiveHelp,
   newPlayDefaults,
   permittedGrids,
@@ -89,7 +97,6 @@ import {
 import {
   checkpointPlayActivity,
   TableConflict,
-  PlayRuleError,
   createProfile,
   loadPlayers,
   loadActiveTable,
@@ -101,10 +108,8 @@ import {
   storageUndoMs,
   profileLimit,
   type SavedAttempt,
-  type BoardHelp,
   newId,
   pieceCount,
-  type TableCut,
   selectPlayer,
   savePlayerPreferences,
   stepTable,
@@ -322,18 +327,9 @@ const voice = () => resolveLook(look());
 const tableLabel = () => (activePlayer ? "puzzle" : "Guest table");
 let placed: ReadonlySet<number>;
 let selected: number | undefined;
-const starterOrder = [2, 0, 3, 1];
-const fixedCut = { engineVersion, grid: "2x2" } as const;
+const randomWords = (count: number) =>
+  crypto.getRandomValues(new Uint32Array(count));
 
-function openingOrder(count: number) {
-  const random = crypto.getRandomValues(new Uint32Array(count));
-  const order = Array.from({ length: count }, (_, piece) => piece);
-  for (let index = count - 1; index > 0; index--) {
-    const swap = random[index] % (index + 1);
-    [order[index], order[swap]] = [order[swap], order[index]];
-  }
-  return order;
-}
 const artOf = (attempt: TableAttempt | null) =>
   (attempt && findArtwork(attempt.artwork)) || starter;
 const tableSave = new TableSave(playerId, retryQuotaSave, {
@@ -355,10 +351,6 @@ const savedBoards = () =>
     : tableSave.archived;
 const isOnHold = (entry: SavedAttempt) =>
   !isFinished(entry.attempt) && isPaused(entry);
-
-function nextOrder(attempt: TableAttempt) {
-  return [...attempt.order.slice(1), attempt.order[0]];
-}
 
 async function retryQuotaSave() {
   if (!tableSave.pendingMove || !tableSave.currentAttempt) return;
@@ -1024,16 +1016,12 @@ function renderDestination() {
         const entry = photoPuzzle(id);
         if (!entry) return;
         if (grid) {
+          const cut = seededAttemptCut(id, grid.id, randomWords);
           void start(
             entry.artwork,
             fromKeyboard,
-            {
-              engineVersion: seededEngineVersion,
-              artworkVersion: id,
-              grid: grid.id,
-              seed: crypto.getRandomValues(new Uint32Array(1))[0],
-            },
-            openingOrder(grid.count),
+            cut,
+            openingOrder(cut, randomWords),
             output,
           );
         } else void openPicture(entry.artwork, fromKeyboard, "library");
@@ -1211,17 +1199,12 @@ async function replayJournalFinish(
   )
     return;
   const { turning, choices } = newPlayDefaults(playOwner, grid);
+  const cut = seededAttemptCut(art.id, grid.id, randomWords);
   await start(
     art,
     fromKeyboard,
-    {
-      engineVersion: seededEngineVersion,
-      artworkVersion: art.id,
-      grid: grid.id,
-      seed: crypto.getRandomValues(new Uint32Array(1))[0],
-      layout: emptyLayout(turning, choices.snap),
-    },
-    openingOrder(grid.count),
+    { ...cut, layout: emptyLayout(turning, choices.snap) },
+    openingOrder(cut, randomWords),
   );
 }
 
@@ -1895,10 +1878,10 @@ async function openPicture(
   }
   if (!isCurrent() || document.querySelector("dialog[open]")) return;
   if (entry === "shuffle" && source) {
-    await start(art, fromKeyboard, source, nextOrder(source));
+    await start(art, fromKeyboard, source, replayOrder(source));
     return;
   }
-  let cut: TableCut & { layout?: TableAttempt["layout"] } = fixedCut;
+  let cut: AttemptCut = fixedCut;
   if (entry !== "continue") {
     const playOwner = owner();
     const allowed = permittedGrids(playOwner);
@@ -1936,11 +1919,7 @@ async function openPicture(
     if (!isCurrent()) return;
     cut = choice;
   }
-  const order =
-    cut.engineVersion === seededEngineVersion
-      ? openingOrder(findGrid(cut.grid)!.count)
-      : starterOrder;
-  await start(art, fromKeyboard, cut, order);
+  await start(art, fromKeyboard, cut, openingOrder(cut, randomWords));
 }
 
 function welcome(
@@ -2448,7 +2427,7 @@ function releaseIdlePlayLock() {
 async function start(
   art: Artwork,
   fromKeyboard: boolean,
-  cut: TableCut & { layout?: TableAttempt["layout"]; boardHelp?: BoardHelp },
+  cut: AttemptCut,
   order: number[],
   preparedPhoto?: PhotoOutput,
 ) {
@@ -2486,51 +2465,21 @@ async function start(
       return;
     }
   }
-  const savedMode = cut.boardHelp?.mode ?? grid.mode;
   const playOwner = owner();
-  const defaults = newPlayDefaults(
-    "id" in cut
-      ? {
-          ...playOwner,
-          preferences: { ...playOwner.preferences, pinnedMode: savedMode },
-        }
-      : playOwner,
-    grid,
-  );
-  const definition: TableCut =
-    cut.engineVersion === seededEngineVersion
-      ? {
-          engineVersion: cut.engineVersion,
-          grid: cut.grid,
-          artworkVersion: cut.artworkVersion,
-          seed: cut.seed,
-        }
-      : fixedCut;
-  const next: TableAttempt = {
-    ...definition,
+  const next = createAttempt({
     id: newId(),
     artwork: art.id,
-    placed: [],
+    cut,
+    owner: playOwner,
     order,
     sound: defaultSound(),
-  };
-  if (cut.engineVersion === seededEngineVersion) {
-    const snap = cut.layout?.snap ?? defaults.choices.snap;
-    if (cut.layout?.turning || snap !== defaultSnap({ mode: defaults.mode })) {
-      next.layout = emptyLayout(cut.layout?.turning ?? false, snap);
-    }
-  }
-  if (output) next.photoColours = output.colours;
-  next.boardHelp =
-    cut.boardHelp ?? boardHelpSnapshot(next, defaults.choices, defaults.mode);
+    photoColours: output?.colours,
+  });
   const savePolicy = tableSave.newAttemptPolicy();
   if (savePolicy.validateLocalStart) {
-    const rules = checkNewAttempt(playOwner, {
-      grid: next.grid,
-      turning: next.layout?.turning ?? false,
-    });
-    if (!rules.ok) {
-      showPictureError(new PlayRuleError(rules.reasons).message);
+    const error = attemptStartError(playOwner, next);
+    if (error) {
+      showPictureError(error.message);
       releaseIdlePlayLock();
       return;
     }
@@ -3164,7 +3113,7 @@ function finish(
   app
     .querySelector<HTMLButtonElement>(".again")
     ?.addEventListener("click", (event) => {
-      void start(art, event.detail === 0, current, nextOrder(current));
+      void start(art, event.detail === 0, current, replayOrder(current));
     });
   app
     .querySelector<HTMLButtonElement>(".finish-size")

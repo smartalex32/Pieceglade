@@ -1,3 +1,4 @@
+import { attemptStartError, withRecentGrid } from "./attempt-start";
 import {
   ArchiveError,
   PlayRuleError,
@@ -633,29 +634,11 @@ function updateTable(
       if (next && !recover && active?.id !== next.id) {
         const roster = decodePlayers(values[1]);
         const owner = playOwner(roster, player);
-        const rules = checkNewAttempt(owner, {
-          grid: next.grid,
-          turning: next.layout?.turning ?? false,
-        });
-        if (!rules.ok) throw new PlayRuleError(rules.reasons);
-        const profile = roster.profiles.find(({ id }) => id === player);
-        const recent = profile ? profile.recentGrids : roster.guestRecentGrids;
-        const grid = next.grid;
-        const recentGrids = [
-          grid,
-          ...(recent ?? []).filter((entry) => entry !== grid),
-        ];
-        if (recent?.[0] !== next.grid) {
-          const updated = profile
-            ? {
-                ...roster,
-                profiles: roster.profiles.map((entry) =>
-                  entry.id === profile.id ? { ...entry, recentGrids } : entry,
-                ),
-              }
-            : { ...roster, guestRecentGrids: recentGrids };
+        const error = attemptStartError(owner, next);
+        if (error) throw error;
+        const updated = withRecentGrid(roster, player, next.grid);
+        if (updated !== roster)
           store.put({ ...updated, schema: schemaVersion }, playersKey);
-        }
       }
       const finishValue =
         values[keys.length + Number(readsArchive(record, active))];
