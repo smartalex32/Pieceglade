@@ -14,7 +14,7 @@ import {
 const privacy =
   "Profiles have no lock. Anyone using this device can open any profile and see its puzzles and progress. Local data, including photos, is not encrypted.";
 const pinPurpose =
-  "The optional PIN helps prevent accidental changes to grown-up settings and player setup. It stays on this device and can be reset with the hold and reading check.";
+  "The optional PIN helps prevent accidental changes to grown-up settings and player setup and deletion. It stays on this device and can be reset with the hold and reading check.";
 
 export const profilePrivacy = privacy;
 
@@ -28,7 +28,8 @@ export function grownUpGate(
     | "permissions"
     | "photo"
     | "share-photo"
-    | "delete-photo",
+    | "delete-photo"
+    | "delete-profile",
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "grown-up-dialog";
@@ -254,7 +255,7 @@ export function grownUpGate(
     render(
       "Parent PIN",
       `
-      <p>Enter the four-digit PIN to ${purpose === "add" ? "add a player" : purpose === "clear" ? "clear this saved table" : purpose === "photo" ? "choose a photo for a puzzle" : purpose === "share-photo" ? "share this photo with the family" : purpose === "delete-photo" ? "confirm photo removal" : "open grown-up settings"}.</p>
+      <p>Enter the four-digit PIN to ${purpose === "add" ? "add a player" : purpose === "clear" ? "clear this saved table" : purpose === "photo" ? "choose a photo for a puzzle" : purpose === "share-photo" ? "share this photo with the family" : purpose === "delete-photo" ? "confirm photo removal" : purpose === "delete-profile" ? "confirm profile deletion" : "open grown-up settings"}.</p>
       <form class="gate-form">
         <label for="parent-pin">Four-digit PIN</label>
         <input id="parent-pin" type="password" inputmode="none" autocomplete="off" maxlength="4" required pattern="[0-9]{4}">

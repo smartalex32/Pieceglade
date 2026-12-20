@@ -815,6 +815,11 @@ async function syncPhotoLibrary(force = false) {
   const request = ++photoLibraryRead;
   const loaded = await readPhotoLibraryState(id);
   if (request !== photoLibraryRead || id !== playerId()) return;
+  if (!loaded.playerExists) {
+    stopTableActivity();
+    location.reload();
+    return;
+  }
   photoLibraryVersion = version;
   const visible = new Set(loaded.photos.map(({ id }) => id));
   const removed = new Set(
@@ -3339,5 +3344,6 @@ app.addEventListener("click", (event) => {
     retryQuotaSave,
     canRestoreBackup,
     reloadAfterRestore,
+    (id) => id !== playerId() || canRestoreBackup(),
   );
 });

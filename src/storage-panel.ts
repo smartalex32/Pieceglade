@@ -1,3 +1,4 @@
+import { confirmProfileDeletion } from "./profile-deletion";
 import { openBackupRestore } from "./backup-restore";
 import { findArtwork } from "./catalogue";
 import { backupStatus } from "./backup";
@@ -27,6 +28,7 @@ export async function openStoragePanel(
   retry: () => Promise<void>,
   canRestore: () => boolean,
   restored: () => void,
+  canDeletePlayer: (id: string) => boolean,
 ) {
   if (document.querySelector("dialog[open]")) return;
   const pin = await grownUpGate("storage");
@@ -239,6 +241,30 @@ export async function openStoragePanel(
           owner.photos.reduce((sum, photo) => sum + photo.bytes, 0),
       );
       list.append(subtotal);
+      const id = owner.id;
+      if (id !== null)
+        button(subtotal, `Delete ${owner.name}’s profile`, async () => {
+          if (!canDeletePlayer(id)) {
+            status.textContent =
+              "Save the open board before deleting this player.";
+            return;
+          }
+          if (
+            await confirmProfileDeletion(
+              owners,
+              id,
+              pinRevision,
+              lastBackup,
+              () => canDeletePlayer(id),
+            )
+          ) {
+            status.textContent = `${owner.name}’s profile deleted.`;
+            // This panel may still hold a short-lived attempt undo for this profile.
+            undo.hidden = true;
+            undo.onclick = null;
+            window.clearTimeout(expiration);
+          }
+        });
       if (owner.damaged)
         subtotal.append(" Some saved items could not be read.");
       for (const [index, board] of owner.boards.entries()) {
