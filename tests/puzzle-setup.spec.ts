@@ -450,7 +450,7 @@ test("a changed v2 seed invalidates the latest snapshot and recovers the same cu
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
 });
 
-test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tools behind More", async ({
+test("iPad mini landscape Playroom centres a fixed board and keeps secondary tools in Helpers", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
@@ -461,7 +461,7 @@ test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tool
     .click();
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
-  const more = page.getByRole("button", { name: "More", exact: true });
+  const more = page.getByRole("button", { name: "Helpers", exact: true });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(more).toHaveAttribute("aria-expanded", "false");
   await expect(undo).toBeHidden();

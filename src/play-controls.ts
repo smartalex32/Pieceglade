@@ -81,6 +81,120 @@ export function liveHelpMarkup(art: Artwork, attempt: TableAttempt) {
   </section>`;
 }
 
+export function bindCompactPlayroom(table: HTMLElement) {
+  const starter = table.querySelector(".starter-table-tools");
+  const more = table.querySelector<HTMLElement>("#table-more");
+  if (!starter && (!more || !table.classList.contains("seeded-playroom")))
+    return;
+
+  const header = table.querySelector<HTMLElement>(".table-header")!;
+  const layout = matchMedia(
+    "(pointer: coarse) and (orientation: landscape) and (min-width: 1050px) and (min-height: 600px)",
+  );
+  const panel = more ?? document.createElement("div");
+  const toggle =
+    table.querySelector<HTMLButtonElement>(".table-more-toggle") ??
+    document.createElement("button");
+  if (starter) {
+    panel.id = "table-more";
+    panel.className = "table-more";
+    panel.setAttribute("role", "region");
+    panel.hidden = true;
+    panel.innerHTML =
+      '<button type="button" class="secondary table-more-close">Close Helpers</button>';
+    table.append(panel);
+    toggle.type = "button";
+    toggle.className = "secondary table-more-toggle";
+    toggle.setAttribute("aria-controls", panel.id);
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.hidden = true;
+  }
+  const close = panel.querySelector<HTMLButtonElement>(".table-more-close")!;
+  const title = document.createElement("h2");
+  title.textContent = "Helpers";
+  panel.prepend(title);
+  const help = document.createElement("div");
+  help.className = "playroom-messages";
+  const moves: { node: Element; position: Comment; target: Element }[] = [];
+  const move = (selector: string, target: Element) => {
+    const node = table.querySelector(selector);
+    if (node)
+      moves.push({ node, position: document.createComment(""), target });
+  };
+  move(".board-help-actions", header);
+  move(".table-more-toggle", header);
+  move("#board-reference", help);
+  move(".board-hint", help);
+  move(".player-switch", panel);
+  if (starter) {
+    move(".mix-up", header);
+    move(".save-note", header);
+    move(".starter-table-tools", panel);
+    move(".table-feedback", panel);
+  } else {
+    move(".board-help", panel);
+  }
+  for (const { node, position } of moves) node.before(position);
+
+  if (starter) {
+    const setOpen = (open: boolean) => {
+      panel.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+      (open ? close : toggle).focus({ preventScroll: true });
+    };
+    toggle.addEventListener("click", () =>
+      setOpen(panel.hasAttribute("hidden")),
+    );
+    close.addEventListener("click", () => setOpen(false));
+    table.addEventListener("keydown", (event) => {
+      if (
+        event.key === "Escape" &&
+        !panel.hidden &&
+        event.target instanceof Element &&
+        (panel.contains(event.target) || toggle === event.target) &&
+        !event.target.closest("dialog[open]")
+      ) {
+        event.preventDefault();
+        setOpen(false);
+      }
+    });
+  }
+
+  let compact: boolean | undefined;
+  const update = () => {
+    const next = layout.matches && !table.hasAttribute("data-table-scaled");
+    if (compact === next) return;
+    compact = next;
+    const focused = document.activeElement;
+    table.classList.toggle("playroom-compact", next);
+    title.hidden = !next;
+    toggle.textContent = next ? "Helpers" : "More";
+    close.textContent = next ? "Close Helpers" : "Close More";
+    panel.setAttribute("aria-label", next ? "Helpers" : "More table tools");
+    if (next) {
+      header.after(help);
+      for (const { node, target } of moves) target.append(node);
+      if (starter) header.append(toggle);
+    } else {
+      for (const { node, position } of moves) position.after(node);
+      help.remove();
+      if (starter) {
+        panel.hidden = true;
+        toggle.setAttribute("aria-expanded", "false");
+      }
+    }
+    if (starter) toggle.hidden = !next;
+    if (focused instanceof HTMLElement && focused.getClientRects().length)
+      focused.focus({ preventScroll: true });
+  };
+  update();
+  const observer = new ResizeObserver(() => {
+    if (table.isConnected) update();
+    else observer.disconnect();
+  });
+  observer.observe(table);
+}
+
 export function bindLiveHelp(
   root: HTMLElement,
   attempt: () => TableAttempt,
