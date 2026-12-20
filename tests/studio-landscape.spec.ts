@@ -122,10 +122,34 @@ test("108-piece Studio reflows after rotation and preserves the tray controls", 
   await chooseSize(page, 108);
   await button(page, "Start puzzle · 108 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
-  await expect(button(page, "Navigator")).toBeVisible();
+  const trayWidth = page.getByRole("slider", { name: "Tray width" });
+  const expectPortraitFlow = async () => {
+    await expect(button(page, "Navigator")).toBeVisible();
+    await expect(trayWidth).toBeVisible();
+    const status = page.locator(".table-status");
+    await expect(status).toHaveCSS("position", "static");
+    const statusBounds = (await status.boundingBox())!;
+    const playerBounds = (await button(
+      page,
+      "Player preferences",
+    ).boundingBox())!;
+    expect(statusBounds.y + statusBounds.height).toBeLessThanOrEqual(
+      playerBounds.y,
+    );
+  };
+  await expectPortraitFlow();
+  await page.screenshot({
+    path: info.outputPath("108-portrait-start.png"),
+    fullPage: true,
+    scale: "css",
+  });
   await page.setViewportSize({ width: 1133, height: 702 });
   await expect(button(page, "Tools")).toBeVisible();
   await expectNoScroll(page);
+  await showMore(page);
+  await expect(trayWidth).toBeHidden();
+  await expect(button(page, "Zoom in tray")).toBeVisible();
+  await button(page, "Close tools").click();
   const resize = page.getByRole("separator", { name: "Resize tray" });
   await resize.press("Home");
   await expect(resize).toHaveAttribute("aria-valuenow", "24");
@@ -141,10 +165,11 @@ test("108-piece Studio reflows after rotation and preserves the tray controls", 
   });
   await page.setViewportSize({ width: 702, height: 1133 });
   await expect(button(page, "Tools")).toBeHidden();
-  await expect(button(page, "Navigator")).toBeVisible();
+  await expectPortraitFlow();
   await expect(page.locator(".board-viewport #board-reference")).toBeVisible();
   await page.screenshot({
     path: info.outputPath("108-portrait.png"),
+    fullPage: true,
     scale: "css",
   });
   await page.setViewportSize({ width: 1133, height: 702 });

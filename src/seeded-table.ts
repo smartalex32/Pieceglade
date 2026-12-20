@@ -2481,7 +2481,8 @@ export function seededTable(
             tools.append(more!);
             status.prepend(controls);
             panel.append(details);
-            more!.querySelector(".studio-more-pieces")!.append(resize);
+            if (!lowCountStudio)
+              more!.querySelector(".studio-more-pieces")!.append(resize);
           } else {
             tools.append(picture);
             frame.prepend(tools);
@@ -2540,7 +2541,9 @@ export function seededTable(
             paintView();
             paintNavigator();
           }
-          if (movingFocus && focused.getClientRects().length)
+          if (compact && lowCountStudio && focused && resize.contains(focused))
+            trayGrip?.focus({ preventScroll: true });
+          else if (movingFocus && focused.getClientRects().length)
             focused.focus({ preventScroll: true });
         }
         layoutStudio();

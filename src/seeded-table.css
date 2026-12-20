@@ -430,7 +430,7 @@
   .seeded-table:has(.table-status) {
     position: relative;
   }
-  .seeded-table .table-status {
+  .seeded-table:not(.studio-table) .table-status {
     position: absolute;
     inset-inline: 0;
     inset-block-end: 0;
@@ -1424,6 +1424,7 @@
       auto minmax(5rem, max-content) minmax(max-content, 1fr)
       auto;
   }
+  .studio-resize,
   .table-status .studio-controls[hidden] {
     display: none;
   }
