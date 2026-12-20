@@ -36,8 +36,7 @@ async function seeded(page: Page, size = 4, title = "Fern Creek") {
       .getByRole("button", { name: new RegExp(`^${size} pieces,`) })
       .click();
   }
-  if (size > 24) await page.getByRole("button", { name: /^Play / }).click();
-  else await playSetup(page);
+  await playSetup(page);
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),
   ).toBeEnabled();
@@ -247,6 +246,12 @@ test("profile access and Guest access survive independent appearance and access 
   await page
     .getByRole("button", { name: /Guest Play without a profile/i })
     .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Switch player, current player Guest",
+      exact: true,
+    }),
+  ).toBeVisible();
   const guest = await preferences(page);
   await expect(
     guest.getByRole("checkbox", { name: "Thick outlines" }),

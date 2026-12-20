@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 export async function playSetup(page: Page) {
-  await page.locator(".setup-play").click();
+  await page.locator(".puzzle-setup[open] .setup-play").click();
 }
 
 export async function placeSeeded(

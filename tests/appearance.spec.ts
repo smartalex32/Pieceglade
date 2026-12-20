@@ -353,6 +353,12 @@ test("saving a look from a stale tab preserves another tab's help and reward edi
   await other.goto("/");
   await openHomeSettings(other);
   await other.getByRole("button", { name: "Player preferences" }).click();
+  await expect(
+    page.getByRole("button", {
+      name: "Switch player, current player Mia",
+      exact: true,
+    }),
+  ).toBeVisible();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await preferences(page).getByText("8–12", { exact: true }).click();

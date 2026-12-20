@@ -379,6 +379,7 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
   await button(page, "Add a player").click();
   await page.getByRole("textbox", { name: "Name" }).fill("Mia");
   await button(page, "Create player").click();
+  await expect(button(page, "Switch player, current player Mia")).toBeVisible();
   await openHomeSettings(page);
   await expect(button(page, "Play permissions")).toBeVisible();
 
