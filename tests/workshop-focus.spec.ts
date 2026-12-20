@@ -328,3 +328,21 @@ test("a compact touch player can scroll the peek tray to its paging controls", a
     await cdp.detach();
   }
 });
+
+test("Workshop starts with a faint ghost and wheel zoom stops at Fit", async ({
+  page,
+}, info) => {
+  await start(page);
+  const layer = page.locator(".board-layer");
+  await expect(page.locator('.board-help select[name="ghost"]')).toHaveValue(
+    "Faint",
+  );
+  const wheel = (deltaY: number) =>
+    board(page).dispatchEvent("wheel", { deltaY, clientX: 250, clientY: 250 });
+  await wheel(-240);
+  await expect(layer).not.toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await wheel(4000);
+  await wheel(4000);
+  await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await capture(page, info, "workshop-faint-fit");
+});

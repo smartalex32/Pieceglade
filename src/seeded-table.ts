@@ -140,7 +140,7 @@ export function seededTable(
     !playroom,
   );
   // The untransformed board already fits its responsive viewport.
-  const minimumBoardZoom = studio ? 100 : 75;
+  const minimumBoardZoom = playroom ? 75 : 100;
   let view = studioView(initial.studio, minimumBoardZoom);
   const scatter = playroom && grid.count <= 24;
   const padding = Math.ceil(
@@ -667,7 +667,7 @@ export function seededTable(
     }
 
     function zoomOutToFit(zoom: number) {
-      if (!studio || zoom > minimumBoardZoom) return false;
+      if (playroom || zoom > minimumBoardZoom) return false;
       if (!view.fit) adjustView({ boardZoom: minimumBoardZoom, x: 0, y: 0 });
       return true;
     }
