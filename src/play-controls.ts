@@ -115,6 +115,10 @@ export function bindCompactPlayroom(table: HTMLElement) {
   panel.prepend(title);
   const help = document.createElement("div");
   help.className = "playroom-messages";
+  const actions = document.createElement("div");
+  actions.className = "playroom-helper-actions";
+  const settings = document.createElement("div");
+  settings.className = "playroom-helper-settings";
   const moves: { node: Element; position: Comment; target: Element }[] = [];
   const move = (selector: string, target: Element) => {
     const node = table.querySelector(selector);
@@ -125,14 +129,21 @@ export function bindCompactPlayroom(table: HTMLElement) {
   move(".table-more-toggle", header);
   move("#board-reference", help);
   move(".board-hint", help);
-  move(".player-switch", panel);
+  move(".group-tools, .starter-table-tools .history-controls", actions);
+  move(".cell-placement-region", actions);
+  move(".table-sound", actions);
+  move(".playroom-listen", actions);
+  move(".player-switch", settings);
+  move(".table-tools", settings);
+  move(".board-help", settings);
+  const helpOptions = table.querySelector(".board-help-options")!;
+  const snap = table.querySelector(".snap-control")!;
+  move(".snap-control", helpOptions);
+  move(".effective-help", helpOptions);
   if (starter) {
     move(".mix-up", header);
     move(".save-note", header);
     move(".starter-table-tools", panel);
-    move(".table-feedback", panel);
-  } else {
-    move(".board-help", panel);
   }
   for (const { node, position } of moves) node.before(position);
 
@@ -173,11 +184,15 @@ export function bindCompactPlayroom(table: HTMLElement) {
     panel.setAttribute("aria-label", next ? "Helpers" : "More table tools");
     if (next) {
       header.after(help);
+      close.after(actions, settings);
       for (const { node, target } of moves) target.append(node);
+      helpOptions.prepend(snap);
       if (starter) header.append(toggle);
     } else {
       for (const { node, position } of moves) position.after(node);
       help.remove();
+      actions.remove();
+      settings.remove();
       if (starter) {
         panel.hidden = true;
         toggle.setAttribute("aria-expanded", "false");

@@ -482,7 +482,7 @@
     inset: auto max(16px, env(safe-area-inset-right))
       max(16px, env(safe-area-inset-bottom))
       max(16px, env(safe-area-inset-left));
-    max-block-size: min(50svh, 24rem);
+    max-block-size: calc(100svh - 110px);
     overflow: auto;
     overscroll-behavior: contain;
     border: 1px solid var(--table-line);
@@ -497,8 +497,45 @@
   .table-more > :not(h2, .table-more-close) {
     grid-column: 1 / -1;
   }
-  .table-more :is(h2, .board-help) {
+  .table-more :is(h2, .board-help, .cell-placement-region) {
     margin: 0;
+  }
+  .playroom-helper-actions,
+  .playroom-helper-settings,
+  .playroom-helper-actions .cell-placement-region {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    gap: 12px;
+  }
+  .playroom-helper-actions .group-tools {
+    justify-content: start;
+  }
+  .playroom-helper-actions .cell-placement-region {
+    inline-size: auto;
+  }
+  .playroom-helper-actions :has(> .cell-placement[open]) {
+    flex-basis: 100%;
+  }
+  .playroom-helper-actions .playroom-listen {
+    flex-basis: 100%;
+  }
+  .playroom-helper-actions #listen-instructions {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .playroom-helper-settings .board-help summary {
+    min-block-size: var(--table-target);
+    align-content: center;
+  }
+  .playroom-helper-settings .board-help:has(details[open]) {
+    flex-basis: 100%;
+  }
+  .starter-table-tools {
+    text-align: start;
   }
   .table-more :is(.table-more-close, .player-switch) {
     min-block-size: var(--table-target);

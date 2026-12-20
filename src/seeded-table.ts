@@ -561,11 +561,14 @@ export function seededTable(
     }
 
     function adjustView(next: Partial<StudioView>) {
+      const wasFitted = boardFits();
       view = studioView({ ...view, ...next }, minimumBoardZoom);
       paintView();
       if (
         studio &&
-        (next.trayZoom !== undefined || next.trayWidth !== undefined)
+        (next.trayZoom !== undefined ||
+          next.trayWidth !== undefined ||
+          (simpleStudio && wasFitted !== boardFits()))
       )
         fitTray();
       paintNavigator();
@@ -597,7 +600,12 @@ export function seededTable(
         Math.max(1, Math.floor((size + gap) / (tile + gap)));
       const next = fitted
         ? tracks(viewport.clientWidth, Number.parseFloat(layout.columnGap)) *
-          tracks(viewport.clientHeight, Number.parseFloat(layout.rowGap))
+          tracks(
+            simpleStudio
+              ? viewport.getBoundingClientRect().height
+              : viewport.clientHeight,
+            Number.parseFloat(layout.rowGap),
+          )
         : 18;
       if (next === capacity) return;
       if (keepPiece) {
@@ -607,6 +615,7 @@ export function seededTable(
         if (index >= 0) view.trayPage = Math.floor(index / next);
       }
       capacity = next;
+      if (simpleStudio) view.trayScroll = 0;
       refreshShelf(true, true);
     }
 
