@@ -112,7 +112,13 @@
 }
 
 .welcome
-  :is(.welcome-actions > button, .home-settings > summary, .home-browse) {
+  :is(
+    .welcome-actions > button,
+    .home-settings > summary,
+    .home-puzzle-actions > summary,
+    .home-more-puzzles > summary,
+    .home-browse
+  ) {
   min-width: 44px;
   min-height: 48px;
   padding: 0.5rem 0.8rem;
@@ -120,22 +126,73 @@
   overflow-wrap: anywhere;
 }
 
-.home-settings {
-  margin-block-start: 0.75rem;
+.home-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 0.75rem;
+  margin-inline-start: auto;
 }
 
-.home-settings > summary {
-  width: fit-content;
+.home-attempt-header .brand {
+  margin: 0;
+}
+
+.home-disclosure {
+  position: relative;
+}
+
+.welcome .home-settings > summary {
+  display: grid;
+  width: 48px;
+  place-items: center;
+  padding: 0;
   cursor: pointer;
+  list-style: none;
 }
 
-.home-settings > summary:focus-visible {
+.home-settings > summary::-webkit-details-marker {
+  display: none;
+}
+
+.welcome summary:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
 
-.home-settings[open] > summary {
-  margin-block-end: 0.75rem;
+.home-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 2;
+  width: min(25rem, calc(100vw - 2.5rem));
+  max-height: 65dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: var(--surface-radius);
+  box-shadow: 0 12px 36px #3c2c181c;
+}
+
+.home-panel h2 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.home-panel .image-credit {
+  display: block;
+}
+
+.home-puzzle-actions > summary,
+.home-more-puzzles > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.home-puzzle-actions[open] > summary {
+  margin-block-end: 0.5rem;
 }
 
 .appearance-page .first-launch {
@@ -148,10 +205,6 @@
     padding: 1.25rem;
   }
 
-  .first-launch .brand {
-    margin-block-end: 0.5rem;
-  }
-
   .first-launch h1 {
     font-size: clamp(2rem, 3.4vw, 3rem);
   }
@@ -160,7 +213,7 @@
     margin-block: 0.5rem 0.75rem;
   }
 
-  .home-attempt-header > div {
+  .home-attempt-header > :first-child {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -178,6 +231,10 @@
 
   .welcome .home-collection-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  }
+
+  .welcome .save-note {
+    max-width: none;
   }
 
   .welcome .home-collection-grid .collection-cover {

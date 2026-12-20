@@ -32,12 +32,19 @@ for (const height of [606, 654]) {
     await expect(navigation.getByRole("img")).toHaveCount(0);
     await expect(page.locator(".welcome .brand")).toBeVisible();
     await expect(browse).toBeInViewport({ ratio: 1 });
-    const settings = page.getByText("Settings & recovery", { exact: true });
+    const settings = page.locator(".home-settings > summary");
     const firstWorld = page
       .getByRole("region", { name: "Picture collections" })
       .getByRole("button", { name: /^Dinosaurs/ });
     await expect(firstWorld).toBeInViewport({ ratio: 1 });
     await expect(settings).toBeInViewport({ ratio: 1 });
+    await expect(settings).toHaveAccessibleName("Settings & recovery");
+    const dimensions = () =>
+      page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        height: document.documentElement.scrollHeight,
+      }));
+    expect(await dimensions()).toEqual({ width: 1133, height });
     await expect(
       page.getByRole("button", { name: "Just play", exact: true }),
     ).toBeInViewport({ ratio: 1 });
@@ -56,24 +63,106 @@ for (const height of [606, 654]) {
       path: info.outputPath("landscape-home-settings.png"),
       scale: "css",
     });
-    await settings.press("Enter");
+    await expect(
+      page.getByRole("link", { name: "NASA, ESA, CSA, and STScI" }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Player preferences" })
+      .press("Escape");
+    await expect(settings).toBeFocused();
 
     await page.getByRole("button", { name: "Just play", exact: true }).click();
     await page.getByRole("button", { name: "Home", exact: true }).click();
+    await page.reload();
     await expect(
       page.getByRole("button", { name: "Continue Guest table" }),
     ).toBeInViewport({ ratio: 1 });
     await expect(firstWorld).toBeInViewport({ ratio: 1 });
     await expect(browse).toBeInViewport({ ratio: 1 });
+    expect(await dimensions()).toEqual({ width: 1133, height });
     await page.screenshot({
       path: info.outputPath("landscape-saved-home.png"),
       scale: "css",
     });
+    await page.clock.setFixedTime(new Date(Date.now() + 91 * 86_400_000));
+    await page.reload();
+    await page.getByRole("button", { name: "Paused (1)", exact: true }).click();
+    await expect(
+      page
+        .getByRole("region", { name: "Paused puzzles" })
+        .getByRole("button", { name: /Dino Valley/ }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("heading", { name: "Paused", exact: true }),
+    ).toBeVisible();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    expect(await dimensions()).toEqual({ width: 1133, height });
+    await page.screenshot({
+      path: info.outputPath("landscape-paused-home.png"),
+      scale: "css",
+    });
+    await page.getByRole("button", { name: "Back to Home" }).click();
     await browse.press("Enter");
     await expect(picturesNav(page)).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "Pictures" })).toBeFocused();
   });
 }
+
+test("Home offers younger players fewer primary actions using their saved age", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad landscape layout");
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Set up players" }).click();
+  await page.getByRole("button", { name: "Add a player" }).click();
+  const newPlayer = page.getByRole("dialog", { name: "New player" });
+  await newPlayer.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await newPlayer.getByText("6–7", { exact: true }).click();
+  await expect(newPlayer.getByText(/Suggested for age 6–7/)).toContainText(
+    "48 pieces",
+  );
+  await newPlayer.getByRole("button", { name: "Create player" }).click();
+  await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+
+  const resume = page.getByRole("button", { name: "Continue puzzle" });
+  const choices = page.getByRole("region", { name: "Picture collections" });
+  const puzzleDetails = page.getByRole("button", {
+    name: "Puzzle details",
+    exact: true,
+  });
+  const size = page.getByRole("button", {
+    name: "Choose a puzzle size",
+    exact: true,
+  });
+  await expect(resume).toBeInViewport({ ratio: 1 });
+  await expect(
+    choices.getByRole("button", { name: /^Dinosaurs/ }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(puzzleDetails).toBeHidden();
+  await expect(size).toBeHidden();
+  const more = page.getByText("More puzzle options", { exact: true });
+  await more.press("Enter");
+  await expect(puzzleDetails).toBeVisible();
+  await expect(size).toBeVisible();
+  await more.press("Enter");
+
+  await openHomeSettings(page);
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await preferences.getByText("8–12", { exact: true }).click();
+  await preferences.getByRole("button", { name: "Save preferences" }).click();
+  await expect(preferences).toBeHidden();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-appearance",
+    "playful",
+  );
+  await expect(puzzleDetails).toBeInViewport({ ratio: 1 });
+  await expect(size).toBeInViewport({ ratio: 1 });
+  await expect(resume).toBeInViewport({ ratio: 1 });
+});
 
 test("first-launch Restore returns keyboard focus on short screens", async ({
   page,
@@ -84,7 +173,7 @@ test("first-launch Restore returns keyboard focus on short screens", async ({
   );
   await page.setViewportSize({ width: 568, height: 320 });
   await page.goto("/");
-  await page.getByText("Settings & recovery", { exact: true }).press("Enter");
+  await page.locator(".home-settings > summary").press("Enter");
   const restore = page.getByRole("button", { name: "Restore from a backup" });
   await restore.focus();
   await expect(restore).toBeFocused();

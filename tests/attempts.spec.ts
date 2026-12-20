@@ -268,9 +268,12 @@ test("exact 90 days, Home previews, attempt history and resume after reload", as
       buttons.map((button) => button.getAttribute("data-piece")),
     );
   await home(page).click();
+  const morePuzzles = page.getByText("More puzzles", { exact: true });
+  await morePuzzles.press("Enter");
   await expect(
     page.getByRole("button", { name: /Dino Valley.*Resume/ }),
   ).toBeVisible();
+  await morePuzzles.press("Enter");
   await expect(page.locator(".preview canvas")).toHaveClass("painted");
   await capture(page, "home", (name) => info.outputPath(name));
 

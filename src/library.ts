@@ -19,14 +19,18 @@ export function progressText(attempt: TableAttempt) {
     : `${attempt.placed.length} of ${count} pieces placed`;
 }
 
-export function collectionButton(collection: Collection, summary?: string) {
+export function collectionButton(
+  collection: Collection,
+  summary?: string,
+  showCredit = true,
+) {
   const cover = collection.pictures[0];
   const showCover = navigator.onLine || isDownloaded(cover);
   return `<div class="collection-tile" data-tint="${collection.tint}"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}">
     ${showCover ? (summary ? `<span class="collection-cover">${pictureImage(cover, "library-image", true, "")}</span>` : pictureImage(cover, "collection-cover", true, "")) : '<span class="collection-cover" aria-hidden="true"></span>'}
     <span><strong>${collection.title}</strong><small>${summary ?? `${collection.pictures.length} pictures`}</small></span>
   </button>
-  ${showCover ? (summary ? libraryCredit(cover) : pictureCredit(cover)) : ""}</div>`;
+  ${showCover && showCredit ? (summary ? libraryCredit(cover) : pictureCredit(cover)) : ""}</div>`;
 }
 
 function libraryCredit(art: Artwork) {
