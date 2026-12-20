@@ -36,6 +36,7 @@ import {
   completionFor,
   completionHistory,
   decodeCompletions,
+  journalCompletionFor,
   matchesCompletion,
   samePuzzle,
   type Completion,
@@ -97,6 +98,8 @@ export type TableAttempt = TableCut & {
   boardHelp?: BoardHelp;
   sound?: boolean;
   activity?: PlayActivity;
+  journalErased?: true;
+  timingErased?: true;
   photoColours?: number[];
   studio?: import("./studio-tools").StudioView;
 };
@@ -263,6 +266,8 @@ export function validSnapshot(value: unknown): value is Snapshot {
         snapshot.seed <= 0xffffffff;
   return (
     validCut &&
+    (snapshot.journalErased === undefined || snapshot.journalErased === true) &&
+    (snapshot.timingErased === undefined || snapshot.timingErased === true) &&
     validPieces(snapshot.placed, grid.count) &&
     validPieces(snapshot.order, grid.count) &&
     snapshot.order.length === grid.count &&
@@ -750,8 +755,24 @@ function updateTable(
                 playOwner(decodePlayers(values[1]), player).preferences,
                 trackingRevision,
               );
-        next = { ...next, activity };
+        next = {
+          ...next,
+          activity,
+          journalErased: active.journalErased,
+          timingErased: active.timingErased,
+        };
       }
+      if (next && recover && record?.previous?.id === next.id)
+        next = {
+          ...next,
+          activity:
+            (active?.id === next.id ? active.activity : undefined) ??
+            record.previous.activity,
+          journalErased: record.previous.journalErased,
+          timingErased:
+            (active?.id === next.id ? active.timingErased : undefined) ??
+            record.previous.timingErased,
+        };
       const finish = completionToWrite(active, next, resumeId, touched);
       if (incomingId || finish) {
         try {
@@ -766,10 +787,6 @@ function updateTable(
         next && !resumeId
           ? withoutHistory({
               ...next,
-              activity:
-                recover && active?.id === next.id
-                  ? (active.activity ?? next.activity)
-                  : next.activity,
               checksum: checksum(next),
             })
           : null;
@@ -985,10 +1002,9 @@ function completionToWrite(
   now: number | null,
 ) {
   if (resumeId) return;
-  const previous = active && completionFor(active, null);
-  if (!next || (previous && active.id === next.id))
-    return previous || undefined;
-  return findGrid(next.grid) && completionFor(next, now);
+  if (!next || (active?.id === next.id && completionFor(active, null)))
+    return active ? journalCompletionFor(active, null) : undefined;
+  return findGrid(next.grid) && journalCompletionFor(next, now);
 }
 
 function playerTable(
@@ -1388,7 +1404,7 @@ function deletePhotoAttempts(
     }
   }
   for (const snapshot of removed.filter(validSnapshot)) {
-    const finish = completionFor(snapshot, null);
+    const finish = journalCompletionFor(snapshot, null);
     if (
       finish &&
       !Object.hasOwn(records, finish.attemptId) &&
@@ -1404,7 +1420,11 @@ function deletePhotoAttempts(
       achievements,
       achievementCatalogue,
     ).evidence;
-    achievements.removedPhotos = (achievements.removedPhotos ?? 0) + 1;
+    if (achievements.excludedPhotos?.includes(photo))
+      achievements.excludedPhotos = achievements.excludedPhotos.filter(
+        (id) => id !== photo,
+      );
+    else achievements.removedPhotos = (achievements.removedPhotos ?? 0) + 1;
   }
   const hasPhotoAward = achievements?.awards.some(
     ([, evidence]) => evidence.artwork === photo,
@@ -2150,6 +2170,7 @@ export function readBackup(
         }
         const evidence = readAchievementEvidence(history);
         if (evidence) {
+          const excludedPhotos = evidence.excludedPhotos?.filter(usable);
           const filter = (
             entry: AchievementEvidence["collections"][number],
           ) => {
@@ -2179,6 +2200,7 @@ export function readBackup(
               collections: evidence.collections.flatMap(filter),
               removedPhotos:
                 scope.kind === "puzzle" ? undefined : evidence.removedPhotos,
+              ...(excludedPhotos?.length && { excludedPhotos }),
             },
           });
         }
@@ -2254,6 +2276,204 @@ function finishVersion(finish: Completion | undefined) {
   return JSON.stringify([definition, activity, mode, recordsEnabled]);
 }
 
+export const journalChangeKey = "pieceglade:journal-change";
+
+export function journalErasureKey(player: string | null) {
+  return `journal-erasure:${tableKey(player)}`;
+}
+
+function eraseActivity<T extends { activity?: PlayActivity }>(value: T): T {
+  const { activity: _, ...kept } = value;
+  return kept as T;
+}
+
+function journalBoards(table: TableRecord | undefined, pairs: ArchivedPair[]) {
+  return [table, ...pairs].flatMap((pair) =>
+    [pair?.current, pair?.previous].filter(validSnapshot),
+  );
+}
+
+export async function erasePlayerJournal(
+  player: string | null,
+  name: string,
+  scope: "timing" | "journal",
+  pinRevision: number,
+) {
+  const tableId = tableKey(player);
+  const archiveId = archiveKey(player);
+  const historyId = completionKey(player);
+  const targets = [tableId, archiveId, historyId];
+  const erased = newId();
+  await readOrWrite(
+    "readwrite",
+    [
+      playersKey,
+      pinKey,
+      ...targets,
+      photoKey(player),
+      updateJournalKey,
+      mergeSafetyKey,
+    ],
+    (
+      [players, pin, table, archive, history, photos, checkpoint, undo],
+      store,
+    ) => {
+      checkPinRevision(pin, pinRevision);
+      const roster = decodePlayers(players);
+      const currentName =
+        player === null
+          ? "Guest"
+          : roster.profiles.find(({ id }) => id === player)?.name;
+      if (name !== currentName) throw new TableConflict();
+      const record = decodeRecord(table);
+      const pairs = decodeArchive(archive);
+      const finishes = decodeCompletions(history);
+      const boards = journalBoards(record, pairs);
+      const ownedPhotos = readPhotoPuzzles(photos);
+      const whole = scope === "journal";
+
+      function scrubBoards(
+        table: TableRecord | undefined,
+        pairs: ArchivedPair[],
+        removed: ReadonlyMap<string, Completion>,
+      ) {
+        const ids = new Set(removed.keys());
+        const timed = new Set<string>();
+        for (const board of [...boards, ...journalBoards(table, pairs)]) {
+          if (whole && completionFor(board, null)) ids.add(board.id);
+          if (board.activity || board.timingErased) timed.add(board.id);
+        }
+        function scrub(snapshot: Snapshot | null) {
+          if (!snapshot || typeof snapshot !== "object") return snapshot;
+          return {
+            ...eraseActivity(snapshot),
+            ...(timed.has(snapshot.id) && { timingErased: true as const }),
+            ...(whole &&
+              ids.has(snapshot.id) && { journalErased: true as const }),
+          };
+        }
+        function scrubPair<T extends SnapshotPair>(pair: T): T {
+          return {
+            ...pair,
+            current: scrub(pair.current),
+            previous: scrub(pair.previous),
+          };
+        }
+        return {
+          table: table && scrubPair(table),
+          pairs: pairs.map(scrubPair),
+        };
+      }
+
+      function scrubHistory(
+        source: unknown,
+        finishes: Map<string, Completion>,
+        boards: Snapshot[],
+      ) {
+        const achievements = whole
+          ? {
+              awards: [],
+              collections: [],
+              excludedPhotos: ownedPhotos.map(({ id }) => id),
+            }
+          : achievementProgress(
+              completionHistory(finishes, boards),
+              ownedPhotos,
+              readAchievementEvidence(source),
+              achievementCatalogue,
+              playOwner(roster, player).preferences?.performanceAnalytics !==
+                false,
+            ).evidence;
+        return {
+          schema: schemaVersion,
+          achievements,
+          records: whole
+            ? {}
+            : Object.fromEntries(
+                [...finishes].map(([id, finish]) => [
+                  id,
+                  eraseActivity(finish),
+                ]),
+              ),
+        };
+      }
+
+      const cleaned = scrubBoards(record, pairs, finishes);
+      // Even an empty table can have an outstanding clear-board undo or stale tab.
+      const revision = (record?.revision ?? 0) + 1;
+      store.put(
+        cleaned.table ? { ...cleaned.table, revision } : emptyTable(revision),
+        tableId,
+      );
+      if (archive !== undefined)
+        store.put({ ...(archive as Archive), pairs: cleaned.pairs }, archiveId);
+      store.put(scrubHistory(history, finishes, boards), historyId);
+      store.put(erased, journalErasureKey(player));
+
+      if (checkpoint !== undefined) {
+        const copy = checkpoint as { snapshot: [IDBValidKey, unknown][] };
+        const saved = new Map(copy.snapshot);
+        const oldTable = decodeRecord(saved.get(tableId));
+        const oldArchive = decodeArchive(saved.get(archiveId));
+        const oldHistory = saved.get(historyId);
+        const oldFinishes = decodeCompletions(oldHistory);
+        const old = scrubBoards(
+          oldTable,
+          oldArchive,
+          new Map([...finishes, ...oldFinishes]),
+        );
+        if (old.table) saved.set(tableId, { ...old.table, revision });
+        if (saved.has(archiveId))
+          saved.set(archiveId, {
+            ...(saved.get(archiveId) as Archive),
+            pairs: old.pairs,
+          });
+        if (saved.has(historyId) || whole)
+          saved.set(
+            historyId,
+            scrubHistory(
+              oldHistory,
+              oldFinishes,
+              journalBoards(oldTable, oldArchive),
+            ),
+          );
+        saved.set(journalErasureKey(player), erased);
+        store.put({ ...copy, snapshot: [...saved] }, updateJournalKey);
+      }
+      const safety = undo as MergeSafety | undefined;
+      if (safety?.keys.some((key) => targets.includes(key))) {
+        if (
+          safety.before.some(([key]) => targets.includes(key)) ||
+          (safety.addedPlayer && safety.scope?.player === player)
+        ) {
+          store.delete(mergeSafetyKey);
+        } else {
+          // The undo may record a device-wide comparison even when it only wrote another player's data.
+          const baseline = JSON.parse(safety.after) as unknown[];
+          const keep = (key: string) => !targets.includes(key);
+          store.put(
+            {
+              ...safety,
+              keys: safety.keys.filter(keep),
+              after: JSON.stringify(
+                baseline.filter((_, index) => keep(safety.keys[index])),
+              ),
+            },
+            mergeSafetyKey,
+          );
+        }
+      }
+    },
+    undefined,
+    { durability: "strict" },
+  );
+  try {
+    localStorage.setItem(journalChangeKey, JSON.stringify({ player, erased }));
+  } catch {
+    // IndexedDB still rejects any write using the earlier table revision.
+  }
+}
+
 export function readStorageUsage() {
   const keysFor = (id: string | null) => [
     tableKey(id),
@@ -2268,7 +2488,7 @@ export function readStorageUsage() {
     ([value, , ...data]) => {
       const roster = decodePlayers(value);
       return [{ id: null, name: "Guest" }, ...roster.profiles].map(
-        ({ id, name }, index) => {
+        ({ id, name, ...preferences }, index) => {
           const [table, archive, history, photos, favourites] = data.slice(
             index * 5,
             index * 5 + 5,
@@ -2292,6 +2512,16 @@ export function readStorageUsage() {
           }
           const rawPairs = pairs.archiveDamaged ? [] : decodeArchive(archive);
           const evidence = readAchievementEvidence(history);
+          const finishTiming = [...finishes.values()].reduce(
+            (sum, row) =>
+              sum + recordBytes(row) - recordBytes(eraseActivity(row)),
+            0,
+          );
+          const boardTiming = journalBoards(record, rawPairs).reduce(
+            (sum, row) =>
+              sum + recordBytes(row) - recordBytes(eraseActivity(row)),
+            0,
+          );
           let favouriteArtwork: string[] = [];
           try {
             favouriteArtwork = [...readFavourites(favourites)];
@@ -2321,6 +2551,12 @@ export function readStorageUsage() {
             ],
             progressBytes:
               recordBytes(table) + recordBytes(archive) + recordBytes(history),
+            boardBytes: recordBytes(table) + recordBytes(archive) - boardTiming,
+            journalBytes: recordBytes(history) - finishTiming,
+            timingBytes: boardTiming + finishTiming,
+            preferenceBytes:
+              recordBytes(id === null ? guestSettings(roster) : preferences) +
+              recordBytes(favourites),
             photos: readPhotoPuzzles(photos).map((photo) => ({
               id: photo.id,
               visibility: photo.visibility,
@@ -2350,7 +2586,8 @@ export function readStorageUsage() {
                       onTable: Boolean(storageBoard(record, id)),
                       finish: Boolean(
                         finish ||
-                        (board?.current && completionFor(board.current, null)),
+                        (board?.current &&
+                          journalCompletionFor(board.current, null)),
                       ),
                       bytes: recordBytes(board) + recordBytes(finish),
                       version: storageVersion(board, finish),
@@ -2400,7 +2637,14 @@ export async function removeStorageAttempt(
   const key = tableKey(player);
   const archive = archiveKey(player);
   const finishKey = completionKey(player);
-  const keys = [key, archive, finishKey, playersKey, pinKey];
+  const keys = [
+    key,
+    archive,
+    finishKey,
+    playersKey,
+    pinKey,
+    journalErasureKey(player),
+  ];
   const change = <T>(
     apply: (
       record: TableRecord | undefined,
@@ -2409,13 +2653,17 @@ export async function removeStorageAttempt(
       store: IDBObjectStore,
       history: unknown,
       analytics: boolean,
+      erasure: unknown,
     ) => T,
     restoring?: SnapshotPair,
   ) =>
     readOrWrite(
       "readwrite",
       keys,
-      ([table, savedArchive, history, players, pin, ...photos], store) => {
+      (
+        [table, savedArchive, history, players, pin, erasure, ...photos],
+        store,
+      ) => {
         checkPinRevision(pin, pinRevision);
         const roster = decodePlayers(players);
         const owner = playOwner(roster, player);
@@ -2429,6 +2677,7 @@ export async function removeStorageAttempt(
           store,
           history,
           owner.preferences?.performanceAnalytics !== false,
+          erasure,
         );
       },
       ([, , , roster]) =>
@@ -2457,7 +2706,7 @@ export async function removeStorageAttempt(
     );
 
   const removed = await change(
-    (record, pairs, finishes, store, history, analytics) => {
+    (record, pairs, finishes, store, history, analytics, erasure) => {
       const onTable = storageBoard(record, id);
       const index = pairs.findIndex(({ current }) => current.id === id);
       if (onTable && index >= 0) throw new ArchiveError();
@@ -2471,7 +2720,7 @@ export async function removeStorageAttempt(
         throw new TableConflict();
       const finish =
         priorFinish ??
-        (board?.current && completionFor(board.current, null)) ??
+        (board?.current && journalCompletionFor(board.current, null)) ??
         undefined;
       const written =
         finish && action === "delete"
@@ -2520,7 +2769,15 @@ export async function removeStorageAttempt(
         finishes.set(id, written);
         saveFinishes(store, finishes, history, achievementEvidence);
       }
-      return { record, tableRevision, index, board, priorFinish, written };
+      return {
+        record,
+        tableRevision,
+        index,
+        board,
+        priorFinish,
+        written,
+        erasure,
+      };
     },
   );
   if (
@@ -2533,8 +2790,9 @@ export async function removeStorageAttempt(
     expires,
     restore: () =>
       change(
-        (record, pairs, finishes, store, history) => {
+        (record, pairs, finishes, store, history, _analytics, erasure) => {
           if (
+            erasure !== removed.erasure ||
             Date.now() >= expires ||
             (removed.tableRevision !== undefined &&
               record?.revision !== removed.tableRevision) ||
@@ -3001,6 +3259,7 @@ function replacementBaseline(
         ([, item]) => !inScope(item.artwork),
       ),
       removedPhotos: art === undefined ? undefined : evidence.removedPhotos,
+      excludedPhotos: evidence.excludedPhotos?.filter((id) => !inScope(id)),
     };
     if (evidence && nextEvidence) {
       loss.awards += evidence.awards.length - nextEvidence.awards.length;
@@ -3017,6 +3276,7 @@ function replacementBaseline(
             ),
             removedPhotos:
               art === undefined ? evidence.removedPhotos : undefined,
+            excludedPhotos: evidence.excludedPhotos?.filter(inScope),
           }),
       );
     }
@@ -3559,6 +3819,12 @@ export function planBackupMerge(
             evidence?.removedPhotos ?? 0,
             awards.data.removedPhotos ?? 0,
           );
+          const excludedPhotos = [
+            ...new Set([
+              ...(evidence?.excludedPhotos ?? []),
+              ...(awards.data.excludedPhotos ?? []).filter(usable),
+            ]),
+          ];
           evidence = {
             awards: unionEvidence(
               evidence?.awards ?? [],
@@ -3571,6 +3837,7 @@ export function planBackupMerge(
               original,
             ),
             ...(removedPhotos > 0 && { removedPhotos }),
+            ...(excludedPhotos.length && { excludedPhotos }),
           };
         }
         if (finishesChanged || !sameSaved(evidence, evidenceBefore)) {
@@ -3685,9 +3952,12 @@ export function mergeArtwork(item: MergeEntry) {
     case "completion":
       return [item.data.artwork];
     case "achievements":
-      return [...item.data.awards, ...item.data.collections].map(
-        ([, { artwork }]) => artwork,
-      );
+      return [
+        ...[...item.data.awards, ...item.data.collections].map(
+          ([, { artwork }]) => artwork,
+        ),
+        ...(item.data.excludedPhotos ?? []),
+      ];
     case "player":
       return item.data.favourites;
     default:

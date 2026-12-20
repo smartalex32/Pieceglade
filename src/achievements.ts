@@ -28,6 +28,7 @@ export type AchievementCatalogue = readonly {
 type Evidence = { id: string; artwork: string; date: number | null };
 export type AchievementEvidence = {
   removedPhotos?: number;
+  excludedPhotos?: string[];
   awards: [string, Evidence][];
   collections: [string, Evidence & { kind?: Kind }][];
 };
@@ -296,9 +297,11 @@ export function achievementProgress(
   }
 
   counts.set("made", saved?.removedPhotos ?? 0);
+  const excludedPhotos = new Set(saved?.excludedPhotos);
   for (const photo of new Map(
     photos.map((photo) => [photo.id, photo]),
   ).values()) {
+    if (excludedPhotos.has(photo.id)) continue;
     increment("made");
     recordAwards(
       { id: photo.id, artwork: photo.id, date: photo.createdAt ?? null },
@@ -322,6 +325,7 @@ export function achievementProgress(
       awards: [...awards],
       collections: [...credited],
       ...(saved?.removedPhotos && { removedPhotos: saved.removedPhotos }),
+      ...(excludedPhotos.size && { excludedPhotos: [...excludedPhotos] }),
     },
     families: definitions.map((family) => ({
       ...family,
@@ -363,9 +367,15 @@ export function readAchievementEvidence(
   }
   const awards = data.awards.filter(valid);
   const recordedCollections = data.collections.filter(valid);
+  const excludedPhotos = Array.isArray(data.excludedPhotos)
+    ? data.excludedPhotos.filter(
+        (id) => typeof id === "string" && /^photo-[a-f0-9]{32}$/.test(id),
+      )
+    : [];
   return {
     awards,
     collections: recordedCollections,
+    ...(excludedPhotos.length && { excludedPhotos }),
     ...(Number.isSafeInteger(data.removedPhotos) &&
       data.removedPhotos! > 0 && { removedPhotos: data.removedPhotos }),
   };

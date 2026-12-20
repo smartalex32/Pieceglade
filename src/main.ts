@@ -91,6 +91,7 @@ import {
   loadPlayers,
   loadActiveTable,
   photoChangeKey,
+  journalChangeKey,
   readPhotoChange,
   readPhotoLibraryState,
   restoreClearedBoard,
@@ -1170,7 +1171,7 @@ function renderJournal() {
     playerId(),
     owner(),
     voice().rewards && !completionDamaged ? rewardHistory : undefined,
-    achievementEvidence?.removedPhotos ?? 0,
+    achievementEvidence,
     (finish, grid, fromKeyboard) =>
       void replayJournalFinish(finish, grid, fromKeyboard),
   );
@@ -3300,6 +3301,37 @@ function reloadAfterRestore() {
   void reopen().then(() => app.querySelector<HTMLElement>("h1")?.focus());
 }
 
+async function refreshErasedJournal(id: string | null) {
+  if (id !== playerId()) return;
+  if (activityWrite) await activityWrite;
+  const { state } = await readPhotoLibraryState(id);
+  if (id !== playerId() || saving || hasUnsavedChanges) return;
+  const onJournal = app.querySelector(".journal");
+  const onTable = app.querySelector(".table-header, .finish");
+  ++pictureRequest;
+  applyTable(state);
+  if (onTable && currentAttempt) {
+    placed = new Set(currentAttempt.placed);
+    selected = undefined;
+    if (isFinished(currentAttempt)) finish(false);
+    else renderTable();
+  } else if (onJournal) {
+    app.querySelector<HTMLDialogElement>(".journal dialog[open]")?.close();
+    renderJournal();
+  } else if (app.querySelector(".destination")) renderDestination();
+  else welcome();
+}
+
+window.addEventListener("storage", (event) => {
+  if (event.key !== journalChangeKey || !event.newValue) return;
+  try {
+    const { player } = JSON.parse(event.newValue);
+    void refreshErasedJournal(player).catch(() => {});
+  } catch {
+    // Ignore invalid change notifications.
+  }
+});
+
 void reopen();
 
 app.addEventListener("click", (event) => {
@@ -3339,5 +3371,7 @@ app.addEventListener("click", (event) => {
     retryQuotaSave,
     canRestoreBackup,
     reloadAfterRestore,
+    refreshErasedJournal,
+    (id) => id !== playerId() || canRestoreBackup(),
   );
 });

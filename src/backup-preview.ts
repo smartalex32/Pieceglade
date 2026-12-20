@@ -11,6 +11,7 @@ export function openBackupPreview(
   pinRevision: number,
   opener: HTMLButtonElement,
   status: HTMLElement,
+  fixedPlayer?: { id: string | null; name: string },
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "storage-panel";
@@ -90,6 +91,12 @@ export function openBackupPreview(
     puzzle.add(new Option(label, String(index))),
   );
   scope.options[2].disabled = !puzzles.length;
+  if (fixedPlayer) {
+    scope.value = "player";
+    player.selectedIndex = owners.findIndex(({ id }) => id === fixedPlayer.id);
+    scope.parentElement!.hidden = true;
+    dialog.querySelector("h2")!.textContent = `Back up ${fixedPlayer.name}`;
+  }
   let request = 0;
   let busy = false;
   let preview: Awaited<ReturnType<typeof prepareBackup>> | undefined;
@@ -108,7 +115,8 @@ export function openBackupPreview(
     const version = ++request;
     preview = undefined;
     save.disabled = true;
-    player.parentElement!.hidden = scope.value !== "player";
+    player.parentElement!.hidden =
+      Boolean(fixedPlayer) || scope.value !== "player";
     puzzle.parentElement!.hidden = scope.value !== "puzzle";
     photoList.hidden = true;
     photoList.replaceChildren();
