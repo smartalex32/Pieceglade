@@ -2526,8 +2526,6 @@ export function seededTable(
           }
           if (lowCountStudio) {
             simpleStudio = compact;
-            if (fixedBoard)
-              feedback.classList.toggle("visually-hidden", compact);
             table.classList.toggle("studio-low-count", compact);
             moreToggle!.textContent = compact ? "Tools" : "More";
             more!.setAttribute(

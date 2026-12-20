@@ -1515,6 +1515,14 @@
   .seeded-shelf .shelf-viewport {
     overflow: auto;
   }
+  &[data-large-dock-pieces] .placement-cue[data-placement-saved] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   &[data-large-dock-pieces] .seeded-shelf .seeded-shelf-pieces {
     --studio-tile: 68px;
     gap: 2px;

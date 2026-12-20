@@ -244,7 +244,10 @@ test("ages 6–7 start at 48 pieces with the reference in the Studio tray", asyn
   await expect(button(page, "Tools")).toBeFocused();
   await button(page, "Close reference picture").click();
 
-  await expect(page.locator(".group-feedback")).toHaveClass(/visually-hidden/);
+  await expect(page.locator(".placement-cue")).toHaveCSS(
+    "clip-path",
+    "inset(50%)",
+  );
   await expect(button(page, "Zoom board")).toBeHidden();
   await expect(button(page, "Zoom in board")).toBeHidden();
   await expect(button(page, "Fit board")).toBeHidden();
