@@ -28,6 +28,9 @@ test("Home offers all collections in the iPad mini landscape viewport", async ({
   await expect(navigation.getByRole("img")).toHaveCount(0);
   await expect(page.locator(".welcome .brand")).toBeVisible();
   await expect(browse).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Restore from a backup" }),
+  ).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: info.outputPath("landscape-fresh-home.png") });
 
   await page.getByRole("button", { name: "Just play", exact: true }).click();
@@ -40,6 +43,26 @@ test("Home offers all collections in the iPad mini landscape viewport", async ({
   await browse.press("Enter");
   await expect(picturesNav(page)).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Pictures" })).toBeFocused();
+});
+
+test("first-launch Restore returns keyboard focus on short screens", async ({
+  page,
+}, info) => {
+  test.skip(
+    !["tablet", "compact-touch"].includes(info.project.name),
+    "Landscape layout",
+  );
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.goto("/");
+  const restore = page.getByRole("button", { name: "Restore from a backup" });
+  await restore.focus();
+  await expect(restore).toBeFocused();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Restore from a backup" });
+  await expect(dialog.getByRole("heading")).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(restore).toBeFocused();
+  await expect(restore).toBeInViewport({ ratio: 1 });
 });
 
 test("catalogue has twelve collections and a unique local file pair for each optional picture", async () => {
