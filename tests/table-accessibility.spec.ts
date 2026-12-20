@@ -2,9 +2,12 @@ import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import { hideMore, placeSeeded, playSetup, showMore } from "./seeded-helpers";
 
-async function preferences(page: Page) {
-  await openHomeSettings(page, "Player preferences");
-  await page.getByRole("button", { name: "Player preferences" }).click();
+async function preferences(page: Page, scene: "home" | "table" = "home") {
+  if (scene === "home") await openHomeSettings(page);
+  await page
+    .locator(scene === "home" ? ".home-settings" : ".table")
+    .getByRole("button", { name: "Player preferences", exact: true })
+    .click();
   return page.getByRole("dialog", { name: "Player preferences" });
 }
 
@@ -290,7 +293,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
     "1",
   );
   await (
-    await preferences(page)
+    await preferences(page, "table")
   )
     .getByRole("checkbox", { name: "Play sounds on new tables" })
     .uncheck();
@@ -311,7 +314,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
     "data-placement-tones",
   );
   await (
-    await preferences(page)
+    await preferences(page, "table")
   )
     .getByRole("checkbox", { name: "Play sounds on new tables" })
     .check();
@@ -398,7 +401,7 @@ test("system reduced motion is authoritative and Listen has its own stationary h
   await page.mouse.up();
 
   await (
-    await preferences(page)
+    await preferences(page, "table")
   )
     .getByRole("checkbox", { name: "Reduce motion" })
     .check();
@@ -409,7 +412,7 @@ test("system reduced motion is authoritative and Listen has its own stationary h
     "",
   );
   await (
-    await preferences(page)
+    await preferences(page, "table")
   )
     .getByRole("checkbox", { name: "Reduce motion" })
     .uncheck();
@@ -430,7 +433,7 @@ test("legacy controls mirror without flipping board spaces", async ({
   test.skip(info.project.name !== "desktop", "Legacy SVG layout and placement");
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
-  const dialog = await preferences(page);
+  const dialog = await preferences(page, "table");
   await dialog.getByRole("checkbox", { name: "Mirror table controls" }).check();
   await dialog.getByRole("checkbox", { name: "Thick outlines" }).check();
   await dialog.getByRole("checkbox", { name: "High contrast" }).check();
