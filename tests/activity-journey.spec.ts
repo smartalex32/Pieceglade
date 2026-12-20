@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import type { PlayActivity } from "../src/active-play";
 
@@ -205,6 +206,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
     .getByRole("navigation")
     .getByRole("button", { name: "Home", exact: true })
     .press("Enter");
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Clear Guest table", exact: true })
     .press("Enter");
@@ -215,6 +217,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
     .poll(async () => (await read<{ current: unknown }>(page, "table")).current)
     .toBeNull();
   expect((await getFinish()).activity.sessions).toEqual(before.sessions);
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Keep Guest as a profile" })
     .press("Enter");
@@ -263,6 +266,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   await expect(
     page.getByRole("button", { name: "Play Dino Valley" }),
   ).toBeVisible();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Play permissions" }).press("Enter");
   await page
     .getByRole("button", { name: "Start two-second wait" })
@@ -288,6 +292,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
     .getByRole("button", { name: "Save permissions" })
     .press("Enter");
   await expect(permissions).toBeHidden();
+  await openHomeSettings(page);
   await prefs(page).press("Enter");
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Show timer").press("Space");
@@ -442,6 +447,7 @@ test("Studio's seeded table times an open reference without raising assistance",
 }, { project }) => {
   await page.clock.install({ time: date });
   await page.goto("/");
+  await openHomeSettings(page);
   await prefs(page).press("Enter");
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Studio");

@@ -188,14 +188,25 @@
   }
 }
 
+@media (orientation: landscape) and (min-width: 45rem) and (max-height: 48rem) {
+  .appearance-page .welcome.saved-home {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+
+  .appearance-page .saved-home .preview {
+    width: min(100%, 21rem);
+  }
+}
+
 .home-save-controls {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
-  padding-block-start: 0.75rem;
-  border-top: 1px solid color-mix(in srgb, var(--paper) 76%, var(--ink));
+}
+
+.home-save-controls:has(> *) {
+  margin-block-start: 0.5rem;
 }
 
 .welcome .home-save-controls > * {

@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import {
   answerOfflineCheck,
   grownUps,
@@ -435,6 +436,7 @@ test("gates Offline collections with the reading check and configured Parent PIN
     .getByRole("navigation")
     .getByRole("button", { name: "Home", exact: true })
     .click();
+  await openHomeSettings(page);
   await offlineEntry(page).click();
   await answerOfflineCheck(page, true);
   const gate = grownUps(page);
@@ -442,6 +444,7 @@ test("gates Offline collections with the reading check and configured Parent PIN
     "Try the hold and reading check again",
   );
   await gate.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.locator(".home-settings")).toHaveAttribute("open", "");
   await expect(offlineEntry(page)).toBeFocused();
   await expect(offlineTitle(page)).toHaveCount(0);
 
@@ -467,11 +470,13 @@ test("gates Offline collections with the reading check and configured Parent PIN
   await expect(gate.getByRole("status")).toContainText("PIN didn’t match");
   await gate.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(offlineTitle(page)).toHaveCount(0);
+  await expect(page.locator(".home-settings")).toHaveAttribute("open", "");
   await expect(offlineEntry(page)).toBeFocused();
   await offlineEntry(page).click();
   await enter("4926");
   await expect(offlineTitle(page)).toBeFocused();
   await offlineBack(page).click();
+  await expect(page.locator(".home-settings")).toHaveAttribute("open", "");
   await expect(offlineEntry(page)).toBeFocused();
 });
 
@@ -574,7 +579,15 @@ test("captures clean collection list and per-picture management", async ({
   if (landscape) await page.setViewportSize({ width: 1133, height: 606 });
   await page.goto("/");
   if (landscape) {
-    await offlineEntry(page).scrollIntoViewIfNeeded();
+    const browse = page.getByRole("button", { name: "See all 12 collections" });
+    await expect(browse).toBeInViewport({ ratio: 1 });
+    await expect(offlineEntry(page)).toBeHidden();
+    await captureOffline(page, info, "offline-home-closed");
+    const browseBefore = await browse.boundingBox();
+    await openHomeSettings(page);
+    await expect(offlineEntry(page)).toBeInViewport({ ratio: 1 });
+    await expect(browse).toBeInViewport({ ratio: 1 });
+    expect(await browse.boundingBox()).toEqual(browseBefore);
     await captureOffline(page, info, "offline-home-launcher");
     await offlineEntry(page).click();
     await expect(
@@ -585,6 +598,8 @@ test("captures clean collection list and per-picture management", async ({
       .getByRole("button", { name: "Cancel", exact: true })
       .click();
     await expect(offlineEntry(page)).toBeFocused();
+    await expect(page.locator(".home-settings")).toHaveAttribute("open", "");
+    expect(await browse.boundingBox()).toEqual(browseBefore);
     await expect(offlineTitle(page)).toHaveCount(0);
     await captureOffline(page, info, "offline-gate-cancelled");
   }
@@ -624,6 +639,15 @@ test("captures clean collection list and per-picture management", async ({
   const downloadBox = await download(page).boundingBox();
   const removeBox = await remove(page).boundingBox();
   expect(removeBox!.y).toBeGreaterThan(downloadBox!.y + downloadBox!.height);
+  for (const target of [
+    removeBox,
+    await page
+      .getByRole("button", { name: "Remove Cosmic Cliffs", exact: true })
+      .boundingBox(),
+  ]) {
+    expect(target!.height).toBeGreaterThanOrEqual(44);
+    expect(target!.width).toBeGreaterThanOrEqual(44);
+  }
   await offlineTitle(page).focus();
   await capture("offline-detail");
   if (landscape) {
@@ -634,6 +658,15 @@ test("captures clean collection list and per-picture management", async ({
   await expect(spaceEntry).toBeFocused();
   await expect(spaceEntry).toContainText("1 of 5 downloaded · 678.7 KB");
   await capture("offline-list-partial");
+  await offlineBack(page).click();
+  await expect(offlineEntry(page)).toBeFocused();
+  await expect(page.locator(".home-settings")).toHaveAttribute("open", "");
+  if (landscape) {
+    await expect(
+      page.getByRole("button", { name: "See all 12 collections" }),
+    ).toBeInViewport({ ratio: 1 });
+    await capture("offline-home-back-focus");
+  }
 });
 
 test("another tab can cancel one picture without deleting other offline art", async ({

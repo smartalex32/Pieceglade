@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import { placeSeeded, playSetup } from "./seeded-helpers";
 
@@ -220,6 +221,7 @@ test("main navigation keeps whole labels at 200 percent text", async ({
     ["Adventure", ["Home", "Explore", "Create", "Badges"]],
     ["Classic", ["Home", "Library", "Create", "Profile"]],
   ] as const) {
+    await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
@@ -266,9 +268,12 @@ test("exact 90 days, Home previews, attempt history and resume after reload", as
       buttons.map((button) => button.getAttribute("data-piece")),
     );
   await home(page).click();
+  const morePuzzles = page.getByText("More puzzles", { exact: true });
+  await morePuzzles.press("Enter");
   await expect(
     page.getByRole("button", { name: /Dino Valley.*Resume/ }),
   ).toBeVisible();
+  await morePuzzles.press("Enter");
   await expect(page.locator(".preview canvas")).toHaveClass("painted");
   await capture(page, "home", (name) => info.outputPath(name));
 
@@ -334,6 +339,7 @@ test("Keep Guest moves both attempt pairs atomically and profiles retain separat
   const stale = await context.newPage();
   await stale.goto("/");
   await details(stale).click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   await dialog(page).getByRole("textbox", { name: "Name" }).fill("Mia");
   await dialog(page).getByRole("button", { name: "Keep Guest table" }).click();
@@ -438,6 +444,7 @@ test("stale swaps fail and unknown or damaged archives leave active progress wri
     current: { placed: [0, 1, 2] },
   });
   const unreadable = await storage(page, { key: "attempts:table" });
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Clear Guest table" }).click();
   await dialog(page)
     .getByRole("button", { name: "Clear table", exact: true })
@@ -521,6 +528,7 @@ test("Home, Paused and attempt history retain their appearance at large text", a
   await page.setViewportSize({ width: 390, height: 720 });
   for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await fixture(page, openedAt - 90 * day);
+    await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
     await dialog(page).getByText(appearance, { exact: true }).click();
     await dialog(page)

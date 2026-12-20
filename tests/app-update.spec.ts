@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { manageSpace } from "./offline-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
@@ -410,6 +411,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     page,
   }, info) => {
     await seed(page);
+    await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",

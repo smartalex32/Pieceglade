@@ -92,7 +92,7 @@ export function attemptCards(
       <span><strong>${art.title}</strong><small>${progressText(attempt)} ${exception(attempt)}</small>
       <progress aria-hidden="true" value="${attempt.placed.length}" max="${pieceCount(attempt)}"></progress>
       <span class="attempt-action">${isFinished(attempt) ? "View" : "Resume"}</span></span>
-    </button>${pictureCredit(art)}</li>`;
+    </button></li>`;
     })
     .join("")}</ul>`;
 }
@@ -105,9 +105,9 @@ export function attemptHistory(
   return `<dialog class="attempt-history" aria-labelledby="attempt-history-title">
     <div class="attempt-history-layout">
       <div class="attempt-history-art">
-        <form method="dialog"><button type="submit" class="secondary" autofocus>Back</button></form>
-        <div class="attempt-history-picture">${pictureImage(art, "picture", true, "")}${pictureCredit(art)}</div>
-        <h2 id="attempt-history-title">${art.title}</h2>
+        <form method="dialog"><button type="submit" class="secondary">Back</button></form>
+        <div class="attempt-history-picture">${pictureImage(art, "picture", true, "")}</div>
+        <h2 id="attempt-history-title" tabindex="-1">${art.title}</h2>${pictureCredit(art)}
       </div>
       <section aria-label="Attempts">
         <h3>Attempts</h3>

@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import {
   completionHistory,
@@ -8,7 +9,12 @@ import {
 import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
 import { seededEngineVersion } from "../src/seeded-cut";
-import { placeSeeded, playSetup, showMore } from "./seeded-helpers";
+import {
+  chooseSetupSize,
+  placeSeeded,
+  playSetup,
+  showMore,
+} from "./seeded-helpers";
 
 const positions = ["Top left", "Top right", "Bottom left", "Bottom right"];
 const progress = (page: Page) =>
@@ -59,7 +65,9 @@ async function openGuestBoard(page: Page) {
 }
 
 async function clear(page: Page, label = "Guest table") {
+  await openHomeSettings(page);
   await page
+    .locator(".home-settings")
     .getByRole("button", { name: `Clear ${label}`, exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: `Clear ${label}?` });
@@ -207,6 +215,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   );
   expect((await read(page, "table")).current).toBeNull();
 
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   const keep = page.getByRole("dialog", { name: "Keep Guest as a profile" });
   await keep.getByRole("textbox", { name: "Name" }).fill("Mia");
@@ -423,6 +432,7 @@ test("an unreadable finish record survives ordinary saves and blocks a final sav
   expect(await read(page, "completions:table")).toEqual(unreadable);
 
   await page.reload();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   const keep = page.getByRole("dialog", { name: "Keep Guest as a profile" });
   await keep.getByRole("textbox", { name: "Name" }).fill("Mia");
@@ -437,7 +447,7 @@ test("seeded finishes keep their cut inputs and partial placements contribute on
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -492,6 +502,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     page,
   }, info) => {
     await page.goto("/");
+    await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
@@ -801,6 +812,7 @@ test("rewards and celebrations are independent and persist for Guest", async ({
   page,
 }) => {
   await page.goto("/");
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show stickers" }).uncheck();
   });
@@ -810,6 +822,7 @@ test("rewards and celebrations are independent and persist for Guest", async ({
   await expect(celebration(page)).toBeVisible();
 
   await home(page).click();
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show stickers" }).check();
     await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
@@ -824,6 +837,7 @@ test("rewards and celebrations are independent and persist for Guest", async ({
   await expect(celebration(page)).toHaveCount(0);
 
   await home(page).click();
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show celebrations" }).check();
   });
@@ -864,9 +878,7 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
     .getByRole("button", { name: "See finished puzzle: Dino Valley" })
     .click();
   await page.getByRole("button", { name: "Change size" }).click();
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   for (let index = 0; index < 24; index++) {
     const first = page.locator("[data-piece]:visible").first();
@@ -1076,6 +1088,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   page,
 }, info) => {
   await page.goto("/");
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
     await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
@@ -1164,6 +1177,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
 
   await home(page).click();
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     const field = dialog.getByRole("checkbox", {
       name: "Performance analytics",
@@ -1197,6 +1211,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
 
   await home(page).click();
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog
       .getByRole("checkbox", { name: "Performance analytics" })
@@ -1501,6 +1516,7 @@ test("finish caps new results at three and opens the full achievement catalogue"
   page,
 }, info) => {
   await page.goto("/");
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "High contrast" }).check();
     for (const name of ["Ghost", "Outlines", "Hints"])

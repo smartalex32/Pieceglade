@@ -1,7 +1,10 @@
 import { expect, type Page } from "@playwright/test";
+import { openHomeSettings } from "./home-settings";
 
 export const offlineEntry = (page: Page) =>
-  page.getByRole("button", { name: "Offline collections", exact: true });
+  page
+    .locator(".home-settings")
+    .getByRole("button", { name: "Offline collections", exact: true });
 export const offlineTitle = (page: Page) =>
   page.getByRole("heading", { name: "Offline collections", exact: true });
 export const offlineBack = (page: Page) =>
@@ -28,6 +31,7 @@ export async function offlineList(page: Page) {
     .getByRole("navigation")
     .getByRole("button", { name: "Home", exact: true })
     .click();
+  await openHomeSettings(page);
   await offlineEntry(page).click();
   await answerOfflineCheck(page);
   await expect(offlineTitle(page)).toBeFocused();

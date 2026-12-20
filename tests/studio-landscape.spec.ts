@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import { placeSeeded, showMore } from "./seeded-helpers";
 
@@ -5,7 +6,7 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
 async function dinoSetup(page: Page, title = "Dino Valley") {
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -97,7 +98,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await dinoSetup(page, "Fern Creek");
   await page.getByText("More options", { exact: true }).click();
   await chooseSize(page, 24);
-  await button(page, "Start puzzle · 24 pieces").click();
+  await button(page, "Play 24 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   const pieces = page.locator(".seeded-shelf-pieces button");
   await expect(pieces).toHaveCount(24);
@@ -273,7 +274,7 @@ test("108-piece Studio reflows after rotation and preserves the tray controls", 
   await page.goto("/");
   await dinoSetup(page);
   await chooseSize(page, 108);
-  await button(page, "Start puzzle · 108 pieces").click();
+  await button(page, "Play 108 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   const trayWidth = page.getByRole("slider", { name: "Tray width" });
   const expectPortraitFlow = async () => {
@@ -338,7 +339,7 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   await page.goto("/");
   await dinoSetup(page);
   await chooseSize(page, 150);
-  await button(page, "Start puzzle · 150 pieces").click();
+  await button(page, "Play 150 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(button(page, "More")).toBeVisible();
   await expect(button(page, "Navigator")).toBeVisible();
@@ -349,12 +350,13 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   });
 
   await button(page, "Home").click();
+  await openHomeSettings(page);
   await button(page, "Player preferences").click();
   await page.getByLabel("Table mode").selectOption("Playroom");
   await button(page, "Save preferences").click();
   await dinoSetup(page, "Fern Creek");
   await chooseSize(page, 48);
-  await button(page, "Start puzzle · 48 pieces").click();
+  await button(page, "Play 48 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(page.locator(".seeded-table")).toHaveAttribute(
     "data-table-mode",

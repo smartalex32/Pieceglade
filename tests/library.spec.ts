@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import pictures from "../src/picture-lists";
 import { readdir } from "node:fs/promises";
@@ -15,34 +16,203 @@ const picturesNav = (page: Page, name = "Pictures") =>
 
 const fern = "/pictures/fern-creek-1.webp";
 
-test("Home offers all collections in the iPad mini landscape viewport", async ({
+for (const height of [606, 654]) {
+  test(`Home offers all collections in the iPad mini landscape viewport at ${height}px`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "tablet", "iPad landscape layout");
+    await page.setViewportSize({ width: 1133, height });
+    await page.goto("/");
+    const browse = page.getByRole("button", {
+      name: "See all 12 collections",
+    });
+    const navigation = page.getByRole("navigation", {
+      name: "Main navigation",
+    });
+    await expect(navigation.getByRole("img")).toHaveCount(0);
+    await expect(page.locator(".welcome .brand")).toBeVisible();
+    await expect(browse).toBeInViewport({ ratio: 1 });
+    const settings = page.locator(".home-settings > summary");
+    const firstWorld = page
+      .getByRole("region", { name: "Picture collections" })
+      .getByRole("button", { name: /^Dinosaurs/ });
+    await expect(firstWorld).toBeInViewport({ ratio: 1 });
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await expect(settings).toHaveAccessibleName("Settings & recovery");
+    const dimensions = () =>
+      page.evaluate(() => ({
+        width: document.documentElement.scrollWidth,
+        height: document.documentElement.scrollHeight,
+      }));
+    expect(await dimensions()).toEqual({ width: 1133, height });
+    await expect(
+      page.getByRole("button", { name: "Just play", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("button", { name: "Restore from a backup" }),
+    ).toBeHidden();
+    await page.screenshot({
+      path: info.outputPath("landscape-fresh-home.png"),
+      scale: "css",
+    });
+    await settings.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Restore from a backup" }),
+    ).toBeVisible();
+    await page.screenshot({
+      path: info.outputPath("landscape-home-settings.png"),
+      scale: "css",
+    });
+    await expect(page.locator(".welcome .image-credit")).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Player preferences" })
+      .press("Escape");
+    await expect(settings).toBeFocused();
+
+    await page.getByRole("button", { name: "Just play", exact: true }).click();
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Continue Guest table" }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(firstWorld).toBeInViewport({ ratio: 1 });
+    await expect(browse).toBeInViewport({ ratio: 1 });
+    expect(await dimensions()).toEqual({ width: 1133, height });
+    await page.screenshot({
+      path: info.outputPath("landscape-saved-home.png"),
+      scale: "css",
+    });
+    await page.clock.setFixedTime(new Date(Date.now() + 91 * 86_400_000));
+    await page.reload();
+    await page.getByRole("button", { name: "Paused (1)", exact: true }).click();
+    await expect(
+      page
+        .getByRole("region", { name: "Paused puzzles" })
+        .getByRole("button", { name: /Dino Valley/ }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
+      page.getByRole("heading", { name: "Paused", exact: true }),
+    ).toBeVisible();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    expect(await dimensions()).toEqual({ width: 1133, height });
+    await page.screenshot({
+      path: info.outputPath("landscape-paused-home.png"),
+      scale: "css",
+    });
+    await page.getByRole("button", { name: "Back to Home" }).click();
+    await browse.press("Enter");
+    await expect(picturesNav(page)).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "Pictures" })).toBeFocused();
+  });
+}
+
+test("Home offers younger players fewer primary actions using their saved age", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad landscape layout");
-  await page.setViewportSize({ width: 1133, height: 654 });
+  await page.setViewportSize({ width: 1133, height: 606 });
   await page.goto("/");
-  const browse = page.getByRole("button", {
-    name: "Browse all 12 collections",
+  await page.getByRole("button", { name: "Set up players" }).click();
+  await page.getByRole("button", { name: "Add a player" }).click();
+  const newPlayer = page.getByRole("dialog", { name: "New player" });
+  await newPlayer.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await newPlayer.getByText("6–7", { exact: true }).click();
+  await expect(newPlayer.getByText(/Suggested for age 6–7/)).toContainText(
+    "48 pieces",
+  );
+  await newPlayer.getByRole("button", { name: "Create player" }).click();
+  await picturesNav(page).click();
+  await collection(page, /^Dinosaurs/).click();
+  await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  const setup = page.getByRole("dialog", { name: "Dino Valley" });
+  const quick = setup.getByRole("group", { name: "Quick sizes" });
+  const fortyEight = quick.getByRole("button", { name: /^48 pieces,/ });
+  await expect(fortyEight).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({
+    path: info.outputPath("young-landscape-quick-setup.png"),
+    scale: "css",
   });
-  const navigation = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(navigation.getByRole("img")).toHaveCount(0);
-  await expect(page.locator(".welcome .brand")).toBeVisible();
-  await expect(browse).toBeInViewport({ ratio: 1 });
-  await expect(
-    page.getByRole("button", { name: "Restore from a backup" }),
-  ).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: info.outputPath("landscape-fresh-home.png") });
-
-  await page.getByRole("button", { name: "Just play", exact: true }).click();
+  await quick.getByRole("button", { name: /^12 pieces,/ }).click();
+  await fortyEight.click();
+  await setup
+    .getByRole("button", { name: "Play 48 pieces", exact: true })
+    .click();
   await page.getByRole("button", { name: "Home", exact: true }).click();
+
+  const resume = page.getByRole("button", { name: "Keep going" });
+  const newPuzzle = page.getByRole("button", {
+    name: "New puzzle",
+    exact: true,
+  });
+  const choices = page.getByRole("region", { name: "Picture collections" });
+  const puzzleDetails = page.getByRole("button", {
+    name: "Puzzle details",
+    exact: true,
+  });
+  const size = page.getByRole("button", {
+    name: "Choose a puzzle size",
+    exact: true,
+  });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hi, Mia!");
   await expect(
-    page.getByRole("button", { name: "Continue Guest table" }),
+    page.getByRole("img", { name: "0 of 48 pieces placed" }),
   ).toBeVisible();
-  await expect(browse).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: info.outputPath("landscape-saved-home.png") });
-  await browse.press("Enter");
-  await expect(picturesNav(page)).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { name: "Pictures" })).toBeFocused();
+  await expect(page.locator(".home-dots i")).toHaveCount(48);
+  for (const action of [resume, newPuzzle, page.locator(".home-settings")])
+    await expect(action).toBeInViewport({ ratio: 1 });
+  for (const world of await choices.locator(".collection-choice").all())
+    await expect(world).toBeInViewport({ ratio: 1 });
+  await expect(
+    choices.getByRole("button", { name: "See all 12 collections" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(size).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("young-landscape-home.png"),
+    scale: "css",
+  });
+  await openHomeSettings(page);
+  await page.screenshot({
+    path: info.outputPath("young-landscape-home-settings.png"),
+    scale: "css",
+  });
+  await page.locator(".home-settings > summary").click();
+  await newPuzzle.click();
+  await expect(fortyEight).toHaveAttribute("aria-pressed", "true");
+  await expect(fortyEight).toContainText("Like last time");
+  await setup.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(setup).toBeHidden();
+  await puzzleDetails.click();
+  await expect(setup.getByRole("heading", { name: "Attempts" })).toBeVisible();
+  await setup.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(setup).toBeHidden();
+
+  await openHomeSettings(page);
+  await page.getByRole("button", { name: "Player preferences" }).click();
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await preferences.getByText("8–12", { exact: true }).click();
+  await preferences.getByRole("button", { name: "Save preferences" }).click();
+  await expect(preferences).toBeHidden();
+  await expect(page.locator(".home-settings > summary")).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Storage and backup" }),
+  ).toBeHidden();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-appearance",
+    "playful",
+  );
+  await expect(puzzleDetails).toBeInViewport({ ratio: 1 });
+  await expect(size).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Continue puzzle" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Let’s puzzle!",
+  );
+  await page.screenshot({
+    path: info.outputPath("older-landscape-home.png"),
+    scale: "css",
+  });
 });
 
 test("Home and Pictures omit cover credits and setup credits the chosen artwork", async ({
@@ -59,7 +229,7 @@ test("Home and Pictures omit cover credits and setup credits the chosen artwork"
   await expect(
     homeCollections.getByRole("button", { name: /^Space/ }),
   ).toBeVisible();
-  await expect(homeCollections.locator(".image-credit")).toHaveCount(0);
+  await expect(page.locator(".welcome .image-credit")).toHaveCount(0);
   await homeCollections
     .locator("img")
     .evaluateAll((images) =>
@@ -69,7 +239,7 @@ test("Home and Pictures omit cover credits and setup credits the chosen artwork"
     path: info.outputPath("home-collection-tiles.png"),
     scale: "css",
   });
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
 
   const tiles = collection(page, /.*/);
   const verifyTiles = async () => {
@@ -167,6 +337,7 @@ test("first-launch Restore returns keyboard focus on short screens", async ({
   );
   await page.setViewportSize({ width: 568, height: 320 });
   await page.goto("/");
+  await page.locator(".home-settings > summary").press("Enter");
   const restore = page.getByRole("button", { name: "Restore from a backup" });
   await restore.focus();
   await expect(restore).toBeFocused();
@@ -205,7 +376,7 @@ test("a chosen picture stays with the board through resume, finish and replay", 
       offOrigin.push(request.url());
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
   await expect(collection(page, /.*/)).toHaveCount(13);
   await collection(page, /^Space/).click();
   await expect(
@@ -304,15 +475,14 @@ test("Surprise me stays in the selected collection in Adventure and Classic", as
     ["Adventure", "Explore"],
     ["Classic", "Library"],
   ]) {
+    await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
     await page
       .getByRole("dialog")
       .getByText(appearance, { exact: true })
       .click();
     await page.getByRole("button", { name: "Save preferences" }).click();
-    await page
-      .getByRole("button", { name: "Browse all 12 collections" })
-      .click();
+    await page.getByRole("button", { name: "See all 12 collections" }).click();
     await expect(picturesNav(page, label)).toHaveAttribute(
       "aria-current",
       "page",
@@ -394,6 +564,7 @@ test("the offline library offers a useful empty state and only promises the star
   context,
 }, info) => {
   await page.goto("/");
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Home Screen & storage help" })
     .click();
@@ -476,9 +647,14 @@ test.describe("when picture selections overlap", () => {
         page.getByRole("heading", { name: "Dino Valley" }),
       ).toBeVisible();
       await page.getByRole("button", { name: "Home", exact: true }).click();
+      const morePuzzles = page.locator(".home-more-puzzles");
+      await morePuzzles.getByText("More puzzles", { exact: true }).click();
       await expect(
-        page.getByRole("button", { name: /Cliff Flight.*Resume/ }),
+        morePuzzles.getByRole("button", { name: /Cliff Flight.*Resume/ }),
       ).toBeVisible();
+      await expect(
+        morePuzzles.getByRole("button", { name: /Fern Creek.*Resume/ }),
+      ).toHaveCount(0);
     } finally {
       release();
     }
@@ -557,6 +733,7 @@ test("the Parent PIN still protects Clear after starting a second board", async 
   await playSetup(page);
   await expect(page.getByRole("heading", { name: "Fern Creek" })).toBeVisible();
   await page.getByRole("button", { name: "Home", exact: true }).click();
+  await openHomeSettings(page);
   const clear = page.getByRole("button", {
     name: "Clear Guest table",
     exact: true,
@@ -658,6 +835,7 @@ test("collection grid and Library states fit each appearance at normal and 200% 
         });
     };
     if (appearance !== "Playful") {
+      await openHomeSettings(page);
       await page.getByRole("button", { name: "Player preferences" }).click();
       await page
         .getByRole("dialog")
@@ -808,9 +986,7 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await capture("offline-collection", true);
     await context.setOffline(false);
     await page.getByRole("button", { name: "Home", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Browse all 12 collections" })
-      .click();
+    await page.getByRole("button", { name: "See all 12 collections" }).click();
     await page.getByRole("button", { name: "Home", exact: true }).click();
   }
 });
@@ -837,6 +1013,7 @@ test.describe("collection loading", () => {
         await page.setViewportSize({ width: 1133, height: 654 });
       await page.goto("/");
       if (appearance !== "Playful") {
+        await openHomeSettings(page);
         await page.getByRole("button", { name: "Player preferences" }).click();
         await page
           .getByRole("dialog")

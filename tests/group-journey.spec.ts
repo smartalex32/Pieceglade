@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PlayActivity } from "../src/active-play";
 import type { Completion } from "../src/completions";
@@ -81,7 +82,7 @@ const current = async (page: Page) =>
   (await storage<Record>(page, "table")).current;
 
 async function setup(page: Page, picture = "Fern Creek") {
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -98,7 +99,7 @@ async function startTurning(page: Page) {
     page.getByRole("checkbox", { name: /Turn pieces/ }),
   ).not.toBeChecked();
   await page.getByRole("checkbox", { name: /Turn pieces/ }).check();
-  await button(page, "Start puzzle · 6 pieces").click();
+  await button(page, "Play 6 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
 }
@@ -442,7 +443,7 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await page.reload();
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -582,7 +583,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   const turning = page.getByRole("checkbox", { name: /Turn pieces/ });
   await expect(turning).toBeChecked();
   await turning.uncheck();
-  await button(page, "Start puzzle · 4 pieces").click();
+  await button(page, "Play 4 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
@@ -617,7 +618,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await setup(page, "Dino Valley");
   await page.getByText("More options", { exact: true }).click();
   await expect(turning).toBeChecked();
-  await button(page, "Start puzzle · 4 pieces").click();
+  await button(page, "Play 4 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await combobox(page, "Snap").selectOption("Normal");
@@ -660,6 +661,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     if (appearance !== "Playful") {
+      await openHomeSettings(page);
       await button(page, "Player preferences").click();
       await page
         .getByRole("dialog")
@@ -694,7 +696,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "";
     });
-    await button(page, "Start puzzle · 6 pieces").click();
+    await button(page, "Play 6 pieces").click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
     await page.screenshot({
@@ -749,7 +751,7 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
       page,
       `${count} pieces, ${cols} columns by ${rows} rows`,
     ).click();
-    await button(page, `Start puzzle · ${count} pieces`).click();
+    await button(page, `Play ${count} pieces`).click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
     await expect(combobox(page, "Snap")).toHaveValue("Normal");
@@ -807,6 +809,7 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
 });
 
 async function openPlayPermissions(page: Page) {
+  await openHomeSettings(page);
   await button(page, "Play permissions").click();
   await button(page, "Start two-second wait").click();
   await button(page, "Continue to reading check").click();
@@ -928,13 +931,13 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(
     setupDialog.getByRole("button", { name: "Play 4 pieces" }),
   ).toBeEnabled();
+  await setupDialog.getByText("More options").click();
   await expect(
     setupDialog.getByRole("button", { name: "6 pieces, 3 columns by 2 rows" }),
   ).toBeDisabled();
-  await setupDialog.getByText("More options").click();
   await expect(setupDialog.getByLabel(/Turn pieces/)).toBeDisabled();
   await setupDialog
-    .getByRole("button", { name: "Start puzzle · 4 pieces", exact: true })
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
     .click();
   await expect(button(page, "Turn right")).toHaveCount(0);
 

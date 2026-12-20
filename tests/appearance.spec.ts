@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 
 const nav = (page: Page) =>
@@ -20,9 +21,7 @@ async function savePreferences(page: Page) {
     .getByRole("button", { name: "Save preferences" })
     .click();
   await expect(preferences(page)).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: "Player preferences" }),
-  ).toBeFocused();
+  await expect(page.locator(".home-settings > summary")).toBeFocused();
 }
 
 async function place(page: Page, name: string, count: number) {
@@ -82,6 +81,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   await place(page, "Top left", 1);
   await expect(page.getByText("Nice fit!")).toBeVisible();
   await page.getByRole("button", { name: "Home", exact: true }).click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await expect(
     preferences(page).getByRole("heading", { name: "Player preferences" }),
@@ -182,6 +182,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   });
 
   await nav(page).getByRole("button", { name: "Home" }).click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await chooseAppearance(page, "Adventure");
   await expect(
@@ -244,6 +245,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     });
   });
   await page.goto("/");
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show Nubbin" }),
@@ -277,6 +279,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     ["Classic", "Fraunces"],
     ["Playful", "Fredoka"],
   ] as const) {
+    await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
     await chooseAppearance(page, theme);
     await savePreferences(page);
@@ -313,6 +316,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     nav(page).getByRole("button", { name: "Stickers" }),
   ).toBeVisible();
   await nav(page).getByRole("button", { name: "Home" }).click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await expect(
     preferences(page).getByRole("button", { name: "Save preferences" }),
@@ -323,6 +327,15 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     ),
   ).toBe(true);
   await preferences(page).getByRole("button", { name: "Cancel" }).click();
+  const settings = page.locator(".home-settings");
+  const preferencesOpener = settings.getByRole("button", {
+    name: "Player preferences",
+    exact: true,
+  });
+  await expect(preferencesOpener).toBeFocused();
+  await preferencesOpener.press("Escape");
+  await expect(settings.locator("summary")).toBeFocused();
+  await expect(preferencesOpener).toBeHidden();
   await page.evaluate(() =>
     document.documentElement.style.removeProperty("font-size"),
   );
@@ -361,7 +374,15 @@ test("saving a look from a stale tab preserves another tab's help and reward edi
 
   const other = await context.newPage();
   await other.goto("/");
+  await openHomeSettings(other);
   await other.getByRole("button", { name: "Player preferences" }).click();
+  await expect(
+    page.getByRole("button", {
+      name: "Switch player, current player Mia",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await preferences(page).getByText("8–12", { exact: true }).click();
   await preferences(page)
@@ -378,6 +399,7 @@ test("saving a look from a stale tab preserves another tab's help and reward edi
   await expect(
     nav(other).getByRole("button", { name: "Explore" }),
   ).toBeVisible();
+  await openHomeSettings(other);
   await other.getByRole("button", { name: "Player preferences" }).click();
   await expect(
     preferences(other).getByRole("radio", { name: "8–12" }),
@@ -431,10 +453,12 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
     nav(other).getByRole("button", { name: "Pictures" }),
   ).toBeVisible();
 
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
+  await openHomeSettings(other);
   await other.getByRole("button", { name: "Keep Guest as a profile" }).click();
   const keep = other.getByRole("dialog", { name: "Keep Guest as a profile" });
   await expect(keep.getByRole("radio", { name: /^Classic/ })).toBeChecked();
