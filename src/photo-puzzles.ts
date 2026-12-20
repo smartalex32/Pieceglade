@@ -7,6 +7,7 @@ export type PhotoPuzzle = {
   createdAt?: number;
   owner?: string | null;
   visibility?: "personal" | "family";
+  backupExcluded?: true;
   original?: Blob;
   id: string;
   crop: Crop;

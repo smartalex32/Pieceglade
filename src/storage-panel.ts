@@ -1,3 +1,4 @@
+import { confirmProfileDeletion } from "./profile-deletion";
 import { openBackupRestore } from "./backup-restore";
 import { findArtwork } from "./catalogue";
 import { backupStatus } from "./backup";
@@ -233,7 +234,7 @@ export async function openStoragePanel(
     const exportButton =
       form.querySelector<HTMLButtonElement>(".journal-backup")!;
     exportButton.onclick = () =>
-      openBackupPreview(owners, pinRevision, exportButton, message, owner);
+      openBackupPreview(owners, pinRevision, exportButton, message, owner.id);
     form.querySelector<HTMLButtonElement>(".journal-cancel")!.onclick = () =>
       confirmation.close();
     name.oninput = () => {
@@ -314,6 +315,30 @@ export async function openStoragePanel(
         owner.progressBytes + ownerPhotoBytes + owner.preferenceBytes,
       );
       list.append(subtotal);
+      const id = owner.id;
+      if (id !== null)
+        button(subtotal, `Delete ${owner.name}’s profile`, async () => {
+          if (!canErase(id)) {
+            status.textContent =
+              "Save the open board before deleting this player.";
+            return;
+          }
+          if (
+            await confirmProfileDeletion(
+              owners,
+              id,
+              pinRevision,
+              lastBackup,
+              () => canErase(id),
+            )
+          ) {
+            status.textContent = `${owner.name}’s profile deleted.`;
+            // This panel may still hold a short-lived attempt undo for this profile.
+            undo.hidden = true;
+            undo.onclick = null;
+            window.clearTimeout(expiration);
+          }
+        });
       if (owner.damaged)
         subtotal.append(" Some saved items could not be read.");
       list.append(

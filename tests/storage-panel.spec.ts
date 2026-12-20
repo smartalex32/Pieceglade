@@ -2235,7 +2235,10 @@ for (const scope of ["timing", "journal"] as const) {
       await confirm
         .getByRole("button", { name: "Back up this player first" })
         .click();
-      const backup = page.getByRole("dialog", { name: "Back up Ada" });
+      const backup = page.getByRole("dialog", {
+        name: "What should the backup include?",
+      });
+      await expect(backup.getByText("Backup for Ada")).toBeVisible();
       const downloadReady = page.waitForEvent("download");
       await backup.getByRole("button", { name: "Save backup file" }).click();
       const download = await downloadReady;

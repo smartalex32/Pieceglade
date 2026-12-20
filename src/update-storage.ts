@@ -1,5 +1,6 @@
 // The journal lives beside the saves so the snapshot and its marker commit together.
 export const saveSchemaVersion = 1;
+export const lastBackupKey = "last-backup";
 export const mergeSafetyKey = "backup-merge-safety";
 export const updateJournalKey = "pieceglade:update-journal";
 const migrationVersion = 1;
@@ -103,11 +104,21 @@ function scrubCheckpoint(snapshot: Entry[]) {
   });
 }
 
-export function discardPhotoUndo(store: IDBObjectStore, value: unknown) {
+export function discardPhotoUndo(
+  store: IDBObjectStore,
+  value: unknown,
+  retain?: (entry: Entry) => Entry | undefined,
+) {
   store.delete(mergeSafetyKey);
   if (value === undefined) return;
   const journal = value as Journal;
-  const snapshot = scrubCheckpoint(journal.snapshot);
+  const scrubbed = scrubCheckpoint(journal.snapshot);
+  const snapshot = retain
+    ? scrubbed.flatMap((entry) => {
+        const kept = retain(entry);
+        return kept ? [kept] : [];
+      })
+    : scrubbed;
   if (
     snapshot.length !== journal.snapshot.length ||
     snapshot.some((entry, index) => entry[1] !== journal.snapshot[index][1])

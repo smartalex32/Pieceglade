@@ -4,6 +4,10 @@
   overflow: auto;
 }
 
+#delete-profile-title:focus {
+  outline: none;
+}
+
 .storage-items ul {
   padding: 0;
   list-style: none;

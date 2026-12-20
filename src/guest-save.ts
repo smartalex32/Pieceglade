@@ -23,6 +23,7 @@ import {
 } from "./attempt-layout";
 import {
   discardPhotoUndo,
+  lastBackupKey,
   mergeSafetyKey,
   openDatabase,
   updateJournalKey,
@@ -701,6 +702,7 @@ function updateTable(
       checkRevision(record, expectedRevision);
       if (pinRevision !== undefined)
         checkPinRevision(values[keys.indexOf(pinKey)], pinRevision);
+      if (player !== null) playOwner(decodePlayers(values[1]), player);
       const revision = expectedRevision + 1;
       const touched = Date.now();
       const active = latestValid(record);
@@ -1156,7 +1158,10 @@ function visiblePhotos(
 }
 
 export function photoFavouriteScope(roster: unknown, player: string | null) {
-  return photoOwners(decodePlayers(roster), player);
+  if (player === null) return [null];
+  const players = decodePlayers(roster);
+  playOwner(players, player);
+  return photoOwners(players, player);
 }
 
 export function canSeePhoto(
@@ -1620,12 +1625,15 @@ export function readPhotoLibraryState(id: string | null) {
     "readonly",
     [playersKey, tableKey(id), archiveKey(id), completionKey(id)],
     ([value, table, archive, history, ...records]) => {
-      const photos = visiblePhotos(
-        id,
-        photoOwners(decodePlayers(value), id),
-        records,
-      );
-      return { photos, state: playerTable(table, archive, history, photos) };
+      const roster = decodePlayers(value);
+      const playerExists =
+        id === null || roster.profiles.some((row) => row.id === id);
+      const photos = visiblePhotos(id, photoOwners(roster, id), records);
+      return {
+        playerExists,
+        photos,
+        state: playerTable(table, archive, history, photos),
+      };
     },
     ([value]) => photoOwners(decodePlayers(value), id).map(photoKey),
   );
@@ -1674,7 +1682,7 @@ export function selectPlayer(id: string | null) {
 
 export class ProfileError extends Error {}
 
-function nameKey(name: string) {
+export function nameKey(name: string) {
   return name.normalize("NFKC").trim().toLowerCase();
 }
 
@@ -2067,6 +2075,7 @@ export function readBackup(
           return Boolean(
             includePhotos &&
             photo &&
+            !photo.backupExcluded &&
             visible(artwork) &&
             profile?.permissions?.photoBackups !== "never" &&
             (photo.owner === null ||
@@ -2207,13 +2216,23 @@ export function readBackup(
         for (const photo of photos.values())
           if (photo.owner === player) usable(photo.id);
       }
-      if (scope.kind === "everything")
+      if (scope.kind === "everything") {
+        if (includePhotos)
+          for (const photo of photos.values())
+            if (
+              photo.owner !== null &&
+              roster.backupPhotoOwners?.includes(photo.owner) &&
+              photo.visibility === "family" &&
+              !photo.backupExcluded
+            )
+              usedPhotos.add(photo.id);
         items.push({
           kind: "device",
           owner: null,
           id: null,
           data: { active: roster.active },
         });
+      }
       const source = {
         items,
         photoRevision,
@@ -2939,6 +2958,120 @@ const mergeKeys = (id: string | null) => [
   photoKey(id),
 ];
 
+export function profileDeletion(
+  id: string,
+  pinRevision: number,
+  confirmation?: { name: string; stamp: string },
+) {
+  const keys = [...mergeKeys(id), journalErasureKey(id)];
+  const withoutProfile = (value: unknown) => {
+    const roster = decodePlayers(value);
+    return {
+      ...roster,
+      schema: schemaVersion,
+      profiles: roster.profiles.filter((profile) => profile.id !== id),
+      active: roster.active === id ? null : roster.active,
+      backupPhotoOwners: roster.backupPhotoOwners?.filter(
+        (owner) => owner !== id,
+      ),
+    };
+  };
+  const scopedBackup = (value: unknown) => {
+    const scope = (value as { scope?: BackupScope } | undefined)?.scope;
+    return scope && scope.kind !== "everything" && scope.player === id;
+  };
+  return readOrWrite(
+    confirmation ? "readwrite" : "readonly",
+    [
+      playersKey,
+      pinKey,
+      backupPhotoRevisionKey,
+      updateJournalKey,
+      lastBackupKey,
+      ...keys,
+    ],
+    ([raw, pin, photoRevision, journal, lastBackup, ...data], store) => {
+      checkPinRevision(pin, pinRevision);
+      const profile = decodePlayers(raw).profiles.find((row) => row.id === id);
+      if (!profile) throw new TableConflict();
+      const [table, archive, history, favourites, stored] = data;
+      const stamp = mergeStamp([
+        profile,
+        data,
+        stored === undefined ? null : photoRevision,
+      ]);
+      const photos = photoRecords(stored);
+      const shared = photos.filter((row) => row?.visibility === "family");
+      const personal = readPhotoPuzzles(
+        photos.filter((row) => row?.visibility !== "family"),
+      );
+      const state = playerTable(table, archive, history);
+      const boards = readTable(table);
+      const archived = readArchive(archive).archived;
+      if (confirmation) {
+        if (confirmation.stamp !== stamp) throw new TableConflict();
+        if (nameKey(confirmation.name) !== nameKey(profile.name))
+          throw new ProfileError("Type the player’s name to confirm.");
+        const roster = withoutProfile(raw);
+        if (shared.length)
+          roster.backupPhotoOwners = [...(roster.backupPhotoOwners ?? []), id];
+        discardPhotoUndo(store, journal, ([key, value]) => {
+          if (
+            keys.some((owned) => owned === key) ||
+            (key === lastBackupKey && scopedBackup(value))
+          )
+            return;
+          if (key === playersKey) return [key, withoutProfile(value)];
+          return [key, value];
+        });
+        if (scopedBackup(lastBackup)) store.delete(lastBackupKey);
+        for (const key of keys) store.delete(key);
+        if (shared.length)
+          store.put(
+            shared.map(({ original: _, ...row }) => ({
+              ...row,
+              ...(profile.permissions?.photoBackups === "never" && {
+                backupExcluded: true as const,
+              }),
+            })),
+            photoKey(id),
+          );
+        store.put(roster, playersKey);
+        store.put(newId(), backupPhotoRevisionKey);
+        invalidatePhotoPermission();
+      }
+      return {
+        stamp,
+        name: profile.name,
+        boards: new Set(
+          [
+            boards.attempt?.id,
+            boards.earlier?.id,
+            ...archived.map(({ attempt }) => attempt.id),
+          ].filter(Boolean),
+        ).size,
+        finishes: state.completions.length,
+        awards: state.achievements?.awards.length ?? 0,
+        hasFavourites: Array.isArray(favourites) && favourites.length > 0,
+        personal: personal.map(({ number }) =>
+          number === 1 ? "Photo puzzle" : `Photo puzzle ${number}`,
+        ),
+        originals: shared.filter((row) => row.original).length,
+        damaged:
+          state.damaged ||
+          state.archiveDamaged ||
+          state.completionDamaged ||
+          photos.length !== personal.length + readPhotoPuzzles(shared).length,
+      };
+    },
+    undefined,
+    confirmation ? { durability: "strict" } : undefined,
+  ).then((result) => {
+    if (confirmation) announcePhotoChange();
+    return result;
+  });
+}
+
 type Replacement = {
   scope: BackupScope;
   recovery?: MergeEntry[];
@@ -3356,6 +3489,7 @@ function replacementBaseline(
 export function planBackupMerge(
   entries: MergeEntry[],
   pinRevision: number,
+  sourceScope: BackupScope["kind"],
   expected?: string,
   safetyCopy = true,
   replace?: Replacement,
@@ -3528,7 +3662,8 @@ export function planBackupMerge(
             originalPhotoOwners.has(item.id) &&
             originalPhotoOwners.get(item.id) !== item.owner) ||
           (!hasPlayer(item.owner) &&
-            (item.data.visibility !== "family" || !dependants)) ||
+            (item.data.visibility !== "family" ||
+              (!dependants && sourceScope !== "everything"))) ||
           profile?.permissions?.photoBackups === "never"
         ) {
           counts.skipped++;
