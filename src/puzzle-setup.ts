@@ -60,7 +60,6 @@ export function chooseCut(
     <h2 id="setup-title" tabindex="-1" ${fromKeyboard ? "" : "autofocus"}>${art.title}</h2>${pictureCredit(art)}
   </section>
   <section class="setup-options" aria-label="Puzzle size">
-    <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
     <div class="setup-choices">
       <fieldset><legend>Or pick how many</legend><div class="size-options">${quickGrids.map((preset) => gridButton(preset, true)).join("")}</div></fieldset>
       ${cap === undefined ? "" : `<p id="size-limit">New puzzles can use up to ${countLabel(cap)} pieces.</p>`}
@@ -79,6 +78,7 @@ export function chooseCut(
       <p class="setup-soft-warning" hidden>The photo may look soft at this size.</p>
       <p class="visually-hidden" role="status"></p>
     </div>
+    <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
     <button type="button" class="primary setup-start">Start puzzle</button>
   </section>`;
   document.body.append(dialog);

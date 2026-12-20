@@ -114,6 +114,8 @@
 }
 .setup-options:has(details[open]) > .setup-start {
   display: block;
+}
+.setup-options > :is(.setup-play, .setup-start) {
   position: sticky;
   bottom: 0;
 }
@@ -155,7 +157,7 @@
 @media (orientation: landscape) and (min-width: 60em) and (max-height: 48em) {
   :is(.puzzle-setup, .attempt-history) {
     width: min(68rem, calc(100% - 1.5rem));
-    height: min(35rem, calc(100dvh - 1.5rem));
+    height: calc(100dvh - 1.5rem);
     max-height: calc(100dvh - 1.5rem);
     padding: clamp(1rem, 3vw, 2rem);
     background: #f9f4e7;
@@ -207,6 +209,16 @@
     margin: 0;
     padding: 0.5rem 0.8rem;
     font-size: 1rem;
+  }
+
+  .setup-options {
+    align-self: stretch;
+  }
+
+  .setup-options > :is(.setup-play, .setup-start) {
+    min-height: 5rem;
+    flex: none;
+    margin-block-start: auto;
   }
 
   .setup-options details fieldset {

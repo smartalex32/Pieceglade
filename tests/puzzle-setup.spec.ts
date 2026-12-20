@@ -48,6 +48,8 @@ for (const height of [606, 654]) {
     await expect(heading).toBeFocused();
     await expect(heading).toHaveCSS("outline-style", "none");
     const originalLayout = await layout();
+    expect(originalLayout.dialog!.y).toBe(12);
+    expect(originalLayout.dialog!.height).toBe(height - 24);
     await page.screenshot({
       path: info.outputPath("landscape-attempts.png"),
       scale: "css",
@@ -64,9 +66,15 @@ for (const height of [606, 654]) {
     });
     await size.press("Enter");
     await more.press("Enter");
-    await expect(
-      dialog.getByRole("button", { name: "Play 48 pieces" }),
-    ).toBeInViewport({ ratio: 1 });
+    const play = dialog.getByRole("button", { name: "Play 48 pieces" });
+    await expect(play).toBeInViewport({ ratio: 1 });
+    const playBounds = (await play.boundingBox())!;
+    const moreBounds = (await more.boundingBox())!;
+    expect(playBounds.y).toBeGreaterThan(moreBounds.y + moreBounds.height);
+    expect(playBounds.y + playBounds.height).toBeCloseTo(
+      originalLayout.dialog!.y + originalLayout.dialog!.height - 34,
+      0,
+    );
     expect(await layout()).toEqual(originalLayout);
     await page.screenshot({
       path: info.outputPath("landscape-quick-setup.png"),
@@ -80,6 +88,7 @@ for (const height of [606, 654]) {
       name: "Start puzzle · 48 pieces",
     });
     await expect(start).toBeInViewport({ ratio: 1 });
+    expect(await start.boundingBox()).toEqual(playBounds);
     await expect(size).toBeInViewport({ ratio: 1 });
     const preview = await dialog.locator(".setup-preview").boundingBox();
     const title = await dialog
