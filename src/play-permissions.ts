@@ -13,6 +13,7 @@ export function editPlayPermissions(
     ...initial,
     photos: initial.photos ?? "allow",
     photoSharing: initial.photoSharing ?? "grown-ups",
+    photoBackups: initial.photoBackups ?? "grown-ups",
     keepPhotoOriginals: initial.keepPhotoOriginals !== false,
     allowTurning: initial.allowTurning === false ? false : undefined,
     allowTimer: initial.allowTimer === false ? false : undefined,
@@ -58,6 +59,11 @@ export function editPlayPermissions(
           <option value="anyone">Anyone</option>
           <option value="off">Off</option>
         </select></label>
+        <label>Backups that contain photos <select name="photoBackups">
+          <option value="grown-ups">Grown-ups only</option>
+          <option value="anyone">Anyone</option>
+          <option value="never">Never include photos</option>
+        </select></label>
         <label><input type="checkbox" name="keepPhotoOriginals"> Allow keeping uncropped photos</label>
         <label class="confirm-originals" hidden><input type="checkbox" name="confirmOriginals"><span>Remove kept uncropped photos for this player. Their puzzle crops stay playable.</span></label>
       </fieldset>
@@ -74,6 +80,7 @@ export function editPlayPermissions(
     form.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
   field("photos").value = startingChoices.photos;
   field("photoSharing").value = startingChoices.photoSharing;
+  field("photoBackups").value = startingChoices.photoBackups;
   const originals = field("keepPhotoOriginals");
   const confirmOriginals = field("confirmOriginals");
   const confirmLabel = form.querySelector<HTMLElement>(".confirm-originals")!;
@@ -111,6 +118,8 @@ export function editPlayPermissions(
       photos: field("photos").value as PlayPermissions["photos"],
       photoSharing: field("photoSharing")
         .value as PlayPermissions["photoSharing"],
+      photoBackups: field("photoBackups")
+        .value as PlayPermissions["photoBackups"],
       keepPhotoOriginals: originals.checked,
       maxPieces: Number(field("maxPieces").value) || undefined,
       minimumSnap: (field("minimumSnap").value ||

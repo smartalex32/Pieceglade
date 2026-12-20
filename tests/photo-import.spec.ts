@@ -376,6 +376,13 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
   const setPermission = async (value: string) => {
     await button(page, "Play permissions").click();
     await readingCheck(page);
+    const photoBackups = page.getByRole("combobox", {
+      name: "Backups that contain photos",
+    });
+    await expect(photoBackups).toHaveValue(
+      value === "off" ? "grown-ups" : "never",
+    );
+    if (value === "off") await photoBackups.selectOption("never");
     await page
       .getByRole("combobox", { name: "Make photo puzzles" })
       .selectOption(value);
