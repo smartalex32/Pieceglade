@@ -79,3 +79,44 @@
   max-width: 100%;
   margin-top: 0.5rem;
 }
+
+.restore-content {
+  display: contents;
+}
+
+.storage-panel[open]:has(.restore-replacement:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  .backup-form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+  }
+
+  .restore-content {
+    display: block;
+    overflow: auto;
+  }
+
+  .restore-replacement h3 {
+    margin-block-start: 0;
+  }
+
+  .player-actions {
+    flex-shrink: 0;
+    margin-top: 0;
+  }
+}
+
+@media (max-height: 450px) {
+  .storage-panel[open]:has(.restore-replacement:not([hidden])) {
+    padding: 12px;
+
+    > h2 {
+      display: none;
+    }
+  }
+}
