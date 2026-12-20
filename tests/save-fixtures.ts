@@ -15,7 +15,7 @@ type SaveDatabase = {
 
 type SaveWrites = Record<string, unknown> | ((store: IDBObjectStore) => void);
 
-// Pass a browser handle for writes that need native values or related reads.
+// Callback writes are write-only since they can queue requests after a read.
 export function saveRecords(
   page: Page,
   writes: Record<string, unknown> | JSHandle<SaveWrites> = {},
@@ -28,6 +28,8 @@ export function saveRecords(
 ) {
   return page.evaluate(
     async ({ writes, readKeys, name, version, storeName }) => {
+      if (typeof writes === "function" && readKeys?.length !== 0)
+        throw new Error("Pass an empty read-key list for callback writes.");
       const request =
         version === undefined
           ? indexedDB.open(name)
