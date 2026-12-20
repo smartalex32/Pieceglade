@@ -1313,3 +1313,295 @@ test("checks older backups and salvages only selected intact records", async ({
     pairs: [{ current: workspace, previous: null }],
   });
 });
+
+function replacementFixture(
+  scope:
+    | { kind: "everything" }
+    | { kind: "player"; player: null }
+    | { kind: "puzzle"; player: null; artwork: string },
+  favourites: string[],
+) {
+  const digest = (value: unknown) =>
+    hashText(JSON.stringify(value)).toString(16).padStart(8, "0");
+  const manifest = {
+    format: "pieceglade-backup",
+    version: 1,
+    createdAt: "2026-12-19T12:00:00.000Z",
+    scope,
+  };
+  const entries = [
+    { kind: "player", owner: null, id: null, data: { favourites } },
+    ...(scope.kind === "everything"
+      ? [
+          {
+            kind: "device",
+            owner: null,
+            id: null,
+            data: { active: null },
+          },
+        ]
+      : []),
+  ].map((entry) => ({
+    ...entry,
+    checksum: digest([entry.kind, entry.owner, entry.id, entry.data]),
+  }));
+  return {
+    ...manifest,
+    entries,
+    checksum: digest([manifest, entries.map(({ checksum }) => checksum)]),
+  };
+}
+
+async function seedReplacement(page: Page) {
+  await page.clock.install({ time: new Date("2026-12-19T12:00:00Z") });
+  await page.goto("/");
+  const id = "replacement-board";
+  const artwork = "dino-valley-1";
+  const current = {
+    id,
+    artwork,
+    grid: "2x2",
+    engineVersion: 1,
+    placed: [0],
+    order: [0, 1, 2, 3],
+    checksum: hashText(
+      JSON.stringify([id, artwork, "2x2", 1, [0], [0, 1, 2, 3]]),
+    ).toString(16),
+  };
+  await page.evaluate(async (current) => {
+    const open = indexedDB.open("pieceglade");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const transaction = db.transaction("guest", "readwrite");
+      const store = transaction.objectStore("guest");
+      store.put(
+        {
+          schema: 1,
+          active: null,
+          profiles: [
+            {
+              id: "another-player",
+              name: "Another Player",
+              avatar: "Dinosaur",
+            },
+          ],
+        },
+        "players",
+      );
+      store.put({ schema: 1, revision: 1, current, previous: null }, "table");
+      store.put(["dino-valley-1", "fern-creek-1"], "favourites:guest");
+      store.put(["dino-valley-1"], "favourites:player:another-player");
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, current);
+  await page.reload();
+}
+
+async function previewReplacement(page: Page, file: unknown) {
+  const storage = await storagePanel(page, "Storage and backup");
+  await storage.getByRole("button", { name: "Restore from a backup" }).click();
+  const restore = page.getByRole("dialog", { name: "Restore from a backup" });
+  await provideBackup(page, file);
+  await restore.getByRole("button", { name: "Replace…" }).click();
+  await expect(
+    restore.getByRole("heading", { name: "Replace saved data?" }),
+  ).toBeVisible();
+  return restore;
+}
+
+test("scoped replacement cancels safely and can be undone after Done and reopen", async ({
+  page,
+}, info) => {
+  await seedReplacement(page);
+  const file = replacementFixture(
+    { kind: "puzzle", player: null, artwork: "dino-valley-1" },
+    [],
+  );
+  const restore = await previewReplacement(page, file);
+  await expect(
+    restore.getByText(/Estimated space needed.*available/i),
+  ).toBeVisible();
+  await expect(restore.getByText(/1 saved board.*1 favourite/)).toBeVisible();
+  await info.attach("replacement-confirmation", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  await restore.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(await getRecord(page, "favourites:guest")).toEqual([
+    "dino-valley-1",
+    "fern-creek-1",
+  ]);
+  expect(await getRecord(page, "backup-merge-safety")).toBeUndefined();
+  await page.getByRole("button", { name: "Lock and go back" }).click();
+
+  await previewReplacement(page, file);
+  await restore.getByRole("button", { name: "Confirm replacement" }).click();
+  await expect(restore.getByText(/Backup replaced saved data/)).toBeVisible();
+  await info.attach("replacement-outcome", {
+    body: await page.screenshot({ animations: "disabled" }),
+    contentType: "image/png",
+  });
+  expect(await getRecord(page, "favourites:guest")).toEqual(["fern-creek-1"]);
+  expect(await getRecord(page, "table")).toMatchObject({
+    current: null,
+    revision: 2,
+  });
+  expect(await getRecord(page, "favourites:player:another-player")).toEqual([
+    "dino-valley-1",
+  ]);
+  await restore.getByRole("button", { name: "Done", exact: true }).click();
+  await page.reload();
+
+  const storage = await storagePanel(page, "Storage and backup");
+  page.once("dialog", (dialog) => dialog.accept());
+  await storage
+    .getByRole("button", { name: "Undo last backup restore" })
+    .click();
+  await expect(storage).toHaveCount(0);
+  expect(await getRecord(page, "table")).toMatchObject({
+    current: { id: "replacement-board", placed: [0] },
+    revision: 3,
+  });
+  expect(await getRecord(page, "favourites:guest")).toEqual([
+    "dino-valley-1",
+    "fern-creek-1",
+  ]);
+  expect(await getRecord(page, "backup-merge-safety")).toBeUndefined();
+});
+
+test("replacement is atomic on quota failure and verifies a reopened export before retry", async ({
+  page,
+}, info) => {
+  await seedReplacement(page);
+  const restore = await previewReplacement(
+    page,
+    replacementFixture({ kind: "player", player: null }, []),
+  );
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (key === "backup-merge-safety")
+        throw new DOMException("Synthetic quota limit", "QuotaExceededError");
+      return put.call(this, value, key);
+    };
+  });
+  const confirm = restore.getByRole("button", { name: "Confirm replacement" });
+  await confirm.click();
+  await expect(
+    restore.getByText(/There was not enough space. No saved data changed/),
+  ).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  expect(await getRecord(page, "favourites:guest")).toEqual([
+    "dino-valley-1",
+    "fern-creek-1",
+  ]);
+  const download = page.waitForEvent("download");
+  await restore.getByRole("button", { name: "Export recovery backup" }).click();
+  await expect(restore.getByText(/Download requested/)).toBeVisible();
+  const path = info.outputPath("synthetic-recovery.pgbackup");
+  await (await download).saveAs(path);
+  await expect(confirm).toBeDisabled();
+  const proof = restore.getByLabel("Reopen the saved recovery file");
+  await proof.setInputFiles({
+    name: "wrong.pgbackup",
+    mimeType: "application/json",
+    buffer: Buffer.from("{}"),
+  });
+  await expect(
+    restore.getByText(/Choose the recovery file just exported/),
+  ).toBeVisible();
+  await expect(confirm).toBeDisabled();
+  await proof.setInputFiles(path);
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(
+    restore.getByText(/On-device undo is unavailable/),
+  ).toBeVisible();
+  await expect(
+    restore.getByRole("button", { name: "Undo restore" }),
+  ).toBeHidden();
+  expect(await getRecord(page, "favourites:guest")).toEqual([]);
+  expect(await getRecord(page, "backup-merge-safety")).toBeUndefined();
+});
+
+test("expired replacement copies are removed when Storage reopens", async ({
+  page,
+}) => {
+  await seedReplacement(page);
+  const restore = await previewReplacement(
+    page,
+    replacementFixture({ kind: "player", player: null }, []),
+  );
+  await restore.getByRole("button", { name: "Confirm replacement" }).click();
+  await expect(restore.getByText(/Backup replaced saved data/)).toBeVisible();
+  await restore.getByRole("button", { name: "Done", exact: true }).click();
+  await page.clock.fastForward(7 * 24 * 60 * 60 * 1000 + 1000);
+  await page.reload();
+  const storage = await storagePanel(page, "Storage and backup");
+  await expect(
+    storage.getByRole("button", { name: "Undo last backup restore" }),
+  ).toBeHidden();
+  await expect
+    .poll(() => getRecord(page, "backup-merge-safety"))
+    .toBeUndefined();
+  expect(await getRecord(page, "favourites:guest")).toEqual([]);
+});
+
+test("device replacement rejects confirmation after another tab changes the previewed data", async ({
+  page,
+  context,
+}) => {
+  await seedReplacement(page);
+  const file = replacementFixture({ kind: "everything" }, []);
+  const restore = await previewReplacement(page, file);
+  await expect(restore.getByText(/1 player profile/)).toBeVisible();
+
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.evaluate(async () => {
+    const open = indexedDB.open("pieceglade");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const transaction = db.transaction("guest", "readwrite");
+      transaction
+        .objectStore("guest")
+        .put(["moonlit-nest-1"], "favourites:guest");
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+  await other.close();
+
+  await restore.getByRole("button", { name: "Confirm replacement" }).click();
+  await expect(
+    restore.getByText("Saved data changed. Review the file again."),
+  ).toBeVisible();
+  expect(await getRecord(page, "favourites:guest")).toEqual(["moonlit-nest-1"]);
+  expect(await getRecord(page, "backup-merge-safety")).toBeUndefined();
+  await restore.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Lock and go back" }).click();
+  await previewReplacement(page, file);
+  await restore.getByRole("button", { name: "Confirm replacement" }).click();
+  await expect(restore.getByText(/Backup replaced saved data/)).toBeVisible();
+  expect(await getRecord(page, "players")).toMatchObject({ profiles: [] });
+  await restore.getByRole("button", { name: "Undo restore" }).click();
+  await expect(restore.getByText("Backup replacement undone.")).toBeVisible();
+  expect(await getRecord(page, "players")).toMatchObject({
+    profiles: [{ id: "another-player" }],
+  });
+});

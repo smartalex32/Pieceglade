@@ -1,10 +1,16 @@
+import { prepareBackup } from "./backup";
 import {
   inspectBackup,
   selectedBackupEntries,
   type ImportEntry,
 } from "./backup-import";
 import { findArtwork } from "./catalogue";
-import { planBackupMerge, TableConflict, undoBackupMerge } from "./guest-save";
+import {
+  planBackupMerge,
+  TableConflict,
+  undoBackupMerge,
+  type BackupScope,
+} from "./guest-save";
 import { sizeText } from "./offline-collections";
 
 const countLabel = (count: number, label: string, plural = `${label}s`) =>
@@ -57,10 +63,22 @@ export function openBackupRestore(
       <p class="restore-summary" hidden></p>
       <fieldset hidden><legend>Select intact items to merge</legend></fieldset>
       <p class="restore-differences" hidden></p>
+      <section class="restore-replacement" hidden>
+        <h3 tabindex="-1">Replace saved data?</h3>
+        <p class="restore-loss"></p>
+        <p class="restore-space"></p>
+        <p class="restore-recovery"></p>
+        <button type="button" class="secondary restore-export" hidden>Export recovery backup</button>
+        <label class="restore-proof" hidden>Reopen the saved recovery file
+          <input type="file" accept=".pgbackup,application/json">
+        </label>
+      </section>
       <p class="restore-status" role="status"></p>
       <div class="player-actions">
         <button type="button" class="secondary restore-cancel">Cancel</button>
         <button type="button" class="secondary restore-undo" hidden>Undo restore</button>
+        <button type="button" class="secondary restore-replace" hidden>Replace…</button>
+        <button type="button" class="primary restore-confirm" hidden>Confirm replacement</button>
         <button type="button" class="primary restore-merge" hidden>Merge backup</button>
       </div>
     </div>`;
@@ -75,6 +93,26 @@ export function openBackupRestore(
   const cancel = dialog.querySelector<HTMLButtonElement>(".restore-cancel")!;
   const merge = dialog.querySelector<HTMLButtonElement>(".restore-merge")!;
   const undo = dialog.querySelector<HTMLButtonElement>(".restore-undo")!;
+  const replace = dialog.querySelector<HTMLButtonElement>(".restore-replace")!;
+  const confirm = dialog.querySelector<HTMLButtonElement>(".restore-confirm")!;
+  const replacement = dialog.querySelector<HTMLElement>(
+    ".restore-replacement",
+  )!;
+  const loss = dialog.querySelector<HTMLElement>(".restore-loss")!;
+  const space = dialog.querySelector<HTMLElement>(".restore-space")!;
+  const recovery = dialog.querySelector<HTMLElement>(".restore-recovery")!;
+  const exportButton =
+    dialog.querySelector<HTMLButtonElement>(".restore-export")!;
+  const proof = dialog.querySelector<HTMLInputElement>(".restore-proof input")!;
+  const proofLabel = proof.parentElement!;
+  let replaceScope: BackupScope | undefined;
+  let replacePlan: typeof plan;
+  let exported: Awaited<ReturnType<typeof prepareBackup>> | undefined;
+  let verified: ImportEntry[] | undefined;
+  let free: number | undefined;
+  let localCopy = true;
+  let replaced = false;
+  let restoreId: string | undefined;
   let busy = false;
   let revision = 0;
   let saved = false;
@@ -141,7 +179,7 @@ export function openBackupRestore(
         : "No changes to merge.";
       differences.hidden = false;
       const missing = selected.length - entries.length;
-      const free =
+      free =
         estimate?.quota !== undefined && estimate.usage !== undefined
           ? Math.max(0, estimate.quota - estimate.usage)
           : undefined;
@@ -158,6 +196,8 @@ export function openBackupRestore(
         .filter(Boolean)
         .join(" ");
       merge.disabled = !plan.changed || !canRestore();
+      replace.hidden = !replaceScope || !salvage.hidden;
+      replace.disabled = !canRestore();
     } catch (error) {
       if (dialog.open && request === revision) fail(error);
     }
@@ -167,6 +207,8 @@ export function openBackupRestore(
     const request = ++revision;
     const file = input.files?.[0];
     backup = undefined;
+    replaceScope = undefined;
+    replace.hidden = true;
     plan = undefined;
     summary.hidden = differences.hidden = salvage.hidden = merge.hidden = true;
     while (salvage.children.length > 1) salvage.lastChild!.remove();
@@ -195,6 +237,12 @@ export function openBackupRestore(
       summary.hidden = false;
       selected = damagedFile ? [] : items;
       if (!damagedFile) {
+        if (scope.kind !== "puzzle") replaceScope = scope;
+        else if (scope.artwork !== null)
+          replaceScope = { ...scope, artwork: scope.artwork };
+        else
+          summary.textContent +=
+            " This file omits the photo identity. Merge is available for its intact history.";
         await preview();
         return;
       }
@@ -219,6 +267,212 @@ export function openBackupRestore(
     }
   });
 
+  function showRecovery() {
+    const next = replacePlan!;
+    localCopy = free === undefined || next.bytes <= free;
+    space.textContent = `Estimated space needed ${sizeText(next.bytes)} with a ${sizeText(next.copyBytes)} safety copy. ${free === undefined ? "Available space could not be estimated." : `About ${sizeText(free)} available.`}`;
+    recovery.textContent = localCopy
+      ? "Pieceglade keeps an undo copy on this device for seven days while saved data stays unchanged."
+      : `The safety copy needs about ${sizeText(Math.max(0, next.bytes - (free ?? 0)))} more space. Free space in Storage or export a recovery backup before replacing.`;
+    exportButton.hidden = localCopy;
+  }
+
+  replace.addEventListener("click", async () => {
+    const scope = replaceScope;
+    if (busy || !scope || !canRestore()) return;
+    lock(true);
+    status.textContent = "Checking what would be replaced…";
+    try {
+      replacePlan = await planBackupMerge(
+        entries,
+        pinRevision,
+        undefined,
+        true,
+        { scope },
+      );
+      if (!replacePlan.changed) {
+        status.textContent = "There is no saved data to replace.";
+        return;
+      }
+      const affected = replacePlan.loss!;
+      const target =
+        scope.kind === "everything"
+          ? "all players on this device"
+          : scope.kind === "player"
+            ? "this player"
+            : (findArtwork(scope.artwork)?.title ?? "this photo puzzle") +
+              " for this player";
+      loss.textContent = `Replacing ${target} clears the current data in that scope before loading the backup. Current data includes ${[
+        countLabel(affected.boards, "saved board"),
+        countLabel(affected.finishes, "finish", "finishes"),
+        countLabel(affected.photos, "photo to remove", "photos to remove"),
+        affected.originals &&
+          countLabel(
+            affected.originals,
+            "uncropped original to remove",
+            "uncropped originals to remove",
+          ),
+        countLabel(affected.awards, "achievement"),
+        countLabel(affected.favourites, "favourite"),
+        countLabel(affected.profiles, "player profile"),
+      ]
+        .filter(Boolean)
+        .join(", ")}.`;
+      if (scope.kind === "puzzle")
+        loss.textContent +=
+          " Player settings and existing photo files stay on this device.";
+      else if (scope.kind === "player")
+        loss.textContent +=
+          " Shared family photos stay available to other players.";
+      replacement.hidden = confirm.hidden = false;
+      replace.hidden = merge.hidden = differences.hidden = true;
+      input.parentElement!.hidden = true;
+      status.textContent = "";
+      showRecovery();
+      replacement.querySelector("h3")!.focus();
+    } catch (error) {
+      fail(error);
+    } finally {
+      lock(false);
+    }
+  });
+
+  exportButton.addEventListener("click", async () => {
+    const scope = replaceScope;
+    if (busy || !scope || !replacePlan || !canRestore()) return;
+    lock(true);
+    exported = undefined;
+    verified = undefined;
+    proof.value = "";
+    proofLabel.hidden = true;
+    status.textContent = "Preparing recovery backup…";
+    try {
+      const current = await prepareBackup(scope, true, pinRevision);
+      const checked = await inspectBackup(current.file);
+      const checkedPlan = await planBackupMerge(
+        entries,
+        pinRevision,
+        undefined,
+        true,
+        {
+          scope,
+          recovery: checked.items,
+        },
+      );
+      if (checkedPlan.stamp !== replacePlan.stamp) throw new TableConflict();
+      if (
+        checked.damaged ||
+        !checked.envelopeIntact ||
+        !checkedPlan.covered ||
+        (checked.scope.kind === "puzzle" && checked.scope.artwork === null)
+      ) {
+        status.textContent =
+          "A backup file cannot recover all of the data this replacement would remove. Free up space for an on-device safety copy.";
+        return;
+      }
+      if (
+        !(await current.deliver(() => {
+          const url = URL.createObjectURL(current.file);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = current.filename;
+          dialog.append(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        }))
+      )
+        throw new TableConflict();
+      exported = current;
+      proofLabel.hidden = false;
+      recovery.textContent =
+        "Anyone with the unencrypted recovery file can read its saved data and permitted photos. Keep it somewhere you trust.";
+      status.textContent = `Download requested for ${current.filename}. Reopen the saved file to verify your copy.`;
+    } catch (error) {
+      fail(error);
+    } finally {
+      lock(false);
+    }
+  });
+
+  proof.addEventListener("change", async () => {
+    const file = proof.files?.[0];
+    if (!file || !exported || busy) return;
+    lock(true);
+    verified = undefined;
+    try {
+      if (
+        file.size !== exported.file.size ||
+        (await file.text()) !== (await exported.file.text())
+      ) {
+        status.textContent =
+          "Choose the recovery file just exported from this preview.";
+        return;
+      }
+      verified = (await inspectBackup(file)).items;
+      status.textContent =
+        "Recovery file verified. After replacement, recovery requires restoring that file. On-device undo will be unavailable.";
+    } catch (error) {
+      fail(error);
+    } finally {
+      lock(false);
+    }
+  });
+
+  confirm.addEventListener("click", async () => {
+    const scope = replaceScope;
+    if (
+      busy ||
+      !replacePlan ||
+      !scope ||
+      !canRestore() ||
+      (!localCopy && !verified)
+    )
+      return;
+    lock(true);
+    status.textContent = "Replacing saved data…";
+    try {
+      const result = await planBackupMerge(
+        entries,
+        pinRevision,
+        replacePlan.stamp,
+        localCopy,
+        {
+          scope,
+          recovery: verified,
+        },
+      );
+      restoreId = result.restoreId;
+      replaced = saved = true;
+      replacement.hidden = confirm.hidden = differences.hidden = true;
+      undo.hidden = !localCopy;
+      status.textContent = localCopy
+        ? "Backup replaced saved data. Undo from here or from Storage for seven days if saved data stays unchanged."
+        : "Backup replaced saved data. On-device undo is unavailable. To recover your previous saves, open the verified recovery file in Restore from a backup and choose Replace. That replacement needs its own safety copy or verified export.";
+      cancel.textContent = "Done";
+    } catch (error) {
+      if (
+        error instanceof DOMException &&
+        error.name === "QuotaExceededError"
+      ) {
+        status.textContent =
+          "There was not enough space. No saved data changed.";
+        if (localCopy) {
+          localCopy = false;
+          exportButton.hidden = false;
+          recovery.textContent =
+            "Free space in Storage or export a recovery backup to continue.";
+        }
+      } else {
+        replacePlan = undefined;
+        fail(error);
+      }
+    } finally {
+      lock(false);
+      if (saved) cancel.focus();
+    }
+  });
+
   function lock(pending: boolean) {
     busy = pending;
     input.disabled =
@@ -226,17 +480,28 @@ export function openBackupRestore(
       undo.disabled =
       salvage.disabled =
         pending;
-    merge.disabled = pending || !plan?.changed;
+    merge.disabled = pending || !plan?.changed || !canRestore();
+    replace.disabled = pending || !canRestore();
+    confirm.disabled =
+      pending || !replacePlan || (!localCopy && !verified) || !canRestore();
+    exportButton.disabled = pending || !replacePlan;
+    proof.disabled = pending;
   }
   merge.addEventListener("click", async () => {
     if (busy || !plan?.changed || !canRestore()) return;
     lock(true);
     status.textContent = "Merging backup…";
     try {
-      await planBackupMerge(entries, pinRevision, plan.stamp, safety);
+      restoreId = (
+        await planBackupMerge(entries, pinRevision, plan.stamp, safety)
+      ).restoreId;
       saved = true;
       plan = undefined;
-      merge.hidden = salvage.hidden = differences.hidden = true;
+      replace.hidden =
+        merge.hidden =
+        salvage.hidden =
+        differences.hidden =
+          true;
       dialog.querySelector<HTMLElement>(".restore-file")!.hidden = true;
       undo.hidden = !safety;
       status.textContent = safety
@@ -267,12 +532,14 @@ export function openBackupRestore(
     if (busy || !canRestore()) return;
     lock(true);
     try {
-      await undoBackupMerge(pinRevision);
+      await undoBackupMerge(pinRevision, restoreId);
       undo.hidden = true;
-      status.textContent = "Backup merge undone.";
+      status.textContent = replaced
+        ? "Backup replacement undone."
+        : "Backup merge undone.";
     } catch {
       status.textContent =
-        "The undo copy expired or saved data changed after the merge.";
+        "The undo copy expired or saved data changed after the restore.";
     } finally {
       lock(false);
       cancel.focus();

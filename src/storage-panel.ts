@@ -76,7 +76,7 @@ export async function openStoragePanel(
       afterRestore();
     } catch {
       status.textContent =
-        "The undo copy expired or saved data changed after the merge.";
+        "The undo copy expired or saved data changed after the restore.";
     } finally {
       busy = false;
     }
