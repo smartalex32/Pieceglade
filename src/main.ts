@@ -1869,7 +1869,9 @@ async function openPicture(
   await start(art, fromKeyboard, cut, order);
 }
 
-function welcome() {
+function welcome(
+  settingsOpen = Boolean(app.querySelector(".home-settings[open]")),
+) {
   if (saving) return;
   clearGesture();
   status.textContent = "";
@@ -1888,7 +1890,6 @@ function welcome() {
       completionDamaged);
   const settingUp =
     !activePlayer && profiles.length === 0 && !keepGuest && !viewingPaused;
-  const settingsOpen = Boolean(app.querySelector(".home-settings[open]"));
   const canRestore =
     earlierAttempt &&
     currentAttempt &&
@@ -3269,6 +3270,7 @@ document.addEventListener(
 );
 
 async function reopen() {
+  const settingsOpen = Boolean(app.querySelector(".home-settings[open]"));
   app.textContent = "Checking saved tables…";
   try {
     const loaded = await loadActiveTable();
@@ -3295,7 +3297,7 @@ async function reopen() {
     notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
   }
   await refreshFavourites();
-  welcome();
+  welcome(settingsOpen);
 }
 
 function canRestoreBackup() {
