@@ -24,7 +24,7 @@
 }
 
 .appearance-nav:has(.make-mark) [aria-current] svg {
-  color: #b04812;
+  color: var(--orange);
 }
 
 .make-page.destination {
@@ -210,6 +210,7 @@
 }
 
 .make-source-title {
+  overflow-wrap: anywhere;
   font: var(--heading-weight) 1.875rem/1.1 var(--heading);
   letter-spacing: -0.02em;
 }
@@ -578,21 +579,26 @@
     margin-inline-end: 12px;
   }
 
-  .make-thumbs img {
-    width: 44px;
-  }
-
   .make-thumbs img:nth-child(3) {
     display: none;
   }
 
   .make-summary {
-    flex-wrap: wrap;
-    gap: 10px;
+    position: relative;
   }
 
-  .make-privacy {
-    flex-wrap: nowrap;
+  .make-more[aria-expanded="false"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    color: transparent;
+  }
+
+  .make-summary:has(.make-more[aria-expanded="true"]) {
+    flex-wrap: wrap;
   }
 
   .make-resting {

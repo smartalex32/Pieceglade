@@ -29,7 +29,7 @@ for (const state of ["default", "approved", "off", "classic"] as const) {
         const svg = new DOMParser().parseFromString(artwork, "image/svg+xml");
         const images = Array.from(svg.querySelectorAll("svg svg"));
         const records = await Promise.all(
-          [2, 0, 1].map(async (index, number) => {
+          [1, 0, 2].map(async (index, number) => {
             const image = new Image();
             const scene = images[index];
             scene.setAttribute("x", "0");
