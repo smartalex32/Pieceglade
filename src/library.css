@@ -156,12 +156,8 @@
     padding-inline: 8px;
   }
 
-  .library-controls :is([data-manage-offline], [data-toggle-filters]) {
+  .library-controls [data-toggle-filters] {
     overflow-wrap: normal;
-  }
-
-  .library-controls [data-manage-offline] {
-    flex-basis: 8rem;
   }
 
   .library-controls .player-switch {

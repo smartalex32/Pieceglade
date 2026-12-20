@@ -74,6 +74,7 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
   const help = document.createElement("div");
   help.className = "offline-help";
   help.innerHTML = `
+    <button class="offline-help-trigger" type="button">Home Screen &amp; storage help</button>
     ${
       empty
         ? `<section class="offline-recovery" aria-labelledby="offline-recovery-title">
@@ -82,7 +83,6 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
     </section>`
         : ""
     }
-    <button class="offline-help-trigger" type="button">Home Screen &amp; storage help</button>
     <dialog class="offline-help-dialog" aria-labelledby="offline-help-title">
       <form method="dialog">
         <div class="offline-help-heading">

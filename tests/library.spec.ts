@@ -803,10 +803,6 @@ test("returns from collection and global search with the previous scroll, focus 
   await filters.press("Escape");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
-  const offline = page.getByRole("button", { name: "Offline collections" });
-  await offline.click();
-  await page.getByRole("button", { name: "Back to pictures" }).click();
-  await expect(offline).toBeFocused();
 });
 
 test("collection grid and Library states fit each appearance at normal and 200% text", async ({
@@ -957,7 +953,7 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await expect(page.getByLabel("Category", { exact: true })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Offline collections" }),
-    ).toBeVisible();
+    ).toHaveCount(0);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
@@ -988,12 +984,6 @@ test("collection grid and Library states fit each appearance at normal and 200% 
       page.getByRole("heading", { name: "No pictures available here offline" }),
     ).toBeVisible();
     await capture("offline-collection", true);
-    await page.getByRole("button", { name: "Offline collections" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Offline collections" }),
-    ).toBeFocused();
-    await capture("offline-panel", true);
-    await page.getByRole("button", { name: "Back to pictures" }).click();
     await context.setOffline(false);
     await page.getByRole("button", { name: "Home", exact: true }).click();
     await page.getByRole("button", { name: "See all 12 collections" }).click();

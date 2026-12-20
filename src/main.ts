@@ -59,6 +59,7 @@ import { navigation, type Destination } from "./appearance-shell";
 import { appearanceSettings } from "./appearance-settings";
 import {
   changeDownload,
+  confirmCollectionRemoval,
   isDownloaded,
   offlineCollections,
   refreshCollections,
@@ -97,6 +98,7 @@ import {
   photoChangeKey,
   journalChangeKey,
   readPhotoChange,
+  readOrWrite,
   readPhotoLibraryState,
   restoreClearedBoard,
   storageUndoMs,
@@ -128,7 +130,7 @@ import {
 } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
-import { PinChanged } from "./household-pin";
+import { pinKey, PinChanged, readPin } from "./household-pin";
 import { avatar, playerPicker } from "./player-picker";
 import { makeMark, makeSteps } from "./make-view";
 import {
@@ -864,7 +866,10 @@ async function syncPhotoLibrary(force = false) {
       achievementEvidence = loaded.state.achievements;
     }
     for (const id of removed) favourites.delete(id);
-    if (tableRemoved || !app.querySelector(".table-header")) {
+    if (
+      (tableRemoved || !app.querySelector(".table-header")) &&
+      !app.querySelector(".offline-collections")
+    ) {
       clearGesture();
       refreshOpenHelp = refreshTableHistory = undefined;
       for (const canvas of app.querySelectorAll("canvas"))
@@ -928,7 +933,7 @@ function shell(content: string, active: Destination | null) {
           Number(button.dataset.destination) as Destination,
           button.dataset.destination === "1" &&
             destination === 1 &&
-            Boolean(app.querySelector(".library, .offline-collections")),
+            Boolean(app.querySelector(".library")),
         ),
       );
     });
@@ -938,9 +943,12 @@ function preferencesButton() {
   return '<button type="button" class="secondary preferences-button">Player preferences</button>';
 }
 
-function permissionsButton() {
+const settingsLock =
+  '<svg class="settings-lock" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+function permissionsButton(inSettings = false) {
   return activePlayer
-    ? '<button class="secondary permissions-button" type="button">Play permissions</button>'
+    ? `<button class="secondary permissions-button" type="button"${inSettings ? ' aria-describedby="settings-grown-up-check"' : ""}>Play permissions${inSettings ? settingsLock : ""}</button>`
     : "";
 }
 
@@ -1039,7 +1047,7 @@ function deletedPhotoFinishes() {
     : "";
 }
 
-function renderDestination(manageOffline = false) {
+function renderDestination() {
   clearGesture();
   status.textContent = "";
   const style = voice();
@@ -1048,7 +1056,7 @@ function renderDestination(manageOffline = false) {
     currentAttempt &&
     currentAttempt.placed.length === pieceCount(currentAttempt);
   const profile = destination === 3;
-  const make = destination === 2 && !manageOffline;
+  const make = destination === 2;
   const appearance = look().appearance;
   const showBook = profile && style.rewards && !completionDamaged;
   const illustratedBook = showBook && appearance !== "classic";
@@ -1058,9 +1066,8 @@ function renderDestination(manageOffline = false) {
   const browse = finished
     ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>'
     : '<button type="button" class="secondary browse-puzzles">Browse puzzles</button>';
-  const content = manageOffline
-    ? offlineCollections()
-    : destination === 1
+  const content =
+    destination === 1
       ? library(style.destinations[destination], playerButton(), filtersOpen)
       : destination === 2
         ? '<section class="destination-panel photo-import" aria-label="Photo puzzles"><p class="photo-status" role="status"></p><div class="photo-body"></div></section>'
@@ -1087,7 +1094,7 @@ function renderDestination(manageOffline = false) {
         </section>`;
   shell(
     `<section class="destination${make ? " make-page" : ""}${illustratedBook ? " sticker-album" : ""}">
-    ${destination === 1 && !manageOffline ? "" : `<header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
+    ${destination === 1 ? "" : `<header class="destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
     ${profile && !illustratedBook ? `<p class="profile-name"></p><div class="reward-profile-actions">${profileControls}</div>` : ""}
     ${content}
     ${make ? quotaStatus() : saveStatus()}
@@ -1232,32 +1239,7 @@ function renderDestination(manageOffline = false) {
     ?.addEventListener("click", (event) => {
       void openPicture(art, event.detail === 0);
     });
-  if (manageOffline) {
-    const panel = app.querySelector<HTMLElement>(".offline-collections")!;
-    renderDownloads(panel);
-    void refreshCollections();
-    panel
-      .querySelector("[data-back-to-library]")!
-      .addEventListener("click", () => {
-        renderDestination();
-        restoreLibraryPosition({
-          ...libraryPosition,
-          focus: "[data-manage-offline]",
-        });
-      });
-    panel.addEventListener("click", (event) => {
-      if (!(event.target instanceof Element)) return;
-      const button = event.target.closest<HTMLButtonElement>(
-        "[data-download-action]",
-      );
-      const id = button?.closest<HTMLElement>("[data-pack]")?.dataset.pack;
-      if (id)
-        void changeDownload(
-          id,
-          button?.dataset.downloadAction === "download" ? "download" : "remove",
-        );
-    });
-  } else if (destination === 1) bindLibrary();
+  if (destination === 1) bindLibrary();
 }
 
 function renderJournal() {
@@ -1332,12 +1314,63 @@ async function replayJournalFinish(
   );
 }
 
-function showOfflineCollections() {
-  if (app.querySelector(".library")) libraryPosition = currentLibraryPosition();
-  destination = 1;
-  renderDestination(true);
-  app.querySelector("h1")?.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+async function showOfflineCollections(opener: HTMLButtonElement) {
+  if (saving || document.querySelector("dialog[open]")) return;
+  opener.focus({ preventScroll: true });
+  const scroll = window.scrollY;
+  if (
+    (await grownUpGate("offline")) === undefined ||
+    !opener.isConnected ||
+    saving
+  )
+    return;
+
+  shell(offlineCollections(), 0);
+  const panel = app.querySelector<HTMLElement>(".offline-collections")!;
+  const title = panel.querySelector<HTMLElement>("h1")!;
+  function view(id?: string) {
+    panel.dataset.selected = id ?? "";
+    renderDownloads(panel);
+    (panel.querySelector<HTMLElement>("#offline-pack-title") ?? title).focus({
+      preventScroll: true,
+    });
+    window.scrollTo(0, 0);
+  }
+  panel.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>("button");
+    if (!button || button.disabled) return;
+    const { pack, downloadAction, picture } = button.dataset;
+    if (pack) view(pack);
+    else if (downloadAction && panel.dataset.selected) {
+      if (
+        button.hasAttribute("data-remove-all") &&
+        !confirmCollectionRemoval(panel.dataset.selected)
+      )
+        return;
+      void changeDownload(
+        panel.dataset.selected,
+        downloadAction === "download" ? "download" : "remove",
+        picture,
+      );
+    } else if (button.hasAttribute("data-offline-back")) {
+      const selected = panel.dataset.selected;
+      if (selected) {
+        view();
+        panel
+          .querySelector<HTMLElement>(`button[data-pack="${selected}"]`)
+          ?.focus();
+      } else {
+        welcome(true);
+        app
+          .querySelector<HTMLElement>("[data-open-offline]")
+          ?.focus({ preventScroll: true });
+        window.scrollTo(0, scroll);
+      }
+    }
+  });
+  view();
+  void refreshCollections();
 }
 
 function currentLibraryPosition(): LibraryPosition {
@@ -1495,7 +1528,6 @@ function bindLibrary() {
     for (const key of [
       "data-library-filter",
       "data-toggle-filters",
-      "data-manage-offline",
       "data-collection",
       "data-collection-status",
       "data-picture",
@@ -1556,8 +1588,6 @@ function bindLibrary() {
       applyFilters({ ...filters, query: "" });
     } else if (button === disclosure) {
       toggleFilters(!filtersOpen);
-    } else if (button.hasAttribute("data-manage-offline")) {
-      showOfflineCollections();
     } else if (
       button.dataset.removeFilter ||
       button.hasAttribute("data-clear-options")
@@ -1736,7 +1766,6 @@ app.addEventListener("click", async (event) => {
 async function loadPicture(art: Artwork, request: number) {
   const feedback = app.querySelector<HTMLElement>(".picture-feedback");
   if (feedback) feedback.textContent = "";
-  feedback?.parentElement?.querySelector(".picture-recovery")?.remove();
   if (art.id === starter.id) return true;
   const page = app.firstElementChild;
   const isCurrent = () =>
@@ -1760,15 +1789,6 @@ async function loadPicture(art: Artwork, request: number) {
   } catch {
     if (feedback && isCurrent()) {
       feedback.textContent = `Couldn’t open ${art.title}. Reconnect and try again.${currentAttempt ? " Your saved table is still here." : ""}`;
-      const recovery = document.createElement("div");
-      recovery.className = "picture-recovery";
-      const manage = document.createElement("button");
-      manage.type = "button";
-      manage.className = "secondary";
-      manage.textContent = "Manage offline collections";
-      manage.addEventListener("click", showOfflineCollections);
-      recovery.append(manage);
-      feedback.after(recovery);
     }
     return false;
   } finally {
@@ -2068,9 +2088,11 @@ function welcome(
           <div class="home-panel">
             <div class="welcome-actions">
               ${preferencesButton()}
-              ${permissionsButton()}
-              <button type="button" class="secondary" data-open-storage>Storage and backup</button>
-              ${settingUp ? '<button class="secondary launch-restore" type="button">Restore from a backup</button>' : ""}
+              ${permissionsButton(true)}
+              <button type="button" class="secondary" data-open-storage aria-describedby="settings-grown-up-check">Storage and backup${settingsLock}</button>
+              <button type="button" class="secondary" data-open-offline aria-describedby="settings-grown-up-check">Offline collections${settingsLock}</button>
+              ${settingUp ? `<button class="secondary launch-restore" type="button">Restore from a backup<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
+              <span id="settings-grown-up-check" class="visually-hidden">Requires a grown-up check</span>
             </div>
             <div class="home-save-controls">
             ${
@@ -2080,7 +2102,7 @@ function welcome(
                   : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
                 : ""
             }
-            ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
+            ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
             </div>
             ${hero ? "<p>A piece you were moving when you left returns to the shelf.</p>" : ""}
           </div>
@@ -2163,6 +2185,34 @@ function welcome(
     0,
   );
   const settings = app.querySelector<HTMLDetailsElement>(".home-settings")!;
+  const pinLocks = settings.querySelectorAll<HTMLElement>(".settings-pin-lock");
+  if (pinLocks.length) {
+    const refreshPinLocks = () => {
+      if (!settings.open) return;
+      void readOrWrite("readonly", [pinKey], ([value]) =>
+        Boolean(readPin(value).hash),
+      ).then(
+        (hasPin) => {
+          for (const lock of pinLocks) {
+            lock.hidden = !hasPin;
+            if (hasPin)
+              lock.parentElement!.setAttribute(
+                "aria-describedby",
+                "settings-grown-up-check",
+              );
+            else lock.parentElement!.removeAttribute("aria-describedby");
+          }
+        },
+        () => {},
+      );
+    };
+    settings.addEventListener("toggle", refreshPinLocks);
+    settings.addEventListener("focusin", (event) => {
+      if (!settings.contains(event.relatedTarget as Node | null))
+        refreshPinLocks();
+    });
+    refreshPinLocks();
+  }
   if (youngPlayer && !viewingPaused)
     app.querySelector(".home-attempt-header h1")!.textContent =
       `Hi, ${activePlayer!.name}!`;
@@ -2189,6 +2239,10 @@ function welcome(
     if (pin !== undefined && restore.isConnected && canRestoreBackup())
       openBackupRestore(pin, restore, canRestoreBackup, reloadAfterRestore);
   });
+  const offline = settings.querySelector<HTMLButtonElement>(
+    "[data-open-offline]",
+  )!;
+  offline.addEventListener("click", () => void showOfflineCollections(offline));
   bindCollectionButtons();
   app
     .querySelector(".home-browse")!
@@ -2285,7 +2339,7 @@ function welcome(
         currentAttempt = null;
         notice = "";
       }
-      welcome(saved ? false : settings.open);
+      welcome(false);
       app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
       if (saved && "clearedBoard" in saved && saved.clearedBoard) {
         const cleared = saved.clearedBoard;
@@ -3505,6 +3559,7 @@ async function refreshErasedJournal(id: string | null) {
   const onTable = app.querySelector(".table-header, .finish");
   ++pictureRequest;
   applyTable(state);
+  if (app.querySelector(".offline-collections")) return;
   if (onTable && currentAttempt) {
     placed = new Set(currentAttempt.placed);
     selected = undefined;

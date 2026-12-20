@@ -175,6 +175,11 @@
   box-shadow: 0 12px 36px #3c2c181c;
 }
 
+.settings-lock {
+  margin-inline-start: 0.4em;
+  vertical-align: -0.12em;
+}
+
 .home-more-puzzles > summary {
   width: fit-content;
   cursor: pointer;
