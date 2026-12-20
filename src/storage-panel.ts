@@ -5,6 +5,7 @@ import { backupStatus } from "./backup";
 import { openBackupPreview } from "./backup-preview";
 import {
   backupUndoAvailable,
+  erasePlayerJournal,
   readStorageUsage,
   removeStorageAttempt,
   TableConflict,
@@ -28,7 +29,8 @@ export async function openStoragePanel(
   retry: () => Promise<void>,
   canRestore: () => boolean,
   restored: () => void,
-  canDeletePlayer: (id: string) => boolean,
+  journalChanged: (owner: string | null) => Promise<void>,
+  canErase: (owner: string | null) => boolean,
 ) {
   if (document.querySelector("dialog[open]")) return;
   const pin = await grownUpGate("storage");
@@ -188,6 +190,75 @@ export async function openStoragePanel(
     );
   }
 
+  async function erase(owner: Owner, scope: "timing" | "journal") {
+    await erasePlayerJournal(owner.id, owner.name, scope, pinRevision);
+    status.textContent =
+      scope === "timing"
+        ? `Time and activity deleted for ${owner.name}.`
+        : `Journal deleted for ${owner.name}.`;
+    try {
+      await journalChanged(owner.id);
+    } catch {
+      status.textContent += " Reload to update the displayed Journal.";
+    }
+  }
+
+  function confirmJournal(
+    owner: Owner,
+    owners: Owner[],
+    opener: HTMLButtonElement,
+  ) {
+    const confirmation = document.createElement("dialog");
+    confirmation.className = "storage-panel journal-erasure";
+    confirmation.setAttribute("aria-labelledby", "delete-journal-title");
+    confirmation.setAttribute("aria-describedby", "delete-journal-summary");
+    confirmation.innerHTML = `
+      <h2 id="delete-journal-title" tabindex="-1"></h2>
+      <form class="player-form backup-form">
+        <p id="delete-journal-summary">This permanently deletes this player’s finishes, stickers, achievements, and time and activity. Saved puzzles, photos and preferences stay.</p>
+        <button type="button" class="secondary journal-backup">Back up this player first</button>
+        <p class="journal-erase-status" role="status"></p>
+        <label for="journal-player-name">Type the player’s name to confirm</label>
+        <input id="journal-player-name" required autocomplete="off" spellcheck="false" autocapitalize="off">
+        <div class="player-actions">
+          <button type="button" class="secondary journal-cancel">Cancel</button>
+          <button type="submit" class="primary" disabled>Delete Journal</button>
+        </div>
+      </form>`;
+    const title = confirmation.querySelector("h2")!;
+    title.textContent = `Delete the Journal for ${owner.name}?`;
+    const form = confirmation.querySelector("form")!;
+    const name = form.querySelector("input")!;
+    const submit = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+    const message = form.querySelector<HTMLElement>(".journal-erase-status")!;
+    const exportButton =
+      form.querySelector<HTMLButtonElement>(".journal-backup")!;
+    exportButton.onclick = () =>
+      openBackupPreview(owners, pinRevision, exportButton, message, owner.id);
+    form.querySelector<HTMLButtonElement>(".journal-cancel")!.onclick = () =>
+      confirmation.close();
+    name.oninput = () => {
+      submit.disabled = name.value !== owner.name;
+    };
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      if (busy || name.value !== owner.name || !canErase(owner.id)) return;
+      confirmation.close();
+      void run(() => erase(owner, "journal"));
+    };
+    confirmation.addEventListener(
+      "close",
+      () => {
+        confirmation.remove();
+        opener.focus();
+      },
+      { once: true },
+    );
+    document.body.append(confirmation);
+    confirmation.showModal();
+    title.focus();
+  }
+
   async function refresh() {
     const request = ++refreshId;
     const [owners, estimate, persistent, , undoAvailable] = await Promise.all([
@@ -233,18 +304,21 @@ export async function openStoragePanel(
       ),
     );
     for (const owner of owners) {
+      const ownerPhotoBytes = owner.photos.reduce(
+        (sum, photo) => sum + photo.bytes,
+        0,
+      );
       const subtotal = row(
         owner.name,
         "Player total",
         owner.name,
-        owner.progressBytes +
-          owner.photos.reduce((sum, photo) => sum + photo.bytes, 0),
+        owner.progressBytes + ownerPhotoBytes + owner.preferenceBytes,
       );
       list.append(subtotal);
       const id = owner.id;
       if (id !== null)
         button(subtotal, `Delete ${owner.name}’s profile`, async () => {
-          if (!canDeletePlayer(id)) {
+          if (!canErase(id)) {
             status.textContent =
               "Save the open board before deleting this player.";
             return;
@@ -255,7 +329,7 @@ export async function openStoragePanel(
               id,
               pinRevision,
               lastBackup,
-              () => canDeletePlayer(id),
+              () => canErase(id),
             )
           ) {
             status.textContent = `${owner.name}’s profile deleted.`;
@@ -267,6 +341,56 @@ export async function openStoragePanel(
         });
       if (owner.damaged)
         subtotal.append(" Some saved items could not be read.");
+      list.append(
+        row("Saved puzzles", "Boards", owner.name, owner.boardBytes),
+        row("Photo storage", "Photos", owner.name, ownerPhotoBytes),
+        row(
+          "Preferences and favourites",
+          "Settings",
+          owner.name,
+          owner.preferenceBytes,
+        ),
+      );
+      const timing = row(
+        "Time and activity",
+        "Timing",
+        owner.name,
+        owner.timingBytes,
+      );
+      const journal = row(
+        "Finishes and awards",
+        "Journal",
+        owner.name,
+        owner.journalBytes,
+      );
+      list.append(timing, journal);
+      if (!owner.damaged) {
+        button(timing, "Delete time and activity", async () => {
+          if (!canErase(owner.id)) {
+            status.textContent =
+              "Save the open board before deleting time and activity.";
+            return;
+          }
+          if (
+            window.confirm(
+              `Delete time and activity for ${owner.name}? Finishes, stickers and achievements will stay.`,
+            )
+          )
+            await erase(owner, "timing");
+        });
+        const control = document.createElement("button");
+        control.type = "button";
+        control.className = "secondary";
+        control.textContent = "Delete Journal";
+        control.onclick = () => {
+          if (!busy && canErase(owner.id))
+            confirmJournal(owner, owners, control);
+          else if (!busy)
+            status.textContent =
+              "Save the open board before deleting the Journal.";
+        };
+        journal.append(control);
+      }
       for (const [index, board] of owner.boards.entries()) {
         const name =
           names.get(board.artwork) ??

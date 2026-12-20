@@ -11,7 +11,7 @@ export function openBackupPreview(
   pinRevision: number,
   opener: HTMLButtonElement,
   status: HTMLElement,
-  onlyPlayer?: string,
+  onlyPlayer?: string | null,
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "storage-panel";

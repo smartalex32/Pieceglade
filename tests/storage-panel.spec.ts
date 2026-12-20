@@ -2060,3 +2060,436 @@ test("undo keeps an imported Family photo after another player saves a board usi
   expect(await getRecord(page, photoKey)).toEqual(photo);
   expect(await getRecord(page, boardKey)).toEqual(board);
 });
+
+for (const scope of ["timing", "journal"] as const) {
+  test(`${scope} erasure preserves boards, photos, preferences and another player`, async ({
+    page,
+  }, info) => {
+    await page.clock.install();
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+
+    const ada = "a".repeat(32);
+    const ben = "b".repeat(32);
+    const tableKey = `table:${ada}`;
+    const archiveKey = `attempts:${tableKey}`;
+    const finishKey = `completions:${tableKey}`;
+    const photoId = `photo-${"e".repeat(32)}`;
+    const photoKey = `photo-puzzles:${ada}`;
+    const checkpointKey = "pieceglade:update-journal";
+    const artwork = "dino-valley-1";
+    const order = [0, 1, 2, 3];
+    const activity: NonNullable<TableAttempt["activity"]> = {
+      fullyTimed: true,
+      highestHelp: "Unassisted",
+      sessions: [
+        { startedAt: 2, activeMs: 20_000, days: { "2026-01-01": 20_000 } },
+      ],
+    };
+    const played = replacementBoard("unfinished", artwork);
+    const table = {
+      ...played,
+      current: { ...played.current, activity },
+      previous: { ...played.current, activity },
+    };
+    const completed = {
+      ...replacementBoard("finished", artwork).current,
+      placed: order,
+      checksum: hashText(
+        JSON.stringify(["finished", artwork, "2x2", 1, order, order]),
+      ).toString(16),
+      activity,
+    };
+    const archive = {
+      schema: 1,
+      pairs: [{ current: completed, previous: null }],
+    };
+    const finish = {
+      attemptId: completed.id,
+      engineVersion: 1,
+      artwork,
+      grid: "2x2",
+      pieces: 4,
+      rules: { turning: false },
+      finishedAt: 5,
+      activity,
+    };
+    const history = { schema: 1, records: { finished: finish } };
+    const players = {
+      schema: 1,
+      active: ada,
+      profiles: [
+        { id: ada, name: "Ada", avatar: "Rocket", trackTime: true },
+        {
+          id: ben,
+          name: "Ben",
+          avatar: "Dinosaur",
+          performanceAnalytics: false,
+        },
+      ],
+    };
+    const storedPhoto = await page.evaluate(
+      async ({ ada, photoId, photoKey }) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 8;
+        const jpeg = canvas.toDataURL("image/jpeg");
+        const bytes = Uint8Array.from(atob(jpeg.split(",")[1]), (byte) =>
+          byte.charCodeAt(0),
+        ).buffer;
+        const image = { bytes, type: "image/jpeg" };
+        const photo = {
+          id: photoId,
+          owner: ada,
+          grid: "2x2",
+          turns: 0,
+          source: { width: 8, height: 8 },
+          crop: { x: 0, y: 0, width: 8, height: 8 },
+          master: image,
+          thumbnails: [image, image],
+          original: image,
+        };
+        const open = indexedDB.open("pieceglade");
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          open.onsuccess = () => resolve(open.result);
+          open.onerror = () => reject(open.error);
+        });
+        try {
+          const transaction = db.transaction("guest", "readwrite");
+          transaction.objectStore("guest").put([photo], photoKey);
+          await new Promise<void>((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error);
+          });
+        } finally {
+          db.close();
+        }
+        return jpeg;
+      },
+      { ada, photoId, photoKey },
+    );
+    const seeds = {
+      [tableKey]: table,
+      [archiveKey]: archive,
+      [finishKey]: history,
+      [`table:${ben}`]: replacementBoard("ben-board", artwork),
+      [`completions:table:${ben}`]: history,
+      players,
+    };
+    await putReplacementRecords(page, {
+      ...seeds,
+      [checkpointKey]: {
+        migration: 1,
+        snapshot: Object.entries(seeds),
+      },
+      "backup-merge-safety": {
+        id: "old-undo",
+        keys: [finishKey, `completions:table:${ben}`],
+        before: [
+          [
+            scope === "journal" ? finishKey : `completions:table:${ben}`,
+            undefined,
+          ],
+        ],
+        after: JSON.stringify([history, history]),
+        expires: Number.MAX_SAFE_INTEGER,
+      },
+    });
+    await page.reload();
+    const panel = await storagePanel(page, "Storage and backup");
+    const forAda = panel.locator("li").filter({ hasText: "· Ada ·" });
+    const timing = forAda.getByRole("button", {
+      name: "Delete time and activity",
+    });
+    await expect(timing).toBeVisible();
+    await expect(forAda.getByText("Finishes and awards")).toBeVisible();
+    const backupUndo = panel.getByRole("button", {
+      name: "Undo last backup restore",
+    });
+    await expect(backupUndo).toBeVisible();
+
+    if (scope === "timing") {
+      await timing.scrollIntoViewIfNeeded();
+      const image = info.outputPath("journal-storage.png");
+      await page.screenshot({ path: image });
+      await info.attach("Storage by data type", {
+        path: image,
+        contentType: "image/png",
+      });
+      page.once("dialog", (dialog) => dialog.accept());
+      await timing.click();
+    } else {
+      await forAda.getByRole("button", { name: "Delete Journal" }).click();
+      const confirm = page.getByRole("dialog", {
+        name: "Delete the Journal for Ada?",
+      });
+      const erase = confirm.getByRole("button", { name: "Delete Journal" });
+      const name = confirm.getByRole("textbox");
+      await name.fill("Ben");
+      await expect(erase).toBeDisabled();
+      const image = info.outputPath("journal-erasure.png");
+      await page.screenshot({ path: image });
+      await info.attach("Journal erasure confirmation", {
+        path: image,
+        contentType: "image/png",
+      });
+      await confirm
+        .getByRole("button", { name: "Back up this player first" })
+        .click();
+      const backup = page.getByRole("dialog", {
+        name: "What should the backup include?",
+      });
+      await expect(backup.getByText("Backup for Ada")).toBeVisible();
+      const downloadReady = page.waitForEvent("download");
+      await backup.getByRole("button", { name: "Save backup file" }).click();
+      const download = await downloadReady;
+      const path = (await download.path())!;
+      const file = JSON.parse(await readFile(path, "utf8"));
+      expect(file.scope).toEqual({ kind: "player", player: ada });
+      expect(
+        file.entries.every(({ owner }: { owner: string }) => owner === ada),
+      ).toBe(true);
+      expect(file.entries).toContainEqual(
+        expect.objectContaining({
+          kind: "completion",
+          id: "finished",
+        }),
+      );
+      await backup.getByRole("button", { name: "Done", exact: true }).click();
+      await name.fill("Ada");
+      await expect(erase).toBeEnabled();
+      await erase.click();
+    }
+
+    await expect(panel.locator(".storage-status")).toContainText(
+      "deleted for Ada",
+    );
+    const undoRecord = await getRecord(page, "backup-merge-safety");
+    if (scope === "journal") {
+      await expect(backupUndo).toBeHidden();
+      expect(undoRecord).toBeUndefined();
+    } else {
+      await expect(backupUndo).toBeVisible();
+      expect(undoRecord).toMatchObject({
+        keys: [`completions:table:${ben}`],
+        after: JSON.stringify([history]),
+      });
+    }
+    await panel.getByRole("button", { name: "Lock and go back" }).click();
+    await page.reload();
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "Stickers" })
+      .click();
+    await page.getByRole("button", { name: "Puzzle Journal" }).click();
+    const metric = (label: string) =>
+      page
+        .locator(".journal-metrics div")
+        .filter({ has: page.getByText(label, { exact: true }) })
+        .locator("dd");
+    await expect(metric("Active playtime")).toHaveText("—");
+    await expect(metric("Completed attempts")).toHaveText(
+      scope === "timing" ? "1" : "0",
+    );
+    await expect(metric("Pieces placed")).toHaveText(
+      scope === "timing" ? "5" : "1",
+    );
+    await expect(metric("Photo puzzles created")).toHaveText(
+      scope === "timing" ? "1" : "0",
+    );
+    await expect(metric("Saved photo puzzles")).toHaveText("1");
+
+    const journal = await getRecord(page, finishKey);
+    const rows = [...decodeCompletions(journal).values()];
+    const awards = readAchievementEvidence(journal);
+    const saved = (await getRecord(page, tableKey)) as typeof table;
+    const savedArchive = (await getRecord(page, archiveKey)) as typeof archive;
+    const checkpoint = (await getRecord(page, checkpointKey)) as {
+      snapshot: [string, unknown][];
+    };
+    const checkpointRows = new Map(checkpoint.snapshot);
+    expect(JSON.stringify(checkpointRows.get(tableKey))).not.toContain(
+      "activeMs",
+    );
+    expect(JSON.stringify(checkpointRows.get(archiveKey))).not.toContain(
+      "activeMs",
+    );
+    expect(JSON.stringify(checkpointRows.get(finishKey))).not.toContain(
+      "activeMs",
+    );
+    expect(saved.current).toEqual({ ...played.current, timingErased: true });
+    expect(saved.previous).toEqual({ ...played.current, timingErased: true });
+    expect(savedArchive.pairs[0].current).not.toHaveProperty("activity");
+    const persistedPhoto = await page.evaluate(async (key) => {
+      const open = indexedDB.open("pieceglade");
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      try {
+        const photo = await new Promise<IDBRequest["result"]>(
+          (resolve, reject) => {
+            const request = db
+              .transaction("guest")
+              .objectStore("guest")
+              .get(key);
+            request.onsuccess = () => resolve(request.result[0]);
+            request.onerror = () => reject(request.error);
+          },
+        );
+        return [photo.master, photo.original, ...photo.thumbnails].map(
+          ({ bytes, type }) =>
+            `data:${type};base64,${btoa(String.fromCharCode(...new Uint8Array(bytes)))}`,
+        );
+      } finally {
+        db.close();
+      }
+    }, photoKey);
+    expect(persistedPhoto).toEqual(Array(4).fill(storedPhoto));
+    expect(await getRecord(page, "players")).toEqual(players);
+    expect(await getRecord(page, `table:${ben}`)).toEqual(
+      seeds[`table:${ben}`],
+    );
+    expect(await getRecord(page, `completions:table:${ben}`)).toEqual(history);
+    const attempts = [
+      saved.current,
+      savedArchive.pairs[0].current,
+    ] as TableAttempt[];
+    const rebuilt = completionHistory(decodeCompletions(journal), attempts);
+    if (scope === "timing") {
+      expect(rows).toEqual([{ ...finish, activity: undefined }]);
+      expect(rebuilt).toHaveLength(1);
+      expect(completionComparison(rebuilt[0], rebuilt, true)).toBeUndefined();
+      expect(awards?.awards.map(([id]) => id)).toContain(
+        "collector:finishes:1",
+      );
+      expect(completionTotals(rebuilt, attempts)).toMatchObject({
+        finishes: 1,
+        piecesPlaced: 5,
+      });
+    } else {
+      expect(rows).toEqual([]);
+      expect(rebuilt).toEqual([]);
+      expect(awards?.awards).toEqual([]);
+      expect(awards?.excludedPhotos).toEqual([photoId]);
+      expect(completionTotals(rebuilt, attempts)).toMatchObject({
+        finishes: 0,
+        piecesPlaced: 1,
+      });
+    }
+    await page
+      .getByRole("button", { name: "Switch player, current player Ada" })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /^Ben\b/ })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Switch player, current player Ben" }),
+    ).toBeVisible();
+    await page.reload();
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "Stickers" })
+      .click();
+    await page.getByRole("button", { name: "Puzzle Journal" }).click();
+    await expect(metric("Completed attempts")).toHaveText("1");
+    await expect(metric("Active playtime")).toHaveText("20 s");
+  });
+}
+
+test("Journal erasure rolls back together and rejects pre-erasure writes and archived board undo", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Cross-tab IndexedDB check");
+  await page.clock.install();
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  const current = replacementBoard("open", "dino-valley-1");
+  const archived = replacementBoard("archived", "fern-creek-1");
+  const checkpointKey = "pieceglade:update-journal";
+  const archiveKey = "attempts:table";
+  const checkpoint = { migration: 1, snapshot: [["table", current]] };
+  await putReplacementRecords(page, {
+    table: current,
+    [archiveKey]: { schema: 1, pairs: [archived] },
+    [checkpointKey]: checkpoint,
+  });
+  await page.reload();
+
+  const stale = await context.newPage();
+  await stale.goto("/");
+  await stale.getByRole("button", { name: "Continue Guest table" }).click();
+  await expect(progress(stale)).toHaveText("1 of 4 pieces placed");
+
+  const tableBefore = await getRecord(page, "table");
+  const undoPage = await context.newPage();
+  await undoPage.clock.install();
+  await undoPage.goto("/");
+  const undoPanel = await storagePanel(undoPage, "Storage and backup");
+  const clear = undoPanel
+    .locator("li")
+    .filter({ hasText: /Fern Creek/i })
+    .getByRole("button", { name: "Clear board" });
+  undoPage.once("dialog", (dialog) => dialog.accept());
+  await clear.click();
+  const undo = undoPanel.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+
+  const panel = await storagePanel(page, "Storage and backup");
+  await page.evaluate((checkpointKey) => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, key) {
+      if (
+        key === checkpointKey &&
+        document.body.hasAttribute("data-fail-erasure")
+      )
+        throw new DOMException(
+          "Synthetic checkpoint write failure",
+          "QuotaExceededError",
+        );
+      return put.call(this, value, key);
+    };
+    document.body.setAttribute("data-fail-erasure", "");
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "pieceglade:journal-change")
+        throw new DOMException(
+          "Synthetic unavailable local storage",
+          "SecurityError",
+        );
+      set.call(this, key, value);
+    };
+  }, checkpointKey);
+  const erase = panel.getByRole("button", { name: "Delete time and activity" });
+  page.on("dialog", (dialog) => dialog.accept());
+  await erase.click();
+  await expect(panel.locator(".storage-status")).toContainText(
+    "could not be saved",
+  );
+  expect(await getRecord(page, "table")).toEqual(tableBefore);
+  expect(await getRecord(page, "completions:table")).toBeUndefined();
+  expect(await getRecord(page, "journal-erasure:table")).toBeUndefined();
+  expect(await getRecord(page, checkpointKey)).toEqual(checkpoint);
+
+  await page.evaluate(() => document.body.removeAttribute("data-fail-erasure"));
+  await erase.click();
+  await expect(panel.locator(".storage-status")).toContainText(
+    "deleted for Guest",
+  );
+  await undo.click();
+  await expect(undoPanel.locator(".storage-status")).toContainText(
+    "saved item changed",
+  );
+  expect(await getRecord(page, archiveKey)).toBeUndefined();
+
+  await stale.getByRole("button", { name: "Top right piece" }).press("Enter");
+  await stale.getByRole("button", { name: "Top right space" }).press("Enter");
+  await expect(stale.locator(".save-note")).toContainText(
+    "changed in another tab",
+  );
+  expect(await getRecord(page, "table")).toMatchObject({
+    revision: 2,
+    current: current.current,
+  });
+});

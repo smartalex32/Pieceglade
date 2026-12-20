@@ -36,7 +36,7 @@ export function bindTableActivity(
   const tracker = activePlay(
     owner().preferences?.trackTime !== false,
     attempt.activity,
-    attempt.placed.length > 0,
+    attempt.placed.length > 0 || attempt.timingErased === true,
   );
   const listeners = new AbortController();
   const options = { signal: listeners.signal, capture: true };

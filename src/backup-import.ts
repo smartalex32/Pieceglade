@@ -377,6 +377,9 @@ function entry(raw: unknown, scope: Scope): ImportEntry | undefined {
             (artwork(item.artwork) || item.artwork === "photo-deleted") &&
             (item.date === null || integer(item.date)),
         ) &&
+        (data.excludedPhotos === undefined ||
+          (Array.isArray(data.excludedPhotos) &&
+            evidence.excludedPhotos?.length === data.excludedPhotos.length)) &&
         (data.removedPhotos === undefined ||
           (scope.kind !== "puzzle" && integer(data.removedPhotos)))
       )
@@ -469,6 +472,7 @@ function intactEntries(items: ImportEntry[], scope: Scope) {
             collections: item.data.collections.filter(([, { artwork }]) =>
               permitted(artwork),
             ),
+            excludedPhotos: item.data.excludedPhotos?.filter(permitted),
           },
         };
       else continue;

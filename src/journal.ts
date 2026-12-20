@@ -1,3 +1,4 @@
+import type { AchievementEvidence } from "./achievements";
 import { activeMilliseconds, activeTimeLabel } from "./active-play";
 import {
   collections,
@@ -89,11 +90,15 @@ function journalTotals(
   history: readonly Completion[],
   attempts: readonly TableAttempt[],
   savedPhotos: number,
-  removedPhotos: number,
+  createdPhotos: number,
 ) {
   const finishes = new Map(history.map((finish) => [finish.attemptId, finish]));
   const finishedPictures = new Set(history.map(({ artwork }) => artwork));
-  const tracked = new Map(attempts.map(({ id, activity }) => [id, activity]));
+  const tracked = new Map(
+    attempts
+      .filter(({ journalErased }) => !journalErased)
+      .map(({ id, activity }) => [id, activity]),
+  );
   for (const [id, { activity }] of finishes) tracked.set(id, activity);
   const times = [...tracked.values()].flatMap((activity) => {
     const ms = activeMilliseconds(activity);
@@ -115,7 +120,7 @@ function journalTotals(
     collections: collections.filter(({ pictures }) =>
       pictures.every(({ id }) => finishedPictures.has(id)),
     ).length,
-    photosCreated: savedPhotos + removedPhotos,
+    photosCreated: createdPhotos,
     savedPhotos,
     finishedPhotos: [...finishedPictures].filter(isPhotoId).length,
   };
@@ -128,7 +133,7 @@ export function mountJournal(
   player: string | null,
   owner: PlayOwner,
   rewardHistory: readonly Completion[] | undefined,
-  removedPhotos: number,
+  evidence: AchievementEvidence | undefined,
   replay: (finish: Completion, grid: GridPreset, fromKeyboard: boolean) => void,
 ) {
   const analytics = owner.preferences?.performanceAnalytics !== false;
@@ -140,11 +145,16 @@ export function mountJournal(
       index,
     }));
   const rewardsByPicture = rewardHistory && pictureRewards(rewardHistory);
+  const ownPhotos = photoPuzzles().filter(
+    ({ photo }) => photo.owner === player,
+  );
+  const excluded = new Set(evidence?.excludedPhotos);
   const totals = journalTotals(
     history,
     attempts,
-    photoPuzzles().filter(({ photo }) => photo.owner === player).length,
-    removedPhotos,
+    ownPhotos.length,
+    ownPhotos.filter(({ photo }) => !excluded.has(photo.id)).length +
+      (evidence?.removedPhotos ?? 0),
   );
   const tabs = analytics
     ? ["Overview", "History", "Records"]

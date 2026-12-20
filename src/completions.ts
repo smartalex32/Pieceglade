@@ -62,6 +62,13 @@ export function completionFor(
   };
 }
 
+export function journalCompletionFor(
+  attempt: TableAttempt,
+  finishedAt: number | null,
+) {
+  return attempt.journalErased ? undefined : completionFor(attempt, finishedAt);
+}
+
 export function matchesCompletion(saved: Completion, attempt: TableAttempt) {
   return samePuzzle(saved, puzzleDefinition(attempt));
 }
@@ -139,7 +146,7 @@ export function completionHistory(
   const history = new Map(records);
   for (const attempt of attempts) {
     if (history.has(attempt.id)) continue;
-    const legacy = completionFor(attempt, null);
+    const legacy = journalCompletionFor(attempt, null);
     if (legacy) history.set(attempt.id, legacy);
   }
   return [...history.values()].filter(
@@ -152,7 +159,9 @@ export function completionTotals(
   attempts: readonly TableAttempt[],
 ) {
   const placedByAttempt = new Map(
-    attempts.map(({ id, placed }) => [id, new Set(placed).size]),
+    attempts
+      .filter(({ journalErased }) => !journalErased)
+      .map(({ id, placed }) => [id, new Set(placed).size]),
   );
   const finishes = new Map(history.map((row) => [row.attemptId, row]));
   for (const row of finishes.values())
