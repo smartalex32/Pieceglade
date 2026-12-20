@@ -184,10 +184,10 @@ test("ages 6–7 start at 48 pieces with the reference in the Studio tray", asyn
   const tile = (await firstTile.boundingBox())!;
   const second = (await tray.locator("[data-piece]").nth(1).boundingBox())!;
   expect(tile.height).toBeGreaterThanOrEqual(56);
-  expect(second.x - (tile.x + tile.width)).toBeCloseTo(4);
+  expect(second.x - (tile.x + tile.width)).toBeCloseTo(2);
   expect(
     (await firstTile.locator("canvas").boundingBox())!.width,
-  ).toBeGreaterThan(54);
+  ).toBeGreaterThan(64);
   await page.evaluate(() => document.fonts.ready);
   await shots("48-reference.png");
 
@@ -206,6 +206,24 @@ test("ages 6–7 start at 48 pieces with the reference in the Studio tray", asyn
   await expect(reference).toBeHidden();
   await expectNoScroll(page);
   await shots("48-fit.png");
+  await page.setViewportSize({ width: 1133, height: 654 });
+  await expectNoScroll(page);
+  await expect(tray.locator("[data-piece] canvas").last()).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(button(page, "Next tray page")).toBeInViewport({ ratio: 1 });
+  await expect
+    .poll(async () => {
+      const tiles = await tray
+        .locator("[data-piece]")
+        .evaluateAll((pieces) =>
+          pieces.slice(0, 4).map((piece) => piece.getBoundingClientRect().top),
+        );
+      return new Set(tiles).size;
+    })
+    .toBe(1);
+  await shots("48-fit-short.png");
+  await page.setViewportSize({ width: 1133, height: 702 });
   await showMore(page);
   const tools = page.getByRole("region", { name: "Table tools" });
   await expect(tools.getByRole("heading", { name: "Access" })).toBeVisible();
