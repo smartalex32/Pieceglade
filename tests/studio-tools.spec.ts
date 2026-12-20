@@ -86,6 +86,8 @@ test("Guest preferences open at the heading from a fitted Studio table", async (
   hasTouch,
 }, info) => {
   await startStudio(page);
+  const zoom = button(page, "Zoom board");
+  if (await zoom.isVisible()) await zoom.click();
   await button(page, "Fit board").click();
   await showMore(page);
   const opener = button(page, "Player preferences");

@@ -108,6 +108,7 @@ export function seededTable(
   const playroom = mode === "Playroom";
   const studio = mode === "Studio";
   const workshop = mode === "Workshop";
+  const lowCountStudio = studio && grid.count >= 35 && grid.count <= 108;
   const touch = matchMedia("(pointer: coarse)").matches;
   const navigatorOpen =
     mode === "Workshop" && !touch && !matchMedia("(max-width: 600px)").matches;
@@ -115,9 +116,17 @@ export function seededTable(
   const fitted =
     playroom &&
     matchMedia("(min-width: 700px) and (min-height: 600px)").matches;
+  // A low-count Studio board opened in portrait can enter the fitted layout on rotation.
+  const portraitStudio =
+    lowCountStudio &&
+    touch &&
+    matchMedia(
+      "(orientation: portrait) and (min-width: 600px) and (min-height: 700px)",
+    ).matches;
   // Studio and Workshop fit touch tablets in landscape with their settings behind the same More.
   const toolsMore =
     fitted ||
+    portraitStudio ||
     (!playroom &&
       touch &&
       matchMedia(
@@ -364,6 +373,7 @@ export function seededTable(
       if (
         event.key !== "Escape" ||
         event.defaultPrevented ||
+        moreToggle?.hidden ||
         (event.target as Element).closest("dialog[open]")
       )
         return;
@@ -377,6 +387,12 @@ export function seededTable(
     const layer = board.querySelector<HTMLElement>(".board-layer")!;
     const frameStatus = root.querySelector<HTMLElement>(".frame-status");
     const fit = root.querySelector<HTMLButtonElement>(".studio-fit");
+    const boardZoom = fit?.closest<HTMLElement>(".studio-controls");
+    let simpleStudio = false;
+    let zoomBoard: HTMLButtonElement | undefined;
+    const savedCamera = () =>
+      view.boardZoom !== 100 || view.x !== 0 || view.y !== 0;
+    const boardFits = () => view.fit || !savedCamera();
     const trayWidth =
       shelf.querySelector<HTMLInputElement>('[name="trayWidth"]');
     const trayGrip = shelf.querySelector<HTMLElement>(".studio-tray-grip");
@@ -489,9 +505,28 @@ export function seededTable(
       const zoom = view.fit ? 1 : view.boardZoom / 100;
       layer.style.transform = `translate(${view.fit ? 0 : view.x * 100}%, ${view.fit ? 0 : view.y * 100}%) scale(${zoom})`;
       area.style.setProperty("--tray-width", `${view.trayWidth}%`);
+      if (lowCountStudio)
+        table.style.setProperty(
+          "--tray-fraction",
+          String(view.trayWidth / 100),
+        );
       shelf.style.setProperty("--tray-zoom", String(view.trayZoom / 100));
       table.dataset.felt = view.felt;
       if (fit) fit.textContent = view.fit ? "Restore view" : "Fit board";
+      if (zoomBoard) {
+        const fits = boardFits();
+        const label = view.fit && savedCamera() ? "Restore view" : "Zoom board";
+        if (zoomBoard.textContent !== label) zoomBoard.textContent = label;
+        const focused = document.activeElement;
+        zoomBoard.hidden = !simpleStudio || !fits;
+        boardZoom!.hidden = simpleStudio && fits;
+        if (simpleStudio && fits && boardZoom!.contains(focused))
+          zoomBoard.focus({ preventScroll: true });
+        if (simpleStudio && !fits && focused === zoomBoard)
+          boardZoom!
+            .querySelector<HTMLButtonElement>('[data-step="25"]')!
+            .focus({ preventScroll: true });
+      }
       if (trayWidth) trayWidth.value = String(view.trayWidth);
       if (trayGrip) {
         const width = Math.round(view.trayWidth);
@@ -632,6 +667,12 @@ export function seededTable(
     function reportTray() {
       if (!trayCount) return;
       const loose = attempt.order.filter(groups.onShelf);
+      root
+        .querySelector<HTMLElement>(".table-progress")
+        ?.style.setProperty(
+          "--placed-progress",
+          `${(100 * attempt.placed.length) / grid.count}%`,
+        );
       trayCount.textContent = `${loose.length} left`;
       const edges = loose.filter((piece) =>
         isEdge(piece, grid.columns, grid.rows),
@@ -692,6 +733,10 @@ export function seededTable(
       } else if (button.dataset.feltChoice) {
         adjustView({ felt: button.dataset.feltChoice as StudioView["felt"] });
       } else {
+        if (button === zoomBoard && view.fit && savedCamera()) {
+          toggleFit();
+          return;
+        }
         const key = button.dataset.zoom as "boardZoom" | "trayZoom";
         const current = key === "boardZoom" && view.fit ? 100 : view[key];
         const zoom = current + Number(button.dataset.step);
@@ -1283,6 +1328,7 @@ export function seededTable(
     toggle.addEventListener("click", (event) => {
       if (gesture.active()) return;
       reveal(panel.hidden === true);
+      if (simpleStudio && moreOpen) setMore(false);
       if (!panel.hidden && event.detail === 0) surface.focus();
       else if (toggle.closest(".table-status")) {
         toggle.focus({ preventScroll: true });
@@ -2286,6 +2332,7 @@ export function seededTable(
             open: view.referenceOpen,
             change(open) {
               adjustView({ referenceOpen: open });
+              if (simpleStudio) fitTray();
               saveView();
             },
           }
@@ -2369,17 +2416,65 @@ export function seededTable(
           button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg><span>${label}</span>`;
         }
 
+        const reference = frame.querySelector("#board-reference")!;
+        const trayCard = shelf.querySelector(".studio-tray-card")!;
+        const filters = shelf.querySelector(".studio-filters")!.parentElement!;
+        const trayZoom = trayCard.querySelector(".studio-zoom")!;
+        const traySettings = trayZoom.parentElement!;
+        const chip = tools.querySelector(".navigator-chip")!;
+        const player = header.querySelector(".player-switch")!;
+        const moreHeading = more!.querySelector(".studio-more-heading h2")!;
+        const pieces = more!.querySelector(".studio-more-pieces")!;
+        const help = more!.querySelector("#board-instructions")!.parentElement!;
+        const access = pieces.querySelector(".cell-placement-region")!;
+        const accessSection = document.createElement("section");
+        const instructions = help.querySelector("#board-instructions")!;
+        const rules = help.querySelector(".table-rule-summary")!;
+        const playHelp = document.createElement("details");
+        const extraTools = document.createElement("section");
+        if (lowCountStudio) {
+          accessSection.innerHTML = '<h3 class="studio-more-label">Access</h3>';
+          extraTools.className = "studio-controls studio-extra-tools";
+          extraTools.innerHTML = '<h3 class="studio-more-label">View</h3>';
+          playHelp.innerHTML = "<summary>How to play</summary>";
+          const subtitle = document.createElement("p");
+          subtitle.className = "studio-compact-subtitle";
+          subtitle.textContent = `Studio · ${grid.count} pieces`;
+          header.querySelector(".studio-title")!.append(subtitle);
+          zoomBoard = document.createElement("button");
+          zoomBoard.type = "button";
+          zoomBoard.className = "secondary studio-start-zoom";
+          zoomBoard.textContent = "Zoom board";
+          zoomBoard.hidden = true;
+          zoomBoard.setAttribute("data-studio-view", "");
+          zoomBoard.setAttribute("data-zoom", "boardZoom");
+          zoomBoard.setAttribute("data-step", "25");
+          tools.insertBefore(zoomBoard, chip);
+        }
+
         function layoutStudio() {
           const compact =
             getComputedStyle(home).getPropertyValue("--studio-compact") === "1";
+          if (portraitStudio) {
+            moreToggle!.hidden = closeMore!.hidden = !compact;
+            more!.hidden = compact && !moreOpen;
+          }
           if (compact === header.contains(tools)) return;
           const resize = trayWidth!.closest(".studio-resize")!;
           const focused = document.activeElement as HTMLElement | null;
           const movingFocus =
             focused &&
-            [tools, controls, details, more!, resize].some((node) =>
-              node.contains(focused),
-            );
+            [
+              tools,
+              controls,
+              details,
+              more!,
+              resize,
+              player,
+              reference,
+              filters,
+              trayZoom,
+            ].some((node) => node.contains(focused));
           if (compact) {
             tools.insertBefore(picture, moreToggle);
             header.insertBefore(tools, header.querySelector(".table-player"));
@@ -2394,7 +2489,59 @@ export function seededTable(
             status.after(details, more!);
             shelf.append(resize);
           }
-          if (movingFocus) focused.focus({ preventScroll: true });
+          if (lowCountStudio) {
+            simpleStudio = compact;
+            table.classList.toggle("studio-low-count", compact);
+            moreToggle!.textContent = compact ? "Tools" : "More";
+            more!.setAttribute(
+              "aria-label",
+              compact ? "Table tools" : "More table tools",
+            );
+            moreHeading.textContent = compact ? "Table tools" : "More";
+            closeMore!.textContent = compact ? "Close tools" : "Close More";
+            if (compact) {
+              header.querySelector(".table-player")!.after(tools);
+              traySettings.after(filters, reference);
+              pieces
+                .querySelector(".group-tools")!
+                .append(
+                  toggle,
+                  ...tools.querySelectorAll(
+                    ".turn-left, .turn-right, #turn-instructions",
+                  ),
+                );
+              extraTools.append(chip, trayZoom);
+              more!.querySelector(".table-tools")!.prepend(player);
+              accessSection.append(access);
+              playHelp.append(instructions, rules);
+              pieces.after(accessSection, extraTools, playHelp);
+              feltSection.before(help);
+            } else {
+              trayCard.after(filters);
+              frame.querySelector(".board-viewport")!.append(reference);
+              traySettings.append(trayZoom);
+              controls.append(toggle);
+              tools.insertBefore(chip, moreToggle);
+              moreToggle!.before(
+                ...pieces.querySelectorAll(
+                  ".turn-left, .turn-right, #turn-instructions",
+                ),
+              );
+              header.querySelector(".table-player")!.prepend(player);
+              pieces.append(access);
+              help
+                .querySelector(".studio-more-label")!
+                .after(instructions, rules);
+              more!.append(help);
+              accessSection.remove();
+              extraTools.remove();
+              playHelp.remove();
+            }
+            paintView();
+            paintNavigator();
+          }
+          if (movingFocus && focused.getClientRects().length)
+            focused.focus({ preventScroll: true });
         }
         layoutStudio();
         fitTray(false);
@@ -2422,7 +2569,11 @@ export function seededTable(
     if (!playroom) {
       navigator = bindNavigator(table, cut, image, {
         state: navigatorSettings,
-        remembered: () => !view.focus?.active && view.navigator !== undefined,
+        remembered: () =>
+          !view.focus?.active &&
+          view.navigator !== undefined &&
+          !(simpleStudio && boardFits()),
+        returnFocus: () => (simpleStudio && !moreOpen ? moreToggle : undefined),
         camera,
         available: () =>
           ready &&
@@ -2435,7 +2586,10 @@ export function seededTable(
             paintNavigator();
             return;
           }
-          if (next.open) navigatorShown = true;
+          if (next.open) {
+            navigatorShown = true;
+            if (simpleStudio && moreOpen) setMore(false);
+          }
           if (next.mode === "Workspace" && panel.hidden) reveal(true);
           adjustView({
             navigator: navigatorState({

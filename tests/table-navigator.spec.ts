@@ -7,6 +7,7 @@ import {
   navigatorWorkspace,
 } from "../src/navigator-workspace";
 import { recordAttemptMove, stepAttemptHistory } from "../src/attempt-history";
+import { showMore } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -14,6 +15,12 @@ const idle = (page: Page) =>
   expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
 const navigator = (page: Page) =>
   page.getByRole("region", { name: "Navigator" });
+
+async function openNavigator(page: Page) {
+  if (await button(page, "Tools").isVisible())
+    await button(page, "Puzzle board").press("n");
+  else await button(page, "Navigator").press("Enter");
+}
 
 async function start(page: Page, placePiece = false) {
   await page.goto("/");
@@ -43,7 +50,7 @@ async function start(page: Page, placePiece = false) {
     ).toHaveText("1 of 35 pieces placed");
     await idle(page);
   }
-  await button(page, "Navigator").click();
+  await openNavigator(page);
   await expect(navigator(page)).toBeVisible();
   await idle(page);
 }
@@ -103,7 +110,7 @@ test("navigator tracks the board through zoom and pan and resumes exactly", asyn
     await map.press("Shift+ArrowDown");
     await idle(page);
     await checkViewport(page);
-    await button(page, "Zoom in board").click();
+    await button(page, "Zoom in board").or(button(page, "Zoom board")).click();
     await idle(page);
     await checkViewport(page);
     if (mode === "Workspace")
@@ -278,13 +285,14 @@ test("find reveals off-screen work and Gather can be undone after resume", async
   await start(page);
   await button(page, "Collapse navigator").click();
   await idle(page);
+  await showMore(page);
   await button(page, "Work area").click();
   await idle(page);
   await page.locator(".seeded-shelf [data-piece]").first().press("Enter");
   await button(page, "Work surface").press("Enter");
   await idle(page);
   await expect(page.locator("#staged-piece option")).toHaveCount(2);
-  await button(page, "Navigator").click();
+  await openNavigator(page);
   await idle(page);
   await button(page, "Workspace").click();
   await idle(page);
@@ -305,7 +313,7 @@ test("find reveals off-screen work and Gather can be undone after resume", async
   await expect(button(page, "Work surface")).toBeFocused();
   await expect(page.locator(".group-feedback")).toContainText(" selected");
   await idle(page);
-  await button(page, "Navigator").click();
+  await openNavigator(page);
   await idle(page);
   await expect(navigator(page).getByRole("status")).toHaveText(
     "0 off-screen pieces",
@@ -462,7 +470,7 @@ test("keyboard placement on the Workspace follows the panned viewport", async ({
   await button(page, "Work surface").press("Enter");
   await idle(page);
   await expect(page.locator("#staged-piece option")).toHaveCount(2);
-  await button(page, "Navigator").press("Enter");
+  await openNavigator(page);
   await expect(navigator(page).getByRole("status")).toHaveText(
     "0 off-screen pieces",
   );

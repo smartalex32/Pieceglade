@@ -46,6 +46,7 @@ export function bindNavigator(
   actions: {
     state: () => NavigatorState;
     remembered: () => boolean;
+    returnFocus?: () => HTMLElement | null | undefined;
     camera: () => BoardRect;
     update: (next: Partial<NavigatorState>) => void;
     pan: (x: number, y: number) => void;
@@ -321,9 +322,20 @@ export function bindNavigator(
     if (!actions.available()) return;
     const open = !actions.state().open;
     update({ open });
-    (open ? close : restore.hidden ? chip : restore).focus({
-      preventScroll: true,
-    });
+    const focus = open ? close : restore.hidden ? chip : restore;
+    const opener =
+      !open && restore.hidden ? actions.returnFocus?.() : undefined;
+    if (opener) {
+      // WebKit can clear focus as the Navigator panel leaves the layout.
+      requestAnimationFrame(() => {
+        if (
+          panel.hidden &&
+          (document.activeElement === document.body ||
+            panel.contains(document.activeElement))
+        )
+          opener.focus({ preventScroll: true });
+      });
+    } else focus.focus({ preventScroll: true });
   }
 
   chip.addEventListener("click", toggle);
