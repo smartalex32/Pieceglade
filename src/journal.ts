@@ -122,7 +122,7 @@ export function mountJournal(
   attempts: readonly TableAttempt[],
   player: string | null,
   owner: PlayOwner,
-  rewards: boolean,
+  rewardHistory: readonly Completion[] | undefined,
   removedPhotos: number,
   replay: (finish: Completion, grid: GridPreset, fromKeyboard: boolean) => void,
 ) {
@@ -134,7 +134,7 @@ export function mountJournal(
       ...journalFinish(finish, history, analytics),
       index,
     }));
-  const rewardsByPicture = rewards ? pictureRewards(history) : undefined;
+  const rewardsByPicture = rewardHistory && pictureRewards(rewardHistory);
   const totals = journalTotals(
     history,
     attempts,

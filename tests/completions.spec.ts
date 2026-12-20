@@ -684,6 +684,17 @@ test("reward books show the highest ring and its first qualifying finish across 
   );
   const firstGlade = new Date(2026, 1, 8, 12).toLocaleDateString();
   await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  // Hiding an attempt from live history cannot move its first-earned sticker.
+  await replaceHistory(page, {
+    schema: 1,
+    records: { ...records, [first.attemptId]: { ...first, awardOnly: true } },
+  });
+  await page.reload();
+  await nav(page, "Stickers").click();
+  await expect(dinoCard(page)).toContainText(
+    `Earned: ${new Date(first.finishedAt!).toLocaleDateString()}`,
+  );
+  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
   const retiredId = "retired-artwork";
   const retiredSource = records["replay-3"];
   if (retiredSource?.engineVersion !== 2)
@@ -1173,6 +1184,13 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
     large: other,
     missing,
     deleted,
+    "retained-ring": {
+      ...other,
+      attemptId: "retained-ring",
+      artwork: initial.artwork,
+      artworkVersion: initial.artwork,
+      awardOnly: true,
+    },
   };
   await replaceHistory(page, {
     schema: 1,
@@ -1235,6 +1253,9 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await journal.getByRole("button", { name: "Gallery", exact: true }).click();
   const cards = journal.locator(".journal-gallery > li");
   await expect(cards).toHaveCount(2);
+  await expect(cards.filter({ hasText: "Dino Valley" })).toContainText(
+    "Bronze ring",
+  );
   if (["phone", "compact-touch"].includes(info.project.name)) {
     for (const control of [
       journal.getByLabel("Records only"),

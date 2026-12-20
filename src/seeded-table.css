@@ -131,7 +131,10 @@
   gap: 12px;
 }
 .seeded-playroom .seeded-play-area {
-  --board-size: min(100cqw, max(200px, calc((100svh - 380px) * 4 / 3)));
+  --board-size: min(
+    100cqw,
+    max(200px, calc((100svh - 380px - var(--quota-warning-space, 0px)) * 4 / 3))
+  );
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(12px, 3vw, 32px);
 }
@@ -166,7 +169,10 @@
   .seeded-playroom .seeded-play-area {
     --board-size: min(
       calc(100cqw - 290px),
-      max(180px, calc((100svh - 122px) * 4 / 3))
+      max(
+        180px,
+        calc((100svh - 122px - var(--quota-warning-space, 0px)) * 4 / 3)
+      )
     );
     grid-template-columns: minmax(0, var(--board-size)) minmax(0, 1fr);
   }
@@ -209,7 +215,10 @@
         (100cqw - var(--scatter-gaps)) /
           (var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(340px, 100svh - 421px) / (0.75 + 4 * var(--piece-height)))
+      calc(
+        max(340px, 100svh - 421px - var(--quota-warning-space, 0px)) /
+          (0.75 + 4 * var(--piece-height))
+      )
     );
   }
   .seeded-playroom .seeded-shelf {
@@ -257,7 +266,10 @@
         (min(100cqw, 74rem) - var(--scatter-gaps) - 2rem) /
           (1 + var(--scatter-columns) * var(--piece-width))
       ),
-      calc(max(320px, 100svh - 236px) / max(0.75, 4 * var(--piece-height)))
+      calc(
+        max(320px, 100svh - 236px - var(--quota-warning-space, 0px)) /
+          max(0.75, 4 * var(--piece-height))
+      )
     );
     grid-template-columns: var(--board-size) minmax(0, max-content);
     justify-content: center;
@@ -280,15 +292,24 @@
   }
   /* Studio and Workshop: the fitted board stays within the window height. */
   :is(.studio-table, .advanced-table) .board-viewport {
-    width: min(100%, calc((100svh - 212px) * 4 / 3));
+    width: min(
+      100%,
+      calc((100svh - 212px - var(--quota-warning-space, 0px)) * 4 / 3)
+    );
     margin-inline: auto;
   }
   /* Leave room for the zoom and table colour rows under the Studio board. */
   .studio-table .board-viewport {
-    width: min(100%, calc((100svh - 364px) * 4 / 3));
+    width: min(
+      100%,
+      calc((100svh - 364px - var(--quota-warning-space, 0px)) * 4 / 3)
+    );
   }
   .studio-table .seeded-shelf .shelf-viewport {
-    max-block-size: max(160px, calc(100svh - 470px));
+    max-block-size: max(
+      160px,
+      calc(100svh - 470px - var(--quota-warning-space, 0px))
+    );
   }
   .studio-table .studio-tray-zoom-label {
     flex: 1;
@@ -306,7 +327,10 @@
         (min(100cqw, 74rem) - var(--side-columns) * 24px) /
           (1 + 2 * var(--side-columns) * var(--piece-width))
       ),
-      calc(max(320px, 100svh - 236px) / max(0.75, 4 * var(--piece-height)))
+      calc(
+        max(320px, 100svh - 236px - var(--quota-warning-space, 0px)) /
+          max(0.75, 4 * var(--piece-height))
+      )
     );
     grid-template-columns: minmax(0, max-content);
     align-items: start;
@@ -926,14 +950,23 @@
   }
   /* The zoom row also holds Work area; table colour is behind More. */
   .studio-table .board-viewport {
-    width: min(100%, calc((100svh - 324px) * 4 / 3));
+    width: min(
+      100%,
+      calc((100svh - 324px - var(--quota-warning-space, 0px)) * 4 / 3)
+    );
   }
   /* Two whole tray rows, so the tray ends above the status line. */
   .studio-table .seeded-shelf .shelf-viewport {
-    max-block-size: max(136px, calc(100svh - 518px));
+    max-block-size: max(
+      136px,
+      calc(100svh - 518px - var(--quota-warning-space, 0px))
+    );
   }
   .advanced-table .board-viewport {
-    width: min(100%, calc((100svh - 224px) * 4 / 3));
+    width: min(
+      100%,
+      calc((100svh - 224px - var(--quota-warning-space, 0px)) * 4 / 3)
+    );
   }
   /* The Navigator chip already opens the picture; avoid a second Navigator in More. */
   .advanced-table .table-more .picture-peek {
@@ -945,7 +978,7 @@
     .advanced-table .seeded-play-area {
       grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr);
-      block-size: calc(100svh - 136px);
+      block-size: calc(100svh - 136px - var(--quota-warning-space, 0px));
     }
     .advanced-table .seeded-surfaces {
       grid-row: 1 / span 2;
@@ -972,7 +1005,7 @@
     inset-block-end: 12px;
     inset-inline-start: 12px;
     inline-size: min(28rem, calc(100vw - 24px));
-    max-block-size: calc(100svh - 180px);
+    max-block-size: calc(100svh - 180px - var(--quota-warning-space, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 16px;
@@ -1086,7 +1119,9 @@
       }
       .seeded-play-area {
         /* Reserve the fitted board height plus its 12px frame on each edge. */
-        --studio-board-height: calc(100svh - 200px);
+        --studio-board-height: calc(
+          100svh - 200px - var(--quota-warning-space, 0px)
+        );
         min-block-size: calc(var(--studio-board-height) + 24px);
       }
       .board-viewport {

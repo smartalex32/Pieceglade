@@ -14,6 +14,7 @@ type PuzzleDefinition = TableCut & {
 export type Completion = PuzzleDefinition & {
   finishedAt: number | null;
   photoDeleted?: true;
+  awardOnly?: true;
   activity?: PlayActivity;
   mode?: GridPreset["mode"];
   recordsEnabled?: boolean;
@@ -130,6 +131,7 @@ export function decodeCompletions(value: unknown) {
 export function completionHistory(
   records: ReadonlyMap<string, Completion>,
   attempts: readonly TableAttempt[],
+  includeAwardOnly = false,
 ) {
   const history = new Map(records);
   for (const attempt of attempts) {
@@ -137,7 +139,9 @@ export function completionHistory(
     const legacy = completionFor(attempt, null);
     if (legacy) history.set(attempt.id, legacy);
   }
-  return [...history.values()];
+  return [...history.values()].filter(
+    (row) => includeAwardOnly || !row.awardOnly,
+  );
 }
 
 export function completionTotals(

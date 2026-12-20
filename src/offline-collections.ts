@@ -6,6 +6,7 @@ declare const __COLLECTION_SIZES__: Record<string, number>;
 type CollectionStatus = {
   state: "ready" | "incomplete" | "empty" | "downloading" | "removing";
   percent: number;
+  bytes?: number;
   pictures: string[];
 };
 type Status = Record<string, CollectionStatus>;
@@ -99,14 +100,25 @@ export async function changeDownload(
   action: "download" | "remove",
 ) {
   errors.delete(id);
-  if ((await workerRequest(action, id)) !== true) {
+  const success = (await workerRequest(action, id)) === true;
+  if (!success) {
     errors.set(id, action);
   }
   await refreshCollections();
   update();
+  return success;
 }
 
-function sizeText(bytes: number) {
+export function cachedCollections() {
+  return collections.flatMap(({ id, title }) => {
+    const status = rows?.[id];
+    return status && (status.bytes || status.state === "ready")
+      ? [{ id, title, bytes: status.bytes ?? __COLLECTION_SIZES__[id] }]
+      : [];
+  });
+}
+
+export function sizeText(bytes: number) {
   return (
     new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(
       bytes >= 1_000_000 ? bytes / 1_000_000 : bytes / 1_000,
