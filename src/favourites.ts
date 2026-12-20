@@ -1,22 +1,8 @@
-import {
-  canSeePhoto,
-  photoFavouriteScope,
-  playersKey,
-  readOrWrite,
-} from "./guest-save";
-import { isPhotoId, photoKey } from "./photo-puzzles";
-
-export function favouriteKey(player: string | null) {
-  return player === null ? "favourites:guest" : `favourites:player:${player}`;
-}
-
-export function readFavourites(value: unknown): Set<string> {
-  if (value === undefined) return new Set();
-  if (!Array.isArray(value) || value.some((id) => typeof id !== "string")) {
-    throw new Error("Favourites could not be read.");
-  }
-  return new Set(value);
-}
+import { readFavourites } from "./favourite-record";
+import { canSeePhoto, isPhotoId } from "./photo-puzzles";
+import { photoFavouriteScope } from "./player-roster";
+import { favouriteKey, photoKey, playersKey } from "./save-keys";
+import { readOrWrite } from "./save-transaction";
 
 export function loadFavourites(player: string | null) {
   return readOrWrite("readonly", [favouriteKey(player)], ([value]) =>

@@ -1,3 +1,5 @@
+import { seedSaveRecord } from "./save-fixtures";
+import { playersKey } from "../src/save-keys";
 import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Profile } from "../src/guest-save";
@@ -56,33 +58,14 @@ async function openFullRoster(page: Page, textSize = "100%") {
   await expect(
     page.getByRole("button", { name: "Set up players" }),
   ).toBeVisible();
-  await page.evaluate(
-    async (roster) => {
-      const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("pieceglade");
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const tx = database.transaction("guest", "readwrite");
-          tx.oncomplete = () => resolve();
-          tx.onabort = () => reject(tx.error);
-          tx.objectStore("guest").put(roster, "players");
-        });
-      } finally {
-        database.close();
-      }
-    },
-    {
-      schema: 1,
-      profiles: pickerProfiles.map((profile, index) => ({
-        ...profile,
-        id: `picker-player-${index}`,
-      })),
-      active: "picker-player-0",
-    },
-  );
+  await seedSaveRecord(page, playersKey, {
+    schema: 1,
+    profiles: pickerProfiles.map((profile, index) => ({
+      ...profile,
+      id: `picker-player-${index}`,
+    })),
+    active: "picker-player-0",
+  });
   await page.reload();
   await page.evaluate((size) => {
     document.documentElement.style.fontSize = size;

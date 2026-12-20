@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { photoKey } from "../src/photo-puzzles";
-import { saveSchemaVersion } from "../src/update-storage";
+import { photoKey } from "../src/save-keys";
+import { saveSchemaVersion } from "../src/save-database";
 
 const sizes = {
   tablet: { width: 1133, height: 606 },

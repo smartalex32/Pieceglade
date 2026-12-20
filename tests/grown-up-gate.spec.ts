@@ -1,3 +1,4 @@
+import { saveRecords } from "./save-fixtures";
 import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
@@ -55,25 +56,7 @@ async function lock(page: Page) {
 }
 
 async function readStorage(page: Page) {
-  return page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("pieceglade");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise<unknown[]>((resolve, reject) => {
-        const request = database
-          .transaction("guest")
-          .objectStore("guest")
-          .getAll();
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    } finally {
-      database.close();
-    }
-  });
+  return Object.values(await saveRecords(page));
 }
 
 test("short, repeated and cancelled holds cannot open the reading check", async ({

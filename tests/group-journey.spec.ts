@@ -1,3 +1,9 @@
+import { pinKey } from "../src/save-keys";
+import {
+  readSaveRecord as readRecord,
+  resetPinRecord,
+  seedSaveRecord,
+} from "./save-fixtures";
 import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PlayActivity } from "../src/active-play";
@@ -46,40 +52,8 @@ const picker = (page: Page) => page.getByLabel("Piece in work area");
 const placed = (page: Page) =>
   page.getByRole("status", { name: "Puzzle progress" });
 
-async function storage<T>(
-  page: Page,
-  key: string,
-  value?: unknown,
-): Promise<T> {
-  return page.evaluate(
-    async ({ key, value }) => {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("pieceglade");
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      try {
-        return await new Promise<T>((resolve, reject) => {
-          const tx = db.transaction(
-            "guest",
-            value === undefined ? "readonly" : "readwrite",
-          );
-          const store = tx.objectStore("guest");
-          const request =
-            value === undefined ? store.get(key) : store.put(value, key);
-          tx.oncomplete = () => resolve(request.result);
-          tx.onabort = () => reject(tx.error);
-        });
-      } finally {
-        db.close();
-      }
-    },
-    { key, value },
-  );
-}
-
 const current = async (page: Page) =>
-  (await storage<Record>(page, "table")).current;
+  (await readRecord<Record>(page, "table")).current;
 
 async function setup(page: Page, picture = "Fern Creek") {
   await button(page, "See all 12 collections").click();
@@ -285,7 +259,7 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect
     .poll(async () => (await current(page)).layout!.groups)
     .toEqual([moved]);
-  const checkpoint = await storage<Record>(page, "table");
+  const checkpoint = await readRecord<Record>(page, "table");
   await page.evaluate(() => window.scrollTo(0, 0));
   const start = await workPoint(movedX, movedY);
   const end = await boardPoint();
@@ -339,7 +313,7 @@ test("drag joins at the stationary transform and carries a whole group to its bo
     scale: "css",
   });
 
-  await storage<Record>(page, "table", checkpoint);
+  await seedSaveRecord(page, "table", checkpoint);
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(board(page)).toBeEnabled();
@@ -364,7 +338,7 @@ test("drag joins at the stationary transform and carries a whole group to its bo
     await expect(placed(page)).toHaveText(`${piece + 1} of 6 pieces placed`);
   }
   await expect(page.locator(".finish")).toBeVisible();
-  const finishes = await storage<{ records: { [id: string]: Completion } }>(
+  const finishes = await readRecord<{ records: { [id: string]: Completion } }>(
     page,
     "completions:table",
   );
@@ -483,7 +457,7 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await button(page, "Continue Guest table").click();
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
 
-  const record = await storage<Record>(page, "table");
+  const record = await readRecord<Record>(page, "table");
   const malformed = { ...record.current, placed: [] };
   malformed.checksum = hashText(
     JSON.stringify([
@@ -498,7 +472,7 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
       layoutPayload(malformed.layout!),
     ]),
   ).toString(16);
-  await storage(page, "table", { ...record, current: malformed });
+  await seedSaveRecord(page, "table", { ...record, current: malformed });
   await page.reload();
   await button(page, "Continue Guest table").click();
   await showMore(page);
@@ -576,7 +550,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
     help: { snap: "Precise", ghost: "Faint", turning: true, pieces: 4 },
   };
   const roster = { schema: 1, active: "mia", profiles: [profile] };
-  await storage(page, "players", roster);
+  await seedSaveRecord(page, "players", roster);
   await page.reload();
   await setup(page);
   await page.getByText("More options", { exact: true }).click();
@@ -593,7 +567,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect
     .poll(
       async () =>
-        (await storage<Record>(page, "table:mia")).current.layout?.snap,
+        (await readRecord<Record>(page, "table:mia")).current.layout?.snap,
     )
     .toBe("Gentle");
   for (const [piece, x, y] of [
@@ -624,9 +598,11 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await combobox(page, "Snap").selectOption("Normal");
   const key = "table:mia";
   await expect
-    .poll(async () => (await storage<Record>(page, key)).current.layout?.snap)
+    .poll(
+      async () => (await readRecord<Record>(page, key)).current.layout?.snap,
+    )
     .toBe("Normal");
-  await storage(page, "players", {
+  await seedSaveRecord(page, "players", {
     ...roster,
     profiles: [
       { ...profile, help: { ...profile.help, turning: false, snap: "Gentle" } },
@@ -640,7 +616,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect(combobox(page, "Snap")).toHaveValue("Normal");
 
   // With the profile active but no current attempt, the home starter still uses v1.
-  await storage(page, "players", {
+  await seedSaveRecord(page, "players", {
     ...roster,
     profiles: [{ ...profile, id: "new" }],
     active: "new",
@@ -648,7 +624,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await page.reload();
   await button(page, "Play Dino Valley").click();
   await expect(button(page, "Top left space")).toBeVisible();
-  expect((await storage<Record>(page, "table:new")).current).toMatchObject({
+  expect((await readRecord<Record>(page, "table:new")).current).toMatchObject({
     engineVersion: 1,
     grid: "2x2",
   });
@@ -831,7 +807,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   test.skip(info.project.name !== "desktop", "Two open tabs");
   await page.goto("/");
   await expect(button(page, "Just play")).toBeVisible();
-  await storage(page, "players", {
+  await seedSaveRecord(page, "players", {
     schema: 1,
     active: "mia",
     profiles: [
@@ -861,7 +837,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(button(page, "Hint")).toBeDisabled();
   const cut = await board(page).getAttribute("data-cut");
   const key = "table:mia";
-  const original = (await storage<Record>(page, key)).current;
+  const original = (await readRecord<Record>(page, key)).current;
 
   let permissions = await openPlayPermissions(parent);
   await combobox(permissions, "Maximum pieces").selectOption("4");
@@ -883,7 +859,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(button(page, "Hint")).toBeEnabled();
   await button(page, "Hint").click();
   await expect(page.locator(".board-hint")).toContainText("Try row");
-  expect((await storage<Record>(page, key)).current).toEqual(original);
+  expect((await readRecord<Record>(page, key)).current).toEqual(original);
 
   await button(page, "Hint").focus();
   permissions = await openPlayPermissions(parent);
@@ -906,7 +882,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(button(page, "Reference picture")).toBeHidden();
   await button(page, "Mix up").click();
   await expect
-    .poll(async () => (await storage<Record>(page, key)).current.order)
+    .poll(async () => (await readRecord<Record>(page, key)).current.order)
     .not.toEqual(original.order);
 
   await page.reload();
@@ -917,7 +893,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(page.locator(".effective-help")).toContainText(
     "Gentle snap · Clear ghost · hints on",
   );
-  expect((await storage<Record>(page, key)).current.id).toBe(original.id);
+  expect((await readRecord<Record>(page, key)).current.id).toBe(original.id);
 
   await button(page, "Home").click();
   await button(page, "Puzzle details").click();
@@ -925,7 +901,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(page.locator(".picture-feedback")).toContainText(
     "above the current piece limit",
   );
-  expect((await storage<Record>(page, key)).current.id).toBe(original.id);
+  expect((await readRecord<Record>(page, key)).current.id).toBe(original.id);
   await button(page, "Choose a puzzle size").click();
   const setupDialog = page.getByRole("dialog");
   await expect(
@@ -953,7 +929,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(page.locator(".effective-help")).toContainText(
     "Gentle snap · Faint ghost · hints on",
   );
-  expect((await storage<Record>(page, "table")).current.grid).toBe("3x2");
+  expect((await readRecord<Record>(page, "table")).current.grid).toBe("3x2");
 });
 
 test("#20 keeps an explicit snap when the pinned mode and grid mode differ", async ({
@@ -962,7 +938,7 @@ test("#20 keeps an explicit snap when the pinned mode and grid mode differ", asy
   test.skip(info.project.name !== "desktop", "Persists within a named profile");
   await page.goto("/");
   await expect(button(page, "Just play")).toBeVisible();
-  await storage(page, "players", {
+  await seedSaveRecord(page, "players", {
     schema: 1,
     active: "mia",
     profiles: [
@@ -982,7 +958,7 @@ test("#20 keeps an explicit snap when the pinned mode and grid mode differ", asy
   await showMore(page);
   await expect(button(page, "Reference picture")).toBeVisible();
   await expect(combobox(page, "Snap")).toHaveValue("Gentle");
-  const saved = (await storage<Record>(page, "table:mia")).current;
+  const saved = (await readRecord<Record>(page, "table:mia")).current;
   expect(saved.layout?.snap).toBe("Gentle");
 
   await page.reload();
@@ -1006,7 +982,7 @@ test("#20 rejects stale setup rules and a stale permissions PIN revision", async
   test.skip(info.project.name !== "desktop", "Two open tabs");
   await page.goto("/");
   await expect(button(page, "Just play")).toBeVisible();
-  await storage(page, "players", {
+  await seedSaveRecord(page, "players", {
     schema: 1,
     active: "mia",
     profiles: [{ id: "mia", name: "Mia", avatar: "Rabbit" }],
@@ -1025,16 +1001,16 @@ test("#20 rejects stale setup rules and a stale permissions PIN revision", async
   await expect(page.locator(".picture-feedback")).toContainText(
     "above the current piece limit",
   );
-  expect(await storage(page, "table:mia")).toBeUndefined();
+  expect(await readRecord(page, "table:mia")).toBeUndefined();
 
   permissions = await openPlayPermissions(parent);
   await combobox(permissions, "Maximum pieces").selectOption("12");
-  await storage(page, "household-pin", { version: 1, revision: 1, hash: null });
+  await seedSaveRecord(page, pinKey, resetPinRecord);
   await button(parent, "Save permissions").click();
   await expect(permissions.locator(".player-feedback")).toContainText(
     /PIN.*changed/i,
   );
-  expect(await storage(page, "players")).toMatchObject({
+  expect(await readRecord(page, "players")).toMatchObject({
     profiles: [{ permissions: { maxPieces: 4 } }],
   });
 });
@@ -1046,7 +1022,7 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
     test.skip(info.project.name !== "desktop", "Bounded desktop layout check");
     await page.goto("/");
     await expect(button(page, "Just play")).toBeVisible();
-    await storage(page, "players", {
+    await seedSaveRecord(page, "players", {
       schema: 1,
       active: "mia",
       profiles: [
@@ -1084,7 +1060,7 @@ test("#20 a finished board opens under its original rules while Again obeys curr
   test.skip(info.project.name !== "desktop", "Two open tabs");
   await page.goto("/");
   await expect(button(page, "Just play")).toBeVisible();
-  await storage(page, "players", {
+  await seedSaveRecord(page, "players", {
     schema: 1,
     active: "mia",
     profiles: [
@@ -1105,7 +1081,7 @@ test("#20 a finished board opens under its original rules while Again obeys curr
     );
     await expect(placed(page)).toHaveText(`${piece + 1} of 6 pieces placed`);
   }
-  const original = (await storage<Record>(page, "table:mia")).current;
+  const original = (await readRecord<Record>(page, "table:mia")).current;
   const parent = await context.newPage();
   await parent.goto("/");
   const permissions = await openPlayPermissions(parent);
@@ -1116,12 +1092,16 @@ test("#20 a finished board opens under its original rules while Again obeys curr
   await expect(page.locator(".save-note")).toContainText(
     "above the current piece limit",
   );
-  expect((await storage<Record>(page, "table:mia")).current).toEqual(original);
+  expect((await readRecord<Record>(page, "table:mia")).current).toEqual(
+    original,
+  );
   await page.reload();
   await button(page, "Continue puzzle").click();
   await expect(button(page, "Choose a puzzle size")).toBeVisible();
   await expect(button(page, "Again")).toHaveCount(0);
-  expect((await storage<Record>(page, "table:mia")).current).toEqual(original);
+  expect((await readRecord<Record>(page, "table:mia")).current).toEqual(
+    original,
+  );
 });
 
 test("a turned piece returned to the Playroom tray can be turned and placed by cell", async ({

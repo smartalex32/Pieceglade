@@ -98,7 +98,6 @@ import {
   photoChangeKey,
   journalChangeKey,
   readPhotoChange,
-  readOrWrite,
   readPhotoLibraryState,
   restoreClearedBoard,
   storageUndoMs,
@@ -130,7 +129,9 @@ import {
 } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
-import { pinKey, PinChanged, readPin } from "./household-pin";
+import { PinChanged, readPin } from "./household-pin";
+import { pinKey } from "./save-keys";
+import { readOrWrite } from "./save-transaction";
 import { avatar, playerPicker } from "./player-picker";
 import { makeMark, makeSteps } from "./make-view";
 import {

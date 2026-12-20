@@ -7,7 +7,8 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { extname, resolve } from "node:path";
 import fixtures from "./fixtures/pre-update-saves.json" with { type: "json" };
-import { updateJournalKey } from "../src/update-storage";
+import { pinKey, updateJournalKey } from "../src/save-keys";
+import { resetPinRecord, saveRecords as records } from "./save-fixtures";
 
 let server: Server;
 let origin: string;
@@ -82,38 +83,6 @@ test.afterEach(async () => {
   });
 });
 
-async function records(page: Page, writes: Record<string, unknown> = {}) {
-  return page.evaluate(async (writes) => {
-    const request = indexedDB.open("pieceglade", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("guest");
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const transaction = database.transaction(
-        "guest",
-        Object.keys(writes).length ? "readwrite" : "readonly",
-      );
-      const store = transaction.objectStore("guest");
-      for (const [key, value] of Object.entries(writes)) store.put(value, key);
-      const keys = store.getAllKeys();
-      const values = store.getAll();
-      return await new Promise<Record<string, unknown>>((resolve, reject) => {
-        transaction.oncomplete = () =>
-          resolve(
-            Object.fromEntries(
-              keys.result.map((key, index) => [key, values.result[index]]),
-            ),
-          );
-        transaction.onabort = () => reject(transaction.error);
-      });
-    } finally {
-      database.close();
-    }
-  }, writes);
-}
-
 async function control(page: Page) {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 }
@@ -148,7 +117,7 @@ async function seed(page: Page) {
       fixtures.rawKeyValueExamples["attempts:tableAfterArchiveAssertion"],
     "future-data": { nested: [1, 2] },
     players: { schema: 1, profiles: [], active: null },
-    "household-pin": { version: 1, revision: 1, hash: null },
+    [pinKey]: resetPinRecord,
     "favourites:guest": ["dino-valley-1"],
   };
   await records(page, original);

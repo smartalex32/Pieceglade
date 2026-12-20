@@ -1,5 +1,3 @@
-export const pinKey = "household-pin";
-
 type PinHash = { salt: string; digest: string };
 type HouseholdPin = { version: 1; revision: number; hash: PinHash | null };
 

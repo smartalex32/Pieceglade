@@ -1,3 +1,6 @@
+import { readSaveRecord, seedSaveRecord } from "./save-fixtures";
+import { guestKey } from "../src/save-keys";
+import { saveDatabaseName, saveStoreName } from "../src/save-database";
 import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -64,26 +67,12 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
     reopened.getByRole("status", { name: "Guest save status" }),
   ).toBeEmpty();
 
-  await reopened.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("pieceglade");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction("guest", "readwrite");
-      const store = transaction.objectStore("guest");
-      const request = store.get("table");
-      request.onsuccess = () => {
-        const record = request.result;
-        record.current.checksum = "damaged";
-        store.put(record, "table");
-      };
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-    });
-    db.close();
-  });
+  const record = await readSaveRecord<{ current: { checksum: string } }>(
+    reopened,
+    guestKey,
+  );
+  record.current.checksum = "damaged";
+  await seedSaveRecord(reopened, guestKey, record);
 
   await reopened.reload();
   await expect(
@@ -102,28 +91,31 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   await openHomeSettings(reopened);
   await reopened.getByRole("button", { name: "Clear Guest table" }).click();
   const dialog = reopened.getByRole("dialog", { name: "Clear Guest table?" });
-  await reopened.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("pieceglade");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const transaction = database.transaction("guest", "readwrite");
-    const store = transaction.objectStore("guest");
-    let held = true;
-    document.addEventListener(
-      "release-guest-transaction",
-      () => {
-        held = false;
-      },
-      { once: true },
-    );
-    transaction.oncomplete = () => database.close();
-    const keepOpen = () => {
-      if (held) store.get("table").onsuccess = keepOpen;
-    };
-    keepOpen();
-  });
+  await reopened.evaluate(
+    async ({ name, storeName, key }) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const transaction = database.transaction(storeName, "readwrite");
+      const store = transaction.objectStore(storeName);
+      let held = true;
+      document.addEventListener(
+        "release-guest-transaction",
+        () => {
+          held = false;
+        },
+        { once: true },
+      );
+      transaction.oncomplete = () => database.close();
+      const keepOpen = () => {
+        if (held) store.get(key).onsuccess = keepOpen;
+      };
+      keepOpen();
+    },
+    { name: saveDatabaseName, storeName: saveStoreName, key: guestKey },
+  );
   await dialog.getByRole("button", { name: "Clear table" }).click();
   try {
     await expect(dialog.getByRole("status")).toHaveText(
