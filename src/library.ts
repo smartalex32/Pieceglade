@@ -1,7 +1,6 @@
 import {
   collections,
   pictureImage,
-  pictureCredit,
   starter,
   type Artwork,
   type Collection,
@@ -25,8 +24,7 @@ export function collectionButton(collection: Collection) {
   return `<div class="collection-tile" data-tint="${collection.tint}"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}">
     ${showCover ? pictureImage(cover, "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
     <span><strong>${collection.title}</strong><small>${collection.pictures.length} pictures</small></span>
-  </button>
-  ${showCover ? pictureCredit(cover) : ""}</div>`;
+  </button></div>`;
 }
 
 function collectionTile(

@@ -45,12 +45,30 @@ test("Home offers all collections in the iPad mini landscape viewport", async ({
   await expect(page.getByRole("heading", { name: "Pictures" })).toBeFocused();
 });
 
-test("Pictures tiles stay uniform and setup credits the chosen artwork", async ({
+test("Home and Pictures omit cover credits and setup credits the chosen artwork", async ({
   page,
 }, info) => {
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
+  await page.getByRole("button", { name: "Just play", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  const homeCollections = page.getByRole("region", {
+    name: "Picture collections",
+  });
+  await expect(
+    homeCollections.getByRole("button", { name: /^Space/ }),
+  ).toBeVisible();
+  await expect(homeCollections.locator(".image-credit")).toHaveCount(0);
+  await homeCollections
+    .locator("img")
+    .evaluateAll((images) =>
+      Promise.all(images.map((image) => (image as HTMLImageElement).decode())),
+    );
+  await homeCollections.screenshot({
+    path: info.outputPath("home-collection-tiles.png"),
+    scale: "css",
+  });
   await page.getByRole("button", { name: "Browse all 12 collections" }).click();
 
   const tiles = collection(page, /.*/);
@@ -103,15 +121,21 @@ test("Pictures tiles stay uniform and setup credits the chosen artwork", async (
 
   await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
   const cliffs = page.getByRole("dialog", { name: "Cosmic Cliffs" });
-  await expect(
-    cliffs.getByRole("link", { name: "NASA, ESA, CSA, and STScI" }),
-  ).toHaveAttribute("href", "https://esawebb.org/images/weic2205a/");
+  const credit = cliffs.getByRole("link", {
+    name: "NASA, ESA, CSA, and STScI",
+  });
+  await expect(credit).toHaveAttribute(
+    "href",
+    "https://esawebb.org/images/weic2205a/",
+  );
   await expect(cliffs.getByRole("link", { name: "CC BY 4.0" })).toBeVisible();
   await cliffs
     .locator(".setup-preview img")
     .evaluate((image: HTMLImageElement) => image.decode());
+  await credit.scrollIntoViewIfNeeded();
   await page.screenshot({
     path: info.outputPath("pictures-cosmic-cliffs-setup.png"),
+    scale: "css",
   });
   await cliffs.getByRole("button", { name: "Back", exact: true }).click();
 
