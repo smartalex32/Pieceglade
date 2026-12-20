@@ -481,9 +481,10 @@ test("Studio's seeded table times an open reference without raising assistance",
     await page.getByRole("button", { name: "Close More" }).press("Enter");
     await expect(more).toHaveAttribute("aria-expanded", "false");
   }
-  const zoom = page.locator('[data-zoom-value="boardZoom"]');
-  await page.locator(".seeded-board").dispatchEvent("wheel", { deltaY: -45 });
-  await expect(zoom).toHaveText("125%");
+  const layer = page.locator(".board-layer");
+  const fit = "matrix(1, 0, 0, 1, 0, 0)";
+  await expect(layer).toHaveCSS("transform", fit);
+  await reference.dispatchEvent("wheel");
   await page.clock.runFor(5_000);
   if (project.name === "tablet") {
     await page
@@ -521,7 +522,7 @@ test("Studio's seeded table times an open reference without raising assistance",
     .press("Enter");
   await expect(reference).toBeHidden();
   await page.clock.runFor(65_000);
-  await home(page).press("Enter");
+  await home(page).click();
   await expect(
     page.getByRole("button", { name: "Continue Guest table" }),
   ).toBeVisible();
@@ -531,7 +532,7 @@ test("Studio's seeded table times an open reference without raising assistance",
   await page
     .getByRole("button", { name: "Continue Guest table" })
     .press("Enter");
-  await expect(zoom).toHaveText("125%");
+  await expect(layer).toHaveCSS("transform", fit);
   await expect(reference).toBeHidden();
 
   await page.locator(".navigator-chip").press("Enter");
@@ -587,7 +588,7 @@ test("Studio's seeded table times an open reference without raising assistance",
     .getByRole("button", { name: "Progress", exact: true })
     .press("Enter");
   await page.clock.runFor(65_000);
-  await home(page).press("Enter");
+  await home(page).click();
   await expect(
     page.getByRole("button", { name: "Continue Guest table" }),
   ).toBeVisible();
