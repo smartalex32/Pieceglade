@@ -132,6 +132,17 @@ export function bindNavigator(
   function positionRestore() {
     if (restore.hidden) return;
     const { offsetWidth: width, offsetHeight: height } = restore;
+    if (table.classList.contains("studio-low-count")) {
+      const board = table
+        .querySelector(".board-viewport")!
+        .getBoundingClientRect();
+      if (board.width >= width + 24 && board.height >= height + 24) {
+        const { x, y } = actions.state();
+        restore.style.left = `${board.left + 12 + x * (board.width - width - 24)}px`;
+        restore.style.top = `${board.top + 12 + y * (board.height - height - 24)}px`;
+        return;
+      }
+    }
     const farX = Math.max(
       12,
       document.documentElement.clientWidth - width - 12,

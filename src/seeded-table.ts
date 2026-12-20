@@ -150,7 +150,7 @@ export function seededTable(
   let pieceHeight = Math.ceil(boardHeight / grid.rows) + 2 * padding;
   if (groups.turning)
     pieceWidth = pieceHeight = Math.max(pieceWidth, pieceHeight);
-  const columns = Math.ceil(grid.count / 4);
+  const columns = Math.max(2, Math.ceil(grid.count / 4));
   const sideColumns = Math.ceil(columns / 2);
   // Landscape Playroom splits scattered pieces either side of the board track.
   const slot = (index: number) => {
@@ -341,6 +341,10 @@ export function seededTable(
     area.style.setProperty("--piece-height", String(pieceHeight / boardWidth));
     area.style.setProperty("--scatter-columns", String(columns));
     area.style.setProperty("--side-columns", String(sideColumns));
+    area.style.setProperty(
+      "--scatter-rows",
+      String(Math.ceil(grid.count / columns)),
+    );
     const table = root.querySelector<HTMLElement>(".seeded-table")!;
     const moreToggle =
       root.querySelector<HTMLButtonElement>(".table-more-toggle");
@@ -353,7 +357,11 @@ export function seededTable(
       more!.hidden = !open;
       moreToggle!.setAttribute("aria-expanded", String(open));
       const fixed = getComputedStyle(more!).position === "fixed";
-      if (open && more!.parentElement === moreToggle!.parentElement && studio) {
+      if (
+        open &&
+        (table.classList.contains("playroom-compact") ||
+          (more!.parentElement === moreToggle!.parentElement && studio))
+      ) {
         more!.scrollTop = 0;
         closeMore!.focus({ preventScroll: true });
       } else if (open && !fixed) {
@@ -553,11 +561,14 @@ export function seededTable(
     }
 
     function adjustView(next: Partial<StudioView>) {
+      const wasFitted = boardFits();
       view = studioView({ ...view, ...next }, minimumBoardZoom);
       paintView();
       if (
         studio &&
-        (next.trayZoom !== undefined || next.trayWidth !== undefined)
+        (next.trayZoom !== undefined ||
+          next.trayWidth !== undefined ||
+          (simpleStudio && wasFitted !== boardFits()))
       )
         fitTray();
       paintNavigator();
@@ -579,11 +590,22 @@ export function seededTable(
     function fitTray(keepPiece = true) {
       const viewport = trayViewport();
       const fitted = trayGrip?.offsetWidth;
-      const tile = Math.max(56, (56 * view.trayZoom) / 100);
-      const tracks = (size: number) =>
-        Math.max(1, Math.floor((size + 12) / (tile + 12)));
+      const layout = getComputedStyle(
+        viewport.querySelector(".seeded-shelf-pieces")!,
+      );
+      const base =
+        Number.parseFloat(layout.getPropertyValue("--studio-tile")) || 56;
+      const tile = Math.max(base, (base * view.trayZoom) / 100);
+      const tracks = (size: number, gap: number) =>
+        Math.max(1, Math.floor((size + gap) / (tile + gap)));
       const next = fitted
-        ? tracks(viewport.clientWidth) * tracks(viewport.clientHeight)
+        ? tracks(viewport.clientWidth, Number.parseFloat(layout.columnGap)) *
+          tracks(
+            simpleStudio
+              ? viewport.getBoundingClientRect().height
+              : viewport.clientHeight,
+            Number.parseFloat(layout.rowGap),
+          )
         : 18;
       if (next === capacity) return;
       if (keepPiece) {
@@ -593,6 +615,7 @@ export function seededTable(
         if (index >= 0) view.trayPage = Math.floor(index / next);
       }
       capacity = next;
+      if (simpleStudio) view.trayScroll = 0;
       refreshShelf(true, true);
     }
 

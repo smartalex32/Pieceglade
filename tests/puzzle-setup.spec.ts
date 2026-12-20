@@ -608,7 +608,7 @@ test("a changed v2 seed invalidates the latest snapshot and recovers the same cu
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
 });
 
-test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tools behind More", async ({
+test("iPad mini landscape Playroom centres a fixed board and keeps secondary tools in Helpers", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
@@ -619,7 +619,7 @@ test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tool
     .click();
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
-  const more = page.getByRole("button", { name: "More", exact: true });
+  const more = page.getByRole("button", { name: "Helpers", exact: true });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(more).toHaveAttribute("aria-expanded", "false");
   await expect(undo).toBeHidden();
@@ -630,12 +630,13 @@ test("iPad mini landscape Playroom centres a fixed board and keeps grown-up tool
       .querySelector(".seeded-board")!
       .getBoundingClientRect();
     return {
-      fixed: document.documentElement.scrollHeight <= innerHeight,
+      scrollHeight: document.documentElement.scrollHeight,
+      viewportHeight: innerHeight,
       centre: Math.abs(board.left + board.width / 2 - innerWidth / 2),
       width: board.width,
     };
   });
-  expect(layout.fixed).toBe(true);
+  expect(layout.scrollHeight).toBeLessThanOrEqual(layout.viewportHeight);
   expect(layout.centre).toBeLessThan(2);
   expect(layout.width).toBeGreaterThan(370);
   await page.screenshot({ path: info.outputPath("ipad-mini-playroom.png") });

@@ -343,6 +343,8 @@ test("Playroom saves revealed aids without treating settings as play", async ({
     .press("Enter");
   await expect(preferences).toBeHidden();
   await home(page).press("Enter");
+  if (project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 702 });
   await page
     .getByRole("button", { name: "Choose a puzzle size" })
     .press("Enter");
@@ -351,9 +353,11 @@ test("Playroom saves revealed aids without treating settings as play", async ({
     .press("Enter");
   await page.getByRole("button", { name: "Play 6 pieces" }).press("Enter");
   await expect(page.locator(".seeded-board")).toBeEnabled();
-  const more = page.getByRole("button", { name: "More", exact: true });
+  const more = page.getByRole("button", { name: /^(More|Helpers)$/ });
   const fitted = (await more.count()) > 0;
-  const closeMore = page.getByRole("button", { name: "Close More" });
+  const closeMore = page.getByRole("button", {
+    name: /^(Close More|Close Helpers)$/,
+  });
   if (fitted) {
     await more.press("Enter");
     await expect(more).toHaveAttribute("aria-expanded", "true");
