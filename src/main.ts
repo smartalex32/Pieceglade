@@ -156,6 +156,7 @@ import {
   showPlacementCue,
 } from "./table-feedback";
 import "./table-accessibility.css";
+import { openBackupRestore } from "./backup-restore";
 import { openStoragePanel } from "./storage-panel";
 import {
   bindHistoryControls,
@@ -1911,7 +1912,7 @@ function welcome() {
       }
       ${hero ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
       <div class="welcome-actions">
-        ${settingUp ? playerButton(true) : ""}
+        ${settingUp ? `${playerButton(true)}<button class="secondary launch-restore" type="button">Restore from a backup</button>` : ""}
         <button class="${settingUp || (viewingPaused && paused.length) ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
         ${hero ? '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>' : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button">${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
       </div>
@@ -1986,6 +1987,13 @@ function welcome() {
     0,
   );
   bindPreferencesButton();
+  const restore = app.querySelector<HTMLButtonElement>(".launch-restore");
+  restore?.addEventListener("click", async () => {
+    if (!canRestoreBackup() || document.querySelector("dialog[open]")) return;
+    const pin = await grownUpGate("restore");
+    if (pin !== undefined && restore.isConnected && canRestoreBackup())
+      openBackupRestore(pin, restore, canRestoreBackup, reloadAfterRestore);
+  });
   if (!viewingPaused)
     app
       .querySelector(settingUp ? ".welcome-copy" : ".home-save-controls")
@@ -3283,6 +3291,15 @@ async function reopen() {
   welcome();
 }
 
+function canRestoreBackup() {
+  return !saving && !hasUnsavedChanges;
+}
+
+function reloadAfterRestore() {
+  stopTableActivity();
+  void reopen().then(() => app.querySelector<HTMLElement>("h1")?.focus());
+}
+
 void reopen();
 
 app.addEventListener("click", (event) => {
@@ -3320,5 +3337,7 @@ app.addEventListener("click", (event) => {
         welcome();
     },
     retryQuotaSave,
+    canRestoreBackup,
+    reloadAfterRestore,
   );
 });

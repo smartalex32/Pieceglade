@@ -34,7 +34,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
   await expect(help.getByText(/ready to play offline/)).toBeVisible();
   await expect(help.getByText(/even for an installed app/)).toBeVisible();
   await expect(
-    help.getByText(/Backup import and export are unavailable/),
+    help.getByText(/Use Storage and backup to make or restore a backup file/),
   ).toBeVisible();
   await expect(help.getByRole("button")).toHaveCount(1);
   await expect(help).toHaveJSProperty("scrollTop", 0);

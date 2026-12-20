@@ -22,7 +22,10 @@ import {
   type AttemptLayout,
 } from "./attempt-layout";
 import {
+  discardPhotoUndo,
+  mergeSafetyKey,
   openDatabase,
+  updateJournalKey,
   readyForSaves,
   saveSchemaVersion as schemaVersion,
 } from "./update-storage";
@@ -39,6 +42,7 @@ import {
 } from "./completions";
 import {
   encodePhoto,
+  isOmittedPhotoId,
   isPhotoId,
   photoKey,
   readPhotoPuzzles,
@@ -97,7 +101,10 @@ export type TableAttempt = TableCut & {
   studio?: import("./studio-tools").StudioView;
 };
 
-type Snapshot = TableAttempt & { checksum: string; history?: AttemptHistory };
+export type Snapshot = TableAttempt & {
+  checksum: string;
+  history?: AttemptHistory;
+};
 type HistoryDirection = "undo" | "redo";
 
 function withoutHistory(snapshot: Snapshot): Snapshot;
@@ -121,7 +128,7 @@ type SnapshotPair = {
 };
 
 type TableRecord = SnapshotPair & { schema: number; revision: number };
-type ArchivedPair = SnapshotPair & { current: Snapshot };
+export type ArchivedPair = SnapshotPair & { current: Snapshot };
 type Archive = { schema: number; pairs: ArchivedPair[] };
 export type SavedAttempt = {
   attempt: TableAttempt;
@@ -188,6 +195,7 @@ type Players = {
   profiles: Profile[];
   active: string | null;
   guestLook?: Look;
+  backupPhotoOwners?: string[];
   guestPlay?: PlayPreferences;
   guestRecentGrids?: string[];
   guestAccessibility?: TableAccessibility;
@@ -236,7 +244,7 @@ function validPieces(values: unknown, count: number): values is number[] {
   );
 }
 
-function validSnapshot(value: unknown): value is Snapshot {
+export function validSnapshot(value: unknown): value is Snapshot {
   if (!value || typeof value !== "object") return false;
   const snapshot = value as Snapshot;
   const art =
@@ -1091,12 +1099,16 @@ export class PhotoPermissionChanged extends Error {
   }
 }
 
-function photoOwners(roster: Pick<Players, "profiles">, viewer: string | null) {
+function photoOwners(
+  roster: Pick<Players, "profiles" | "backupPhotoOwners">,
+  viewer: string | null,
+) {
   return viewer === null
     ? [null]
     : [
         viewer,
         ...roster.profiles.map(({ id }) => id).filter((id) => id !== viewer),
+        ...(roster.backupPhotoOwners ?? []),
       ];
 }
 
@@ -1181,8 +1193,8 @@ export async function changePhotoPuzzle(
 ) {
   await readOrWrite(
     "readwrite",
-    [playersKey, pinKey, photoKey(owner)],
-    ([value, pin, stored, ...saves], store) => {
+    [playersKey, pinKey, photoKey(owner), updateJournalKey],
+    ([value, pin, stored, journal, ...saves], store) => {
       const roster = decodePlayers(value);
       if (roster.active !== owner)
         throw new PhotoPermissionChanged("The active player changed.");
@@ -1205,6 +1217,7 @@ export async function changePhotoPuzzle(
         if (pinRevision === undefined)
           throw new Error("Ask a grown-up to remove this photo.");
         checkPinRevision(pin, pinRevision);
+        discardPhotoUndo(store, journal);
       }
       if (action === "delete") {
         for (const [index, player] of [
@@ -1529,11 +1542,13 @@ export function loadActiveTable() {
         guestPlay,
         guestRecentGrids,
         guestAccessibility,
+        backupPhotoOwners,
       } = decodePlayers(value);
       const player = profiles.find((profile) => profile.id === active) ?? null;
       return {
         profiles,
         player,
+        backupPhotoOwners,
         guestLook,
         guestPlay,
         guestRecentGrids,
@@ -1892,8 +1907,8 @@ export function savePlayPermissions(
 ) {
   return readOrWrite(
     "readwrite",
-    [playersKey, pinKey, photoKey(id)],
-    ([value, pin, photos], store) => {
+    [playersKey, pinKey, photoKey(id), updateJournalKey],
+    ([value, pin, photos, journal], store) => {
       checkPinRevision(pin, pinRevision);
       const roster = decodePlayers(value);
       const profile = roster.profiles.find((entry) => entry.id === id);
@@ -1910,6 +1925,7 @@ export function savePlayPermissions(
         permissions?.keepPhotoOriginals === false &&
         profile.permissions?.keepPhotoOriginals !== false
       ) {
+        discardPhotoUndo(store, journal);
         const records = photoRecords(photos);
         if (records.some((record) => record?.original)) {
           if (!confirmRemoveOriginals)
@@ -1976,6 +1992,10 @@ export function readBackup(
     null,
     ...roster.profiles.map(({ id }) => id),
   ];
+  const photoOwnerIds = (roster: Players) => [
+    ...ownerIds(roster),
+    ...(roster.backupPhotoOwners ?? []),
+  ];
   const selected = (id: string | null) =>
     scope.kind === "everything" || scope.player === id;
   const inScope = (artwork: string) =>
@@ -1992,8 +2012,8 @@ export function readBackup(
     ([raw, pin, photoRevision, ...data]) => {
       checkPinRevision(pin, pinRevision);
       const roster = decodePlayers(raw);
-      const owners = ownerIds(roster);
-      const players = owners.filter(selected);
+      const owners = photoOwnerIds(roster);
+      const players = ownerIds(roster).filter(selected);
       if (!players.length) throw new TableConflict();
       const records = data.slice(0, owners.length);
       const photos = new Map<string, PhotoPuzzle & { owner: string | null }>();
@@ -2179,7 +2199,7 @@ export function readBackup(
           return {
             ...photo,
             original:
-              selected(photo.owner) &&
+              players.includes(photo.owner) &&
               (photo.owner === null ||
                 profiles.get(photo.owner)?.permissions?.keepPhotoOriginals !==
                   false)
@@ -2192,10 +2212,10 @@ export function readBackup(
       return source;
     },
     ([raw]) => {
-      const owners = ownerIds(decodePlayers(raw));
+      const roster = decodePlayers(raw);
       return [
-        ...owners.map(photoKey),
-        ...owners.filter(selected).flatMap(progressKeys),
+        ...photoOwnerIds(roster).map(photoKey),
+        ...ownerIds(roster).filter(selected).flatMap(progressKeys),
       ];
     },
   );
@@ -2574,4 +2594,579 @@ export function restoreClearedBoard(
         ? photoOwners(decodePlayers(roster), player).map(photoKey)
         : [],
   );
+}
+
+const mergeSafetyDays = 7 * 24 * 60 * 60 * 1000;
+type MergeSafety = {
+  expires: number;
+  before: [string, unknown][];
+  after: string;
+  keys: string[];
+};
+type MergeEntry = import("./backup-import").ImportEntry;
+
+const mergeStamp = (value: unknown) =>
+  JSON.stringify(value, (_, item) =>
+    item instanceof ArrayBuffer
+      ? { bytes: item.byteLength }
+      : item instanceof Blob
+        ? { bytes: item.size, type: item.type }
+        : item,
+  );
+const sameSaved = (a: unknown, b: unknown) => mergeStamp(a) === mergeStamp(b);
+
+function unionEvidence<T extends AchievementEvidence["awards"][number][1]>(
+  local: [string, T][],
+  incoming: [string, T][],
+  original: (artwork: string) => string,
+) {
+  const union = new Map<string, T>(local);
+  for (const item of incoming) {
+    const [key, value] = item;
+    const before = union.get(key);
+    if (
+      !before ||
+      (value.date !== null &&
+        (before.date === null || value.date < before.date))
+    )
+      union.set(...item);
+  }
+  return [...union].map(([key, value]): [string, T] => {
+    const artwork = original(value.artwork);
+    return artwork === value.artwork
+      ? [key, value]
+      : [
+          key,
+          {
+            ...value,
+            artwork,
+            id: value.id === value.artwork ? artwork : value.id,
+          },
+        ];
+  });
+}
+
+function mergeBytes(value: unknown) {
+  let bytes = 0;
+  const text = JSON.stringify(value, (_, item) => {
+    if (item instanceof ArrayBuffer || item instanceof Blob) {
+      bytes += item instanceof Blob ? item.size : item.byteLength;
+      return null;
+    }
+    return item;
+  });
+  return bytes + new TextEncoder().encode(text ?? "").length;
+}
+
+type MergeCounts = {
+  players: number;
+  added: number;
+  updated: number;
+  finishes: number;
+  photos: number;
+  other: number;
+  skipped: number;
+};
+
+const mergeKeys = (id: string | null) => [
+  tableKey(id),
+  archiveKey(id),
+  completionKey(id),
+  favouriteKey(id),
+  photoKey(id),
+];
+
+export function planBackupMerge(
+  entries: MergeEntry[],
+  pinRevision: number,
+  expected?: string,
+  safetyCopy = true,
+) {
+  const incomingOwners = entries.map(({ owner }) => owner);
+  const owners = (raw: unknown) => {
+    const roster = decodePlayers(raw);
+    return [
+      ...new Set([
+        null,
+        ...roster.profiles.map(({ id }) => id),
+        ...(roster.backupPhotoOwners ?? []),
+        ...incomingOwners,
+      ]),
+    ];
+  };
+  return readOrWrite(
+    expected === undefined ? "readonly" : "readwrite",
+    [playersKey, pinKey, backupPhotoRevisionKey, mergeSafetyKey],
+    ([raw, pin, photoRevision, , ...saves], store) => {
+      checkPinRevision(pin, pinRevision);
+      const ids = owners(raw);
+      const before = new Map<string, unknown>([
+        [playersKey, raw],
+        [backupPhotoRevisionKey, photoRevision],
+        ...ids
+          .flatMap(mergeKeys)
+          .map((key, index): [string, unknown] => [key, saves[index]]),
+      ]);
+      const stamp = mergeStamp([...before]);
+      if (expected !== undefined && expected !== stamp)
+        throw new TableConflict();
+      const current = decodePlayers(raw);
+      const roster = { ...current, profiles: [...current.profiles] };
+      const counts: MergeCounts = {
+        players: 0,
+        added: 0,
+        updated: 0,
+        finishes: 0,
+        photos: 0,
+        other: 0,
+        skipped: 0,
+      };
+      const writes = new Map<string, unknown>();
+      const put = (key: string, value: unknown) => {
+        if (!sameSaved(before.get(key), value)) writes.set(key, value);
+      };
+      const byOwner = new Map<string | null, MergeEntry[]>();
+      for (const item of entries) {
+        const list = byOwner.get(item.owner) ?? [];
+        list.push(item);
+        byOwner.set(item.owner, list);
+      }
+      for (const item of entries) {
+        if (item.kind !== "player") continue;
+        const { profile, look, play, recentGrids, accessibility } = item.data;
+        if (!profile) {
+          roster.guestLook ??= look;
+          roster.guestPlay ??= play;
+          roster.guestRecentGrids ??= recentGrids;
+          roster.guestAccessibility ??= accessibility;
+          continue;
+        }
+        if (roster.profiles.some(({ id }) => id === profile.id)) continue;
+        if (roster.profiles.length >= profileLimit) continue;
+        let name = profile.name;
+        for (
+          let suffix = 2;
+          roster.profiles.some((row) => nameKey(row.name) === nameKey(name));
+          suffix++
+        )
+          name = `${profile.name.slice(0, 35).trimEnd()} (${suffix})`;
+        roster.profiles.push({ ...profile, name });
+        counts.players++;
+      }
+      const players = new Map(
+        roster.profiles.map((profile) => [profile.id, profile]),
+      );
+      const hasPlayer = (player: string | null) =>
+        player === null || players.has(player);
+      const device = entries.find((item) => item.kind === "device");
+      // Keep this device's player selection unless it has never had a roster.
+      if (!raw && device && hasPlayer(device.data.active))
+        roster.active = device.data.active;
+
+      const records = new Map(
+        ids.map((id) => [id, [...photoRecords(before.get(photoKey(id)))]]),
+      );
+      const photos = new Map<
+        string,
+        { owner: string | null; photo: StoredPhoto }
+      >();
+      for (const [owner, rows] of records)
+        for (const photo of rows) photos.set(photo.id, { owner, photo });
+      const changedPhotos = new Set<string | null>();
+      for (const item of entries) {
+        if (item.kind !== "photo") continue;
+        const local = photos.get(item.id);
+        const dependants = entries.some(
+          (row) =>
+            row.kind !== "photo" &&
+            row.kind !== "device" &&
+            hasPlayer(row.owner) &&
+            row.owner !== item.owner &&
+            mergeArtwork(row).includes(item.id),
+        );
+        const profile =
+          item.owner === null ? undefined : players.get(item.owner);
+        if (
+          (local && local.owner !== item.owner) ||
+          (!hasPlayer(item.owner) &&
+            (item.data.visibility !== "family" || !dependants)) ||
+          profile?.permissions?.photoBackups === "never"
+        ) {
+          counts.skipped++;
+          continue;
+        }
+        const original =
+          !hasPlayer(item.owner) ||
+          profile?.permissions?.keepPhotoOriginals === false
+            ? undefined
+            : item.data.original;
+        if (local?.photo.original || (local && !original)) continue;
+        const photo = local
+          ? { ...local.photo, original }
+          : { ...item.data, original };
+        const rows = records.get(item.owner)!;
+        if (local) rows[rows.indexOf(local.photo)] = photo;
+        else rows.push(photo);
+        photos.set(item.id, { owner: item.owner, photo });
+        changedPhotos.add(item.owner);
+        counts.photos++;
+      }
+      for (const owner of changedPhotos)
+        writes.set(photoKey(owner), records.get(owner));
+      if (changedPhotos.size)
+        writes.set(
+          backupPhotoRevisionKey,
+          expected === undefined ? "preview" : newId(),
+        );
+      const orphanOwners = ids.filter(
+        (id): id is string =>
+          id !== null && !players.has(id) && Boolean(records.get(id)?.length),
+      );
+      if (orphanOwners.length || current.backupPhotoOwners)
+        roster.backupPhotoOwners = orphanOwners;
+      if (!sameSaved(current, roster))
+        put(playersKey, { ...roster, schema: schemaVersion });
+
+      const stored = new Map(
+        ids.filter(hasPlayer).map((player) => {
+          const [table, archive, history, favourites] = mergeKeys(player).map(
+            (key) => before.get(key),
+          );
+          return [
+            player,
+            {
+              table: decodeRecord(table),
+              archive: decodeArchive(archive),
+              history,
+              completions: decodeCompletions(history),
+              favourites,
+            },
+          ] as const;
+        }),
+      );
+      const permanentOwners = new Map<string, string | null>();
+      for (const [player, { table, archive, completions }] of stored)
+        for (const id of [
+          ...archive.map(({ current }) => current.id),
+          ...[table?.current, table?.previous]
+            .filter(validSnapshot)
+            .map(({ id }) => id),
+          ...completions.keys(),
+        ])
+          permanentOwners.set(id, player);
+
+      for (const [player, items] of byOwner) {
+        const local = stored.get(player);
+        if (!local) {
+          counts.skipped += items.filter(({ kind }) => kind !== "photo").length;
+          continue;
+        }
+        const { table, archive, history, completions, favourites } = local;
+        const usable = (artwork: string) => {
+          if (!isPhotoId(artwork)) return true;
+          const source = photos.get(artwork);
+          return Boolean(
+            source &&
+            (source.owner === player ||
+              (player !== null &&
+                source.owner !== null &&
+                source.photo.visibility === "family")),
+          );
+        };
+        const variants = new Map<string, string>();
+        for (const photo of photos.keys())
+          if (usable(photo)) variants.set(omittedPhotoArtwork(photo), photo);
+        const original = (artwork: string) => variants.get(artwork) ?? artwork;
+        const active = latestValid(table);
+        const pairs = new Map(archive.map((pair) => [pair.current.id, pair]));
+        const tablePairs: ArchivedPair[] = [];
+        archiveTable(tablePairs, table);
+        for (const pair of tablePairs) pairs.set(pair.current.id, pair);
+        let activeId = active?.id;
+        let attemptsChanged = false;
+        let finishesChanged = false;
+        let evidence = readAchievementEvidence(history);
+        const evidenceBefore = evidence;
+        for (const item of items) {
+          if (item.kind !== "attempt" && item.kind !== "completion") continue;
+          if (
+            (permanentOwners.has(item.id) &&
+              permanentOwners.get(item.id) !== player) ||
+            !mergeArtwork(item).every(usable)
+          ) {
+            counts.skipped++;
+            continue;
+          }
+          if (item.kind === "attempt") {
+            const { onTable, ...pair } = item.data;
+            const old = pairs.get(item.id);
+            const finish = completions.get(item.id);
+            const cut = finish && {
+              ...finish,
+              artwork: original(finish.artwork),
+              artworkVersion: original(finish.artwork),
+            };
+            if (
+              (old &&
+                (!sameAttemptRules(old.current, pair.current) ||
+                  (completionFor(old.current, null) &&
+                    !completionFor(pair.current, null)))) ||
+              (cut &&
+                (!matchesCompletion(cut, pair.current) ||
+                  !completionFor(pair.current, null)))
+            ) {
+              counts.skipped++;
+              continue;
+            }
+            if (
+              old &&
+              (pair.touched ?? pair.created ?? -1) <=
+                (old.touched ?? old.created ?? -1)
+            )
+              continue;
+            pairs.set(item.id, pair);
+            if (!activeId && onTable) activeId = item.id;
+            attemptsChanged = true;
+            counts[old ? "updated" : "added"]++;
+          } else {
+            const incoming = item.data;
+            const old = completions.get(item.id);
+            const finishedBoard = pairs.get(item.id)?.current;
+            const normal = (finish: Completion) => {
+              const other = finish === incoming ? old : incoming;
+              const art =
+                other &&
+                isPhotoId(other.artwork) &&
+                finish.artwork === omittedPhotoArtwork(other.artwork)
+                  ? other.artwork
+                  : original(finish.artwork);
+              return art === finish.artwork
+                ? finish
+                : {
+                    ...finish,
+                    artwork: art,
+                    ...(finish.engineVersion === seededEngineVersion && {
+                      artworkVersion: art,
+                    }),
+                  };
+            };
+            if (
+              (old && !samePuzzle(normal(old), normal(incoming))) ||
+              (finishedBoard &&
+                !matchesCompletion(normal(incoming), finishedBoard))
+            ) {
+              counts.skipped++;
+              continue;
+            }
+            if (finishedBoard && !completionFor(finishedBoard, null)) {
+              if (incoming.awardOnly) {
+                counts.skipped++;
+                continue;
+              }
+              pairs.delete(item.id);
+              if (activeId === item.id) activeId = undefined;
+              attemptsChanged = true;
+            }
+            const definition =
+              !old ||
+              (isOmittedPhotoId(old.artwork) &&
+                !isOmittedPhotoId(incoming.artwork))
+                ? incoming
+                : old;
+            const dated = old?.finishedAt != null ? old : incoming;
+            const next = old
+              ? {
+                  ...definition,
+                  finishedAt: dated.finishedAt,
+                  activity:
+                    definition.activity ??
+                    (definition === old ? incoming.activity : old.activity),
+                  awardOnly: old.awardOnly,
+                }
+              : normal(incoming);
+            if (!sameSaved(old, next)) {
+              completions.set(item.id, next);
+              finishesChanged = true;
+              counts.finishes++;
+            }
+          }
+          permanentOwners.set(item.id, player);
+        }
+        if (attemptsChanged) {
+          const onTable = activeId ? pairs.get(activeId) : undefined;
+          const oldTable = tablePairs.find(
+            ({ current }) => current.id === activeId,
+          );
+          if (!onTable && active) {
+            writes.set(tableKey(player), emptyTable(table!.revision + 1));
+          } else if (onTable && !sameSaved(onTable, oldTable)) {
+            if (table && !active && (table.current || table.previous))
+              throw new ArchiveError();
+            writes.set(tableKey(player), {
+              schema: schemaVersion,
+              revision: (table?.revision ?? 0) + 1,
+              ...onTable,
+            });
+          }
+          const remaining = [...pairs.values()].filter(
+            ({ current }) => current.id !== activeId,
+          );
+          if (!sameSaved(archive, remaining))
+            writes.set(archiveKey(player), {
+              schema: schemaVersion,
+              pairs: remaining,
+            });
+        }
+        for (const [id, finish] of completions) {
+          const artwork = original(finish.artwork);
+          if (artwork === finish.artwork) continue;
+          completions.set(id, {
+            ...finish,
+            artwork,
+            ...(finish.engineVersion === seededEngineVersion && {
+              artworkVersion: artwork,
+            }),
+          });
+          finishesChanged = true;
+          counts.finishes++;
+        }
+        const awards = items.find((item) => item.kind === "achievements");
+        if (awards) {
+          const filtered = <T extends AchievementEvidence["awards"][number]>(
+            rows: T[],
+          ) => rows.filter(([, item]) => usable(item.artwork));
+          const removedPhotos = Math.max(
+            evidence?.removedPhotos ?? 0,
+            awards.data.removedPhotos ?? 0,
+          );
+          evidence = {
+            awards: unionEvidence(
+              evidence?.awards ?? [],
+              filtered(awards.data.awards),
+              original,
+            ),
+            collections: unionEvidence(
+              evidence?.collections ?? [],
+              filtered(awards.data.collections),
+              original,
+            ),
+            ...(removedPhotos > 0 && { removedPhotos }),
+          };
+        }
+        if (finishesChanged || !sameSaved(evidence, evidenceBefore)) {
+          if (!finishesChanged) counts.other++;
+          put(completionKey(player), {
+            schema: schemaVersion,
+            records: Object.fromEntries(completions),
+            achievements: evidence,
+          });
+        }
+        const incomingPlayer = items.find((item) => item.kind === "player");
+        if (incomingPlayer) {
+          const set = readFavourites(favourites);
+          const size = set.size;
+          for (const id of incomingPlayer.data.favourites)
+            if (usable(id)) set.add(id);
+          if (set.size !== size) {
+            counts.other++;
+            put(favouriteKey(player), [...set]);
+          }
+        }
+      }
+      if (writes.has(playersKey) && !counts.players) counts.other++;
+      const changed = writes.size > 0;
+      const after = mergeStamp(
+        [...before].map(([key, value]) => writes.get(key) ?? value),
+      );
+      const bytes = [...writes].reduce(
+        (sum, [key, value]) =>
+          sum + mergeBytes(value) + mergeBytes(before.get(key)),
+        changed ? recordBytes(after) : 0,
+      );
+      if (expected !== undefined && changed) {
+        if (safetyCopy) {
+          const saved = [...writes.keys()].map((key): [string, unknown] => [
+            key,
+            before.get(key),
+          ]);
+          store.put(
+            {
+              expires: Date.now() + mergeSafetyDays,
+              before: saved,
+              keys: [...before.keys()],
+              after,
+            } satisfies MergeSafety,
+            mergeSafetyKey,
+          );
+        } else store.delete(mergeSafetyKey);
+        for (const [key, value] of writes) store.put(value, key);
+      }
+      return { stamp, counts, changed, bytes };
+    },
+    ([raw]) => owners(raw).flatMap(mergeKeys),
+  ).then((result) => {
+    if (expected !== undefined && result.changed) announcePhotoChange();
+    return result;
+  });
+}
+
+export function mergeArtwork(item: MergeEntry) {
+  switch (item.kind) {
+    case "attempt":
+      return [item.data.current.artwork];
+    case "completion":
+      return [item.data.artwork];
+    case "achievements":
+      return [...item.data.awards, ...item.data.collections].map(
+        ([, { artwork }]) => artwork,
+      );
+    case "player":
+      return item.data.favourites;
+    default:
+      return [];
+  }
+}
+
+export function backupUndoAvailable() {
+  return readOrWrite(
+    "readwrite",
+    [mergeSafetyKey],
+    ([value, ...current], store) => {
+      const safety = value as MergeSafety | undefined;
+      if (!safety) return false;
+      if (safety.expires > Date.now() && mergeStamp(current) === safety.after)
+        return true;
+      store.delete(mergeSafetyKey);
+      return false;
+    },
+    ([value]) => (value as MergeSafety | undefined)?.keys ?? [],
+  );
+}
+
+export function undoBackupMerge(pinRevision: number) {
+  return readOrWrite(
+    "readwrite",
+    [pinKey, mergeSafetyKey],
+    ([pin, value, ...current], store) => {
+      checkPinRevision(pin, pinRevision);
+      const safety = value as MergeSafety | undefined;
+      if (
+        !safety ||
+        safety.expires <= Date.now() ||
+        mergeStamp(current) !== safety.after
+      )
+        throw new TableConflict();
+      for (const [key, previous] of safety.before) {
+        if (key === guestKey || key.startsWith("table:")) {
+          const revision =
+            decodeRecord(current[safety.keys.indexOf(key)])!.revision + 1;
+          const table = decodeRecord(previous);
+          store.put(table ? { ...table, revision } : emptyTable(revision), key);
+        } else if (previous === undefined) store.delete(key);
+        else store.put(previous, key);
+      }
+      store.delete(mergeSafetyKey);
+    },
+    ([, value]) => (value as MergeSafety | undefined)?.keys ?? [],
+  ).then(announcePhotoChange);
 }
