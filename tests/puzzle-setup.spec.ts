@@ -14,7 +14,7 @@ const board = (page: Page) =>
 
 async function openSetup(page: Page, title = "Fern Creek", action = "Play") {
   await page.goto("/");
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", {
@@ -65,13 +65,37 @@ for (const height of [606, 654]) {
     await expect(heading).toBeFocused();
     await expect(heading).toHaveCSS("outline-style", "none");
     expect(await layout()).toEqual(originalLayout);
-    const more = dialog.getByText("More options", { exact: true });
+    const more = dialog.getByRole("button", { name: "More options" });
+    const fewer = dialog.getByRole("button", { name: "Fewer options" });
+    const quick = dialog.getByRole("group", { name: "Quick sizes" });
+    await expect(quick.getByRole("button")).toHaveText([
+      /4\s*Like last time/,
+      /6\s*3 × 2/,
+      /12\s*4 × 3/,
+    ]);
+    await expect(quick.getByRole("button").first()).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await more.press("Enter");
+    await expect(fewer).toBeFocused();
+    await expect(
+      dialog.getByRole("heading", { name: "More options" }),
+    ).toBeVisible();
     const size = dialog.getByRole("button", {
       name: "48 pieces, 8 columns by 6 rows",
     });
     await size.press("Enter");
-    await more.press("Enter");
+    await fewer.press("Enter");
+    await expect(more).toBeFocused();
+    await expect(quick.getByRole("button")).toHaveText([
+      /12\s*4 × 3/,
+      /24\s*6 × 4/,
+      /48\s*8 × 6/,
+    ]);
+    await expect(
+      quick.getByRole("button", { name: /^48 pieces,/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     const play = dialog.getByRole("button", { name: "Play 48 pieces" });
     await expect(play).toBeInViewport({ ratio: 1 });
     const playBounds = (await play.boundingBox())!;
@@ -110,7 +134,7 @@ for (const height of [606, 654]) {
     await expect(
       dialog.getByRole("checkbox", { name: /Turn pieces/ }),
     ).toBeInViewport({ ratio: 1 });
-    const sizes = dialog.locator("details .size-choice");
+    const sizes = dialog.locator(".setup-all .size-choice");
     await expect(sizes).toHaveCount(20);
     for (const choice of await sizes.all()) {
       await expect(choice).toBeInViewport({ ratio: 1 });
@@ -133,7 +157,7 @@ for (const height of [606, 654]) {
       pickerScroll: 0,
       pageScroll: 0,
     });
-    await more.press("Enter");
+    await fewer.press("Enter");
     expect(await layout()).toEqual(originalLayout);
     await back.click();
     await expect(changeSize).toBeVisible();
@@ -228,10 +252,10 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
     scale: "css",
   });
   await dialog.getByText("More options", { exact: true }).click();
-  await expect(dialog.locator("details [data-grid]")).toHaveCount(20);
+  await expect(dialog.locator(".setup-all [data-grid]")).toHaveCount(20);
   if (info.project.name === "desktop") {
     for (const grid of gridPresets) {
-      await dialog.locator(`details [data-grid="${grid.id}"]`).click();
+      await dialog.locator(`.setup-all [data-grid="${grid.id}"]`).click();
       await expect(dialog.getByRole("status")).toContainText(
         `${grid.columns} columns × ${grid.rows} rows`,
       );
@@ -386,7 +410,7 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
 }, info) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Browse all 12 collections" })
+    .getByRole("button", { name: "See all 12 collections" })
     .press("Enter");
   await page
     .getByRole("navigation", { name: "Collections" })

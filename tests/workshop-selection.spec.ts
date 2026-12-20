@@ -59,7 +59,7 @@ async function table(page: Page, snapshot?: object) {
 
 async function start(page: Page, detail = false, turning = false) {
   await page.goto("/");
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })

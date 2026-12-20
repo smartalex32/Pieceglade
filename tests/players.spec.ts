@@ -217,7 +217,7 @@ test("players switch from the table and Home, and reopen their own saved pieces"
   await expect(switchButton(reopened)).toHaveAccessibleName(
     "Switch player, current player Mia",
   );
-  await reopened.getByRole("button", { name: "Continue puzzle" }).click();
+  await reopened.getByRole("button", { name: "Keep going" }).click();
   await expect(
     reopened.getByRole("button", { name: "Bottom right space" }),
   ).toBeDisabled();
@@ -233,7 +233,7 @@ test("players switch from the table and Home, and reopen their own saved pieces"
     reopened.getByRole("button", { name: "Just play" }),
   ).toBeVisible();
   await switchTo(reopened, "Mia");
-  await reopened.getByRole("button", { name: "Continue puzzle" }).click();
+  await reopened.getByRole("button", { name: "Keep going" }).click();
   await expect(
     reopened.getByRole("button", { name: "Bottom right space" }),
   ).toBeDisabled();

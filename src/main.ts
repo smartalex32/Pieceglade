@@ -1936,8 +1936,24 @@ function welcome(
   const age = activePlayer?.age;
   const youngPlayer =
     age === "2–3" || age === "4" || age === "5" || age === "6–7";
-  const puzzleActions =
-    '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>';
+  const puzzleActions = youngPlayer
+    ? '<button class="secondary change-size" type="button">New puzzle</button>'
+    : '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>';
+  const heroCount = hero ? pieceCount(hero.attempt) : 0;
+  // Young players see one dot per piece, scaled down to 48 dots for bigger puzzles.
+  const dots = Math.min(heroCount, 48);
+  const placedCount = hero?.attempt.placed.length ?? 0;
+  // Never show done before it is, or empty after the first piece.
+  const filledDots =
+    placedCount === heroCount
+      ? dots
+      : Math.min(
+          dots - 1,
+          Math.max(
+            Math.round((placedCount / heroCount) * dots),
+            placedCount && 1,
+          ),
+        );
   const worlds = collections.slice(0, 5);
   shell(
     `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
@@ -1982,15 +1998,19 @@ function welcome(
         viewingPaused
           ? `<p>${paused.length ? "These puzzles have been untouched for at least 90 days. Resume one whenever you’re ready." : "No paused puzzles. Puzzles you haven’t touched for 90 days will wait here."}</p>`
           : hero
-            ? `<h2>${art.title}</h2><p>${progressText(hero.attempt)}</p>${exceptionLabel(hero.attempt) ? `<p class="rule-exception">${exceptionLabel(hero.attempt)}</p>` : ""}`
+            ? `<h2>${art.title}</h2>${
+                youngPlayer
+                  ? `<p class="home-size">${heroCount} pieces${findGrid(hero.attempt.grid) ? ` · ${hero.attempt.boardHelp?.mode ?? findGrid(hero.attempt.grid)!.mode}` : ""}</p><p class="home-dots" role="img" aria-label="${progressText(hero.attempt)}">${Array.from({ length: dots }, (_, index) => `<i${index < filledDots ? ' class="placed"' : ""}></i>`).join("")}</p>`
+                  : `<p>${progressText(hero.attempt)}</p>`
+              }${exceptionLabel(hero.attempt) ? `<p class="rule-exception">${exceptionLabel(hero.attempt)}</p>` : ""}`
             : settingUp
               ? "<p>A little puzzle with a big picture. Start a guest table and see what fits.</p>"
               : `${voice().nubbin ? nubbin : ""}<h2>No puzzles on the table</h2><p>Pick a picture to start one. Puzzles you start will wait here for you.</p>`
       }
-      ${hero ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
+      ${hero && !youngPlayer ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
       <div class="welcome-actions">
-        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
-        ${hero ? (youngPlayer ? `<details class="home-puzzle-actions"><summary class="secondary">More puzzle options</summary><div class="welcome-actions">${puzzleActions}</div></details>` : puzzleActions) : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
+        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (isFinished(hero.attempt) ? "View finished puzzle" : youngPlayer ? "Keep going" : hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
+        ${hero ? puzzleActions : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
         ${settingUp ? playerButton(true) : ""}
       </div>
       <p class="picture-feedback" role="status"></p>
@@ -2005,10 +2025,10 @@ function welcome(
         : ""
     }
     </div>
-    ${hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}</div>` : ""}
+    ${hero && youngPlayer ? `<button type="button" class="preview home-history" aria-label="Puzzle details">${boardPreview(hero.attempt, boards.indexOf(hero))}</button>` : hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}</div>` : ""}
     <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Picture collections">
       <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Picture collections"}</h2>
-        <button type="button" class="secondary home-browse">Browse all 12 collections</button></div>
+        <button type="button" class="home-browse">See all 12<span class="visually-hidden"> collections</span><span aria-hidden="true"> ›</span></button></div>
       ${
         navigator.onLine
           ? `<div class="home-collection-grid">${worlds
@@ -2048,6 +2068,9 @@ function welcome(
     0,
   );
   const settings = app.querySelector<HTMLDetailsElement>(".home-settings")!;
+  if (youngPlayer && !viewingPaused)
+    app.querySelector(".home-attempt-header h1")!.textContent =
+      `Hi, ${activePlayer!.name}!`;
   app
     .querySelectorAll<HTMLDetailsElement>(".home-disclosure")
     .forEach((disclosure) => {

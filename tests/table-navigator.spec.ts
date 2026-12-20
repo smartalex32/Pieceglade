@@ -24,7 +24,7 @@ async function openNavigator(page: Page) {
 
 async function start(page: Page, placePiece = false) {
   await page.goto("/");
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })

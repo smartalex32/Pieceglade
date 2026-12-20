@@ -82,7 +82,7 @@ const current = async (page: Page) =>
   (await storage<Record>(page, "table")).current;
 
 async function setup(page: Page, picture = "Fern Creek") {
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -443,7 +443,7 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await page.reload();
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })

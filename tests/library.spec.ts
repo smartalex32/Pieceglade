@@ -24,7 +24,7 @@ for (const height of [606, 654]) {
     await page.setViewportSize({ width: 1133, height });
     await page.goto("/");
     const browse = page.getByRole("button", {
-      name: "Browse all 12 collections",
+      name: "See all 12 collections",
     });
     const navigation = page.getByRole("navigation", {
       name: "Main navigation",
@@ -139,7 +139,11 @@ test("Home offers younger players fewer primary actions using their saved age", 
     .click();
   await page.getByRole("button", { name: "Home", exact: true }).click();
 
-  const resume = page.getByRole("button", { name: "Continue puzzle" });
+  const resume = page.getByRole("button", { name: "Keep going" });
+  const newPuzzle = page.getByRole("button", {
+    name: "New puzzle",
+    exact: true,
+  });
   const choices = page.getByRole("region", { name: "Picture collections" });
   const puzzleDetails = page.getByRole("button", {
     name: "Puzzle details",
@@ -149,21 +153,38 @@ test("Home offers younger players fewer primary actions using their saved age", 
     name: "Choose a puzzle size",
     exact: true,
   });
-  await expect(resume).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hi, Mia!");
   await expect(
-    choices.getByRole("button", { name: /^Dinosaurs/ }),
+    page.getByRole("img", { name: "0 of 48 pieces placed" }),
+  ).toBeVisible();
+  await expect(page.locator(".home-dots i")).toHaveCount(48);
+  for (const action of [resume, newPuzzle, page.locator(".home-settings")])
+    await expect(action).toBeInViewport({ ratio: 1 });
+  for (const world of await choices.locator(".collection-choice").all())
+    await expect(world).toBeInViewport({ ratio: 1 });
+  await expect(
+    choices.getByRole("button", { name: "See all 12 collections" }),
   ).toBeInViewport({ ratio: 1 });
-  await expect(puzzleDetails).toBeHidden();
-  await expect(size).toBeHidden();
+  await expect(size).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("young-landscape-home.png"),
     scale: "css",
   });
-  const more = page.getByText("More puzzle options", { exact: true });
-  await more.press("Enter");
-  await expect(puzzleDetails).toBeVisible();
-  await expect(size).toBeVisible();
-  await more.press("Enter");
+  await openHomeSettings(page);
+  await page.screenshot({
+    path: info.outputPath("young-landscape-home-settings.png"),
+    scale: "css",
+  });
+  await page.locator(".home-settings > summary").click();
+  await newPuzzle.click();
+  await expect(fortyEight).toHaveAttribute("aria-pressed", "true");
+  await expect(fortyEight).toContainText("Like last time");
+  await setup.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(setup).toBeHidden();
+  await puzzleDetails.click();
+  await expect(setup.getByRole("heading", { name: "Attempts" })).toBeVisible();
+  await setup.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(setup).toBeHidden();
 
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
@@ -182,7 +203,16 @@ test("Home offers younger players fewer primary actions using their saved age", 
   );
   await expect(puzzleDetails).toBeInViewport({ ratio: 1 });
   await expect(size).toBeInViewport({ ratio: 1 });
-  await expect(resume).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Continue puzzle" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Let’s puzzle!",
+  );
+  await page.screenshot({
+    path: info.outputPath("older-landscape-home.png"),
+    scale: "css",
+  });
 });
 
 test("Home and Pictures omit cover credits and setup credits the chosen artwork", async ({
@@ -209,7 +239,7 @@ test("Home and Pictures omit cover credits and setup credits the chosen artwork"
     path: info.outputPath("home-collection-tiles.png"),
     scale: "css",
   });
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
 
   const tiles = collection(page, /.*/);
   const verifyTiles = async () => {
@@ -346,7 +376,7 @@ test("a chosen picture stays with the board through resume, finish and replay", 
       offOrigin.push(request.url());
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
   await expect(collection(page, /.*/)).toHaveCount(13);
   await collection(page, /^Space/).click();
   await expect(
@@ -452,9 +482,7 @@ test("Surprise me stays in the selected collection in Adventure and Classic", as
       .getByText(appearance, { exact: true })
       .click();
     await page.getByRole("button", { name: "Save preferences" }).click();
-    await page
-      .getByRole("button", { name: "Browse all 12 collections" })
-      .click();
+    await page.getByRole("button", { name: "See all 12 collections" }).click();
     await expect(picturesNav(page, label)).toHaveAttribute(
       "aria-current",
       "page",
@@ -968,9 +996,7 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await page.getByRole("button", { name: "Back to pictures" }).click();
     await context.setOffline(false);
     await page.getByRole("button", { name: "Home", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Browse all 12 collections" })
-      .click();
+    await page.getByRole("button", { name: "See all 12 collections" }).click();
     await page.getByRole("button", { name: "Home", exact: true }).click();
   }
 });

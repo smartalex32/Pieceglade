@@ -115,7 +115,6 @@
   :is(
     .welcome-actions > button,
     .home-settings > summary,
-    .home-puzzle-actions > summary,
     .home-more-puzzles > summary,
     .home-browse
   ) {
@@ -176,14 +175,9 @@
   box-shadow: 0 12px 36px #3c2c181c;
 }
 
-.home-puzzle-actions > summary,
 .home-more-puzzles > summary {
   width: fit-content;
   cursor: pointer;
-}
-
-.home-puzzle-actions[open] > summary {
-  margin-block-end: 0.5rem;
 }
 
 .appearance-page .first-launch {

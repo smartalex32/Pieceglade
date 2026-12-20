@@ -69,7 +69,7 @@ test("the last edge locks the frame in one undoable move and one unlock releases
 
 async function startStudio(page: Page) {
   await page.goto("/");
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })

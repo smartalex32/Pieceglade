@@ -18,7 +18,7 @@ async function savePreferences(page: Page) {
 }
 
 async function seeded(page: Page, size = 4, title = "Fern Creek") {
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", {

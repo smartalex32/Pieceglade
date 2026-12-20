@@ -10,7 +10,7 @@ const exit = (page: Page) => button(page, "Exit Focus");
 
 async function start(page: Page) {
   await page.goto("/");
-  await button(page, "Browse all 12 collections").click();
+  await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })

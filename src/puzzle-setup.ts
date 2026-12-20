@@ -20,6 +20,8 @@ import {
 } from "./seeded-cut";
 import "./puzzle-setup.css";
 
+const quickLadder = ["2x2", "3x2", "4x3", "6x4", "8x6"];
+
 export const countLabel = (count: number) => count.toLocaleString("en-US");
 export const gridLabel = (grid: GridPreset) => `${grid.columns} × ${grid.rows}`;
 
@@ -46,14 +48,27 @@ export function chooseCut(
   const dialog = document.createElement("dialog");
   dialog.className = "puzzle-setup";
   dialog.setAttribute("aria-labelledby", "setup-title");
-  const quickGrids = (
-    initialGrid.count === 48 ? ["4x3", "6x4", "8x6"] : ["3x2", "4x3", "6x4"]
-  ).map((id) => findGrid(id)!);
-  const gridButton = (preset: GridPreset, illustrated = false) =>
-    `<button type="button" class="size-choice" data-grid="${preset.id}" aria-label="${countLabel(preset.count)} pieces, ${preset.columns} columns by ${preset.rows} rows" aria-pressed="false" ${allowed.includes(preset) ? "" : 'disabled aria-describedby="size-limit"'}>
+  // Three quick sizes ending at the current size, so it is always one of them.
+  const quickFor = (current: GridPreset) => {
+    const ladder = gridPresets.filter(
+      (preset) =>
+        preset === current ||
+        (quickLadder.includes(preset.id) && allowed.includes(preset)),
+    );
+    const end = Math.min(
+      Math.max(ladder.indexOf(current) + 1, 3),
+      ladder.length,
+    );
+    return ladder.slice(Math.max(end - 3, 0), end);
+  };
+  let quickGrids = quickFor(initialGrid);
+  const gridButton = (preset: GridPreset, illustrated = false) => {
+    const last = illustrated && preset === lastGrid;
+    return `<button type="button" class="size-choice" data-grid="${preset.id}" aria-label="${countLabel(preset.count)} pieces, ${preset.columns} columns by ${preset.rows} rows${last ? ", like last time" : ""}" aria-pressed="false" ${allowed.includes(preset) ? "" : 'disabled aria-describedby="size-limit"'}>
       ${illustrated ? `<canvas aria-hidden="true" width="${boardWidth}" height="${boardHeight}"></canvas>` : ""}
-      <strong>${countLabel(preset.count)}</strong><small>${gridLabel(preset)}</small>
+      <strong>${countLabel(preset.count)}</strong><small>${last ? "Like last time" : gridLabel(preset)}</small>
     </button>`;
+  };
   dialog.innerHTML = `<section class="setup-art">
     <button type="button" class="secondary setup-back" ${fromKeyboard ? "autofocus" : ""}>Back</button>
     <div class="setup-preview">${pictureImage(art, "picture", false, "")}
@@ -64,9 +79,10 @@ export function chooseCut(
   <section class="setup-options" aria-labelledby="setup-size-title">
     <div class="setup-choices">
       <h3 id="setup-size-title">How many pieces?</h3>
-      <fieldset aria-label="Quick sizes"><div class="size-options">${quickGrids.map((preset) => gridButton(preset, true)).join("")}</div></fieldset>
+      <fieldset class="setup-quick" aria-label="Quick sizes"><div class="size-options"></div></fieldset>
       ${cap === undefined ? "" : `<p id="size-limit">New puzzles can use up to ${countLabel(cap)} pieces.</p>`}
-      <details><summary>More options</summary>
+      <button type="button" class="setup-more" aria-expanded="false" aria-controls="setup-all">More options</button>
+      <div class="setup-all" id="setup-all" hidden>
         ${tableModes
           .map(
             (mode) =>
@@ -76,8 +92,8 @@ export function chooseCut(
                 .join("")}</div></fieldset>`,
           )
           .join("")}
-        <label class="setup-turning"><input type="checkbox" name="turning" ${newPlayDefaults(owner, grid).turning ? "checked" : ""} ${allowTurning ? "" : "disabled"} /> Turn pieces <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></label>
-      </details>
+        <label class="setup-turning"><span><strong>Turn pieces</strong> <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></span><input type="checkbox" name="turning" ${newPlayDefaults(owner, grid).turning ? "checked" : ""} ${allowTurning ? "" : "disabled"} /></label>
+      </div>
       <p class="setup-soft-warning" hidden>The photo may look soft at this size.</p>
       <p class="visually-hidden" role="status"></p>
     </div>
@@ -94,7 +110,44 @@ export function chooseCut(
   const softWarning = dialog.querySelector<HTMLElement>(".setup-soft-warning")!;
   const play = dialog.querySelector<HTMLButtonElement>(".setup-play")!;
   const playSize = play.querySelector("small")!;
+  const quick = dialog.querySelector(".setup-quick .size-options")!;
+  const more = dialog.querySelector<HTMLButtonElement>(".setup-more")!;
+  const sizeTitle = dialog.querySelector("#setup-size-title")!;
+  const all = dialog.querySelector<HTMLElement>(".setup-all")!;
   let decoded = false;
+  function paintQuick() {
+    if (!decoded) return;
+    quickGrids.forEach((preset) =>
+      paintBoard(
+        quick.querySelector<HTMLCanvasElement>(
+          `[data-grid="${preset.id}"] canvas`,
+        )!,
+        createCut(preset, { ...inputs(), grid: preset.id }),
+        image,
+        undefined,
+        7,
+      ),
+    );
+  }
+  function renderQuick() {
+    quick.innerHTML = quickGrids
+      .map((preset) => gridButton(preset, true))
+      .join("");
+    paintQuick();
+  }
+  renderQuick();
+  function showAll(open: boolean) {
+    all.hidden = !open;
+    dialog.classList.toggle("setup-expanded", open);
+    more.setAttribute("aria-expanded", String(open));
+    more.textContent = open ? "Fewer options" : "More options";
+    sizeTitle.textContent = open ? "More options" : "How many pieces?";
+    if (!open && !quickGrids.includes(grid)) {
+      quickGrids = quickFor(grid);
+      renderQuick();
+      update();
+    }
+  }
   function showFit() {
     const width = preview.getBoundingClientRect().width;
     const soft = crop !== undefined && !sharpAt(crop, grid);
@@ -105,8 +158,7 @@ export function chooseCut(
   function update() {
     const label = `${countLabel(grid.count)} pieces`;
     play.setAttribute("aria-label", `Play ${label}`);
-    playSize.textContent =
-      label + (lastGrid === grid ? " · like last time" : "");
+    playSize.textContent = label;
     dialog
       .querySelectorAll<HTMLButtonElement>("[data-grid]")
       .forEach((button) =>
@@ -130,18 +182,7 @@ export function chooseCut(
       if (!dialog.isConnected) return;
       decoded = true;
       update();
-      quickGrids.forEach((preset) => {
-        const canvas = dialog.querySelector<HTMLCanvasElement>(
-          `[data-grid="${preset.id}"] canvas`,
-        )!;
-        paintBoard(
-          canvas,
-          createCut(preset, { ...inputs(), grid: preset.id }),
-          image,
-          undefined,
-          7,
-        );
-      });
+      paintQuick();
     })
     .catch(() => {});
   update();
@@ -164,6 +205,8 @@ export function chooseCut(
       if (button?.dataset.grid) {
         grid = findGrid(button.dataset.grid) ?? defaultGrid;
         update();
+      } else if (button === more) {
+        showAll(!dialog.classList.contains("setup-expanded"));
       } else if (button?.matches(".setup-play")) {
         if (!allowed.includes(grid)) return;
         choice = {
