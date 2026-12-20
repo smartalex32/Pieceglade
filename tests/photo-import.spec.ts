@@ -7,7 +7,8 @@ import { placeSeeded, playSetup } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
-const sourceNames = ["Choose a photo", "Take a photo", "From files"];
+const sourceNames = ["Photos", "Camera", "Files"];
+const approvedPicker = (page: Page) => page.locator(".photo-open");
 const sourceInput = (page: Page) =>
   page.locator(".photo-import input[type=file]");
 
@@ -19,11 +20,9 @@ async function openCreate(page: Page) {
 }
 
 async function openPicker(page: Page, source: string) {
-  await button(page, source).click();
-  await expect(page.getByText("Ready to open the picker.")).toBeVisible();
   const [picker] = await Promise.all([
     page.waitForEvent("filechooser"),
-    button(page, "Open picker").click(),
+    button(page, source).click(),
   ]);
   return picker;
 }
@@ -250,7 +249,7 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
       /could not be read/,
     ],
   ] as const) {
-    const picker = await openPicker(page, "From files");
+    const picker = await openPicker(page, "Files");
     await picker.setFiles({
       name,
       mimeType: type || "application/octet-stream",
@@ -274,7 +273,7 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     }
   }
 
-  const picker = await openPicker(page, "Choose a photo");
+  const picker = await openPicker(page, "Photos");
   await picker.setFiles(await taggedPortrait(page));
   await expect(
     page.getByRole("heading", { name: "Crop your photo" }),
@@ -334,7 +333,7 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
   await button(page, "Home").click();
   await openCreate(page);
   await expect(
-    page.getByRole("heading", { name: "Choose a source" }),
+    page.getByRole("heading", { name: "Make a puzzle" }),
   ).toBeVisible();
   expect(await databaseRecords(page)).toEqual(before);
 
@@ -408,12 +407,14 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
   const opened: string[] = [];
   const recordPicker = () => opened.push("picker");
   page.on("filechooser", recordPicker);
-  for (const label of sourceNames) {
-    await button(page, label).click();
-    await expect(
-      page.getByText(/Photo puzzles are off for this player/),
-    ).toBeVisible();
-  }
+  await expect(
+    page.getByRole("heading", { name: "Photo puzzles are resting" }),
+  ).toBeVisible();
+  for (const label of sourceNames)
+    await expect(button(page, label)).toBeHidden();
+  await button(page, "Grown-up settings").click();
+  await expect(page.getByRole("dialog", { name: "Grown-ups" })).toBeVisible();
+  await button(page, "Cancel").click();
   expect(opened).toEqual([]);
   await page.screenshot({
     path: info.outputPath("photo-06-off.png"),
@@ -423,7 +424,7 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
   await button(page, "Home").click();
   await setPermission("ask");
   await openCreate(page);
-  await button(page, "Choose a photo").click();
+  await button(page, "Photos").click();
   await expect(page.getByRole("dialog", { name: "Grown-ups" })).toBeVisible();
   await page.screenshot({
     path: info.outputPath("photo-07-ask.png"),
@@ -436,13 +437,10 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
   for (const [index, label] of sourceNames.entries()) {
     await button(page, label).click();
     await readingCheck(page);
-    await expect(page.getByText("Ready to open the picker.")).toBeVisible();
+    await expect(approvedPicker(page)).toBeVisible();
     expect(opened).toHaveLength(index);
     const chooser = page.waitForEvent("filechooser");
-    const approval = page
-      .locator(".photo-permission-actions")
-      .getByRole("button", { name: "Open picker" });
-    await approval.click();
+    await approvedPicker(page).click();
     const picker = await chooser;
     const capture = await picker.element().getAttribute("capture");
     expect(capture).toBe(index === 1 ? "environment" : null);
@@ -504,7 +502,6 @@ test("revoked approval cannot open a picker before another tab's notification", 
   await button(page, "Add a player").click();
   await page.getByRole("textbox", { name: "Name" }).fill("Mia");
   await button(page, "Create player").click();
-  await openCreate(page);
   let opened = 0;
   page.on("filechooser", () => opened++);
 
@@ -542,26 +539,29 @@ test("revoked approval cannot open a picker before another tab's notification", 
     await expect(other.getByText("Parent PIN saved.")).toBeVisible();
   };
   const verifyRevoked = async () => {
-    await expect(button(page, "Open picker")).toBeVisible();
-    await button(page, "Open picker").click();
+    await expect(approvedPicker(page)).toBeVisible();
+    await approvedPicker(page).click();
     await expect(
       page.getByText("Photo permission changed. Choose a source again."),
     ).toBeVisible();
     expect(opened).toBe(0);
   };
 
-  await button(page, "From files").click();
-  await expect(button(page, "Open picker")).toBeVisible();
-  await button(page, "Cancel").click();
-  await expect(button(page, "Open picker")).toBeHidden();
+  await setPermission("ask");
+  await openCreate(page);
+  await button(page, "Files").click();
+  await readingCheck(page);
+  await expect(approvedPicker(page)).toBeVisible();
+  await button(page, "Not now").click();
+  await expect(approvedPicker(page)).toBeHidden();
 
-  await button(page, "From files").click();
-  await expect(button(page, "Open picker")).toBeVisible();
+  await button(page, "Files").click();
+  await readingCheck(page);
+  await expect(approvedPicker(page)).toBeVisible();
   await setPermission("off");
   await verifyRevoked();
-  await button(page, "From files").click();
   await expect(
-    page.getByText(/Photo puzzles are off for this player/),
+    page.getByRole("heading", { name: "Photo puzzles are resting" }),
   ).toBeVisible();
 
   await setPermission("ask");
@@ -571,25 +571,28 @@ test("revoked approval cannot open a picker before another tab's notification", 
   await savePin("3672");
   await button(other, "Lock and go back").click();
   await button(other, "Close").click();
+  await button(page, "Home").click();
+  await openCreate(page);
 
-  await button(page, "Take a photo").click();
+  await button(page, "Camera").click();
   await unlock(page, "3672");
-  await expect(button(page, "Open picker")).toBeVisible();
+  await expect(approvedPicker(page)).toBeVisible();
   await pinSettings();
   await unlock(other, "3672");
   await button(other, "Change PIN").click();
   await savePin("5821");
   await verifyRevoked();
 
-  await button(page, "Take a photo").click();
+  await button(page, "Camera").click();
   await unlock(page, "5821");
-  await expect(button(page, "Open picker")).toBeVisible();
+  await expect(approvedPicker(page)).toBeVisible();
+  await button(page, "Not now").click();
   await switcher(page).click();
   await page
     .getByRole("button", { name: /^Guest Play without a profile/ })
     .click();
   await openCreate(page);
-  await expect(button(page, "Open picker")).toBeHidden();
+  await expect(approvedPicker(page)).toBeHidden();
   expect(opened).toBe(0);
 });
 
@@ -687,7 +690,7 @@ test("saves before play, then replays a larger photo locally after reload", asyn
     ctx.fillRect(350, 500, 450, 400);
     return canvas.toDataURL().split(",")[1];
   });
-  const picker = await openPicker(page, "From files");
+  const picker = await openPicker(page, "Files");
   await picker.setFiles({
     name: "local-replay.png",
     mimeType: "image/png",
@@ -776,6 +779,7 @@ test("saves before play, then replays a larger photo locally after reload", asyn
   await page.reload();
   await context.setOffline(true);
   await openCreate(page);
+  await button(page, "See all").click();
   await button(page, "Photo puzzle · 4 pieces").click();
   await page.getByText("More options", { exact: true }).click();
   await page
@@ -845,8 +849,11 @@ test("shares only after consent and removes photo bytes across profiles and stal
     await expect(switcher(tab)).toContainText(name);
   };
   const photoButton = (tab: Page) => button(tab, "Photo puzzle · 4 pieces");
-  const manage = () =>
-    page.getByRole("button", { name: /^Manage photo:/ }).click();
+  const manage = async () => {
+    const seeAll = button(page, "See all");
+    if (await seeAll.isVisible()) await seeAll.click();
+    await page.getByRole("button", { name: /^Manage photo:/ }).click();
+  };
   const startPhoto = async (tab: Page) => {
     await photoButton(tab).click();
     await playSetup(tab);
@@ -862,9 +869,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await add("Noah");
   await switchTo(page, "Mia");
   await openCreate(page);
-  await (
-    await openPicker(page, "Choose a photo")
-  ).setFiles(await taggedPortrait(page));
+  await (await openPicker(page, "Photos")).setFiles(await taggedPortrait(page));
   const retain = page.getByLabel("Also keep the uncropped photo");
   await expect(retain).not.toBeChecked();
   await retain.check();
@@ -873,6 +878,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await page.getByLabel("All sizes").selectOption("2x2");
   await button(page, "Make 4-piece puzzle").click();
   await button(page, "Later").click();
+  await button(page, "See all").click();
   await expect(photoButton(page)).toBeVisible();
 
   const stored = await page.evaluate(async () => {
@@ -906,6 +912,8 @@ test("shares only after consent and removes photo bytes across profiles and stal
 
   await switchTo(page, "Noah");
   await openCreate(page);
+  await expect(page.getByText("No photo puzzles saved yet")).toBeVisible();
+  await expect(button(page, "See all")).toBeHidden();
   await expect(photoButton(page)).toHaveCount(0);
   await switchTo(page, "Mia");
   await openCreate(page);
@@ -1155,6 +1163,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   expect(savedPhotos(await databaseRecords(page))[0].original).toBeUndefined();
   await expectCopiesPurged();
   await openCreate(page);
+  await button(page, "See all").click();
   await expect(photoButton(page)).toBeVisible();
   await button(page, "Home").click();
 

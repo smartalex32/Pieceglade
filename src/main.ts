@@ -129,7 +129,8 @@ import {
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
 import { PinChanged } from "./household-pin";
-import { playerPicker } from "./player-picker";
+import { avatar, playerPicker } from "./player-picker";
+import { makeMark, makeSteps } from "./make-view";
 import {
   boardHeight,
   boardWidth,
@@ -991,27 +992,32 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
       activePlayer?.permissions,
     );
   });
-  app
-    .querySelector(".permissions-button")
-    ?.addEventListener("click", async () => {
-      if (!activePlayer || saving || document.querySelector("dialog[open]"))
-        return;
-      const id = activePlayer.id;
-      const pinRevision = await grownUpGate("permissions");
-      if (pinRevision === undefined || id !== playerId() || saving) return;
-      try {
-        await refreshPlaySettings();
-        if (activePlayer?.id !== id || document.querySelector("dialog[open]"))
-          return;
-        editPlayPermissions(activePlayer, pinRevision, (player) => {
-          acceptProfile(player);
-          if (app.querySelector(".welcome")) welcome();
-          app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
-        });
-      } catch {
-        showPictureError("Could not open the latest play permissions.");
-      }
+  app.querySelector(".permissions-button")?.addEventListener(
+    "click",
+    () =>
+      void openPlayPermissions(() => {
+        if (app.querySelector(".welcome")) welcome();
+        app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
+      }),
+  );
+}
+
+async function openPlayPermissions(onSaved: () => void) {
+  if (!activePlayer || saving || document.querySelector("dialog[open]")) return;
+  const id = activePlayer.id;
+  const pinRevision = await grownUpGate("permissions");
+  if (pinRevision === undefined || id !== playerId() || saving) return;
+  try {
+    await refreshPlaySettings();
+    if (activePlayer?.id !== id || document.querySelector("dialog[open]"))
+      return;
+    editPlayPermissions(activePlayer, pinRevision, (player) => {
+      acceptProfile(player);
+      onSaved();
     });
+  } catch {
+    showPictureError("Could not open the latest play permissions.");
+  }
 }
 
 function applyAppearance() {
@@ -1045,6 +1051,7 @@ function renderDestination() {
     currentAttempt &&
     currentAttempt.placed.length === pieceCount(currentAttempt);
   const profile = destination === 3;
+  const make = destination === 2;
   const appearance = look().appearance;
   const showBook = profile && style.rewards && !completionDamaged;
   const illustratedBook = showBook && appearance !== "classic";
@@ -1081,19 +1088,24 @@ function renderDestination() {
           }
         </section>`;
   shell(
-    `<section class="destination${illustratedBook ? " sticker-album" : ""}">
-    ${destination === 1 ? "" : `<header class="destination-header"><h1 tabindex="-1">${style.destinations[destination]}</h1>${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
+    `<section class="destination${make ? " make-page" : ""}${illustratedBook ? " sticker-album" : ""}">
+    ${destination === 1 ? "" : `<header class="destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
     ${profile && !illustratedBook ? `<p class="profile-name"></p><div class="reward-profile-actions">${profileControls}</div>` : ""}
     ${content}
-    ${saveStatus()}
+    ${make ? quotaStatus() : saveStatus()}
   </section>`,
     destination,
   );
   const photoPanel = app.querySelector<HTMLElement>(".photo-import");
-  if (photoPanel)
+  if (photoPanel) {
+    app
+      .querySelector(".appearance-nav")!
+      .insertAdjacentHTML("afterbegin", makeMark);
     closePhotoImport = mountPhotoImport(
       photoPanel,
       playerId(),
+      activePlayer?.name ?? "Guest",
+      appearance === "classic",
       playChannel,
       owner,
       (id, fromKeyboard, grid, output) => {
@@ -1115,7 +1127,25 @@ function renderDestination() {
         } else void openPicture(entry.artwork, fromKeyboard, "library");
       },
     );
+    photoPanel.addEventListener("photo-settings", () => {
+      photoPanel.querySelector<HTMLButtonElement>(".make-settings")?.focus();
+      void openPlayPermissions(() => {
+        if (!photoPanel.isConnected) return;
+        renderDestination();
+        app.querySelector<HTMLElement>(".make-page h1")?.focus();
+      });
+    });
+  }
   bindPlayerButton();
+  if (make)
+    app
+      .querySelector(".current-player")
+      ?.insertAdjacentHTML(
+        "afterbegin",
+        activePlayer
+          ? avatar(activePlayer.avatar)
+          : '<span class="player-avatar" aria-hidden="true">👤</span>',
+      );
   if (showBook) {
     const book = app.querySelector<HTMLElement>(".reward-book")!;
     const progress = achievementProgress(
