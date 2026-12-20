@@ -105,9 +105,9 @@ export function attemptHistory(
   return `<dialog class="attempt-history" aria-labelledby="attempt-history-title">
     <div class="attempt-history-layout">
       <div class="attempt-history-art">
-        <form method="dialog"><button type="submit" class="secondary" autofocus>Back</button></form>
+        <form method="dialog"><button type="submit" class="secondary">Back</button></form>
         <div class="attempt-history-picture">${pictureImage(art, "picture", true, "")}${pictureCredit(art)}</div>
-        <h2 id="attempt-history-title">${art.title}</h2>
+        <h2 id="attempt-history-title" tabindex="-1">${art.title}</h2>
       </div>
       <section aria-label="Attempts">
         <h3>Attempts</h3>

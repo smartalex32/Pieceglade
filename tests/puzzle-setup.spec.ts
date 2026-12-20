@@ -12,7 +12,7 @@ const progress = (page: Page) =>
 const board = (page: Page) =>
   page.getByRole("button", { name: "Puzzle board", exact: true });
 
-async function openSetup(page: Page, title = "Fern Creek") {
+async function openSetup(page: Page, title = "Fern Creek", action = "Play") {
   await page.goto("/");
   await page.getByRole("button", { name: "Browse all 12 collections" }).click();
   await page
@@ -20,7 +20,7 @@ async function openSetup(page: Page, title = "Fern Creek") {
     .getByRole("button", { name: /^Dinosaurs/ })
     .click();
   await page
-    .getByRole("button", { name: `Play ${title}`, exact: true })
+    .getByRole("button", { name: `${action} ${title}`, exact: true })
     .click();
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();
 }
@@ -31,8 +31,32 @@ for (const height of [606, 654]) {
   }, info) => {
     test.skip(info.project.name !== "tablet", "iPad landscape layout");
     await page.setViewportSize({ width: 1133, height });
-    await openSetup(page, "Dino Valley");
+    await page.goto("/");
+    await page.getByRole("button", { name: "Just play", exact: true }).click();
+    await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+    await openSetup(page, "Dino Valley", "Continue");
+
     const dialog = page.getByRole("dialog", { name: "Dino Valley" });
+    const back = dialog.getByRole("button", { name: "Back", exact: true });
+    const heading = dialog.getByRole("heading", { name: "Dino Valley" });
+    const changeSize = dialog.getByRole("button", { name: "Change size" });
+    const layout = async () => ({
+      dialog: await dialog.boundingBox(),
+      back: await back.boundingBox(),
+      preview: await dialog.locator(".picture").boundingBox(),
+    });
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveCSS("outline-style", "none");
+    const originalLayout = await layout();
+    await page.screenshot({
+      path: info.outputPath("landscape-attempts.png"),
+      scale: "css",
+    });
+
+    await changeSize.click();
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveCSS("outline-style", "none");
+    expect(await layout()).toEqual(originalLayout);
     const more = dialog.getByText("More options", { exact: true });
     await more.press("Enter");
     const size = dialog.getByRole("button", {
@@ -43,6 +67,7 @@ for (const height of [606, 654]) {
     await expect(
       dialog.getByRole("button", { name: "Play 48 pieces" }),
     ).toBeInViewport({ ratio: 1 });
+    expect(await layout()).toEqual(originalLayout);
     await page.screenshot({
       path: info.outputPath("landscape-quick-setup.png"),
       scale: "css",
@@ -50,6 +75,7 @@ for (const height of [606, 654]) {
 
     await more.press("Enter");
     await expect(size).toHaveAttribute("aria-pressed", "true");
+    expect(await layout()).toEqual(originalLayout);
     const start = dialog.getByRole("button", {
       name: "Start puzzle · 48 pieces",
     });
@@ -91,6 +117,27 @@ for (const height of [606, 654]) {
       pickerScroll: 0,
       pageScroll: 0,
     });
+    await more.press("Enter");
+    expect(await layout()).toEqual(originalLayout);
+    await back.click();
+    await expect(changeSize).toBeVisible();
+    expect(await layout()).toEqual(originalLayout);
+    await changeSize.press("Enter");
+    await expect(back).toBeFocused();
+    await expect(back).toHaveCSS("outline-width", "3px");
+    await page.keyboard.press("Escape");
+    await expect(changeSize).toBeFocused();
+    expect(await layout()).toEqual(originalLayout);
+    await page.keyboard.press("Escape");
+    const opener = page.getByRole("button", {
+      name: "Continue Dino Valley",
+      exact: true,
+    });
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await changeSize.click();
+    await more.press("Enter");
+    await size.press("Enter");
     await start.click();
     await expect(progress(page)).toHaveText("0 of 48 pieces placed");
   });

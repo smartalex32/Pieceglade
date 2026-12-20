@@ -39,6 +39,10 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+.puzzle-setup #setup-title:focus,
+.attempt-history #attempt-history-title:focus {
+  outline: none;
+}
 .puzzle-setup fieldset {
   min-width: 0;
   border: 0;
@@ -149,8 +153,60 @@
 }
 
 @media (orientation: landscape) and (min-width: 60em) and (max-height: 48em) {
-  .puzzle-setup[open]:has(details[open]) {
+  :is(.puzzle-setup, .attempt-history) {
+    width: min(68rem, calc(100% - 1.5rem));
+    height: min(35rem, calc(100dvh - 1.5rem));
+    max-height: calc(100dvh - 1.5rem);
+    padding: clamp(1rem, 3vw, 2rem);
+    background: #f9f4e7;
+    border-radius: var(--surface-radius);
+  }
+
+  .puzzle-setup[open],
+  .attempt-history .attempt-history-layout {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: clamp(1rem, 3vw, 2rem);
+  }
+
+  .attempt-history .attempt-history-layout {
+    height: 100%;
+  }
+
+  .attempt-history-layout > :is(.attempt-history-art, section) {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding: 4px;
+  }
+
+  .attempt-history-art {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .attempt-history .attempt-history-art form,
+  .attempt-history .attempt-history-art h2 {
+    margin: 0;
+  }
+
+  .attempt-history-picture {
+    max-width: 78dvh;
+  }
+
+  .attempt-history-picture img {
+    border-radius: 1rem;
+  }
+
+  .puzzle-setup .setup-back,
+  .attempt-history .attempt-history-art button {
+    width: fit-content;
+    min-width: 44px;
+    min-height: 48px;
+    margin: 0;
+    padding: 0.5rem 0.8rem;
+    font-size: 1rem;
   }
 
   .setup-options details fieldset {

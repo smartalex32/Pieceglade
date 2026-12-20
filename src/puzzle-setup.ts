@@ -26,8 +26,9 @@ export const gridLabel = (grid: GridPreset) => `${grid.columns} × ${grid.rows}`
 export function chooseCut(
   art: Artwork,
   initialGrid: GridPreset,
-  lastGrid?: GridPreset,
-  owner: PlayOwner = { kind: "guest" },
+  lastGrid: GridPreset | undefined,
+  owner: PlayOwner,
+  fromKeyboard: boolean,
 ) {
   const allowed = permittedGrids(owner);
   const crop = photoPuzzle(art.id)?.photo.crop;
@@ -52,11 +53,11 @@ export function chooseCut(
       <strong>${countLabel(preset.count)}</strong><small>${gridLabel(preset)}</small>
     </button>`;
   dialog.innerHTML = `<section class="setup-art">
-    <button type="button" class="secondary setup-back" autofocus>Back</button>
+    <button type="button" class="secondary setup-back" ${fromKeyboard ? "autofocus" : ""}>Back</button>
     <div class="setup-preview">${pictureImage(art, "picture", false, "")}
       <canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>
     </div>
-    <h2 id="setup-title">${art.title}</h2>${pictureCredit(art)}
+    <h2 id="setup-title" tabindex="-1" ${fromKeyboard ? "" : "autofocus"}>${art.title}</h2>${pictureCredit(art)}
   </section>
   <section class="setup-options" aria-label="Puzzle size">
     <button type="button" class="primary setup-play"><span>Play</span><small></small></button>

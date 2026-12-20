@@ -1677,10 +1677,17 @@ function openHistory(
   art: Artwork,
   fromKeyboard: boolean,
   rows: SavedAttempt[],
+  returningFromSize = false,
 ) {
   const wrapper = document.createElement("div");
   wrapper.innerHTML = attemptHistory(art, rows, exceptionLabel);
   const dialog = wrapper.querySelector("dialog")!;
+  const initialFocus = fromKeyboard
+    ? returningFromSize
+      ? '[data-attempt-choice="size"]'
+      : "form button"
+    : "#attempt-history-title";
+  dialog.querySelector(initialFocus)!.setAttribute("autofocus", "");
   const source =
     rows.find(({ attempt }) => attempt.id === currentAttempt?.id)?.attempt ??
     rows.at(-1)?.attempt;
@@ -1693,20 +1700,28 @@ function openHistory(
     );
     if (!button) return;
     selected = button.dataset.attemptChoice;
+    fromKeyboard = event.detail === 0;
     dialog.close();
   });
   dialog.addEventListener(
     "close",
     () => {
       dialog.remove();
+      if (
+        (selected === undefined || selected === "size") &&
+        opener instanceof HTMLElement &&
+        opener.isConnected
+      ) {
+        opener.focus({ preventScroll: true });
+      }
       if (selected === "size")
-        void openPicture(art, fromKeyboard, "change-size", source);
+        void openPicture(art, fromKeyboard, "change-size", source, () =>
+          openHistory(art, fromKeyboard, rows, true),
+        );
       else if (selected === "shuffle")
         void openPicture(art, fromKeyboard, "shuffle", source);
       else if (selected !== undefined)
         void openSavedBoard(rows[Number(selected)], fromKeyboard);
-      else if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
     },
     { once: true },
   );
@@ -1788,6 +1803,7 @@ async function openPicture(
   fromKeyboard: boolean,
   entry: "continue" | "library" | "change-size" | "shuffle" = "continue",
   source?: TableAttempt,
+  onCancel?: () => void,
 ) {
   if (saving || needsClear || document.querySelector("dialog[open]")) return;
   const rows = savedBoards()
@@ -1856,8 +1872,18 @@ async function openPicture(
       );
       return;
     }
-    const choice = await chooseCut(art, quickGrid, last, playOwner);
-    if (!choice || !isCurrent()) return;
+    const choice = await chooseCut(
+      art,
+      quickGrid,
+      last,
+      playOwner,
+      fromKeyboard,
+    );
+    if (!isCurrent()) return;
+    if (!choice) {
+      onCancel?.();
+      return;
+    }
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
     cut = choice;
@@ -2064,6 +2090,8 @@ function welcome(
   app
     .querySelector<HTMLButtonElement>(".change-size")
     ?.addEventListener("click", (event) => {
+      if (event.currentTarget instanceof HTMLElement)
+        event.currentTarget.focus({ preventScroll: true });
       void openPicture(art, event.detail === 0, "change-size", hero?.attempt);
     });
   app.querySelectorAll<HTMLDialogElement>("dialog").forEach((dialog) => {
@@ -2987,11 +3015,11 @@ function finish(
     });
   app
     .querySelector<HTMLButtonElement>(".finish-size")
-    ?.addEventListener(
-      "click",
-      (event) =>
-        void openPicture(art, event.detail === 0, "change-size", current),
-    );
+    ?.addEventListener("click", (event) => {
+      if (event.currentTarget instanceof HTMLElement)
+        event.currentTarget.focus({ preventScroll: true });
+      void openPicture(art, event.detail === 0, "change-size", current);
+    });
   app
     .querySelector(".finish-browse")
     ?.addEventListener("click", () => openDestination(1));
