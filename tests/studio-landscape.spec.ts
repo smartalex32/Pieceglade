@@ -98,6 +98,15 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await expectNoScroll(page);
   await shots("24-helpers.png");
   await button(page, "Close Helpers").click();
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await expect(pieces.first()).toBeInViewport({ ratio: 1 });
+  await expect(pieces.last()).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Home")).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Peek")).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Hint")).toBeInViewport({ ratio: 1 });
+  await expect(helpers).toBeInViewport({ ratio: 1 });
+  await expectNoScroll(page);
+  await shots("24-short-landscape.png");
   await page.setViewportSize({ width: 702, height: 1133 });
   await expect(helpers).toBeHidden();
   await expect(button(page, "More")).toBeVisible();

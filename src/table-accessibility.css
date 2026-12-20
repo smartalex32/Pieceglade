@@ -425,12 +425,19 @@
   }
   :is(.connected-count, .save-note[data-save-idle]) {
     position: absolute;
-    inset-block-end: 0;
-    inset-inline-start: 0;
     inline-size: 1px;
     block-size: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+  /* Keep live announcements inside the bottom edge of the table. */
+  :is(
+    .table-status .visually-hidden,
+    .connected-count,
+    .save-note[data-save-idle]
+  ) {
+    inset-block-end: 0;
+    inset-inline-start: 0;
   }
   .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
     --board-size: min(
