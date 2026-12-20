@@ -17,7 +17,9 @@ async function openSetup(page: Page, title = "Fern Creek", action = "Play") {
   await page.getByRole("button", { name: "Browse all 12 collections" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
-    .getByRole("button", { name: /^Dinosaurs/ })
+    .getByRole("button", {
+      name: title === "Cosmic Cliffs" ? /^Space/ : /^Dinosaurs/,
+    })
     .click();
   await page
     .getByRole("button", { name: `${action} ${title}`, exact: true })
@@ -31,14 +33,14 @@ for (const height of [606, 654]) {
   }, info) => {
     test.skip(info.project.name !== "tablet", "iPad landscape layout");
     await page.setViewportSize({ width: 1133, height });
-    await page.goto("/");
-    await page.getByRole("button", { name: "Just play", exact: true }).click();
+    await openSetup(page, "Cosmic Cliffs");
+    await playSetup(page);
     await expect(progress(page)).toHaveText("0 of 4 pieces placed");
-    await openSetup(page, "Dino Valley", "Continue");
+    await openSetup(page, "Cosmic Cliffs", "Continue");
 
-    const dialog = page.getByRole("dialog", { name: "Dino Valley" });
+    const dialog = page.getByRole("dialog", { name: "Cosmic Cliffs" });
     const back = dialog.getByRole("button", { name: "Back", exact: true });
-    const heading = dialog.getByRole("heading", { name: "Dino Valley" });
+    const heading = dialog.getByRole("heading", { name: "Cosmic Cliffs" });
     const changeSize = dialog.getByRole("button", { name: "Change size" });
     const layout = async () => ({
       dialog: await dialog.boundingBox(),
@@ -47,6 +49,10 @@ for (const height of [606, 654]) {
     });
     await expect(heading).toBeFocused();
     await expect(heading).toHaveCSS("outline-style", "none");
+    const credit = dialog.getByRole("link", {
+      name: "NASA, ESA, CSA, and STScI",
+    });
+    await expect(credit).toBeInViewport({ ratio: 1 });
     const originalLayout = await layout();
     expect(originalLayout.dialog!.y).toBe(12);
     expect(originalLayout.dialog!.height).toBe(height - 24);
@@ -88,11 +94,12 @@ for (const height of [606, 654]) {
       name: "Play 48 pieces",
     });
     await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(credit).toBeInViewport({ ratio: 1 });
     expect(await start.boundingBox()).toEqual(playBounds);
     await expect(size).toBeInViewport({ ratio: 1 });
     const preview = await dialog.locator(".setup-preview").boundingBox();
     const title = await dialog
-      .getByRole("heading", { name: "Dino Valley" })
+      .getByRole("heading", { name: "Cosmic Cliffs" })
       .boundingBox();
     expect(preview!.y + preview!.height).toBeLessThan(title!.y);
     await page.screenshot({
@@ -139,7 +146,7 @@ for (const height of [606, 654]) {
     expect(await layout()).toEqual(originalLayout);
     await page.keyboard.press("Escape");
     const opener = page.getByRole("button", {
-      name: "Continue Dino Valley",
+      name: "Continue Cosmic Cliffs",
       exact: true,
     });
     await expect(opener).toBeFocused();
@@ -149,6 +156,15 @@ for (const height of [606, 654]) {
     await size.press("Enter");
     await start.click();
     await expect(progress(page)).toHaveText("0 of 48 pieces placed");
+    await page
+      .locator(".table")
+      .getByRole("button", { name: "Home", exact: true })
+      .click();
+    const home = page.locator(".welcome");
+    await expect(
+      home.getByRole("heading", { name: "Cosmic Cliffs" }),
+    ).toBeVisible();
+    await expect(home.locator(".image-credit")).toHaveCount(0);
   });
 }
 

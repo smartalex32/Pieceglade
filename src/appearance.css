@@ -176,15 +176,6 @@
   box-shadow: 0 12px 36px #3c2c181c;
 }
 
-.home-panel h2 {
-  margin: 0.75rem 0 0.25rem;
-  font-size: 1rem;
-}
-
-.home-panel .image-credit {
-  display: block;
-}
-
 .home-puzzle-actions > summary,
 .home-more-puzzles > summary {
   width: fit-content;

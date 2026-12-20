@@ -1937,12 +1937,6 @@ function welcome(
   const puzzleActions =
     '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>';
   const worlds = collections.slice(0, 5);
-  const credits = [
-    ...new Set([
-      ...(hero ? [art] : []),
-      ...worlds.map((world) => world.pictures[0]),
-    ]),
-  ].filter((picture) => picture.credit);
   shell(
     `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
     <header class="home-attempt-header">
@@ -1976,7 +1970,6 @@ function welcome(
             ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
             </div>
             ${hero ? "<p>A piece you were moving when you left returns to the shelf.</p>" : ""}
-            ${credits.length ? `<section aria-label="Picture credits"><h2>Picture credits</h2>${credits.map((picture) => `<div>${picture.title}${pictureCredit(picture)}</div>`).join("")}</section>` : ""}
           </div>
         </details>
       </div>
@@ -2017,7 +2010,7 @@ function welcome(
       ${
         navigator.onLine
           ? `<div class="home-collection-grid">${worlds
-              .map((world) => collectionButton(world, undefined, false))
+              .map((world) => collectionButton(world))
               .join("")}</div>`
           : ""
       }
