@@ -401,8 +401,11 @@ test("legacy active and archived finishes are undated and clear preserves the ac
     completionHistory(decodeCompletions({ schema: 1, records }), [archived]),
   ).toEqual(legacy);
   await nav(page, "Stickers").click();
-  await expect(dinoCard(page)).toContainText("Date unknown");
   await expect(page.getByText(/1 of 60 found/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Dino Valley sticker, found" })
+    .click();
+  await expect(dinoDetail(page).getByText(/Date unknown/)).toBeVisible();
 });
 
 test("an unreadable finish record survives ordinary saves and blocks a final save and Keep Guest", async ({
