@@ -1153,6 +1153,7 @@ function photoRecords(value: unknown): StoredPhoto[] {
 }
 
 export const photoChangeKey = "pieceglade:photo-library-change";
+const backupPhotoRevisionKey = "photo-backup-revision";
 
 export function readPhotoChange() {
   try {
@@ -1246,6 +1247,7 @@ export async function changePhotoPuzzle(
           photoKey(owner),
         );
       }
+      store.put(newId(), backupPhotoRevisionKey);
     },
     ([value]) =>
       action === "delete"
@@ -1471,6 +1473,7 @@ export async function savePhotoPuzzle(
         },
       ];
       store.put(records, key);
+      store.put(newId(), backupPhotoRevisionKey);
       try {
         const completions = decodeCompletions(history);
         const achievements = achievementProgress(
@@ -1727,6 +1730,7 @@ export function createProfile(
             photoKey(profile.id),
           );
           store.delete(photoKey(null));
+          store.put(newId(), backupPhotoRevisionKey);
         }
         store.put(emptyTable(record.revision + 1), guestKey);
       }
@@ -1916,6 +1920,7 @@ export function savePlayPermissions(
             ),
             photoKey(id),
           );
+          store.put(newId(), backupPhotoRevisionKey);
         }
       }
       const player = { ...profile, permissions };
@@ -1939,11 +1944,34 @@ export type BackupScope =
   | { kind: "player"; player: string | null }
   | { kind: "puzzle"; player: string | null; artwork: string };
 
+type BackupSource = {
+  items: {
+    kind: string;
+    owner: string | null;
+    id: string | null;
+    data: unknown;
+  }[];
+  photos: (PhotoPuzzle & { owner: string | null })[];
+  photoRevision: unknown;
+};
+
+function omittedPhotoArtwork(artwork: string) {
+  const id = artwork.slice("photo-".length);
+  return `omitted-photo:${[0, 8, 16, 24]
+    .map((start) =>
+      hashText(id.slice(start, start + 8))
+        .toString(16)
+        .padStart(8, "0"),
+    )
+    .join("")}`;
+}
+
 export function readBackup(
   scope: BackupScope,
   includePhotos: boolean,
   pinRevision: number,
-) {
+  handoff?: (source: BackupSource) => void,
+): Promise<BackupSource> {
   const ownerIds = (roster: Players) => [
     null,
     ...roster.profiles.map(({ id }) => id),
@@ -1960,8 +1988,8 @@ export function readBackup(
   ];
   return readOrWrite(
     "readonly",
-    [playersKey, pinKey],
-    ([raw, pin, ...data]) => {
+    [playersKey, pinKey, backupPhotoRevisionKey],
+    ([raw, pin, photoRevision, ...data]) => {
       checkPinRevision(pin, pinRevision);
       const roster = decodePlayers(raw);
       const owners = ownerIds(roster);
@@ -1980,12 +2008,7 @@ export function readBackup(
           photos.set(photo.id, { ...photo, owner });
         }
       }
-      const items: {
-        kind: string;
-        owner: string | null;
-        id: string | null;
-        data: unknown;
-      }[] = [];
+      const items: BackupSource["items"] = [];
       for (const [index, player] of players.entries()) {
         const [table, archive, history, favourites] = data.slice(
           owners.length + index * 4,
@@ -2087,12 +2110,13 @@ export function readBackup(
               (!finish.photoDeleted || photos.has(finish.artwork))
             )
               continue;
+            const artwork = omittedPhotoArtwork(finish.artwork);
             entry = {
               ...finish,
-              artwork: "photo-omitted",
+              artwork,
               photoDeleted: true,
               ...(finish.engineVersion === seededEngineVersion && {
-                artworkVersion: "photo-omitted",
+                artworkVersion: artwork,
               }),
             };
           }
@@ -2113,13 +2137,14 @@ export function readBackup(
             if (!isPhotoId(value.artwork) || usable(value.artwork))
               return [entry];
             if (photos.has(value.artwork) && !visible(value.artwork)) return [];
+            const artwork = omittedPhotoArtwork(value.artwork);
             return [
               [
                 key,
                 {
                   ...value,
-                  artwork: "photo-omitted",
-                  id: value.id === value.artwork ? "photo-omitted" : value.id,
+                  artwork,
+                  id: value.id === value.artwork ? artwork : value.id,
                 },
               ] as typeof entry,
             ];
@@ -2146,8 +2171,9 @@ export function readBackup(
           id: null,
           data: { active: roster.active },
         });
-      return {
+      const source = {
         items,
+        photoRevision,
         photos: [...usedPhotos].map((id) => {
           const { original, ...photo } = photos.get(id)!;
           return {
@@ -2162,6 +2188,8 @@ export function readBackup(
           };
         }),
       };
+      handoff?.(source);
+      return source;
     },
     ([raw]) => {
       const owners = ownerIds(decodePlayers(raw));
@@ -2211,6 +2239,7 @@ export function readStorageUsage() {
     archiveKey(id),
     completionKey(id),
     photoKey(id),
+    favouriteKey(id),
   ];
   return readOrWrite(
     "readonly",
@@ -2219,9 +2248,9 @@ export function readStorageUsage() {
       const roster = decodePlayers(value);
       return [{ id: null, name: "Guest" }, ...roster.profiles].map(
         ({ id, name }, index) => {
-          const [table, archive, history, photos] = data.slice(
-            index * 4,
-            index * 4 + 4,
+          const [table, archive, history, photos, favourites] = data.slice(
+            index * 5,
+            index * 5 + 5,
           );
           let record: TableRecord | undefined;
           let damaged = false;
@@ -2241,6 +2270,13 @@ export function readStorageUsage() {
             damaged = true;
           }
           const rawPairs = pairs.archiveDamaged ? [] : decodeArchive(archive);
+          const evidence = readAchievementEvidence(history);
+          let favouriteArtwork: string[] = [];
+          try {
+            favouriteArtwork = [...readFavourites(favourites)];
+          } catch {
+            // Unreadable favourites do not invalidate the saved boards.
+          }
           const ids = new Set([
             ...[record?.current, record?.previous]
               .filter(validSnapshot)
@@ -2254,6 +2290,14 @@ export function readStorageUsage() {
             id,
             name,
             damaged,
+            backupArtwork: [
+              ...favouriteArtwork,
+              ...[...finishes.values()].map(({ artwork }) => artwork),
+              ...[
+                ...(evidence?.awards ?? []),
+                ...(evidence?.collections ?? []),
+              ].map(([, { artwork }]) => artwork),
+            ],
             progressBytes:
               recordBytes(table) + recordBytes(archive) + recordBytes(history),
             photos: readPhotoPuzzles(photos).map((photo) => ({

@@ -123,7 +123,9 @@ test("full storage keeps playing and retries two moves with undo after reload", 
     contentType: "image/png",
   });
   const panel = await storagePanel(page, "Free up space");
-  await expect(panel.getByText("No backup file created yet.")).toBeVisible();
+  await expect(
+    panel.getByText("No backup download requested yet."),
+  ).toBeVisible();
   await expect(panel.getByRole("button", { name: "Clear board" })).toHaveCount(
     0,
   );
@@ -565,7 +567,7 @@ test("downloads deterministic scoped backups with only permitted photo data", as
         );
         store.put([photo(blocked, 1, "family")], `photo-puzzles:${cam}`);
         store.put(
-          [shared, otherPrivate, blocked, "dino-valley-1"],
+          [shared, otherPrivate, blocked, "dino-valley-1", "cosmic-cliffs-1"],
           `favourites:player:${ada}`,
         );
         const pair = (current: unknown) => ({
@@ -579,10 +581,29 @@ test("downloads deterministic scoped backups with only permitted photo data", as
           `attempts:table:${ada}`,
         );
         store.put({ schema: 1, revision: 1, ...pair(other) }, `table:${ben}`);
+        const finish = (
+          attemptId: string,
+          artwork: string,
+          awardOnly = false,
+        ) => ({
+          attemptId,
+          artwork,
+          engineVersion: 1,
+          grid: "2x2",
+          pieces: 4,
+          rules: { turning: false },
+          finishedAt: now,
+          ...(awardOnly && { awardOnly }),
+        });
         store.put(
           {
             schema: 1,
-            records: {},
+            records: {
+              "shared-first": finish("shared-first", shared),
+              "shared-second": finish("shared-second", shared),
+              "personal-first": finish("personal-first", personal),
+              "award-only": finish("award-only", "saturn-rings-1", true),
+            },
             achievements: {
               awards: [
                 [
@@ -625,7 +646,9 @@ test("downloads deterministic scoped backups with only permitted photo data", as
   );
 
   const panel = await storagePanel(page, "Storage and backup");
-  await expect(panel.getByText("No backup file created yet.")).toBeVisible();
+  await expect(
+    panel.getByText("No backup download requested yet."),
+  ).toBeVisible();
   const outbound: string[] = [];
   const origin = new URL(page.url()).origin;
   page.context().on("request", (request) => {
@@ -703,6 +726,15 @@ test("downloads deterministic scoped backups with only permitted photo data", as
   expect(ids(without, "photo")).toEqual([]);
   expect(ids(without, "attempt")).toEqual(["ada-dino"]);
   expect(JSON.stringify(without)).not.toContain(shared);
+  expect(JSON.stringify(without)).not.toContain(personal);
+  const omitted = (id: string) =>
+    without.entries.find(
+      (entry: { kind: string; id: string }) =>
+        entry.kind === "completion" && entry.id === id,
+    ).data.artwork;
+  expect(omitted("shared-first")).toMatch(/^omitted-photo:[a-f0-9]{32}$/);
+  expect(omitted("shared-first")).toBe(omitted("shared-second"));
+  expect(omitted("shared-first")).not.toBe(omitted("personal-first"));
 
   await open();
   await dialog
@@ -756,7 +788,8 @@ test("downloads deterministic scoped backups with only permitted photo data", as
   ).toBe(true);
   expect(
     player.entries.find(
-      (entry: { kind: string }) => entry.kind === "completion",
+      (entry: { kind: string; id: string }) =>
+        entry.kind === "completion" && entry.id === "ada-dino",
     ),
   ).toMatchObject({
     id: "ada-dino",
@@ -774,6 +807,21 @@ test("downloads deterministic scoped backups with only permitted photo data", as
   await expect(
     dialog.getByText("Photo puzzle · Ben · Puzzle crop"),
   ).toBeVisible();
+  const puzzleSelect = dialog.getByRole("combobox", {
+    name: "Puzzle",
+    exact: true,
+  });
+  await expect(
+    puzzleSelect.locator("option").filter({ hasText: "Ada · Cosmic Cliffs" }),
+  ).toHaveCount(1);
+  await expect(
+    puzzleSelect.locator("option").filter({ hasText: "Ada · Saturn’s Rings" }),
+  ).toHaveCount(1);
+  await expect(
+    puzzleSelect
+      .locator("option")
+      .filter({ hasText: "Ada · Photo puzzle 2 from Ben" }),
+  ).toHaveCount(0);
   const screenshot = info.outputPath("backup-preview.png");
   await page.screenshot({ path: screenshot, animations: "disabled" });
   await info.attach("Backup preview", {
@@ -788,7 +836,7 @@ test("downloads deterministic scoped backups with only permitted photo data", as
   });
   expect(ids(puzzle, "attempt")).toEqual(["ada-shared"]);
   expect(ids(puzzle, "photo")).toEqual([shared]);
-  expect(ids(puzzle, "completion")).toEqual([]);
+  expect(ids(puzzle, "completion")).toEqual(["shared-first", "shared-second"]);
   expect(
     puzzle.entries.find((entry: { kind: string }) => entry.kind === "attempt")
       .data.current.activity,
@@ -801,7 +849,7 @@ test("downloads deterministic scoped backups with only permitted photo data", as
     ["hours:days:1", { id: "ada-shared", artwork: shared, date: now }],
   ]);
   await expect(
-    panel.getByText(/Last backup file created .*One puzzle.*No changes/),
+    panel.getByText(/Last backup download requested .*One puzzle.*No changes/),
   ).toBeVisible();
 
   await open();
@@ -817,7 +865,26 @@ test("downloads deterministic scoped backups with only permitted photo data", as
   ).toBeVisible();
   let unexpectedDownloads = 0;
   page.on("download", () => ++unexpectedDownloads);
-  await page.evaluate(async (ben) => {
+  const peer = await page.context().newPage();
+  await peer.goto("/");
+  await page.evaluate(() => {
+    const original = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (blob) {
+      FileReader.prototype.readAsDataURL = original;
+      document.documentElement.dataset.encodingPaused = "true";
+      document.addEventListener(
+        "release-backup-encoding",
+        () => original.call(this, blob),
+        { once: true },
+      );
+    };
+  });
+  await dialog.getByRole("button", { name: "Save backup file" }).click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-encoding-paused",
+    "true",
+  );
+  await peer.evaluate(async (ben) => {
     const open = indexedDB.open("pieceglade");
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       open.onsuccess = () => resolve(open.result);
@@ -841,7 +908,10 @@ test("downloads deterministic scoped backups with only permitted photo data", as
       db.close();
     }
   }, ben);
-  await dialog.getByRole("button", { name: "Save backup file" }).click();
+  await peer.close();
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("release-backup-encoding")),
+  );
   await expect(
     dialog.getByText(/Saved data or permissions changed/),
   ).toBeVisible();

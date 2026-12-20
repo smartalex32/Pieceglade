@@ -67,6 +67,8 @@ function validSize(size: Size | undefined) {
 }
 
 export const isPhotoId = (id: string) => /^photo-[a-f0-9]{32}$/.test(id);
+export const isOmittedPhotoId = (id: string) =>
+  /^omitted-photo:[a-f0-9]{32}$/.test(id);
 
 export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
   if (!Array.isArray(value)) return [];

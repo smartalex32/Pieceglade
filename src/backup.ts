@@ -38,12 +38,31 @@ async function photoData(photo: PhotoPuzzle) {
   };
 }
 
+function sourceVersion({
+  items,
+  photos,
+  photoRevision,
+}: Awaited<ReturnType<typeof readBackup>>) {
+  // Stored photo pixels are immutable per ID. Photo writes change the revision in their save transaction.
+  return JSON.stringify([
+    items,
+    photos.length ? photoRevision : null,
+    photos.map(({ master, thumbnails, original, ...metadata }) => [
+      metadata,
+      [master, ...thumbnails, original].map(
+        (image) => image && [image.type, image.size],
+      ),
+    ]),
+  ]);
+}
+
 export async function prepareBackup(
   scope: BackupScope,
   includePhotos: boolean,
   pinRevision: number,
 ) {
-  const { items, photos } = await readBackup(scope, includePhotos, pinRevision);
+  const source = await readBackup(scope, includePhotos, pinRevision);
+  const { items, photos } = source;
   const fileScope =
     scope.kind === "puzzle" &&
     isPhotoId(scope.artwork) &&
@@ -95,6 +114,16 @@ export async function prepareBackup(
       createdAt,
       contents: checksum([fileScope, checksums]),
     },
+    deliver: async (download: () => void) => {
+      const expected = sourceVersion(source);
+      let authorized = false;
+      await readBackup(scope, includePhotos, pinRevision, (latest) => {
+        if (sourceVersion(latest) !== expected) return;
+        authorized = true;
+        download();
+      });
+      return authorized;
+    },
   };
 }
 
@@ -111,7 +140,7 @@ export async function backupStatus(pinRevision: number) {
     [lastBackupKey],
     ([value]) => value as LastBackup | undefined,
   );
-  if (!last) return "No backup file created yet.";
+  if (!last) return "No backup download requested yet.";
   const label = backupStatusLabel(last);
   try {
     const current = await prepareBackup(
@@ -136,5 +165,5 @@ export function backupStatusLabel(last: LastBackup) {
     puzzle: "One puzzle",
   }[last.scope.kind];
   const date = new Date(last.createdAt).toLocaleString();
-  return `Last backup file created ${date} · ${scope}.`;
+  return `Last backup download requested ${date} · ${scope}.`;
 }

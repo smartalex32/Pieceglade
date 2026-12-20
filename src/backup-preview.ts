@@ -2,6 +2,7 @@ import { backupStatusLabel, prepareBackup, recordBackup } from "./backup";
 import { findArtwork } from "./catalogue";
 import type { BackupScope, readStorageUsage } from "./guest-save";
 import { sizeText } from "./offline-collections";
+import { isOmittedPhotoId, isPhotoId } from "./photo-puzzles";
 
 type Owners = Awaited<ReturnType<typeof readStorageUsage>>;
 
@@ -27,7 +28,7 @@ export function openBackupPreview(
       <p>Anyone with this unencrypted file can read its player data, progress and photos.</p>
       <label><input type="checkbox" name="photos"> Include permitted photos</label>
       <p class="backup-photo-note">Omitting a photo also omits its saved boards.</p>
-      <p class="backup-estimate" role="status"></p>
+      <p class="backup-estimate" role="status" tabindex="-1"></p>
       <ul class="backup-photos" aria-label="Included photos" hidden></ul>
       <div class="player-actions">
         <button type="button" class="secondary cancel-backup">Cancel</button>
@@ -50,12 +51,22 @@ export function openBackupPreview(
     [
       ...new Set([
         ...owner.boards.map(({ artwork }) => artwork),
+        ...owner.backupArtwork,
         ...owner.photos.map(({ id }) => id),
       ]),
     ]
       .filter((artwork) => {
         const photo = namedPhotos.get(artwork);
-        return !photo || photo.owner === owner || photo.visibility === "family";
+        if (photo)
+          return (
+            photo.owner === owner ||
+            (owner.id !== null && photo.visibility === "family")
+          );
+        return Boolean(
+          findArtwork(artwork) ||
+          isPhotoId(artwork) ||
+          isOmittedPhotoId(artwork),
+        );
       })
       .map((artwork, index) => {
         const photo = namedPhotos.get(artwork);
@@ -146,20 +157,25 @@ export function openBackupPreview(
         shown.marker.includePhotos,
         pinRevision,
       );
-      if (shown.marker.contents !== current.marker.contents) {
+      const sent =
+        shown.marker.contents === current.marker.contents &&
+        (await current.deliver(() => {
+          const url = URL.createObjectURL(current.file);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = current.filename;
+          dialog.append(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        }));
+      if (!sent) {
         include.checked = false;
         await refresh();
         estimate.textContent = `Saved data or permissions changed. Review the preview again. ${estimate.textContent}`;
+        estimate.focus();
         return;
       }
-      const url = URL.createObjectURL(current.file);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = current.filename;
-      dialog.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
       estimate.textContent = `Download started for ${current.filename} · ${sizeText(current.file.size)}. Keep a copy on another device, drive or cloud folder you trust.`;
       try {
         await recordBackup(current.marker);
@@ -179,6 +195,7 @@ export function openBackupPreview(
       preview = undefined;
       estimate.textContent =
         "The backup could not be downloaded. Close and reopen the preview to try again.";
+      estimate.focus();
     } finally {
       busy = false;
       controls.forEach(
