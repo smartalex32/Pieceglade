@@ -1430,8 +1430,10 @@ test("scoped replacement cancels safely and can be undone after Done and reopen"
     restore.getByText(/Estimated space needed.*available/i),
   ).toBeVisible();
   await expect(restore.getByText(/1 saved board.*1 favourite/)).toBeVisible();
+  const confirmation = info.outputPath("replacement-confirmation.png");
+  await page.screenshot({ path: confirmation, animations: "disabled" });
   await info.attach("replacement-confirmation", {
-    body: await page.screenshot({ animations: "disabled" }),
+    path: confirmation,
     contentType: "image/png",
   });
   await restore.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -1445,8 +1447,10 @@ test("scoped replacement cancels safely and can be undone after Done and reopen"
   await previewReplacement(page, file);
   await restore.getByRole("button", { name: "Confirm replacement" }).click();
   await expect(restore.getByText(/Backup replaced saved data/)).toBeVisible();
+  const outcome = info.outputPath("replacement-outcome.png");
+  await page.screenshot({ path: outcome, animations: "disabled" });
   await info.attach("replacement-outcome", {
-    body: await page.screenshot({ animations: "disabled" }),
+    path: outcome,
     contentType: "image/png",
   });
   expect(await getRecord(page, "favourites:guest")).toEqual(["fern-creek-1"]);
