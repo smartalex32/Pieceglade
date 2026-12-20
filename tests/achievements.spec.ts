@@ -106,6 +106,12 @@ test("lifetime and attempt tiers count replays once per durable attempt", () => 
     expect(family(progress, "collector").tiers[index].earned?.date).toBe(
       target - 1,
     );
+  expect(family(progress, "collector").tiers[0].requirement).toBe(
+    "1 completed attempt",
+  );
+  expect(family(progress, "persistence").tiers[0].requirement).toBe(
+    "1 finish of 1,000+ pieces across at least three sessions",
+  );
   const close = calculate([finish(0, 300), finish(1, 192), finish(2, 4)]);
   expect(family(close, "lifetime").tiers[0]).toMatchObject({
     progress: 496,
@@ -125,6 +131,9 @@ test("collection tiers retain their qualifying attempt when the catalogue grows"
     .map(({ id }, index) => finish(index, 4, { artwork: id }));
   history.unshift(finish(100, 4, { artwork: history[0].artwork }));
   const first = calculate(history);
+  expect(family(first, "explorer").tiers[0].requirement).toBe(
+    "1 complete collection",
+  );
   expect(
     family(first, "explorer").tiers.map(({ earned }) => earned?.date),
   ).toEqual([2, 8, 17, 35, 53]);

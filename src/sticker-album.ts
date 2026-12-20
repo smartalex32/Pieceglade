@@ -181,7 +181,7 @@ export function mountStickerAlbum(
     link.setAttribute("aria-current", "location");
     const { left, right } = link.getBoundingClientRect();
     const visible = chips.getBoundingClientRect();
-    if (left < visible.left || right > visible.right - 48)
+    if (left < visible.left || right > visible.right)
       chips.scrollLeft += left - visible.left - 8;
   }
   function updateMore() {
@@ -200,12 +200,13 @@ export function mountStickerAlbum(
     }),
   );
   more.addEventListener("click", () => {
-    const right = chips.getBoundingClientRect().right - 48;
+    const { left, right } = chips.getBoundingClientRect();
     const next = links.find(
       (link) => link.getBoundingClientRect().right > right,
     );
-    if (next) next.focus({ preventScroll: true });
-    chips.scrollBy({ left: chips.clientWidth - 65, behavior: "instant" });
+    if (!next) return;
+    chips.scrollLeft += next.getBoundingClientRect().left - left - 8;
+    next.focus({ preventScroll: true });
   });
   chips.addEventListener("scroll", updateMore, { passive: true });
   chips.addEventListener("focusin", (event) => {
@@ -213,8 +214,7 @@ export function mountStickerAlbum(
     if (!(link instanceof HTMLAnchorElement)) return;
     const chip = link.getBoundingClientRect();
     const bar = chips.getBoundingClientRect();
-    if (chip.right > bar.right - 48)
-      chips.scrollLeft += chip.right - bar.right + 48;
+    if (chip.right > bar.right) chips.scrollLeft += chip.right - bar.right + 8;
     else if (chip.left < bar.left) chips.scrollLeft += chip.left - bar.left - 8;
   });
   const listeners = new AbortController();

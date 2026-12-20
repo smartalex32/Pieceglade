@@ -912,6 +912,10 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   ).toBeVisible();
   await expect(page.locator(".album-empty")).toHaveCount(12);
   await expect(page.locator(".album-slot")).toHaveCount(0);
+  if (info.project.name === "phone")
+    await expect(page.locator(".album-empty").nth(1)).toBeInViewport({
+      ratio: 1,
+    });
 
   const capture = async (name: string) => {
     await page.evaluate(() => document.fonts.ready);
@@ -1044,6 +1048,15 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
     "aria-current",
     "location",
   );
+  await expect
+    .poll(async () => {
+      const active = (await chip(page, /^Storybook/).boundingBox())!;
+      const bar = (await page
+        .getByRole("navigation", { name: "Jump to collection" })
+        .boundingBox())!;
+      return active.x >= bar.x && active.x + active.width <= bar.x + bar.width;
+    })
+    .toBe(true);
   await capture("scrolled");
   await chip(page, /^Achievements/).click();
   await expect(
@@ -1052,6 +1065,11 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   await capture("achievements");
   await page.getByRole("button", { name: "See all 12" }).click();
   await expect(page.locator(".achievement-family").first()).toBeVisible();
+  const profile = page.getByRole("region", {
+    name: "Album and player actions",
+  });
+  for (const name of ["Browse puzzles", "Puzzle Journal", "Player preferences"])
+    await expect(profile.getByRole("button", { name })).toBeVisible();
 });
 
 test("Classic records and pace use this player's saved finishes and follow analytics privacy", async ({

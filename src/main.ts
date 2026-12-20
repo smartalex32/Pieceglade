@@ -1044,8 +1044,11 @@ function renderDestination(manageOffline = false) {
   const showBook = profile && style.rewards && !completionDamaged;
   const illustratedBook = showBook && appearance !== "classic";
   const profileControls = profile
-    ? `<p class="profile-name"></p><div class="reward-profile-actions"><button type="button" class="secondary open-journal">Puzzle Journal</button>${preferencesButton()}${permissionsButton()}</div>`
+    ? `<button type="button" class="secondary open-journal">Puzzle Journal</button>${preferencesButton()}${permissionsButton()}`
     : "";
+  const browse = finished
+    ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>'
+    : '<button type="button" class="secondary browse-puzzles">Browse puzzles</button>';
   const content = manageOffline
     ? offlineCollections()
     : destination === 1
@@ -1063,16 +1066,21 @@ function renderDestination(manageOffline = false) {
                 ? ""
                 : "<h2>Rewards are off</h2><p>You can turn rewards on in Player preferences.</p>"
           }
-          ${deletedPhotoFinishes()}
-          ${finished ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>' : '<button type="button" class="secondary browse-puzzles">Browse puzzles</button>'}
-          <p class="picture-feedback" role="status"></p>
+          ${
+            illustratedBook
+              ? `<section class="album-profile" aria-label="Album and player actions">
+              <div class="reward-profile-actions">${browse}${profileControls}</div>
+              ${deletedPhotoFinishes()}
+              <p class="picture-feedback" role="status"></p>
+            </section>`
+              : `${deletedPhotoFinishes()}${browse}<p class="picture-feedback" role="status"></p>`
+          }
         </section>`;
   shell(
     `<section class="destination${illustratedBook ? " sticker-album" : ""}">
     ${destination === 1 && !manageOffline ? "" : `<header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
-    ${illustratedBook ? "" : profileControls}
+    ${profile && !illustratedBook ? `<p class="profile-name"></p><div class="reward-profile-actions">${profileControls}</div>` : ""}
     ${content}
-    ${illustratedBook ? profileControls : ""}
     ${saveStatus()}
   </section>`,
     destination,
@@ -1180,8 +1188,8 @@ function renderDestination(manageOffline = false) {
       app.querySelector("h1")?.focus();
       window.scrollTo(0, 0);
     });
-    app.querySelector(".profile-name")!.textContent =
-      activePlayer?.name ?? "Guest";
+    const name = app.querySelector(".profile-name");
+    if (name) name.textContent = activePlayer?.name ?? "Guest";
     bindPreferencesButton();
   }
   app
