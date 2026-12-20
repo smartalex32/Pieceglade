@@ -157,7 +157,8 @@
 .setup-all fieldset {
   margin-block-start: 0.6rem;
 }
-.puzzle-setup .image-credit a {
+.puzzle-setup .image-credit a,
+.attempt-history .image-credit a {
   color: var(--teal);
   font-weight: 800;
   text-underline-offset: 2px;
