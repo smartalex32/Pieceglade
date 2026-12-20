@@ -5,11 +5,16 @@ import { findGrid, tableModes } from "./puzzle-grids";
 
 type Tier = { metric: string; target: number; requirement: string };
 const number = (value: number) => value.toLocaleString();
-const tiers = (metric: string, targets: number[], unit: string): Tier[] =>
+const tiers = (
+  metric: string,
+  targets: number[],
+  unit: string,
+  singular = unit,
+): Tier[] =>
   targets.map((target) => ({
     metric,
     target,
-    requirement: `${number(target)} ${unit}`,
+    requirement: `${number(target)} ${target === 1 ? singular : unit}`,
   }));
 const every = (start: number, step: number, available: number) =>
   Array.from(
@@ -70,6 +75,7 @@ function families(
         "finishes",
         [1, 10, 25, 50, 100, 250, 500],
         "completed attempts",
+        "completed attempt",
       ),
     },
     {
@@ -79,6 +85,7 @@ function families(
         "collections",
         [1, 3, 6, 12, ...every(18, 6, available.size)],
         "complete collections",
+        "complete collection",
       ),
     },
     {
@@ -116,6 +123,7 @@ function families(
           "artCollections",
           [1, 3, ...every(6, 3, art)],
           "complete fine art collections",
+          "complete fine art collection",
         ),
       ],
     },
@@ -153,12 +161,18 @@ function families(
         "sessions",
         [1, 5, 15],
         "finishes of 1,000+ pieces across at least three sessions each",
+        "finish of 1,000+ pieces across at least three sessions",
       ),
     },
     {
       id: "versatility",
       name: "Versatility",
-      tiers: tiers("modes", [1, 5], "finishes in each table mode"),
+      tiers: tiers(
+        "modes",
+        [1, 5],
+        "finishes in each table mode",
+        "finish in each table mode",
+      ),
     },
     {
       id: "best",

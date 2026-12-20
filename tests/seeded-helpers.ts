@@ -22,12 +22,12 @@ export async function placeSeeded(
   });
 }
 
-/** Playroom keeps grown-up tools behind More; open it when it is collapsed. */
+/** Open the table tools when they are collapsed. */
 export async function showMore(page: Page) {
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),
   ).toBeEnabled();
-  const more = page.getByRole("button", { name: /^(More|Tools)$/ });
+  const more = page.getByRole("button", { name: /^(More|Tools|Helpers)$/ });
   if (
     (await more.isVisible()) &&
     (await more.getAttribute("aria-expanded")) !== "true"
@@ -42,13 +42,13 @@ export async function showMore(page: Page) {
 
 /** Close More so the board and tray take pointer input again. */
 export async function hideMore(page: Page) {
-  const more = page.getByRole("button", { name: /^(More|Tools)$/ });
+  const more = page.getByRole("button", { name: /^(More|Tools|Helpers)$/ });
   if (
     (await more.isVisible()) &&
     (await more.getAttribute("aria-expanded")) === "true"
   ) {
     await page
-      .getByRole("button", { name: /^(Close More|Close tools)$/ })
+      .getByRole("button", { name: /^(Close More|Close tools|Close Helpers)$/ })
       .click();
     await expect(more).toHaveAttribute("aria-expanded", "false");
   }

@@ -1202,16 +1202,26 @@
         padding: 0;
       }
       .seeded-shelf .seeded-shelf-pieces {
+        --studio-tile: 64px;
+        --studio-track: max(
+          var(--studio-tile),
+          calc(var(--studio-tile) * var(--tray-zoom, 1))
+        );
+        gap: 4px;
         grid-template-columns: repeat(
           auto-fill,
-          minmax(min(100%, max(56px, calc(56px * var(--tray-zoom, 1)))), 1fr)
+          minmax(min(100%, var(--studio-track)), 1fr)
         );
+        grid-auto-rows: var(--studio-track);
       }
       .seeded-shelf-pieces::before {
         inset-block: 0;
       }
       .seeded-shelf-pieces canvas {
-        width: min(100%, calc(54px * var(--tray-zoom, 1)));
+        width: min(100%, calc(64px * var(--tray-zoom, 1)));
+      }
+      .seeded-shelf-pieces > button {
+        padding: 0;
       }
       .seeded-shelf-controls {
         margin: 0;

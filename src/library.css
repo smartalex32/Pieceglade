@@ -46,46 +46,54 @@
   gap: 16px;
 }
 
-.collection-picker .collection-tile {
-  display: flex;
-  flex-direction: column;
-  background: var(--collection);
-  border-radius: calc(var(--surface-radius) / 2);
-  border: 1px solid #b7ad9c;
+.collection-picker {
+  grid-auto-rows: 1fr;
 }
 
 .collection-picker .collection-choice {
-  flex: 1;
+  position: relative;
   display: grid;
-  align-content: start;
-  gap: 8px;
-  padding: 8px;
-  border: 0;
+  align-items: end;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 1px solid #b7ad9c;
+  background: var(--collection);
 }
 
-[data-appearance="adventure"] .collection-picker .collection-tile {
+[data-appearance="adventure"] .collection-picker .collection-choice {
   border-width: 2px;
   border-color: #173c32;
 }
 
-.collection-picker .collection-choice:hover {
-  box-shadow: inset 0 0 0 2px currentColor;
+.collection-picker .collection-choice:hover:not(:focus-visible) {
+  outline: 2px solid var(--ink);
 }
 
-.collection-picker .collection-choice > .collection-cover {
-  position: relative;
+.collection-picker .collection-cover {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  aspect-ratio: 5 / 3;
-  background: #e9e2d5;
+  height: 100%;
+  border-radius: inherit;
   overflow: hidden;
 }
 
-.collection-picker .collection-choice > .favourites-cover {
+.collection-picker .favourites-cover {
   display: grid;
   place-items: center;
+  padding-block-end: 2.5rem;
   font-size: 2.3rem;
   color: #982c21;
   background: color-mix(in srgb, #982c21 13%, #fffdf9);
+}
+
+.collection-caption {
+  position: relative;
+  padding: 6px 10px;
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+  color: #fff;
+  background: rgb(25 29 48 / 90%);
 }
 
 .library-active-filters,
@@ -197,32 +205,6 @@
 
 .library-search button:hover {
   background: #e9e2d5;
-}
-
-.library-credit {
-  padding-inline: 8px;
-}
-
-.library-credit summary,
-.library-credit a {
-  min-height: var(--library-target);
-  color: inherit;
-  align-content: center;
-  padding: 4px;
-}
-
-.library-credit summary {
-  cursor: pointer;
-  font-size: 0.85rem;
-}
-
-.library-credit a {
-  display: block;
-}
-
-.collection-tile:has(.library-image:not(.image-ready)) .library-credit,
-.library-card:has(.library-image:not(.image-ready)) .library-credit {
-  visibility: hidden;
 }
 
 .collection-tile {

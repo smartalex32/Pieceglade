@@ -33,6 +33,122 @@ async function expectNoScroll(page: Page) {
     .toEqual([0, 0]);
 }
 
+test("compact Playroom keeps Just play and 24-piece play above the fold", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet");
+  await page.setViewportSize({ width: 1133, height: 702 });
+  await page.goto("/");
+  await button(page, "Just play").click();
+
+  const helpers = button(page, "Helpers");
+  const panel = page.getByRole("region", { name: "Helpers", exact: true });
+  const shots = (name: string) =>
+    page.screenshot({ path: info.outputPath(name), scale: "css" });
+  await expect(page.getByRole("group", { name: "Puzzle board" })).toBeVisible();
+  await expect(button(page, "Home")).toBeInViewport();
+  await expect(button(page, "Peek")).toBeInViewport();
+  await expect(button(page, "Hint")).toBeInViewport();
+  await expect(button(page, "Player preferences")).toBeHidden();
+  await expectNoScroll(page);
+  await page.evaluate(() => document.fonts.ready);
+  await shots("just-play.png");
+  await helpers.click();
+  await expect(
+    panel.getByRole("button", { name: "Player preferences" }),
+  ).toBeInViewport({ ratio: 1 });
+  for (const name of ["Undo", "Redo", "Table sound", "Listen"])
+    await expect(
+      panel.getByRole("button", { name, exact: true }),
+    ).toBeInViewport({
+      ratio: 1,
+    });
+  const snap = panel.getByRole("combobox", { name: "Snap", exact: true });
+  const helpSettings = panel.getByText("Help settings", { exact: true });
+  await expect(snap).toBeHidden();
+  await expect(button(page, "Close Helpers")).toBeFocused();
+  await expectNoScroll(page);
+  await shots("just-play-helpers.png");
+  await helpSettings.click();
+  await snap.scrollIntoViewIfNeeded();
+  await expect(snap).toBeInViewport({ ratio: 1 });
+  await helpSettings.click();
+  await button(page, "Close Helpers").focus();
+  await page.setViewportSize({ width: 702, height: 1133 });
+  await expect(button(page, "Home")).toBeFocused();
+  await page.setViewportSize({ width: 1133, height: 702 });
+  await expect(helpers).toHaveAttribute("aria-expanded", "false");
+  await helpers.click();
+  await button(page, "Close Helpers").press("Escape");
+  await expect(helpers).toBeFocused();
+  await page.setViewportSize({ width: 1080, height: 810 });
+  await expect(button(page, "Home")).toBeFocused();
+  await expect(helpers).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: /^Switch player/ }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1133, height: 702 });
+  await expect(helpers).toBeInViewport();
+  await button(page, "Top left piece").press("Enter");
+  await button(page, "Top left space").press("Enter");
+  await expect(button(page, "Top left space")).toBeDisabled();
+  await button(page, "Home").click();
+
+  await dinoSetup(page, "Fern Creek");
+  await page.getByText("More options", { exact: true }).click();
+  await chooseSize(page, 24);
+  await button(page, "Start puzzle · 24 pieces").click();
+  await expect(button(page, "Puzzle board")).toBeEnabled();
+  const pieces = page.locator(".seeded-shelf-pieces button");
+  await expect(pieces).toHaveCount(24);
+  await expect(pieces.first()).toBeInViewport({ ratio: 1 });
+  await expect(pieces.last()).toBeInViewport({ ratio: 1 });
+  await expectNoScroll(page);
+  await shots("24-playroom.png");
+  await helpers.click();
+  await expect(
+    panel.getByText("Explore and place by cell", { exact: true }),
+  ).toBeVisible();
+  await expectNoScroll(page);
+  await shots("24-helpers.png");
+  await button(page, "Close Helpers").click();
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await expect(pieces.first()).toBeInViewport({ ratio: 1 });
+  await expect(pieces.last()).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Home")).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Peek")).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Hint")).toBeInViewport({ ratio: 1 });
+  await expect(helpers).toBeInViewport({ ratio: 1 });
+  await expectNoScroll(page);
+  await shots("24-short-landscape.png");
+  await helpers.click();
+  for (const name of [
+    "Undo",
+    "Work area",
+    "Scan pieces",
+    "Table sound",
+    "Listen",
+  ])
+    await expect(
+      panel.getByRole("button", { name, exact: true }),
+    ).toBeInViewport({
+      ratio: 1,
+    });
+  await expect(
+    panel.getByText("Explore and place by cell", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expectNoScroll(page);
+  await shots("24-short-helpers.png");
+  await button(page, "Close Helpers").click();
+  await page.setViewportSize({ width: 702, height: 1133 });
+  await expect(helpers).toBeHidden();
+  await expect(button(page, "More")).toBeVisible();
+  await shots("24-portrait.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(button(page, "Peek")).toBeVisible();
+  await shots("24-phone.png");
+});
+
 test("ages 6–7 start at 48 pieces with the reference in the Studio tray", async ({
   page,
 }, info) => {
@@ -63,6 +179,14 @@ test("ages 6–7 start at 48 pieces with the reference in the Studio tray", asyn
   await expect(button(page, "Navigator")).toBeHidden();
   await expect(button(page, "Fit board")).toBeHidden();
   await expectNoScroll(page);
+  const firstTile = tray.locator("[data-piece]").first();
+  const tile = (await firstTile.boundingBox())!;
+  const second = (await tray.locator("[data-piece]").nth(1).boundingBox())!;
+  expect(tile.height).toBeGreaterThanOrEqual(56);
+  expect(second.x - (tile.x + tile.width)).toBeCloseTo(4);
+  expect(
+    (await firstTile.locator("canvas").boundingBox())!.width,
+  ).toBeGreaterThan(54);
   await page.evaluate(() => document.fonts.ready);
   await shots("48-reference.png");
 
@@ -106,8 +230,37 @@ test("ages 6–7 start at 48 pieces with the reference in the Studio tray", asyn
   await expect(
     page.getByLabel("Board zoom", { exact: true }).last(),
   ).toHaveText("125%");
+  const expectWholeTray = async () => {
+    await expect
+      .poll(() =>
+        tray.locator(".shelf-viewport").evaluate((viewport) => {
+          const frame = viewport.getBoundingClientRect();
+          return Array.from(viewport.querySelectorAll("[data-piece]"))
+            .map((piece) => piece.getBoundingClientRect())
+            .every(
+              (piece) => piece.top >= frame.top && piece.bottom <= frame.bottom,
+            );
+        }),
+      )
+      .toBe(true);
+    await expect(button(page, "Next tray page")).toBeInViewport({ ratio: 1 });
+    const navigator = await button(page, "Restore navigator").boundingBox();
+    const boardFrame = await page.locator(".board-viewport").boundingBox();
+    expect(navigator!.x).toBeGreaterThan(boardFrame!.x);
+    expect(navigator!.x + navigator!.width).toBeLessThan(
+      boardFrame!.x + boardFrame!.width,
+    );
+    expect(navigator!.y + navigator!.height).toBeLessThan(
+      boardFrame!.y + boardFrame!.height,
+    );
+  };
+  await expectWholeTray();
   await expectNoScroll(page);
   await shots("48-zoomed.png");
+  await page.setViewportSize({ width: 1133, height: 654 });
+  await expectWholeTray();
+  await expectNoScroll(page);
+  await shots("48-zoomed-short.png");
   await button(page, "Fit board").press("Enter");
   await expect(button(page, "Restore view")).toBeFocused();
 });

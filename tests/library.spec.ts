@@ -45,6 +45,119 @@ test("Home offers all collections in the iPad mini landscape viewport", async ({
   await expect(page.getByRole("heading", { name: "Pictures" })).toBeFocused();
 });
 
+test("Home and Pictures omit cover credits and setup credits the chosen artwork", async ({
+  page,
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play", exact: true }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  const homeCollections = page.getByRole("region", {
+    name: "Picture collections",
+  });
+  await expect(
+    homeCollections.getByRole("button", { name: /^Space/ }),
+  ).toBeVisible();
+  await expect(homeCollections.locator(".image-credit")).toHaveCount(0);
+  await homeCollections
+    .locator("img")
+    .evaluateAll((images) =>
+      Promise.all(images.map((image) => (image as HTMLImageElement).decode())),
+    );
+  await homeCollections.screenshot({
+    path: info.outputPath("home-collection-tiles.png"),
+    scale: "css",
+  });
+  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+
+  const tiles = collection(page, /.*/);
+  const verifyTiles = async () => {
+    await expect(tiles).toHaveCount(13);
+    const sizes = await tiles.evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { width, height } = button.getBoundingClientRect();
+        return [Math.round(width), Math.round(height)];
+      }),
+    );
+    expect(new Set(sizes.map(String)).size).toBe(1);
+    await expect(collection(page, /^Favourites/)).toHaveAccessibleName(
+      "Favourites 0 saved",
+    );
+    await expect(collection(page, /^Space/)).toHaveAccessibleName(
+      "Space 0 of 5 done",
+    );
+    await expect(page.locator(".library .image-credit")).toHaveCount(0);
+  };
+  await verifyTiles();
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".collection-picker .library-image")].every(
+      (image) => image.classList.contains("image-ready"),
+    ),
+  );
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({
+    path: info.outputPath("pictures-collection-tiles.png"),
+    fullPage: true,
+  });
+
+  if (info.project.name === "tablet") {
+    await page.setViewportSize({ width: 1024, height: 640 });
+    await verifyTiles();
+    await page.screenshot({
+      path: info.outputPath("pictures-nearby-landscape.png"),
+      fullPage: true,
+    });
+    await page.setViewportSize({ width: 1133, height: 654 });
+  }
+
+  await collection(page, /^Favourites/).click();
+  await expect(
+    page.getByRole("heading", { name: "No favourites yet" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Find a picture" }).click();
+  await collection(page, /^Space/).click();
+  await expect(page.locator(".library .image-credit")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
+  const cliffs = page.getByRole("dialog", { name: "Cosmic Cliffs" });
+  const credit = cliffs.getByRole("link", {
+    name: "NASA, ESA, CSA, and STScI",
+  });
+  await expect(credit).toHaveAttribute(
+    "href",
+    "https://esawebb.org/images/weic2205a/",
+  );
+  await expect(cliffs.getByRole("link", { name: "CC BY 4.0" })).toBeVisible();
+  await cliffs
+    .locator(".setup-preview img")
+    .evaluate((image: HTMLImageElement) => image.decode());
+  await credit.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: info.outputPath("pictures-cosmic-cliffs-setup.png"),
+    scale: "css",
+  });
+  await cliffs.getByRole("button", { name: "Back", exact: true }).click();
+
+  const search = page.getByRole("searchbox", { name: "Search pictures" });
+  await search.fill("NASA");
+  await expect(
+    page.getByRole("button", { name: "Play Saturn’s Rings" }),
+  ).toBeVisible();
+  await expect(page.locator(".library")).not.toContainText(
+    "NASA/JPL/Space Science Institute",
+  );
+  await page.getByRole("button", { name: "Play Saturn’s Rings" }).click();
+  const saturn = page.getByRole("dialog", { name: "Saturn’s Rings" });
+  await expect(
+    saturn.getByRole("link", { name: "NASA/JPL/Space Science Institute" }),
+  ).toHaveAttribute(
+    "href",
+    "https://science.nasa.gov/photojournal/across-resplendent-rings/",
+  );
+  await expect(saturn.getByRole("link", { name: "CC BY 4.0" })).toHaveCount(0);
+});
+
 test("first-launch Restore returns keyboard focus on short screens", async ({
   page,
 }, info) => {
@@ -163,6 +276,11 @@ test("a chosen picture stays with the board through resume, finish and replay", 
     page.getByRole("link", { name: "Save as a picture" }),
   ).toHaveAttribute("download", "fern-creek-1.webp");
   await page.getByRole("button", { name: "Another picture" }).click();
+  await page.getByRole("button", { name: "← All collections" }).click();
+  await expect(collection(page, /^Dinosaurs/)).toHaveAccessibleName(
+    "Dinosaurs 1 of 5 done",
+  );
+  await collection(page, /^Dinosaurs/).click();
   await expect(
     page.getByRole("button", { name: "See finished puzzle: Fern Creek" }),
   ).toContainText("Done");
@@ -389,13 +507,7 @@ test("the library reconciles connectivity once a prompt closes", async ({
     page.getByRole("button", { name: "Play Cosmic Cliffs" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "← All collections" }).click();
-  const spaceTile = page
-    .locator(".collection-picker .collection-tile")
-    .filter({ hasText: "Space" });
-  await spaceTile.getByText("Image credits", { exact: false }).first().click();
-  await expect(
-    spaceTile.getByRole("link", { name: "NASA, ESA, CSA, and STScI" }),
-  ).toHaveAttribute("href", "https://esawebb.org/images/weic2205a/");
+  await expect(collection(page, /^Space/)).toBeVisible();
 });
 
 test("the Parent PIN still protects Clear after starting a second board", async ({
@@ -560,17 +672,15 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await nav.click();
     await expect(collection(page, /.*/)).toHaveCount(13);
     if (info.project.name === "tablet") {
-      const rows = await page
-        .locator(".collection-picker .collection-tile")
-        .evaluateAll((tiles) => [
-          ...new Set(
-            tiles
-              .filter(
-                (tile) => tile.getBoundingClientRect().bottom <= innerHeight,
-              )
-              .map((tile) => tile.getBoundingClientRect().top),
-          ),
-        ]);
+      const rows = await collection(page, /.*/).evaluateAll((tiles) => [
+        ...new Set(
+          tiles
+            .filter(
+              (tile) => tile.getBoundingClientRect().bottom <= innerHeight,
+            )
+            .map((tile) => tile.getBoundingClientRect().top),
+        ),
+      ]);
       expect(rows.length).toBeGreaterThanOrEqual(2);
       const firstRow = await search.boundingBox();
       const filterBox = await toggle.boundingBox();
@@ -737,7 +847,7 @@ test.describe("collection loading", () => {
       try {
         await picturesNav(page, label).click();
         await expect(
-          page.locator(".collection-picker .collection-cover").first(),
+          collection(page, /^Dinosaurs/).locator(".collection-cover"),
         ).toBeVisible();
         await expect(
           page.getByText("Still loading pictures from this device."),
