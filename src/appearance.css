@@ -400,108 +400,13 @@
   margin: 0;
 }
 
-.destination.illustrated-rewards {
-  padding: 8px clamp(12px, 3vw, 32px) 24px;
-}
-
-.illustrated-rewards .destination-header {
-  gap: 8px;
-  margin-block-end: 6px;
-}
-
-.destination.illustrated-rewards h1 {
-  font-size: 2rem;
-}
-
-.illustrated-rewards .destination-panel {
-  margin-block: 0;
-  padding: 8px 12px 12px;
-}
-
-.illustrated-rewards .reward-book {
-  container-type: inline-size;
-  max-width: 596px;
-  margin-inline: auto;
-}
-
-.illustrated-rewards .reward-pager {
-  margin-block-end: 6px;
-}
-
-.illustrated-rewards .reward-cards {
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(min(100%, max(8rem, (100% - 16px) / 3)), 1fr)
-  );
-  gap: 8px;
-  margin: 0;
-}
-
-.illustrated-rewards .reward-card {
-  align-content: start;
-  justify-items: stretch;
-  gap: 0;
-  padding: 4px;
-  line-height: 1.25;
-  background: #fffdf9;
-}
-
-.sticker-art {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: calc(var(--surface-radius) / 2);
-  margin-block-end: 4px;
-}
-
-.sticker-hidden {
-  display: grid;
-  place-items: center;
-  color: #615949;
-  background: #f0ebe0;
-  border: 1px dashed #827960;
-  font-size: 2rem;
-}
-
-.illustrated-rewards .reward-date {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.illustrated-rewards .reward-card[data-earned-now] {
-  outline: 2px solid var(--ink);
-}
-
 .reward-new {
   font-weight: 900;
 }
 
-.reward-prompt,
 .reward-total {
   margin-block: 8px 0;
   font-size: 0.875rem;
-}
-
-@container (min-width: 36rem) {
-  .illustrated-rewards .reward-pager {
-    grid-template-columns: 44px minmax(0, 1fr) 44px 18rem;
-  }
-
-  .illustrated-rewards .reward-jump {
-    grid-column: auto;
-    flex-wrap: nowrap;
-  }
-
-  .illustrated-rewards .reward-jump select {
-    flex: 1;
-    min-width: 0;
-  }
 }
 
 .reward-cards {

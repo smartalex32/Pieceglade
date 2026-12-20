@@ -213,7 +213,7 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
   await panel.getByRole("button", { name: "Lock and go back" }).click();
   await page.reload();
   await nav.getByRole("button", { name: "Stickers" }).click();
-  await expect(page.locator(".reward-total")).toContainText("1 earned");
+  await expect(page.locator(".album-count")).toContainText("1 of 60 found");
 });
 
 test("a stale clear leaves another tab's newer save intact", async ({

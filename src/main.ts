@@ -8,9 +8,12 @@ import { holdPlayLock, releasePlayLock } from "./update-lock";
 import { SaveUpdateError } from "./update-storage";
 import "@fontsource/nunito/latin-400.css";
 import "@fontsource/nunito/latin-700.css";
+import "@fontsource/nunito/latin-800.css";
 import "@fontsource/nunito/latin-900.css";
 import "./style.css";
 import "./appearance.css";
+import "./sticker-album.css";
+import { mountStickerAlbum } from "./sticker-album";
 import "./library.css";
 import "./attempt-library.css";
 import "./play-controls.css";
@@ -780,6 +783,15 @@ function openDestination(next: Destination, resetLibrary = false) {
   else {
     app.querySelector("h1")?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
+    const earned = app.querySelector<HTMLButtonElement>(
+      ".sticker-album [data-earned-now]",
+    );
+    if (earned) {
+      earned.focus({ preventScroll: true });
+      const band = earned.closest(".album-band");
+      if (band && band.getBoundingClientRect().bottom > window.innerHeight)
+        band.scrollIntoView({ block: "start" });
+    }
   }
 }
 
@@ -894,7 +906,11 @@ function usePhotoBoard(id: string, grid: string, board: Blob) {
   photoBoard = { id, grid, url: URL.createObjectURL(board) };
 }
 
+let closeStickerAlbum: (() => void) | undefined;
+
 function shell(content: string, active: Destination | null) {
+  closeStickerAlbum?.();
+  closeStickerAlbum = undefined;
   clearStudioSave();
   if (active !== null && !hasUnsavedChanges) releasePlayLock();
   closePhotoImport?.();
@@ -1028,8 +1044,11 @@ function renderDestination(manageOffline = false) {
   const showBook = profile && style.rewards && !completionDamaged;
   const illustratedBook = showBook && appearance !== "classic";
   const profileControls = profile
-    ? `<p class="profile-name"></p><div class="reward-profile-actions"><button type="button" class="secondary open-journal">Puzzle Journal</button>${preferencesButton()}${permissionsButton()}</div>`
+    ? `<button type="button" class="secondary open-journal">Puzzle Journal</button>${preferencesButton()}${permissionsButton()}`
     : "";
+  const browse = finished
+    ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>'
+    : '<button type="button" class="secondary browse-puzzles">Browse puzzles</button>';
   const content = manageOffline
     ? offlineCollections()
     : destination === 1
@@ -1047,16 +1066,21 @@ function renderDestination(manageOffline = false) {
                 ? ""
                 : "<h2>Rewards are off</h2><p>You can turn rewards on in Player preferences.</p>"
           }
-          ${deletedPhotoFinishes()}
-          ${finished ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>' : '<button type="button" class="secondary browse-puzzles">Browse puzzles</button>'}
-          <p class="picture-feedback" role="status"></p>
+          ${
+            illustratedBook
+              ? `<section class="album-profile" aria-label="Album and player actions">
+              <div class="reward-profile-actions">${browse}${profileControls}</div>
+              ${deletedPhotoFinishes()}
+              <p class="picture-feedback" role="status"></p>
+            </section>`
+              : `${deletedPhotoFinishes()}${browse}<p class="picture-feedback" role="status"></p>`
+          }
         </section>`;
   shell(
-    `<section class="destination${illustratedBook ? " illustrated-rewards" : ""}">
-    ${destination === 1 && !manageOffline ? "" : `<header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${playerButton()}</header>`}
-    ${illustratedBook ? "" : profileControls}
+    `<section class="destination${illustratedBook ? " sticker-album" : ""}">
+    ${destination === 1 && !manageOffline ? "" : `<header class="destination-header"><h1 tabindex="-1">${manageOffline ? "Offline collections" : style.destinations[destination]}</h1>${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
+    ${profile && !illustratedBook ? `<p class="profile-name"></p><div class="reward-profile-actions">${profileControls}</div>` : ""}
     ${content}
-    ${illustratedBook ? profileControls : ""}
     ${saveStatus()}
   </section>`,
     destination,
@@ -1089,21 +1113,7 @@ function renderDestination(manageOffline = false) {
     );
   bindPlayerButton();
   if (showBook) {
-    mountRewardBook(
-      app.querySelector<HTMLElement>(".reward-book")!,
-      rewardHistory,
-      appearance,
-      style.reward,
-      lastRewardPage,
-      (page) => {
-        lastRewardPage = page;
-      },
-      rewardEntry,
-    );
-    rewardEntry = undefined;
-    const section = document.createElement("section");
-    section.className = "achievement-section";
-    app.querySelector(".reward-book")!.after(section);
+    const book = app.querySelector<HTMLElement>(".reward-book")!;
     const progress = achievementProgress(
       completions,
       photoPuzzles()
@@ -1114,7 +1124,62 @@ function renderDestination(manageOffline = false) {
       achievementCatalogue,
       owner().preferences?.performanceAnalytics !== false,
     );
-    mountAchievements(section, progress, completions);
+    if (illustratedBook) {
+      closeStickerAlbum = mountStickerAlbum(
+        book,
+        app.querySelector(".album-count")!,
+        style.reward,
+        rewardHistory,
+        completions,
+        progress,
+        {
+          browse: (id) => {
+            if (saving) return;
+            resetLibraryView(id);
+            openDestination(1);
+          },
+          play: (picture, fromKeyboard, replay) =>
+            void openPicture(
+              picture,
+              fromKeyboard,
+              replay ? "change-size" : "continue",
+            ),
+          see: (picture, fromKeyboard) =>
+            void openPicture(picture, fromKeyboard, "library"),
+        },
+        rewardEntry,
+      );
+      const families = book.querySelector<HTMLElement>(
+        "#album-achievement-families",
+      )!;
+      const toggle = book.querySelector<HTMLButtonElement>(
+        "[aria-controls=album-achievement-families]",
+      )!;
+      mountAchievements(families, progress, completions, false);
+      toggle.addEventListener("click", () => {
+        families.hidden = !families.hidden;
+        toggle.setAttribute("aria-expanded", String(!families.hidden));
+        toggle.textContent = families.hidden
+          ? `See all ${progress.families.length} ›`
+          : "Hide achievement families";
+      });
+    } else {
+      mountRewardBook(
+        book,
+        rewardHistory,
+        style.reward,
+        lastRewardPage,
+        (page) => {
+          lastRewardPage = page;
+        },
+        rewardEntry,
+      );
+      const section = document.createElement("section");
+      section.className = "achievement-section";
+      book.after(section);
+      mountAchievements(section, progress, completions);
+    }
+    rewardEntry = undefined;
   }
   if (profile) {
     app.querySelector(".open-journal")!.addEventListener("click", () => {
@@ -1123,8 +1188,8 @@ function renderDestination(manageOffline = false) {
       app.querySelector("h1")?.focus();
       window.scrollTo(0, 0);
     });
-    app.querySelector(".profile-name")!.textContent =
-      activePlayer?.name ?? "Guest";
+    const name = app.querySelector(".profile-name");
+    if (name) name.textContent = activePlayer?.name ?? "Guest";
     bindPreferencesButton();
   }
   app
@@ -3018,9 +3083,16 @@ function finish(
       event.preventDefault();
       if (saving) return;
       openDestination(3);
+      app
+        .querySelector<HTMLButtonElement>(
+          "[aria-controls=album-achievement-families][aria-expanded=false]",
+        )
+        ?.click();
       const heading = app.querySelector<HTMLElement>("#achievements");
       heading?.focus();
-      heading?.scrollIntoView({ block: "start" });
+      (heading?.closest(".album-achievements") ?? heading)?.scrollIntoView({
+        block: "start",
+      });
     });
   app.querySelector(".retry-finish")?.addEventListener("click", async () => {
     if (saving) return;

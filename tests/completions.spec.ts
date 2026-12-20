@@ -23,7 +23,13 @@ const nav = (page: Page, name: string) =>
   page.getByRole("navigation").getByRole("button", { name, exact: true });
 const reward = (page: Page) => page.locator(".reward-stamp");
 const dinoCard = (page: Page) =>
-  page.locator(".reward-card").filter({ hasText: "Dino Valley" });
+  page.locator(".reward-card, .album-slot").filter({ hasText: "Dino Valley" });
+const dinoDetail = (page: Page) =>
+  page.getByRole("dialog", { name: "Dino Valley" });
+const chip = (page: Page, label: RegExp) =>
+  page
+    .getByRole("navigation", { name: "Jump to collection" })
+    .getByRole("link", { name: label });
 
 async function editPreferences(
   page: Page,
@@ -207,10 +213,15 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await keep.getByRole("button", { name: "Keep Guest table" }).click();
   await expect(keep).toBeHidden();
   await nav(page, "Stickers").click();
-  await expect(dinoCard(page)).toContainText(
-    new Date(first.finishedAt!).toLocaleDateString(),
+  await dinoCard(page).click();
+  await expect(dinoDetail(page)).toContainText(
+    new Date(first.finishedAt!).toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+    }),
   );
-  await page.getByLabel("Go to page").selectOption({ label: "Space · 0/5" });
+  await dinoDetail(page).getByRole("button", { name: "Close" }).click();
+  await chip(page, /^Space/).click();
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
   });
@@ -228,7 +239,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await expect(
     page.getByRole("heading", { name: "Dinosaurs", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/^0 earned/)).toBeVisible();
+  await expect(page.getByText(/0 of 60 found/)).toBeVisible();
   await page.getByRole("button", { name: "Player preferences" }).click();
   const guestPreferences = page.getByRole("dialog", {
     name: "Player preferences",
@@ -390,8 +401,11 @@ test("legacy active and archived finishes are undated and clear preserves the ac
     completionHistory(decodeCompletions({ schema: 1, records }), [archived]),
   ).toEqual(legacy);
   await nav(page, "Stickers").click();
-  await expect(dinoCard(page)).toContainText("Date unknown");
-  await expect(page.getByText(/^1 earned/)).toBeVisible();
+  await expect(page.getByText(/1 of 60 found/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Dino Valley sticker, found" })
+    .click();
+  await expect(dinoDetail(page).getByText(/Date unknown/)).toBeVisible();
 });
 
 test("an unreadable finish record survives ordinary saves and blocks a final save and Keep Guest", async ({
@@ -675,15 +689,28 @@ test("reward books show the highest ring and its first qualifying finish across 
     await replaceHistory(page, { schema: 1, records });
     await page.reload();
     await nav(page, "Stickers").click();
-    await expect(dinoCard(page)).toContainText(expected);
-    await expect(page.getByText(/^1 earned · \d+ remaining/)).toBeVisible();
+    await dinoCard(page).click();
+    await expect(dinoDetail(page)).toContainText(expected);
+    await dinoDetail(page).getByRole("button", { name: "Close" }).click();
+    await expect(page.getByText(/1 of 60 found/)).toBeVisible();
   }
   const first = Object.values(records)[0];
-  await expect(dinoCard(page)).toContainText(
-    `Earned: ${new Date(first.finishedAt!).toLocaleDateString()}`,
-  );
-  const firstGlade = new Date(2026, 1, 8, 12).toLocaleDateString();
-  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  const shortDate = (stamp: number) =>
+    new Date(stamp).toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+    });
+  const firstGlade = new Date(2026, 1, 8, 12);
+  const gladeDetails = `Glade ring · 4,000 pieces on ${shortDate(firstGlade.getTime())}`;
+  const expectGladeDetail = async () => {
+    await dinoCard(page).click();
+    await expect(dinoDetail(page)).toContainText(
+      `Found ${shortDate(first.finishedAt!)}`,
+    );
+    await expect(dinoDetail(page)).toContainText(gladeDetails);
+    await dinoDetail(page).getByRole("button", { name: "Close" }).click();
+  };
+  await expectGladeDetail();
   // Hiding an attempt from live history cannot move its first-earned sticker.
   await replaceHistory(page, {
     schema: 1,
@@ -691,10 +718,7 @@ test("reward books show the highest ring and its first qualifying finish across 
   });
   await page.reload();
   await nav(page, "Stickers").click();
-  await expect(dinoCard(page)).toContainText(
-    `Earned: ${new Date(first.finishedAt!).toLocaleDateString()}`,
-  );
-  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  await expectGladeDetail();
   const retiredId = "retired-artwork";
   const retiredSource = records["replay-3"];
   if (retiredSource?.engineVersion !== 2)
@@ -711,16 +735,15 @@ test("reward books show the highest ring and its first qualifying finish across 
   await replaceHistory(page, { schema: 1, records });
   await page.reload();
   await nav(page, "Stickers").click();
-  await expect(page.getByText(/^2 earned · \d+ remaining/)).toBeVisible();
-  const jump = page.getByLabel("Go to page");
-  await jump.selectOption({ label: "Unavailable pictures · 1/1" });
+  await expect(page.getByText(/1 of 60 found/)).toBeVisible();
+  await chip(page, /^Unavailable pictures/).click();
   const retired = page
     .locator(".reward-card")
     .filter({ hasText: "Unavailable picture" });
   await expect(retired).toContainText("Date unknown");
   await expect(retired).toContainText("Silver ring");
   await expect(retired.getByRole("img")).toHaveCount(0);
-  await page.locator(".reward-pager").screenshot({
+  await page.locator(".album-jump").screenshot({
     path: info.outputPath("reward-picker-unavailable.png"),
   });
   await page.screenshot({
@@ -732,8 +755,8 @@ test("reward books show the highest ring and its first qualifying finish across 
   });
   await expect(page.getByRole("heading", { name: "Badges" })).toBeVisible();
   await expect(retired).toContainText("Silver ring");
-  await jump.selectOption({ label: "Dinosaurs · 1/5" });
-  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  await chip(page, /^Dinosaurs/).click();
+  await expectGladeDetail();
   await page.screenshot({
     path: info.outputPath("badge-book.png"),
     fullPage: true,
@@ -750,11 +773,11 @@ test("reward books show the highest ring and its first qualifying finish across 
     path: info.outputPath("badge-book-200.png"),
     fullPage: true,
   });
-  await jump.selectOption({ label: "Unavailable pictures · 1/1" });
-  await page.locator(".reward-pager").screenshot({
+  await chip(page, /^Unavailable pictures/).click();
+  await page.locator(".album-jump").screenshot({
     path: info.outputPath("reward-picker-unavailable-200.png"),
   });
-  await jump.selectOption({ label: "Dinosaurs · 1/5" });
+  await chip(page, /^Dinosaurs/).click();
   await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
   });
@@ -763,7 +786,9 @@ test("reward books show the highest ring and its first qualifying finish across 
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
   });
-  await expect(dinoCard(page)).toContainText(`Glade ring · ${firstGlade}`);
+  await expect(dinoCard(page)).toContainText(
+    `Glade ring · ${firstGlade.toLocaleDateString()}`,
+  );
   await expect(dinoCard(page).locator("img")).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("classic-rewards.png"),
@@ -822,7 +847,7 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
   test.slow();
   await page.goto("/");
   await nav(page, "Stickers").click();
-  await page.getByLabel("Go to page").selectOption({ label: "Space · 0/5" });
+  await chip(page, /^Space/).click();
   await home(page).click();
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
@@ -861,112 +886,190 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
     expect.objectContaining({ pieces: 24, artwork: first.artwork }),
   ]);
   await reward(page).getByRole("button", { name: "Sticker book" }).click();
-  await expect(page.getByText(/^1 earned/)).toBeVisible();
+  await expect(page.getByText(/1 of 60 found/)).toBeVisible();
   await expect(dinoCard(page)).toHaveAttribute("data-earned-now", "");
   await expect(dinoCard(page)).toContainText("New Bronze ring");
 });
 
-test("sticker sheets page in place and fit iPad mini landscape", async ({
+test("the sticker album fits, jumps, restores focus and shows distinct art and repeat progress", async ({
   page,
 }, info) => {
-  if (info.project.name === "tablet")
-    await page.setViewportSize({ width: 1133, height: 654 });
+  const tablet = info.project.name === "tablet";
+  const viewports = {
+    "tablet-portrait": { width: 744, height: 1010 },
+    phone: { width: 390, height: 760 },
+    desktop: { width: 1440, height: 900 },
+  };
+  const viewport = tablet
+    ? { width: 1133, height: 606 }
+    : viewports[info.project.name as keyof typeof viewports];
+  if (viewport) await page.setViewportSize(viewport);
   await page.goto("/");
   await nav(page, "Stickers").click();
-  const book = page.locator(".reward-book");
-  const jump = book.getByLabel("Go to page");
-  const previous = book.getByRole("button", { name: "Previous page" });
-  const next = book.getByRole("button", { name: "Next page" });
-  const heading = book.getByRole("heading", { level: 2 });
-  const pager = book.locator(".reward-pager");
-  const grid = book.locator(".reward-cards");
-  const expectSheetLayout = async () => {
-    if (info.project.name === "tablet") {
-      const bounds = await grid.boundingBox();
-      await expect(pager).toBeInViewport({ ratio: 1 });
-      await expect(
-        grid,
-        `Sticker grid bounds: ${JSON.stringify(bounds)}`,
-      ).toBeInViewport({ ratio: 1 });
-    } else {
-      const overflows = await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth >
-          document.documentElement.clientWidth + 1,
-      );
-      expect(overflows).toBe(false);
-    }
-  };
-  const historySize = await page.evaluate(() => history.length);
-  await expect(jump).not.toBeFocused();
-  await expect(heading).toHaveText("Dinosaurs");
-  await expect(book.getByText("Still hiding")).toHaveCount(5);
-  await page.evaluate(() => document.fonts.ready);
-  await expectSheetLayout();
-  await page.screenshot({
-    path: info.outputPath("empty-sticker-sheet.png"),
-    fullPage: info.project.name !== "tablet",
-  });
+  await expect(page.getByText(/0 of 60 found/)).toBeVisible();
   await expect(
-    book.getByText(/Finish a picture from this collection/),
+    page.getByRole("heading", { name: "Your sticker album is ready!" }),
   ).toBeVisible();
-  await expect(previous).toBeDisabled();
-  await previous.press("Enter");
-  await expect(previous).toBeFocused();
-  await expect(heading).toHaveText("Dinosaurs");
-  await next.press("Enter");
-  await expect(next).toBeFocused();
-  await expect(heading).toHaveText("Space");
-  await expect(book.getByRole("status")).toHaveText(
-    "Space. 0 of 5 earned · Page 2 of 12.",
+  await expect(page.locator(".album-empty")).toHaveCount(12);
+  await expect(page.locator(".album-slot")).toHaveCount(0);
+  if (info.project.name === "phone")
+    await expect(page.locator(".album-empty").nth(1)).toBeInViewport({
+      ratio: 1,
+    });
+
+  const capture = async (name: string) => {
+    await page.evaluate(() => document.fonts.ready);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(
+      (await page.evaluate(() => document.documentElement.clientWidth)) + 1,
+    );
+    if (viewport)
+      await page.screenshot({
+        path: info.outputPath(
+          `album-${name}-${viewport.width}x${page.viewportSize()!.height}.png`,
+        ),
+      });
+  };
+  await capture("empty");
+  const historySize = await page.evaluate(() => history.length);
+  await chip(page, /^Space/).press("Enter");
+  await expect(chip(page, /^Space/)).toHaveAttribute(
+    "aria-current",
+    "location",
   );
-  await jump.focus();
-  await jump.selectOption({ label: "Photography · 0/5" });
-  await expect(jump).toBeFocused();
-  await expect(next).toBeDisabled();
-  await next.press("Enter");
-  await expect(heading).toHaveText("Photography");
-  await expectSheetLayout();
+  await expect(
+    page.getByRole("heading", { name: "Space", exact: true }),
+  ).toBeFocused();
+  await expect(page.locator(".album-jump")).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => history.length)).toBe(historySize);
-  await home(page).click();
-  await nav(page, "Stickers").click();
-  await expect(heading).toHaveText("Photography");
-  await home(page).click();
-  await page.getByRole("button", { name: "Just play" }).click();
-  await solve(page);
-  await page.screenshot({
-    path: info.outputPath("reward-finish.png"),
-    fullPage: true,
-  });
-  await reward(page).getByRole("button", { name: "Sticker book" }).click();
-  await expect(heading).toHaveText("Dinosaurs");
-  await expect(dinoCard(page)).toContainText("New sticker");
-  await expect(book.getByText("Still hiding")).toHaveCount(4);
-  await expect(dinoCard(page).locator("img")).toHaveJSProperty(
-    "complete",
-    true,
+  await page.getByRole("button", { name: "Find one in Space" }).click();
+  await expect(page.locator("#collection-title")).toHaveText("Space");
+  await expect(page.locator("#collection-title")).toBeFocused();
+
+  const sizes = {
+    "dino-valley-1": 300,
+    "fern-creek-1": 24,
+    "cliff-flight-1": 24,
+    "moonlit-nest-1": 20,
+    "river-giants-1": 24,
+    "saturn-rings-1": 24,
+    "earthrise-1": 20,
+    "jupiter-1": 1000,
+    "goldfish-garden-1": 24,
+    "cat-and-goldfish-1": 20,
+    "florida-jay-1": 24,
+    "castle-on-a-crag-1": 24,
+    "dragon-king-1": 4000,
+    "clock-tower-1": 20,
+    "japanese-wave-1": 300,
+    "apple-basket-1": 24,
+    "york-harbor-1": 24,
+  };
+  const rows = [
+    ...Object.entries(sizes),
+    ["dino-valley-1", 24],
+    ["dino-valley-1", 20],
+  ] as [string, number][];
+  const gridFor = new Map([
+    [20, "5x4"],
+    [24, "6x4"],
+    [300, "20x15"],
+    [1000, "40x25"],
+    [4000, "80x50"],
+  ]);
+  const records = Object.fromEntries(
+    rows.map(([artwork, pieces], index) => {
+      const attemptId = `album-${index}`;
+      return [
+        attemptId,
+        {
+          attemptId,
+          artwork,
+          artworkVersion: artwork,
+          engineVersion: seededEngineVersion,
+          grid: gridFor.get(pieces),
+          pieces,
+          seed: index + 1,
+          rules: { turning: false },
+          finishedAt: new Date(
+            2026,
+            11,
+            6 + Math.floor(index / 7),
+            12,
+          ).getTime(),
+        },
+      ];
+    }),
   );
-  await page.evaluate(() => document.fonts.ready);
-  await expectSheetLayout();
-  if (info.project.name === "tablet") {
-    const image = (await dinoCard(page).locator("img").boundingBox())!;
-    expect(image.width).toBeGreaterThanOrEqual(180);
-    expect(image.width).toBeCloseTo(image.height, 0);
+  await replaceHistory(page, { schema: 1, records });
+  await page.reload();
+  await nav(page, "Stickers").click();
+  await expect(page.getByText(/17 of 60 found/)).toBeVisible();
+  await expect(page.getByText("Page complete!")).toBeVisible();
+  await expect(page.getByText("Still hiding").first()).toBeVisible();
+  const images = page.locator(".album-row .album-sticker img");
+  await expect(images).toHaveCount(17);
+  const sources = await images.evaluateAll((items) =>
+    items.map((node) => (node as HTMLImageElement).src),
+  );
+  expect(new Set(sources).size).toBe(17);
+  await expect
+    .poll(() =>
+      images.evaluateAll((items) =>
+        items.every((node) => (node as HTMLImageElement).naturalWidth > 0),
+      ),
+    )
+    .toBe(true);
+  await capture("earned");
+  if (tablet) {
+    await page.setViewportSize({ width: 1133, height: 654 });
+    await capture("earned");
+    await page.setViewportSize({ width: 1133, height: 606 });
   }
-  await page.screenshot({
-    path: info.outputPath("playful-sheet.png"),
-    fullPage: info.project.name !== "tablet",
+  const dino = page.getByRole("button", {
+    name: "Dino Valley sticker, Silver ring",
   });
-  await editPreferences(page, async (dialog) => {
-    await dialog.getByText("Adventure", { exact: true }).click();
+  await dino.press("Enter");
+  await expect(dinoDetail(page)).toBeVisible();
+  await expect(
+    dinoDetail(page).getByRole("button", { name: "Close" }),
+  ).toBeFocused();
+  await expect(dinoDetail(page)).toContainText("finished 3 times");
+  await expect(dinoDetail(page)).toContainText("Next: Gold at 1,000 pieces");
+  await expect(dinoDetail(page).locator(".album-got")).toHaveCount(2);
+  await capture("detail");
+  await dinoDetail(page).getByRole("button", { name: "Next sticker" }).click();
+  await expect(page.getByRole("dialog", { name: "Fern Creek" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dino).toBeFocused();
+  await chip(page, /^Storybook/).click();
+  await expect(chip(page, /^Storybook/)).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
+  await expect
+    .poll(async () => {
+      const active = (await chip(page, /^Storybook/).boundingBox())!;
+      const bar = (await page
+        .getByRole("navigation", { name: "Jump to collection" })
+        .boundingBox())!;
+      return active.x >= bar.x && active.x + active.width <= bar.x + bar.width;
+    })
+    .toBe(true);
+  await capture("scrolled");
+  await chip(page, /^Achievements/).click();
+  await expect(
+    page.getByRole("heading", { name: "Achievements", exact: true }),
+  ).toBeFocused();
+  await capture("achievements");
+  await page.getByRole("button", { name: "See all 12" }).click();
+  await expect(page.locator(".achievement-family").first()).toBeVisible();
+  const profile = page.getByRole("region", {
+    name: "Album and player actions",
   });
-  await expect(heading).toHaveText("Dinosaurs");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await expectSheetLayout();
-  await page.screenshot({
-    path: info.outputPath("adventure-sheet.png"),
-    fullPage: info.project.name !== "tablet",
-  });
+  for (const name of ["Browse puzzles", "Puzzle Journal", "Player preferences"])
+    await expect(profile.getByRole("button", { name })).toBeVisible();
 });
 
 test("Classic records and pace use this player's saved finishes and follow analytics privacy", async ({
