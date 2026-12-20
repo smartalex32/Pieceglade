@@ -652,17 +652,15 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await nav.click();
     await expect(collection(page, /.*/)).toHaveCount(13);
     if (info.project.name === "tablet") {
-      const rows = await page
-        .locator(".collection-picker .collection-tile")
-        .evaluateAll((tiles) => [
-          ...new Set(
-            tiles
-              .filter(
-                (tile) => tile.getBoundingClientRect().bottom <= innerHeight,
-              )
-              .map((tile) => tile.getBoundingClientRect().top),
-          ),
-        ]);
+      const rows = await collection(page, /.*/).evaluateAll((tiles) => [
+        ...new Set(
+          tiles
+            .filter(
+              (tile) => tile.getBoundingClientRect().bottom <= innerHeight,
+            )
+            .map((tile) => tile.getBoundingClientRect().top),
+        ),
+      ]);
       expect(rows.length).toBeGreaterThanOrEqual(2);
       const firstRow = await search.boundingBox();
       const filterBox = await toggle.boundingBox();
@@ -835,7 +833,7 @@ test.describe("collection loading", () => {
       try {
         await picturesNav(page, label).click();
         await expect(
-          page.locator(".collection-picker .collection-cover").first(),
+          collection(page, /^Dinosaurs/).locator(".collection-cover"),
         ).toBeVisible();
         await expect(
           page.getByText("Still loading pictures from this device."),
