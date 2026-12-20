@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { completionComparison } from "../src/completion-comparisons";
@@ -343,18 +344,25 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     path: requestLog,
     contentType: "application/json",
   });
-  // Returning Home can fetch bundled art after the photo flow has started.
+  // Returning Home fetches its bundled collection covers after the photo flow.
   const [manifestLine] = readFileSync("dist/sw.js", "utf8").split("\n", 1);
   const { files }: { files: string[] } = JSON.parse(
     manifestLine.slice("const build = ".length, -1),
   );
-  const shellPaths = new Set(["/sw.js", ...files.map((file) => `/${file}`)]);
+  const allowedPaths = new Set([
+    "/sw.js",
+    ...files.map((file) => `/${file}`),
+    "/pictures/cosmic-cliffs-1-thumb.webp",
+    "/pictures/goldfish-garden-1-thumb.webp",
+    "/pictures/snow-cranes-1-thumb.webp",
+    "/pictures/water-lilies-1-thumb.webp",
+  ]);
   for (const request of net) {
     const url = new URL(request.url);
     expect(url.origin).toBe(new URL(page.url()).origin);
     expect(url.search).toBe("");
     expect(
-      shellPaths.has(url.pathname),
+      allowedPaths.has(url.pathname),
       `Unexpected request: ${url.href}`,
     ).toBe(true);
     expect(request.method).toBe("GET");
@@ -371,9 +379,12 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
   await button(page, "Add a player").click();
   await page.getByRole("textbox", { name: "Name" }).fill("Mia");
   await button(page, "Create player").click();
+  await expect(button(page, "Switch player, current player Mia")).toBeVisible();
+  await openHomeSettings(page);
   await expect(button(page, "Play permissions")).toBeVisible();
 
   const setPermission = async (value: string) => {
+    await openHomeSettings(page);
     await button(page, "Play permissions").click();
     await readingCheck(page);
     const photoBackups = page.getByRole("combobox", {
@@ -500,6 +511,7 @@ test("revoked approval cannot open a picker before another tab's notification", 
   const other = await context.newPage();
   await other.goto("/");
   const setPermission = async (value: "off" | "ask") => {
+    await openHomeSettings(other);
     await button(other, "Play permissions").click();
     await readingCheck(other);
     await other
@@ -769,7 +781,7 @@ test("saves before play, then replays a larger photo locally after reload", asyn
   await page
     .getByRole("button", { name: "750 pieces, 30 columns by 25 rows" })
     .click();
-  await button(page, "Start puzzle · 750 pieces").click();
+  await button(page, "Play 750 pieces").click();
   const board = page.getByRole("button", { name: "Puzzle board" });
   await expect(board).toBeEnabled();
   await expect
@@ -841,10 +853,6 @@ test("shares only after consent and removes photo bytes across profiles and stal
     await expect(
       tab.getByRole("button", { name: "Puzzle board" }),
     ).toBeEnabled();
-  };
-  const openPermissions = async () => {
-    await button(page, "Play permissions").click();
-    await readingCheck(page);
   };
 
   await page.goto("/");
@@ -1015,6 +1023,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
     db.close();
   }, stored.id);
   await page.reload();
+  await openHomeSettings(page);
   await expect(button(page, "Play permissions")).toBeVisible();
   const checkpoint = (await databaseRecords(page)).find(
     (row) => row && typeof row === "object" && "snapshot" in row,
@@ -1118,7 +1127,11 @@ test("shares only after consent and removes photo bytes across profiles and stal
   };
   await seedPhotoUndoCopies();
   expect((await photoUndoRecords()).safety).toBeDefined();
-  await openPermissions();
+  await page
+    .locator(".reward-profile-actions")
+    .getByRole("button", { name: "Play permissions", exact: true })
+    .click();
+  await readingCheck(page);
   await page.getByLabel("Make photo puzzles").selectOption("off");
   await page.getByLabel("Allow keeping uncropped photos").uncheck();
   await expect(

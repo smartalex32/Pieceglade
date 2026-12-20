@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 
@@ -137,6 +138,7 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
     }),
   );
   await page.goto("/");
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Home Screen & storage help" })
     .click();
@@ -192,16 +194,19 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
     .getByRole("button", { name: "Close", exact: true })
     .click();
 
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   await gate(page).getByRole("button", { name: "Cancel" }).click();
   await expect(picker(page)).toHaveCount(0);
   expect(await readStorage(page)).toEqual(saved);
 
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Clear Guest table" }).click();
   await enterPin(page, "1111");
   await expect(gate(page).getByRole("status")).toContainText("didn’t match");
   await gate(page).getByRole("button", { name: "Cancel" }).click();
   expect(await readStorage(page)).toEqual(saved);
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Clear Guest table" }).click();
   await enterPin(page, "7149");
   await page.getByRole("button", { name: "Clear table", exact: true }).click();
@@ -275,7 +280,7 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
     expect(url.origin).toBe(new URL(baseURL!).origin);
     expect(url.search).toBe("");
     expect(url.pathname).toMatch(
-      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$)/,
+      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$|pictures\/[\w-]+-thumb\.webp$)/,
     );
     expect(request.method).toBe("GET");
     expect(request.body).toBeNull();

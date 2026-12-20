@@ -1,9 +1,11 @@
+import { openHomeSettings } from "./home-settings";
 import { chromium, expect, test, type Page } from "@playwright/test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const openHelp = async (page: Page) => {
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Home Screen & storage help" })
     .click();
@@ -25,6 +27,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
   });
 
   await page.goto("/");
+  await openHomeSettings(page);
   await expect(
     page.getByRole("heading", { name: "No Guest table saved in this browser" }),
   ).toBeVisible();
@@ -77,16 +80,18 @@ test("a cached first visit can start, close and resume a Guest table offline", a
     reopened.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
   await reopened.getByRole("button", { name: "Home" }).click();
+  await openHomeSettings(reopened);
   await reopened.getByRole("button", { name: "Clear Guest table" }).click();
   await reopened.getByRole("button", { name: "Clear table" }).click();
   await expect(
-    reopened.getByRole("heading", {
+    reopened.getByRole("button", { name: "Just play", exact: true }),
+  ).toBeEnabled();
+  await openHomeSettings(reopened);
+  await expect(
+    reopened.locator(".home-settings").getByRole("heading", {
       name: "No Guest table saved in this browser",
     }),
   ).toBeVisible();
-  await expect(
-    reopened.getByRole("button", { name: "Just play" }),
-  ).toBeEnabled();
 
   await writeFile(
     info.outputPath("journey-requests.json"),
@@ -98,7 +103,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
     expect(url.origin).toBe(origin);
     expect(url.search).toBe("");
     expect(url.pathname).toMatch(
-      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$)/,
+      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$|pictures\/[\w-]+-thumb\.webp$)/,
     );
     expect(request.method).toBe("GET");
     expect(request.hasBody).toBe(false);
@@ -258,6 +263,7 @@ test("an online visit restores a cleared offline app cache", async ({
 }) => {
   await page.goto(baseURL!);
   const help = page.getByRole("dialog", { name: "Add to your Home Screen" });
+  await openHomeSettings(page);
   const openHelp = page.getByRole("button", {
     name: "Home Screen & storage help",
   });
@@ -274,6 +280,7 @@ test("an online visit restores a cleared offline app cache", async ({
   await expect(help.getByText(/Offline setup did not finish/)).toBeVisible();
   await context.setOffline(false);
   await page.reload();
+  await openHomeSettings(page);
   await openHelp.click();
   await expect(help.getByText(/ready to play offline/)).toBeVisible();
   await context.setOffline(true);

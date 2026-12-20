@@ -1,27 +1,201 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
 import type { AttemptLayout } from "../src/attempt-layout";
 import { gridPresets } from "../src/puzzle-grids";
 import { createCut, cutDigest } from "../src/seeded-cut";
-import { hideMore, placeSeeded, playSetup, showMore } from "./seeded-helpers";
+import {
+  chooseSetupSize,
+  hideMore,
+  placeSeeded,
+  playSetup,
+  showMore,
+} from "./seeded-helpers";
 
 const progress = (page: Page) =>
   page.getByRole("status", { name: "Puzzle progress" });
 const board = (page: Page) =>
   page.getByRole("button", { name: "Puzzle board", exact: true });
 
-async function openSetup(page: Page, title = "Fern Creek") {
+async function openSetup(page: Page, title = "Fern Creek", action = "Play") {
   await page.goto("/");
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
-    .getByRole("button", { name: /^Dinosaurs/ })
+    .getByRole("button", {
+      name: title === "Cosmic Cliffs" ? /^Space/ : /^Dinosaurs/,
+    })
     .click();
   await page
-    .getByRole("button", { name: `Play ${title}`, exact: true })
+    .getByRole("button", { name: `${action} ${title}`, exact: true })
     .click();
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+}
+
+for (const height of [606, 654]) {
+  test(`short iPad landscape keeps the selected size and start action in view at ${height}px`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "tablet", "iPad landscape layout");
+    await page.setViewportSize({ width: 1133, height });
+    await openSetup(page, "Cosmic Cliffs");
+    await playSetup(page);
+    await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+    await openSetup(page, "Cosmic Cliffs", "Continue");
+
+    const dialog = page.getByRole("dialog", { name: "Cosmic Cliffs" });
+    const back = dialog.getByRole("button", { name: "Back", exact: true });
+    const heading = dialog.getByRole("heading", { name: "Cosmic Cliffs" });
+    const changeSize = dialog.getByRole("button", { name: "Change size" });
+    const layout = async () => ({
+      dialog: await dialog.boundingBox(),
+      back: await back.boundingBox(),
+      preview: await dialog.locator(".picture").boundingBox(),
+    });
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveCSS("outline-style", "none");
+    const credit = dialog.getByRole("link", {
+      name: "NASA, ESA, CSA, and STScI",
+    });
+    await expect(credit).toBeInViewport({ ratio: 1 });
+    const originalLayout = await layout();
+    expect(originalLayout.dialog!.y).toBe(12);
+    expect(originalLayout.dialog!.height).toBe(height - 24);
+    await page.screenshot({
+      path: info.outputPath("landscape-attempts.png"),
+      scale: "css",
+    });
+
+    await changeSize.click();
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveCSS("outline-style", "none");
+    expect(await layout()).toEqual(originalLayout);
+    const more = dialog.getByRole("button", { name: "More options" });
+    const fewer = dialog.getByRole("button", { name: "Fewer options" });
+    const quick = dialog.getByRole("group", { name: "Quick sizes" });
+    await expect(quick.getByRole("button")).toHaveText([
+      /4\s*Like last time/,
+      /6\s*3 × 2/,
+      /12\s*4 × 3/,
+    ]);
+    await expect(quick.getByRole("button").first()).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await more.press("Enter");
+    await expect(fewer).toBeFocused();
+    await expect(
+      dialog.getByRole("heading", { name: "More options" }),
+    ).toBeVisible();
+    const size = dialog.getByRole("button", {
+      name: "48 pieces, 8 columns by 6 rows",
+    });
+    await size.press("Enter");
+    await fewer.press("Enter");
+    await expect(more).toBeFocused();
+    await expect(quick.getByRole("button")).toHaveText([
+      /12\s*4 × 3/,
+      /24\s*6 × 4/,
+      /48\s*8 × 6/,
+    ]);
+    await expect(
+      quick.getByRole("button", { name: /^48 pieces,/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    const play = dialog.getByRole("button", { name: "Play 48 pieces" });
+    await expect(play).toBeInViewport({ ratio: 1 });
+    const playBounds = (await play.boundingBox())!;
+    const moreBounds = (await more.boundingBox())!;
+    expect(playBounds.y).toBeGreaterThan(moreBounds.y + moreBounds.height);
+    expect(playBounds.y + playBounds.height).toBeCloseTo(
+      originalLayout.dialog!.y + originalLayout.dialog!.height - 34,
+      0,
+    );
+    expect(await layout()).toEqual(originalLayout);
+    await page.screenshot({
+      path: info.outputPath("landscape-quick-setup.png"),
+      scale: "css",
+    });
+
+    await more.press("Enter");
+    await expect(size).toHaveAttribute("aria-pressed", "true");
+    expect(await layout()).toEqual(originalLayout);
+    const start = dialog.getByRole("button", {
+      name: "Play 48 pieces",
+    });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(credit).toBeInViewport({ ratio: 1 });
+    expect(await start.boundingBox()).toEqual(playBounds);
+    await expect(size).toBeInViewport({ ratio: 1 });
+    const preview = await dialog.locator(".setup-preview").boundingBox();
+    const title = await dialog
+      .getByRole("heading", { name: "Cosmic Cliffs" })
+      .boundingBox();
+    expect(preview!.y + preview!.height).toBeLessThan(title!.y);
+    await page.screenshot({
+      path: info.outputPath("landscape-48-piece-setup.png"),
+      scale: "css",
+    });
+
+    await expect(
+      dialog.getByRole("checkbox", { name: /Turn pieces/ }),
+    ).toBeInViewport({ ratio: 1 });
+    const sizes = dialog.locator(".setup-all .size-choice");
+    await expect(sizes).toHaveCount(20);
+    for (const choice of await sizes.all()) {
+      await expect(choice).toBeInViewport({ ratio: 1 });
+    }
+    expect(
+      await dialog.evaluate((node) => {
+        const picker = node.querySelector(".setup-choices")!;
+        return {
+          dialogFits: node.scrollHeight <= node.clientHeight,
+          pickerFits: picker.scrollHeight <= picker.clientHeight,
+          dialogScroll: node.scrollTop,
+          pickerScroll: picker.scrollTop,
+          pageScroll: window.scrollY,
+        };
+      }),
+    ).toEqual({
+      dialogFits: true,
+      pickerFits: true,
+      dialogScroll: 0,
+      pickerScroll: 0,
+      pageScroll: 0,
+    });
+    await fewer.press("Enter");
+    expect(await layout()).toEqual(originalLayout);
+    await back.click();
+    await expect(changeSize).toBeVisible();
+    expect(await layout()).toEqual(originalLayout);
+    await changeSize.press("Enter");
+    await expect(back).toBeFocused();
+    await expect(back).toHaveCSS("outline-width", "3px");
+    await page.keyboard.press("Escape");
+    await expect(changeSize).toBeFocused();
+    expect(await layout()).toEqual(originalLayout);
+    await page.keyboard.press("Escape");
+    const opener = page.getByRole("button", {
+      name: "Continue Cosmic Cliffs",
+      exact: true,
+    });
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await changeSize.click();
+    await more.press("Enter");
+    await size.press("Enter");
+    await start.click();
+    await expect(progress(page)).toHaveText("0 of 48 pieces placed");
+    await page
+      .locator(".table")
+      .getByRole("button", { name: "Home", exact: true })
+      .click();
+    const home = page.locator(".welcome");
+    await expect(
+      home.getByRole("heading", { name: "Cosmic Cliffs" }),
+    ).toBeVisible();
+    await expect(home.locator(".image-credit")).toHaveCount(0);
+  });
 }
 
 async function tableRecord(page: Page) {
@@ -66,15 +240,28 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
   await openSetup(page);
   const dialog = page.getByRole("dialog");
   await page.evaluate(() => document.fonts.ready);
+  if (
+    info.project.name === "phone" ||
+    info.project.name === "tablet-portrait"
+  ) {
+    const play = dialog.locator(".setup-play");
+    await play.scrollIntoViewIfNeeded();
+    const options = (await dialog
+      .getByText("More options", { exact: true })
+      .boundingBox())!;
+    expect(options.y + options.height).toBeLessThan(
+      (await play.boundingBox())!.y,
+    );
+  }
   await page.screenshot({
     path: info.outputPath("quick-setup.png"),
     scale: "css",
   });
   await dialog.getByText("More options", { exact: true }).click();
-  await expect(dialog.locator("details [data-grid]")).toHaveCount(20);
+  await expect(dialog.locator(".setup-all [data-grid]")).toHaveCount(20);
   if (info.project.name === "desktop") {
     for (const grid of gridPresets) {
-      await dialog.locator(`details [data-grid="${grid.id}"]`).click();
+      await dialog.locator(`.setup-all [data-grid="${grid.id}"]`).click();
       await expect(dialog.getByRole("status")).toContainText(
         `${grid.columns} columns × ${grid.rows} rows`,
       );
@@ -104,12 +291,13 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
     path: info.outputPath("exact-setup-200.png"),
     scale: "css",
   });
+  await expect(
+    dialog.getByRole("button", { name: "Play 4,000 pieces" }),
+  ).toBeInViewport({ ratio: 1 });
   const previewDigest = await dialog
     .locator(".setup-preview canvas")
     .getAttribute("data-cut");
-  await dialog
-    .getByRole("button", { name: "Start puzzle · 4,000 pieces" })
-    .click();
+  await dialog.getByRole("button", { name: "Play 4,000 pieces" }).click();
   await expect(board(page)).toBeEnabled();
   await expect(progress(page)).toHaveText("0 of 4000 pieces placed");
   const record = await tableRecord(page);
@@ -228,7 +416,7 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
 }, info) => {
   await page.goto("/");
   await page
-    .getByRole("button", { name: "Browse all 12 collections" })
+    .getByRole("button", { name: "See all 12 collections" })
     .press("Enter");
   await page
     .getByRole("navigation", { name: "Collections" })
@@ -246,7 +434,7 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   await turning.press("Space");
   await expect(turning).toBeChecked();
   await page.keyboard.press("Tab");
-  const start = page.getByRole("button", { name: "Start puzzle · 6 pieces" });
+  const start = page.getByRole("button", { name: "Play 6 pieces" });
   await expect(start).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(board(page)).toBeEnabled();
@@ -456,9 +644,7 @@ test("iPad mini landscape Playroom centres a fixed board and keeps secondary too
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.setViewportSize({ width: 1133, height: 654 });
   await openSetup(page, "Dino Valley");
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
   const more = page.getByRole("button", { name: "Helpers", exact: true });
@@ -495,7 +681,7 @@ async function startDino108(page: Page, hasTouch = false) {
   await page
     .getByRole("button", { name: "108 pieces, 12 columns by 9 rows" })
     .click();
-  const start = page.getByRole("button", { name: "Start puzzle · 108 pieces" });
+  const start = page.getByRole("button", { name: "Play 108 pieces" });
   if (hasTouch) await start.tap();
   else await start.click();
   await expect(board(page)).toBeEnabled();
@@ -1423,6 +1609,7 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Studio");
@@ -1505,6 +1692,7 @@ test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Naviga
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.goto("/");
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Workshop");
@@ -1567,9 +1755,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openSetup(page);
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   const originalViewport = page.viewportSize()!;
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
@@ -1745,9 +1931,7 @@ test("Playroom keeps the board, shelf and controls reachable at 200% text", asyn
   page,
 }, info) => {
   await openSetup(page);
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
   await page.evaluate(() => {
@@ -1855,9 +2039,7 @@ test("iPad Safari contact geometry allows tap and carry on a seeded puzzle", asy
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad Safari touch metadata");
   await openSetup(page);
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
   const source = page.locator("[data-piece]:visible").first();

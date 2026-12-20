@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 
 async function place(page: Page, name: string, count: number) {
@@ -98,6 +99,7 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   ).toHaveAttribute("aria-pressed", "true");
 
   await reopened.getByRole("button", { name: "Home" }).click();
+  await openHomeSettings(reopened);
   await reopened.getByRole("button", { name: "Clear Guest table" }).click();
   const dialog = reopened.getByRole("dialog", { name: "Clear Guest table?" });
   await reopened.evaluate(async () => {
@@ -192,6 +194,7 @@ test("failed clear and restore leave the last saved Guest table available", asyn
     };
   });
 
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Clear Guest table" }).click();
   await page
     .getByRole("dialog")

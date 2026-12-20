@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import pictureLists from "../src/picture-lists";
 
@@ -57,6 +58,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   );
 
   await page.goto("/");
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await page.getByRole("dialog").getByText("Classic", { exact: true }).click();
   await page.getByRole("button", { name: "Save preferences" }).click();
@@ -195,6 +197,7 @@ test("Guest and two named players can find and favourite pictures offline after 
   );
 
   await page.goto("/");
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Home Screen & storage help" })
     .click();
@@ -229,6 +232,7 @@ test("Guest and two named players can find and favourite pictures offline after 
   );
 
   await createPlayer(page, "Leo");
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await page
     .getByRole("dialog")

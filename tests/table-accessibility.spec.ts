@@ -1,8 +1,19 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
-import { hideMore, placeSeeded, playSetup, showMore } from "./seeded-helpers";
+import {
+  chooseSetupSize,
+  hideMore,
+  placeSeeded,
+  playSetup,
+  showMore,
+} from "./seeded-helpers";
 
-async function preferences(page: Page) {
-  await page.getByRole("button", { name: "Player preferences" }).click();
+async function preferences(page: Page, scene: "home" | "table" = "home") {
+  if (scene === "home") await openHomeSettings(page);
+  await page
+    .locator(scene === "home" ? ".home-settings" : ".table")
+    .getByRole("button", { name: "Player preferences", exact: true })
+    .click();
   return page.getByRole("dialog", { name: "Player preferences" });
 }
 
@@ -13,7 +24,7 @@ async function savePreferences(page: Page) {
 }
 
 async function seeded(page: Page, size = 4, title = "Fern Creek") {
-  await page.getByRole("button", { name: "Browse all 12 collections" }).click();
+  await page.getByRole("button", { name: "See all 12 collections" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", {
@@ -23,17 +34,8 @@ async function seeded(page: Page, size = 4, title = "Fern Creek") {
   await page
     .getByRole("button", { name: `Play ${title}`, exact: true })
     .click();
-  if (size !== 4) {
-    const dialog = page.getByRole("dialog");
-    if (size > 24)
-      await dialog.getByText("More options", { exact: true }).click();
-    await dialog
-      .getByRole("button", { name: new RegExp(`^${size} pieces,`) })
-      .click();
-  }
-  if (size > 24)
-    await page.getByRole("button", { name: /^Start puzzle/ }).click();
-  else await playSetup(page);
+  if (size !== 4) await chooseSetupSize(page, size);
+  await playSetup(page);
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),
   ).toBeEnabled();
@@ -243,6 +245,12 @@ test("profile access and Guest access survive independent appearance and access 
   await page
     .getByRole("button", { name: /Guest Play without a profile/i })
     .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Switch player, current player Guest",
+      exact: true,
+    }),
+  ).toBeVisible();
   const guest = await preferences(page);
   await expect(
     guest.getByRole("checkbox", { name: "Thick outlines" }),
@@ -288,7 +296,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
     "1",
   );
   await (
-    await preferences(page)
+    await preferences(page, "table")
   )
     .getByRole("checkbox", { name: "Play sounds on new tables" })
     .uncheck();
@@ -309,7 +317,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
     "data-placement-tones",
   );
   await (
-    await preferences(page)
+    await preferences(page, "table")
   )
     .getByRole("checkbox", { name: "Play sounds on new tables" })
     .check();
@@ -396,7 +404,7 @@ test("system reduced motion is authoritative and Listen has its own stationary h
   await page.mouse.up();
 
   await (
-    await preferences(page)
+    await preferences(page, "table")
   )
     .getByRole("checkbox", { name: "Reduce motion" })
     .check();
@@ -407,7 +415,7 @@ test("system reduced motion is authoritative and Listen has its own stationary h
     "",
   );
   await (
-    await preferences(page)
+    await preferences(page, "table")
   )
     .getByRole("checkbox", { name: "Reduce motion" })
     .uncheck();
@@ -428,7 +436,7 @@ test("legacy controls mirror without flipping board spaces", async ({
   test.skip(info.project.name !== "desktop", "Legacy SVG layout and placement");
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
-  const dialog = await preferences(page);
+  const dialog = await preferences(page, "table");
   await dialog.getByRole("checkbox", { name: "Mirror table controls" }).check();
   await dialog.getByRole("checkbox", { name: "Thick outlines" }).check();
   await dialog.getByRole("checkbox", { name: "High contrast" }).check();

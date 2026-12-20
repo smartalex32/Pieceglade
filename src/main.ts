@@ -974,14 +974,16 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
         guestAccessibility = result.guestAccessibility;
       },
       () => {
+        const settings = button.closest<HTMLDetailsElement>(".home-settings");
+        if (settings) settings.open = false;
         applyAppearance();
         onSaved();
-        const next = app.querySelector<HTMLButtonElement>(
-          ".preferences-button",
+        const next = app.querySelector<HTMLElement>(
+          settings ? ".home-settings > summary" : ".preferences-button",
         );
         if (next?.closest(".playroom-compact #table-more[hidden]"))
           app.querySelector<HTMLButtonElement>(".table-more-toggle")?.click();
-        next?.focus();
+        next?.focus({ preventScroll: Boolean(settings) });
       },
       activePlayer?.permissions,
     );
@@ -1748,10 +1750,17 @@ function openHistory(
   art: Artwork,
   fromKeyboard: boolean,
   rows: SavedAttempt[],
+  returningFromSize = false,
 ) {
   const wrapper = document.createElement("div");
   wrapper.innerHTML = attemptHistory(art, rows, exceptionLabel);
   const dialog = wrapper.querySelector("dialog")!;
+  const initialFocus = fromKeyboard
+    ? returningFromSize
+      ? '[data-attempt-choice="size"]'
+      : "form button"
+    : "#attempt-history-title";
+  dialog.querySelector(initialFocus)!.setAttribute("autofocus", "");
   const source =
     rows.find(({ attempt }) => attempt.id === currentAttempt?.id)?.attempt ??
     rows.at(-1)?.attempt;
@@ -1764,20 +1773,28 @@ function openHistory(
     );
     if (!button) return;
     selected = button.dataset.attemptChoice;
+    fromKeyboard = event.detail === 0;
     dialog.close();
   });
   dialog.addEventListener(
     "close",
     () => {
       dialog.remove();
+      if (
+        (selected === undefined || selected === "size") &&
+        opener instanceof HTMLElement &&
+        opener.isConnected
+      ) {
+        opener.focus({ preventScroll: true });
+      }
       if (selected === "size")
-        void openPicture(art, fromKeyboard, "change-size", source);
+        void openPicture(art, fromKeyboard, "change-size", source, () =>
+          openHistory(art, fromKeyboard, rows, true),
+        );
       else if (selected === "shuffle")
         void openPicture(art, fromKeyboard, "shuffle", source);
       else if (selected !== undefined)
         void openSavedBoard(rows[Number(selected)], fromKeyboard);
-      else if (opener instanceof HTMLElement && opener.isConnected)
-        opener.focus({ preventScroll: true });
     },
     { once: true },
   );
@@ -1859,6 +1876,7 @@ async function openPicture(
   fromKeyboard: boolean,
   entry: "continue" | "library" | "change-size" | "shuffle" = "continue",
   source?: TableAttempt,
+  onCancel?: () => void,
 ) {
   if (saving || needsClear || document.querySelector("dialog[open]")) return;
   const rows = savedBoards()
@@ -1927,8 +1945,18 @@ async function openPicture(
       );
       return;
     }
-    const choice = await chooseCut(art, quickGrid, last, playOwner);
-    if (!choice || !isCurrent()) return;
+    const choice = await chooseCut(
+      art,
+      quickGrid,
+      last,
+      playOwner,
+      fromKeyboard,
+    );
+    if (!isCurrent()) return;
+    if (!choice) {
+      onCancel?.();
+      return;
+    }
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
     cut = choice;
@@ -1940,7 +1968,9 @@ async function openPicture(
   await start(art, fromKeyboard, cut, order);
 }
 
-function welcome() {
+function welcome(
+  settingsOpen = Boolean(app.querySelector(".home-settings[open]")),
+) {
   if (saving) return;
   clearGesture();
   status.textContent = "";
@@ -1958,84 +1988,123 @@ function welcome() {
       completions.length > 0 ||
       completionDamaged);
   const settingUp =
-    !activePlayer && profiles.length === 0 && !keepGuest && !viewingPaused;
+    !activePlayer &&
+    profiles.length === 0 &&
+    !keepGuest &&
+    !needsClear &&
+    !viewingPaused;
   const canRestore =
     earlierAttempt &&
     currentAttempt &&
     (!sealedAttemptIds.has(earlierAttempt.id) || isFinished(earlierAttempt)) &&
     (!isFinished(currentAttempt) || earlierAttempt.id !== currentAttempt.id);
+  const age = activePlayer?.age;
+  const youngPlayer =
+    age === "2–3" || age === "4" || age === "5" || age === "6–7";
+  const puzzleActions = youngPlayer
+    ? '<button class="secondary change-size" type="button">New puzzle</button>'
+    : '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>';
+  const heroCount = hero ? pieceCount(hero.attempt) : 0;
+  // Young players see one dot per piece, scaled down to 48 dots for bigger puzzles.
+  const dots = Math.min(heroCount, 48);
+  const placedCount = hero?.attempt.placed.length ?? 0;
+  // Never show done before it is, or empty after the first piece.
+  const filledDots =
+    placedCount === heroCount
+      ? dots
+      : Math.min(
+          dots - 1,
+          Math.max(
+            Math.round((placedCount / heroCount) * dots),
+            placedCount && 1,
+          ),
+        );
+  const worlds = collections.slice(0, 5);
   shell(
     `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
-    ${
-      settingUp
-        ? ""
-        : `<header class="home-attempt-header">
-      <div>${playerButton()}
-        <h1 tabindex="-1">${viewingPaused ? "Paused" : look().appearance === "adventure" ? "Ready to explore?" : look().appearance === "classic" ? "Your puzzles" : "Let’s puzzle!"}</h1>
+    <header class="home-attempt-header">
+      <div>${
+        settingUp
+          ? brand
+          : `${playerButton()}
+        <h1 tabindex="-1">${viewingPaused ? "Paused" : look().appearance === "adventure" ? "Ready to explore?" : look().appearance === "classic" ? "Your puzzles" : "Let’s puzzle!"}</h1>`
+      }
       </div>
-      <button class="secondary paused-toggle" type="button">${viewingPaused ? "Back to Home" : `Paused${paused.length ? ` (${paused.length})` : ""}`}</button>
-    </header>`
-    }
+      <div class="home-header-actions">
+        ${!viewingPaused && recent.length > 1 ? `<details class="home-disclosure home-more-puzzles" name="home-tools"><summary class="secondary">More puzzles</summary><div class="home-panel">${attemptCards(recent.slice(1), boards, exceptionLabel)}</div></details>` : ""}
+        ${settingUp ? "" : `<button class="secondary paused-toggle" type="button">${viewingPaused ? "Back to Home" : `Paused${paused.length ? ` (${paused.length})` : ""}`}</button>`}
+        <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
+          <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
+          <div class="home-panel">
+            <div class="welcome-actions">
+              ${preferencesButton()}
+              ${permissionsButton()}
+              <button type="button" class="secondary" data-open-storage>Storage and backup</button>
+              ${settingUp ? '<button class="secondary launch-restore" type="button">Restore from a backup</button>' : ""}
+            </div>
+            <div class="home-save-controls">
+            ${
+              keepGuest
+                ? profiles.length < profileLimit
+                  ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>'
+                  : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
+                : ""
+            }
+            ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
+            </div>
+            ${hero ? "<p>A piece you were moving when you left returns to the shelf.</p>" : ""}
+          </div>
+        </details>
+      </div>
+    </header>
     <div class="welcome-copy">
-      ${settingUp ? `${brand}<h1 tabindex="-1">Jigsaw puzzles for everyone at home.</h1>` : ""}
+      ${settingUp ? '<h1 tabindex="-1">Jigsaw puzzles for everyone at home.</h1>' : ""}
       ${
         viewingPaused
           ? `<p>${paused.length ? "These puzzles have been untouched for at least 90 days. Resume one whenever you’re ready." : "No paused puzzles. Puzzles you haven’t touched for 90 days will wait here."}</p>`
           : hero
-            ? `<h2>${art.title}</h2><p>${progressText(hero.attempt)}</p>${exceptionLabel(hero.attempt) ? `<p class="rule-exception">${exceptionLabel(hero.attempt)}</p>` : ""}`
+            ? `<h2>${art.title}</h2>${
+                youngPlayer
+                  ? `<p class="home-size">${heroCount} pieces${findGrid(hero.attempt.grid) ? ` · ${hero.attempt.boardHelp?.mode ?? findGrid(hero.attempt.grid)!.mode}` : ""}</p><p class="home-dots" role="img" aria-label="${progressText(hero.attempt)}">${Array.from({ length: dots }, (_, index) => `<i${index < filledDots ? ' class="placed"' : ""}></i>`).join("")}</p>`
+                  : `<p>${progressText(hero.attempt)}</p>`
+              }${exceptionLabel(hero.attempt) ? `<p class="rule-exception">${exceptionLabel(hero.attempt)}</p>` : ""}`
             : settingUp
               ? "<p>A little puzzle with a big picture. Start a guest table and see what fits.</p>"
               : `${voice().nubbin ? nubbin : ""}<h2>No puzzles on the table</h2><p>Pick a picture to start one. Puzzles you start will wait here for you.</p>`
       }
-      ${hero ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
+      ${hero && !youngPlayer ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
       <div class="welcome-actions">
-        ${settingUp ? `${playerButton(true)}<button class="secondary launch-restore" type="button">Restore from a backup</button>` : ""}
-        <button class="${settingUp || (viewingPaused && paused.length) ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
-        ${hero ? '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>' : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button">${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
+        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
+        ${hero ? puzzleActions : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
+        ${settingUp ? playerButton(true) : ""}
       </div>
       <p class="picture-feedback" role="status"></p>
       ${viewingPaused ? "" : saveStatus()}
-      ${settingUp ? preferencesButton() : ""}
-      ${settingUp && archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
+    ${
+      !settingUp && !viewingPaused
+        ? `<div class="home-save-controls">
+      ${canRestore && revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
+      ${archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
+      ${completionDamaged ? '<p role="status">Saved finishes could not be opened. Their data is still on this device.</p>' : ""}
+    </div>`
+        : ""
+    }
     </div>
-    ${hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}${pictureCredit(art)}</div>` : ""}
+    ${hero && youngPlayer ? `<button type="button" class="preview home-history" aria-label="Puzzle details">${boardPreview(hero.attempt, boards.indexOf(hero))}</button>` : hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}</div>` : ""}
     <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Picture collections">
       <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Picture collections"}</h2>
-        <button type="button" class="secondary home-browse">Browse all 12 collections</button></div>
+        <button type="button" class="home-browse">See all 12<span class="visually-hidden"> collections</span><span aria-hidden="true"> ›</span></button></div>
       ${
-        !settingUp && navigator.onLine
-          ? `<div class="home-collection-grid">${collections
-              .slice(0, 5)
+        navigator.onLine
+          ? `<div class="home-collection-grid">${worlds
               .map((world) => collectionButton(world))
               .join("")}</div>`
           : ""
       }
     </section>
     ${
-      (viewingPaused ? paused : recent.slice(1)).length
-        ? `<section class="home-attempt-list" aria-label="${viewingPaused ? "Paused puzzles" : "More puzzles"}">
-      ${!viewingPaused ? "<h2>More puzzles</h2>" : ""}
-      ${attemptCards(viewingPaused ? paused : recent.slice(1), boards, exceptionLabel)}
-    </section>`
-        : ""
-    }
-    ${
-      !settingUp && !viewingPaused
-        ? `<div class="home-save-controls">
-      ${preferencesButton()}
-      ${permissionsButton()}
-      ${
-        keepGuest
-          ? profiles.length < profileLimit
-            ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>'
-            : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
-          : ""
-      }
-      ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
-      ${canRestore && revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
-      ${archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
-      ${completionDamaged ? '<p role="status">Saved finishes could not be opened. Their data is still on this device.</p>' : ""}
-    </div>`
+      viewingPaused && paused.length
+        ? `<section class="home-attempt-list" aria-label="Paused puzzles">${attemptCards(paused, boards, exceptionLabel)}</section>`
         : ""
     }
     <dialog class="clear-dialog" aria-labelledby="clear-title">
@@ -2063,6 +2132,25 @@ function welcome() {
   </section>`,
     0,
   );
+  const settings = app.querySelector<HTMLDetailsElement>(".home-settings")!;
+  if (youngPlayer && !viewingPaused)
+    app.querySelector(".home-attempt-header h1")!.textContent =
+      `Hi, ${activePlayer!.name}!`;
+  app
+    .querySelectorAll<HTMLDetailsElement>(".home-disclosure")
+    .forEach((disclosure) => {
+      disclosure.addEventListener("keydown", (event) => {
+        if (
+          event.key !== "Escape" ||
+          !disclosure.open ||
+          document.querySelector("dialog[open]")
+        )
+          return;
+        event.preventDefault();
+        disclosure.open = false;
+        disclosure.querySelector("summary")!.focus();
+      });
+    });
   bindPreferencesButton();
   const restore = app.querySelector<HTMLButtonElement>(".launch-restore");
   restore?.addEventListener("click", async () => {
@@ -2071,25 +2159,14 @@ function welcome() {
     if (pin !== undefined && restore.isConnected && canRestoreBackup())
       openBackupRestore(pin, restore, canRestoreBackup, reloadAfterRestore);
   });
-  if (!viewingPaused)
-    app
-      .querySelector(settingUp ? ".welcome-copy" : ".home-save-controls")
-      ?.insertAdjacentHTML(
-        "beforeend",
-        '<button type="button" class="secondary" data-open-storage>Storage and backup</button>',
-      );
   bindCollectionButtons();
   app
     .querySelector(".home-browse")!
     .addEventListener("click", () => openDestination(1, true));
-  if (!viewingPaused) {
-    addOfflineHelp(
-      app.querySelector<HTMLElement>(
-        settingUp ? ".welcome-copy" : ".home-save-controls",
-      )!,
-      revision !== undefined && !activePlayer && !boards.length && !needsClear,
-    );
-  }
+  addOfflineHelp(
+    settings.querySelector<HTMLElement>(".home-panel")!,
+    revision !== undefined && !activePlayer && !boards.length && !needsClear,
+  );
   bindPlayerButton();
   app
     .querySelector(".keep-guest")
@@ -2133,6 +2210,8 @@ function welcome() {
   app
     .querySelector<HTMLButtonElement>(".change-size")
     ?.addEventListener("click", (event) => {
+      if (event.currentTarget instanceof HTMLElement)
+        event.currentTarget.focus({ preventScroll: true });
       void openPicture(art, event.detail === 0, "change-size", hero?.attempt);
     });
   app.querySelectorAll<HTMLDialogElement>("dialog").forEach((dialog) => {
@@ -2176,7 +2255,7 @@ function welcome() {
         currentAttempt = null;
         notice = "";
       }
-      welcome();
+      welcome(saved ? false : settings.open);
       app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
       if (saved && "clearedBoard" in saved && saved.clearedBoard) {
         const cleared = saved.clearedBoard;
@@ -3060,11 +3139,11 @@ function finish(
     });
   app
     .querySelector<HTMLButtonElement>(".finish-size")
-    ?.addEventListener(
-      "click",
-      (event) =>
-        void openPicture(art, event.detail === 0, "change-size", current),
-    );
+    ?.addEventListener("click", (event) => {
+      if (event.currentTarget instanceof HTMLElement)
+        event.currentTarget.focus({ preventScroll: true });
+      void openPicture(art, event.detail === 0, "change-size", current);
+    });
   app
     .querySelector(".finish-browse")
     ?.addEventListener("click", () => openDestination(1));
@@ -3111,7 +3190,7 @@ function finish(
 
 function playerButton(setup = false) {
   return setup
-    ? '<button class="primary player-switch" type="button">Set up players</button>'
+    ? '<button class="secondary player-switch" type="button">Set up players</button>'
     : '<button class="player-switch current-player" type="button"></button>';
 }
 
@@ -3154,9 +3233,7 @@ function applyTable(
     "aria-label",
     activePlayer ? "Puzzle save status" : "Guest save status",
   );
-  notice = loaded.attempt
-    ? "Continue from your last saved move. A piece you were moving returns to the shelf."
-    : "";
+  notice = loaded.attempt ? "Continue from your last saved move." : "";
   if (loaded.damaged) {
     notice =
       loaded.revision === undefined
@@ -3282,7 +3359,7 @@ function returnHomeAfterSwitch() {
   favourites = new Set();
   announceFavourite("");
   void refreshFavourites();
-  welcome();
+  welcome(false);
   resetLibraryView();
   app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
 }
@@ -3350,6 +3427,7 @@ document.addEventListener(
 );
 
 async function reopen() {
+  const settingsOpen = Boolean(app.querySelector(".home-settings[open]"));
   app.textContent = "Checking saved tables…";
   try {
     const loaded = await loadActiveTable();
@@ -3376,7 +3454,7 @@ async function reopen() {
     notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
   }
   await refreshFavourites();
-  welcome();
+  welcome(settingsOpen);
 }
 
 function canRestoreBackup() {

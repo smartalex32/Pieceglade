@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
@@ -152,6 +153,7 @@ async function checkProfileDeletion(
   const miaHistory = `completions:table:${mia}`;
   const marker = `journal-erasure:${leoTable}`;
   await page.goto("/");
+  await openHomeSettings(page);
   await expect(button(page, "Storage and backup")).toBeVisible();
   const safety = { before: [[leoTable, board]] };
   await records(page, {
@@ -204,6 +206,7 @@ async function checkProfileDeletion(
   const cancel = () =>
     deletion.getByRole("button", { name: "Cancel", exact: true }).click();
 
+  await openHomeSettings(page);
   await button(page, "Storage and backup").click();
   await enterPIN(page, "1234");
   await open();
@@ -282,6 +285,7 @@ async function checkProfileDeletion(
   await storage.getByRole("button", { name: "Lock and go back" }).click();
   expect(await records(page)).toEqual(rotated);
 
+  await openHomeSettings(page);
   await button(page, "Storage and backup").click();
   await enterPIN(page, "5678");
   await open();
@@ -361,6 +365,7 @@ async function checkProfileDeletion(
   };
   if (photoBackups === "never")
     await records(other, { [`favourites:player:${mia}`]: [family] });
+  await openHomeSettings(page);
   await button(page, "Storage and backup").click();
   await enterPIN(page, "5678");
   const scoped = await exportScope("player");
@@ -382,6 +387,7 @@ async function checkProfileDeletion(
     const clean = await browser.newPage();
     try {
       await clean.goto(page.url());
+      await openHomeSettings(clean);
       await expect(button(clean, "Storage and backup")).toBeVisible();
       await records(clean, { "household-pin": householdPin("5678", 2) });
       await button(clean, "Storage and backup").click();

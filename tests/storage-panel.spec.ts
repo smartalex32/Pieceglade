@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import {
@@ -46,6 +47,7 @@ function getRecord(page: Page, key: string) {
 }
 
 async function storagePanel(page: Page, entry: string) {
+  if (entry === "Storage and backup") await openHomeSettings(page);
   await page.getByRole("button", { name: entry, exact: true }).click();
   const gate = page.locator(".grown-up-dialog");
   await gate.getByRole("button", { name: "Start two-second wait" }).click();
@@ -425,6 +427,7 @@ for (const source of ["Home", "Storage and backup"]) {
     const home = source === "Home";
     const panel = home ? page : await storagePanel(page, source);
     if (home) {
+      await openHomeSettings(page);
       await page.getByRole("button", { name: "Clear Guest table" }).click();
       await page
         .getByRole("dialog", { name: "Clear Guest table?" })
@@ -972,6 +975,7 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
           .getByRole("button", { name: "Restore from a backup" })
           .click();
       };
+      await openHomeSettings(restorePage);
       await restorePage
         .getByRole("button", { name: "Restore from a backup" })
         .click();
@@ -992,6 +996,7 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
       await restore.getByRole("button", { name: "Done", exact: true }).click();
       await expect(restore).toHaveCount(0);
       await restorePage.reload();
+      await openHomeSettings(restorePage);
       await expect(
         restorePage.getByRole("button", { name: "Storage and backup" }),
       ).toBeVisible();
@@ -1093,8 +1098,10 @@ test("checks older backups and salvages only selected intact records", async ({
 }, info) => {
   await page.clock.install();
   await page.goto("/");
-  const open = () =>
-    page.getByRole("button", { name: "Restore from a backup" }).click();
+  const open = async () => {
+    await openHomeSettings(page);
+    await page.getByRole("button", { name: "Restore from a backup" }).click();
+  };
   await open();
   const restore = page.getByRole("dialog", { name: "Restore from a backup" });
   const digest = (data: unknown) =>
