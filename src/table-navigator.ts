@@ -321,21 +321,14 @@ export function bindNavigator(
   function toggle() {
     if (!actions.available()) return;
     const open = !actions.state().open;
+    const opener = !open ? actions.returnFocus?.() : undefined;
+    // Move focus before removing the active control from the layout.
+    opener?.focus({ preventScroll: true });
     update({ open });
-    const focus = open ? close : restore.hidden ? chip : restore;
-    const opener =
-      !open && restore.hidden ? actions.returnFocus?.() : undefined;
-    if (opener) {
-      // WebKit can clear focus as the Navigator panel leaves the layout.
-      requestAnimationFrame(() => {
-        if (
-          panel.hidden &&
-          (document.activeElement === document.body ||
-            panel.contains(document.activeElement))
-        )
-          opener.focus({ preventScroll: true });
+    if (!opener)
+      (open ? close : restore.hidden ? chip : restore).focus({
+        preventScroll: true,
       });
-    } else focus.focus({ preventScroll: true });
   }
 
   chip.addEventListener("click", toggle);

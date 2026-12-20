@@ -2573,7 +2573,8 @@ export function seededTable(
           !view.focus?.active &&
           view.navigator !== undefined &&
           !(simpleStudio && boardFits()),
-        returnFocus: () => (simpleStudio && !moreOpen ? moreToggle : undefined),
+        returnFocus: () =>
+          simpleStudio && boardFits() && !moreOpen ? moreToggle : undefined,
         camera,
         available: () =>
           ready &&
