@@ -36,15 +36,13 @@ import {
 import { renderPhoto } from "./photo-render";
 import PhotoWorker from "./photo-import-worker?worker";
 
-const sources = [
-  { label: "Choose a photo", accept: "image/*" },
-  { label: "Take a photo", accept: "image/*", capture: "environment" },
-  { label: "From files", accept: "" },
-];
+import { makeChoices, sources } from "./make-view";
 
 export function mountPhotoImport(
   panel: HTMLElement,
   player: string | null,
+  playerName: string,
+  classic: boolean,
   playSettings: BroadcastChannel,
   owner: () => PlayOwner,
   play: (
@@ -81,64 +79,121 @@ export function mountPhotoImport(
     status.textContent = text;
   }
 
-  function denied() {
-    choose(
-      "Photo puzzles are off for this player. A grown-up can change this in Play permissions.",
-    );
-  }
-
   function choose(text = "", focus = false) {
     clear();
+    panel.dataset.makePhase = "choose";
     panel.insertBefore(status, body);
-    body.innerHTML = `
-      <h2>Choose a source</h2>
-      <p>Choose a still JPEG, PNG or WebP. Photos stay on this device and are stored without encryption.</p>
-      <div class="photo-sources">${sources
-        .map(
-          ({ label }, index) =>
-            `<button class="secondary" type="button" data-photo-source="${index}">${label}</button>`,
-        )
-        .join("")}</div>
-      <input type="file" hidden>
-      <div class="photo-permission-actions" hidden>
-        <button class="primary photo-open" type="button">Open picker</button>
-        <button class="secondary photo-cancel" type="button">Cancel</button>
-      </div><section class="saved-photo-puzzles" hidden></section>`;
+    body.innerHTML = makeChoices(classic);
     message(text);
     const input = body.querySelector("input")!;
     const buttons = [
       ...body.querySelectorAll<HTMLButtonElement>("[data-photo-source]"),
     ];
-    const actions = body.querySelector<HTMLElement>(
+    const actions = body.querySelector<HTMLDialogElement>(
       ".photo-permission-actions",
     )!;
     const open = actions.querySelector<HTMLButtonElement>(".photo-open")!;
+    const resting = body.querySelector<HTMLElement>(".make-resting")!;
+    const privacy = body.querySelector<HTMLElement>(".make-privacy")!;
+    const strip = body.querySelector<HTMLElement>(".make-strip")!;
+    const sourceGrid = body.querySelector<HTMLElement>(".photo-sources")!;
+    const lead = body.querySelector<HTMLElement>(".make-lead")!;
+    const ask = body.querySelector<HTMLElement>(".make-ask")!;
+    const settings = body.querySelector<HTMLButtonElement>(".make-settings")!;
+    let permission: Awaited<ReturnType<typeof readPhotoPermission>> | undefined;
     let pending = false;
     let revision: number | undefined;
     let awaitingFile = false;
     let version: string | undefined;
     let source = 0;
     const changed = "Photo permission changed. Choose a source again.";
+    const checkFailed = "Photo permission could not be checked. Try again.";
     const playerChanged =
       "The active player changed. Use the player menu to choose who is making the puzzle.";
 
+    function reflectPermission() {
+      const off = permission?.decision === "off";
+      resting.hidden = !off;
+      privacy.hidden = sourceGrid.hidden = lead.hidden = off;
+      strip.classList.toggle("make-strip-resting", off);
+      ask.hidden = permission?.decision !== "ask";
+      if (off)
+        resting.querySelector(".make-off-reason")!.textContent =
+          `A grown-up has turned off making new photo puzzles for ${playerName}. Your saved photo puzzles below still work.`;
+      buttons.forEach((button) => {
+        button.disabled = permission?.decision === "player-changed";
+      });
+    }
+
+    let read = 0;
+    async function refreshPermission(restoreFocus = false) {
+      const request = ++read;
+      try {
+        const latest = await readPhotoPermission(player);
+        if (!current() || !input.isConnected || request !== read) return;
+        permission = latest;
+        reflectPermission();
+        if (latest.decision === "player-changed") message(playerChanged);
+        if (restoreFocus) {
+          if (latest.decision === "off") resting.querySelector("h2")!.focus();
+          else if (!buttons[0].disabled) buttons[0].focus();
+        }
+      } catch {
+        if (!current() || !input.isConnected || request !== read) return;
+        permission = undefined;
+        reflectPermission();
+        message(checkFailed);
+        if (restoreFocus) buttons[0].focus();
+      }
+    }
+
     invalidatePicker = () => {
-      if (!actions.hidden) choose(changed, true);
+      if (actions.open) choose(changed, true);
+      else if (!pending && !awaitingFile)
+        void refreshPermission(
+          buttons.includes(document.activeElement as HTMLButtonElement),
+        );
     };
 
+    function launch(approvedVersion: string) {
+      try {
+        if (photoPermissionVersion() !== approvedVersion) {
+          choose(changed, true);
+          return;
+        }
+      } catch {
+        choose(checkFailed, true);
+        return;
+      }
+      const { accept, capture } = sources[source];
+      input.accept = accept;
+      if (capture) input.setAttribute("capture", capture);
+      else input.removeAttribute("capture");
+      version = approvedVersion;
+      awaitingFile = true;
+      message("");
+      // WebKit needs the native file input activated during this tap.
+      input.click();
+    }
+
     async function request(index: number) {
-      if (pending || !current()) return;
+      if (pending || !current() || document.querySelector("dialog[open]"))
+        return;
       source = index;
       awaitingFile = false;
       revision = undefined;
       version = undefined;
-      actions.hidden = true;
+      if (permission?.decision === "open") {
+        launch(permission.version);
+        return;
+      }
       pending = true;
       message("Checking photo permission.");
       try {
-        let permission = await readPhotoPermission(player);
+        let latest = await readPhotoPermission(player);
         if (!current() || !input.isConnected) return;
-        if (permission.decision === "ask") {
+        if (latest.decision === "ask") {
+          buttons[source].focus();
           revision = await grownUpGate("photo");
           if (!current() || !input.isConnected) return;
           if (revision === undefined) {
@@ -146,31 +201,41 @@ export function mountPhotoImport(
             buttons[source].focus();
             return;
           }
-          permission = await readPhotoPermission(player, revision);
+          latest = await readPhotoPermission(player, revision);
         }
         if (!current() || !input.isConnected) return;
-        if (permission.decision === "off") {
-          denied();
-          return;
-        }
-        if (permission.decision !== "open") {
+        if (latest.decision !== "open") {
           choose(
-            permission.decision === "player-changed" ? playerChanged : changed,
+            latest.decision === "player-changed" ? playerChanged : "",
             true,
           );
           return;
         }
-        version = permission.version;
-        const { accept, capture } = sources[source];
-        input.accept = accept;
-        if (capture) input.setAttribute("capture", capture);
-        else input.removeAttribute("capture");
-        actions.hidden = false;
-        message("Ready to open the picker.");
+        version = latest.version;
+        if (revision === undefined) permission = latest;
+        const { title, art } = sources[source];
+        actions.querySelector("img")!.src = art;
+        actions.querySelector("h2")!.textContent = [
+          "Ready for your photos",
+          "Ready for the camera",
+          "Ready for your files",
+        ][source];
+        actions.querySelector(".make-picker-note")!.textContent =
+          `Your device opens ${["its photo picker", "the camera", "its file picker"][source]} next. Only the picture you pick comes into Pieceglade.`;
+        open.querySelector("span")!.textContent = [
+          "Open the photo picker",
+          "Open the camera",
+          "Open the file picker",
+        ][source];
+        actions.querySelector<HTMLElement>(".make-approved")!.hidden =
+          revision === undefined;
+        actions.dataset.source = title.toLowerCase();
+        message("");
+        buttons[source].focus();
+        actions.showModal();
         open.focus();
       } catch {
-        if (current() && input.isConnected)
-          choose("Photo permission could not be checked. Try again.", true);
+        if (current() && input.isConnected) choose(checkFailed, true);
       } finally {
         pending = false;
       }
@@ -180,26 +245,17 @@ export function mountPhotoImport(
       button.addEventListener("click", () => void request(index)),
     );
     open.addEventListener("click", () => {
-      if (!current() || actions.hidden) return;
-      try {
-        if (!version || photoPermissionVersion() !== version) {
-          choose(changed, true);
-          return;
-        }
-      } catch {
-        choose("Photo permission could not be checked. Try again.", true);
-        return;
-      }
-      actions.hidden = true;
-      awaitingFile = true;
-      message("");
-      buttons[source].focus();
-      // WebKit needs the native file input activated during this tap.
-      input.click();
+      if (!current() || !actions.open || !version) return;
+      actions.close();
+      launch(version);
     });
     actions
       .querySelector(".photo-cancel")!
-      .addEventListener("click", () => choose("", true));
+      .addEventListener("click", () => actions.close());
+    settings.addEventListener("click", () =>
+      panel.dispatchEvent(new Event("photo-settings")),
+    );
+    void refreshPermission(focus);
     input.addEventListener("cancel", () => {
       awaitingFile = false;
       revision = undefined;
@@ -211,7 +267,9 @@ export function mountPhotoImport(
       if (!file || !awaitingFile) return;
       awaitingFile = false;
       const approval = revision;
+      const pickedVersion = version;
       revision = undefined;
+      pending = true;
       let permission;
       try {
         permission = await readPhotoPermission(player, approval);
@@ -221,9 +279,12 @@ export function mountPhotoImport(
         return;
       }
       if (!current() || !input.isConnected) return;
-      if (permission.decision === "open" && permission.version === version)
+      if (
+        permission.decision === "open" &&
+        permission.version === pickedVersion
+      )
         decode(file, permission.version);
-      else if (permission.decision === "off") denied();
+      else if (permission.decision === "off") choose("", true);
       else
         choose(
           permission.decision === "player-changed" ? playerChanged : changed,
@@ -231,10 +292,33 @@ export function mountPhotoImport(
         );
     });
     const saved = body.querySelector<HTMLElement>(".saved-photo-puzzles")!;
+    const more = body.querySelector<HTMLButtonElement>(".make-more")!;
+    more.addEventListener("click", () => {
+      saved.hidden = !saved.hidden;
+      more.setAttribute("aria-expanded", String(!saved.hidden));
+      more.textContent = saved.hidden ? "See all" : "Hide list";
+    });
     function showSaved() {
       if (!current() || !saved.isConnected) return;
+      const records = photoPuzzles();
+      const open = more.getAttribute("aria-expanded") === "true";
       renderPhotoLists(saved, play, player, owner, message);
+      saved.hidden = !open || !records.length;
+      more.hidden = !records.length;
+      const thumbs = body.querySelector(".make-thumbs")!;
+      thumbs.replaceChildren(
+        ...records.slice(0, 3).map(({ artwork }) => {
+          const image = new Image();
+          image.src = artwork.thumb;
+          image.alt = "";
+          return image;
+        }),
+      );
+      body.querySelector(".make-count")!.textContent = records.length
+        ? `${records.length} saved · play again any size`
+        : "No photo puzzles saved yet";
     }
+    updateList = showSaved;
     showSaved();
     void readSavedPhotos(player)
       .then((records) => {
@@ -245,13 +329,15 @@ export function mountPhotoImport(
       .catch(() => {
         if (current() && saved.isConnected && !status.textContent)
           message(
-            "Saved photo puzzles could not be checked. Open Create again to retry.",
+            "Saved photo puzzles could not be checked. Open this page again to retry.",
           );
       });
-    if (focus) buttons[0].focus();
   }
 
   function decode(file: File, version: string) {
+    panel.dataset.makePhase = "crop";
+    invalidatePicker = undefined;
+    updateList = undefined;
     body.innerHTML =
       '<h2 tabindex="-1">Opening your photo</h2><button class="secondary" type="button">Cancel</button>';
     body.querySelector("h2")!.focus();
@@ -738,7 +824,7 @@ export function mountPhotoImport(
     ready
       .querySelector(".photo-later")!
       .addEventListener("click", () =>
-        choose("Photo puzzle saved. Find it under Saved photo puzzles.", true),
+        choose("Photo puzzle saved. Find it under Your photo puzzles.", true),
       );
     session.onerror = () => {
       if (!current() || worker !== session) return;
@@ -802,17 +888,15 @@ export function mountPhotoImport(
     body.querySelector("h2")!.focus();
   }
 
-  const updateList = () => {
-    const saved = body.querySelector<HTMLElement>(".saved-photo-puzzles");
-    if (saved) renderPhotoLists(saved, play, player, owner, message);
-  };
-  panel.addEventListener(photoChangeKey, updateList);
+  let updateList: (() => void) | undefined;
+  const photosChanged = () => updateList?.();
+  panel.addEventListener(photoChangeKey, photosChanged);
   const permissionsChanged = () => invalidatePicker?.();
   playSettings.addEventListener("message", permissionsChanged);
   choose();
   return () => {
     playSettings.removeEventListener("message", permissionsChanged);
-    panel.removeEventListener(photoChangeKey, updateList);
+    panel.removeEventListener(photoChangeKey, photosChanged);
     disposed = true;
     clear();
   };

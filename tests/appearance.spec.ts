@@ -139,7 +139,7 @@ test("age suggestions and appearance are editable without replacing a player’s
 
   await nav(page).getByRole("button", { name: "Create" }).click();
   await expect(
-    page.getByRole("heading", { name: "Choose a source" }),
+    page.getByRole("heading", { name: "Create a puzzle" }),
   ).toBeVisible();
   await nav(page).getByRole("button", { name: "Library" }).click();
   await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
