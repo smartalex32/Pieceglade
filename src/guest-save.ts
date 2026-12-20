@@ -2605,6 +2605,8 @@ type MergeSafety = {
   after: string;
   keys: string[];
   scope?: Exclude<BackupScope, { kind: "everything" }>;
+  addedPlayer?: true;
+  addedPhotos?: string[];
 };
 type MergeEntry = import("./backup-import").ImportEntry;
 
@@ -2753,18 +2755,77 @@ function undoValue(
 }
 
 function undoStamp(
-  safety: Pick<MergeSafety, "scope" | "keys">,
+  safety: Pick<MergeSafety, "scope" | "keys" | "addedPlayer">,
   values: unknown[],
 ) {
   return mergeStamp(
-    values.map((value, index) =>
-      undoValue(safety.scope, safety.keys, safety.keys[index], value),
-    ),
+    values.map((value, index) => {
+      const key = safety.keys[index];
+      if (
+        safety.addedPlayer &&
+        safety.scope &&
+        key === favouriteKey(safety.scope.player)
+      )
+        return value;
+      return undoValue(safety.scope, safety.keys, key, value);
+    }),
   );
 }
 
 const safetyId = (safety: MergeSafety) =>
   safety.id ?? `legacy:${safety.expires}:${safety.after}`;
+
+function undoDependencyKeys(safety: MergeSafety, roster: unknown) {
+  if (!safety.addedPhotos?.length) return [];
+  const replaced = new Set(safety.before.map(([key]) => key));
+  return [null, ...decodePlayers(roster).profiles.map(({ id }) => id)].flatMap(
+    (id) =>
+      [
+        tableKey(id),
+        archiveKey(id),
+        completionKey(id),
+        favouriteKey(id),
+      ].filter((key) => !replaced.has(key)),
+  );
+}
+
+function undoReadKeys(safety: MergeSafety | undefined, roster: unknown) {
+  return safety ? [...safety.keys, ...undoDependencyKeys(safety, roster)] : [];
+}
+
+function undoStillSafe(
+  safety: MergeSafety,
+  roster: unknown,
+  values: unknown[],
+) {
+  if (
+    safety.expires <= Date.now() ||
+    undoStamp(safety, values.slice(0, safety.keys.length)) !== safety.after
+  )
+    return false;
+  const photos = new Set(safety.addedPhotos);
+  return !undoDependencyKeys(safety, roster).some((key, index) => {
+    const value = values[safety.keys.length + index];
+    if (key === guestKey || key.startsWith("table:"))
+      return storagePhotoIds(decodeRecord(value)).some((id) => photos.has(id));
+    if (key.startsWith("attempts:"))
+      return decodeArchive(value).some((pair) =>
+        storagePhotoIds(pair).some((id) => photos.has(id)),
+      );
+    if (key.startsWith("completions:")) {
+      const evidence = readAchievementEvidence(value);
+      return (
+        [...decodeCompletions(value).values()].some(({ artwork }) =>
+          photos.has(artwork),
+        ) ||
+        [...(evidence?.awards ?? []), ...(evidence?.collections ?? [])].some(
+          ([, { artwork }]) => photos.has(artwork),
+        )
+      );
+    }
+    return [...readFavourites(value)].some((id) => photos.has(id));
+  });
+}
 
 function replacementBaseline(
   scope: BackupScope,
@@ -3552,10 +3613,25 @@ export function planBackupMerge(
       const changed = writes.size > 0;
       const scope =
         replace?.scope.kind === "everything" ? undefined : replace?.scope;
-      const keys = scope
-        ? [...new Set([playersKey, ...writes.keys()])].filter(
-            (key) => key !== backupPhotoRevisionKey,
+      const addedPlayer =
+        scope?.player != null &&
+        players.has(scope.player) &&
+        !decodePlayers(raw).profiles.some(({ id }) => id === scope.player);
+      const addedPhotos = scope
+        ? [...changedPhotos].flatMap((owner) =>
+            (records.get(owner) ?? [])
+              .filter(({ id }) => !originalPhotoOwners.has(id))
+              .map(({ id }) => id),
           )
+        : [];
+      const keys = scope
+        ? [
+            ...new Set([
+              playersKey,
+              ...writes.keys(),
+              ...(addedPlayer ? mergeKeys(scope.player) : []),
+            ]),
+          ].filter((key) => key !== backupPhotoRevisionKey)
         : [...actual.keys()];
       const record: MergeSafety = {
         id:
@@ -3564,8 +3640,10 @@ export function planBackupMerge(
         before: [...writes.keys()].map((key) => [key, actual.get(key)]),
         keys,
         scope,
+        ...(addedPlayer && { addedPlayer: true }),
+        ...(addedPhotos.length > 0 && { addedPhotos }),
         after: undoStamp(
-          { scope, keys },
+          { scope, keys, ...(addedPlayer && { addedPlayer: true }) },
           keys.map((key) => writes.get(key) ?? actual.get(key)),
         ),
       };
@@ -3620,33 +3698,28 @@ export function mergeArtwork(item: MergeEntry) {
 export function backupUndoAvailable() {
   return readOrWrite(
     "readwrite",
-    [mergeSafetyKey],
-    ([value, ...current], store) => {
+    [mergeSafetyKey, playersKey],
+    ([value, roster, ...current], store) => {
       const safety = value as MergeSafety | undefined;
       if (!safety) return;
-      if (
-        safety.expires > Date.now() &&
-        undoStamp(safety, current) === safety.after
-      )
-        return safetyId(safety);
+      if (undoStillSafe(safety, roster, current)) return safetyId(safety);
       store.delete(mergeSafetyKey);
     },
-    ([value]) => (value as MergeSafety | undefined)?.keys ?? [],
+    ([value, roster]) => undoReadKeys(value as MergeSafety | undefined, roster),
   );
 }
 
 export function undoBackupMerge(pinRevision: number, restoreId: string) {
   return readOrWrite(
     "readwrite",
-    [pinKey, mergeSafetyKey],
-    ([pin, value, ...current], store) => {
+    [pinKey, mergeSafetyKey, playersKey],
+    ([pin, value, roster, ...current], store) => {
       checkPinRevision(pin, pinRevision);
       const safety = value as MergeSafety | undefined;
       if (
         !safety ||
         safetyId(safety) !== restoreId ||
-        safety.expires <= Date.now() ||
-        undoStamp(safety, current) !== safety.after
+        !undoStillSafe(safety, roster, current)
       )
         throw new TableConflict();
       for (const [key, saved] of safety.before) {
@@ -3665,6 +3738,7 @@ export function undoBackupMerge(pinRevision: number, restoreId: string) {
       }
       store.delete(mergeSafetyKey);
     },
-    ([, value]) => (value as MergeSafety | undefined)?.keys ?? [],
+    ([, value, roster]) =>
+      undoReadKeys(value as MergeSafety | undefined, roster),
   ).then(announcePhotoChange);
 }

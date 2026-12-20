@@ -1345,6 +1345,7 @@ function replacementFixture(
     | { kind: "puzzle"; player: null; artwork: string },
   favourites: string[],
   profile?: { id: string; name: string; avatar: string },
+  extras: { kind: string; owner: string; id: string; data: unknown }[] = [],
 ) {
   const digest = (value: unknown) =>
     hashText(JSON.stringify(value)).toString(16).padStart(8, "0");
@@ -1371,6 +1372,7 @@ function replacementFixture(
           },
         ]
       : []),
+    ...extras,
   ].map((entry) => ({
     ...entry,
     checksum: digest([entry.kind, entry.owner, entry.id, entry.data]),
@@ -1382,11 +1384,7 @@ function replacementFixture(
   };
 }
 
-async function seedReplacement(page: Page) {
-  await page.clock.install({ time: new Date("2026-12-19T12:00:00Z") });
-  await page.goto("/");
-  const id = "replacement-board";
-  const artwork = "dino-valley-1";
+function replacementBoard(id: string, artwork: string) {
   const current = {
     id,
     artwork,
@@ -1398,7 +1396,14 @@ async function seedReplacement(page: Page) {
       JSON.stringify([id, artwork, "2x2", 1, [0], [0, 1, 2, 3]]),
     ).toString(16),
   };
-  await page.evaluate(async (current) => {
+  return { schema: 1, revision: 1, current, previous: null };
+}
+
+async function seedReplacement(page: Page) {
+  await page.clock.install({ time: new Date("2026-12-19T12:00:00Z") });
+  await page.goto("/");
+  const board = replacementBoard("replacement-board", "dino-valley-1");
+  await page.evaluate(async (board) => {
     const open = indexedDB.open("pieceglade");
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       open.onsuccess = () => resolve(open.result);
@@ -1421,7 +1426,7 @@ async function seedReplacement(page: Page) {
         },
         "players",
       );
-      store.put({ schema: 1, revision: 1, current, previous: null }, "table");
+      store.put(board, "table");
       store.put(["dino-valley-1", "fern-creek-1"], "favourites:guest");
       store.put(["dino-valley-1"], "favourites:player:another-player");
       await new Promise<void>((resolve, reject) => {
@@ -1431,7 +1436,7 @@ async function seedReplacement(page: Page) {
     } finally {
       db.close();
     }
-  }, current);
+  }, board);
   await page.reload();
 }
 
@@ -1941,4 +1946,117 @@ test("named-player undo reverses that player's settings and preserves another pr
     active: unrelated.id,
     profiles: [unrelated, profiles[0]],
   });
+});
+
+test("undo keeps an imported settings-only player who has since saved a board", async ({
+  page,
+}) => {
+  await seedReplacement(page);
+  const profile = {
+    id: "restored-player",
+    name: "Restored Player",
+    avatar: "Fox",
+  };
+  const restore = await previewReplacement(
+    page,
+    replacementFixture(
+      {
+        kind: "player",
+        player: profile.id,
+      },
+      [],
+      profile,
+    ),
+  );
+  await restore.getByRole("button", { name: "Confirm replacement" }).click();
+  await expect(restore.getByText(/Backup replaced saved data/)).toBeVisible();
+
+  const key = `table:${profile.id}`;
+  await expect.poll(() => getRecord(page, key)).toBeUndefined();
+  const board = replacementBoard("new-player-board", "fern-creek-1");
+  await putReplacementRecords(page, { [key]: board });
+
+  await restore.getByRole("button", { name: "Undo restore" }).click();
+  await expect(
+    restore.getByText(/undo copy expired or saved data changed/),
+  ).toBeVisible();
+  expect(await getRecord(page, "players")).toMatchObject({
+    profiles: expect.arrayContaining([profile]),
+  });
+  expect(await getRecord(page, key)).toEqual(board);
+});
+
+test("undo keeps an imported Family photo after another player saves a board using it", async ({
+  page,
+}) => {
+  await seedReplacement(page);
+  const owner = { id: "photo-owner", name: "Photo Owner", avatar: "Rocket" };
+  const viewer = {
+    id: "another-player",
+    name: "Another Player",
+    avatar: "Dinosaur",
+  };
+  const id = `photo-${"f".repeat(32)}`;
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 8;
+    return canvas.toDataURL("image/jpeg");
+  });
+  const file = replacementFixture(
+    { kind: "player", player: owner.id },
+    [],
+    owner,
+    [
+      {
+        kind: "photo",
+        owner: owner.id,
+        id,
+        data: {
+          number: 1,
+          visibility: "family",
+          grid: "2x2",
+          turns: 0,
+          source: { width: 8, height: 8 },
+          crop: { x: 0, y: 0, width: 8, height: 8 },
+          master: image,
+          thumbnails: [image, image],
+        },
+      },
+    ],
+  );
+  await putReplacementRecords(page, {
+    players: { schema: 1, active: null, profiles: [owner, viewer] },
+  });
+  const restore = await previewReplacement(page, file);
+  const confirm = restore.getByRole("button", { name: "Confirm replacement" });
+  await confirm.click();
+  await expect(restore.getByText(/Backup replaced saved data/)).toBeVisible();
+  const undo = restore.getByRole("button", { name: "Undo restore" });
+  const photoKey = `photo-puzzles:${owner.id}`;
+  await putReplacementRecords(page, {
+    [`favourites:player:${viewer.id}`]: ["moonlit-nest-1"],
+  });
+  await undo.click();
+  await expect(restore.getByText("Backup replacement undone.")).toBeVisible();
+  expect(await getRecord(page, photoKey)).toBeUndefined();
+  expect(await getRecord(page, `favourites:player:${viewer.id}`)).toEqual([
+    "moonlit-nest-1",
+  ]);
+
+  await restore.getByRole("button", { name: "Done", exact: true }).click();
+  await previewReplacement(page, file);
+  await confirm.click();
+  await expect(restore.getByText(/Backup replaced saved data/)).toBeVisible();
+  const photo = await getRecord(page, photoKey);
+  const boardKey = `table:${viewer.id}`;
+  const board = replacementBoard("family-photo-board", id);
+  await putReplacementRecords(page, { [boardKey]: board });
+  await undo.click();
+  await expect(
+    restore.getByText(/undo copy expired or saved data changed/),
+  ).toBeVisible();
+
+  expect(photo).toMatchObject([{ id }]);
+  expect(await getRecord(page, photoKey)).toEqual(photo);
+  expect(await getRecord(page, boardKey)).toEqual(board);
 });
