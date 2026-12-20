@@ -1,4 +1,4 @@
-import { achievementProgress, type AchievementEvidence } from "./achievements";
+import { achievementProgress } from "./achievements";
 import { finishAchievements, mountAchievements } from "./achievement-view";
 import type { PlayActivity } from "./active-play";
 import { bindTableActivity } from "./table-activity";
@@ -87,10 +87,8 @@ import {
   type LibraryFilters,
 } from "./library";
 import {
-  ArchiveError,
   checkpointPlayActivity,
   TableConflict,
-  ProfileError,
   PlayRuleError,
   createProfile,
   loadPlayers,
@@ -102,7 +100,6 @@ import {
   restoreClearedBoard,
   storageUndoMs,
   profileLimit,
-  resumeTable,
   type SavedAttempt,
   type BoardHelp,
   newId,
@@ -110,16 +107,18 @@ import {
   type TableCut,
   selectPlayer,
   savePlayerPreferences,
-  writeTable,
   stepTable,
+  resumeTable,
+  writeTable,
   type Profile,
   type TableAttempt,
 } from "./guest-save";
 import {
-  CompletionError,
-  completionHistory,
-  type Completion,
-} from "./completions";
+  TableSave,
+  changePlayer,
+  type SavedTableState,
+} from "./table-save-lifecycle";
+import type { Completion } from "./completions";
 import { finishActivity } from "./finish-activity";
 import { mountJournal } from "./journal";
 import {
@@ -129,7 +128,7 @@ import {
 } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
-import { PinChanged, readPin } from "./household-pin";
+import { readPin } from "./household-pin";
 import { pinKey } from "./save-keys";
 import { readOrWrite } from "./save-transaction";
 import { avatar, playerPicker } from "./player-picker";
@@ -203,7 +202,7 @@ systemMotion.addEventListener("change", applyMotionPreference);
 const defaultSound = () =>
   readTableAccessibility(playerAccessibility()).soundDefault;
 const attemptSound = () =>
-  resolveTableSound(currentAttempt?.sound, defaultSound());
+  resolveTableSound(tableSave.currentAttempt?.sound, defaultSound());
 let soundContext: AudioContext | undefined;
 
 function unlockTableSound() {
@@ -335,23 +334,25 @@ function openingOrder(count: number) {
   }
   return order;
 }
-let currentAttempt: TableAttempt | null = null;
 const artOf = (attempt: TableAttempt | null) =>
   (attempt && findArtwork(attempt.artwork)) || starter;
-let earlierAttempt: TableAttempt | null = null;
-let touched: number | undefined;
-let created: number | undefined;
-let archived: SavedAttempt[] = [];
-let archiveDamaged = false;
-let completions: Completion[] = [];
-let rewardHistory: Completion[] = [];
-let achievementEvidence: AchievementEvidence | undefined;
-let completionDamaged = false;
+const tableSave = new TableSave(playerId, retryQuotaSave, {
+  stepTable,
+  resumeTable,
+  writeTable,
+});
 let viewingPaused = false;
 const savedBoards = () =>
-  currentAttempt
-    ? [{ attempt: currentAttempt, touched, created }, ...archived]
-    : archived;
+  tableSave.currentAttempt
+    ? [
+        {
+          attempt: tableSave.currentAttempt,
+          touched: tableSave.touched,
+          created: tableSave.created,
+        },
+        ...tableSave.archived,
+      ]
+    : tableSave.archived;
 const isOnHold = (entry: SavedAttempt) =>
   !isFinished(entry.attempt) && isPaused(entry);
 
@@ -359,36 +360,13 @@ function nextOrder(attempt: TableAttempt) {
   return [...attempt.order.slice(1), attempt.order[0]];
 }
 
-let revision: number | undefined;
-let saving = false;
-let historyMoves = { undo: false, redo: false };
-let sealedAttemptIds = new Set<string>();
-let notice = "";
-let hasUnsavedChanges = false;
-const quotaMoves: TableAttempt[] = [];
-let quotaRetry: number | undefined;
-
-function resetQuotaRetry() {
-  quotaMoves.length = 0;
-  window.clearTimeout(quotaRetry);
-  quotaRetry = undefined;
-}
-
-function scheduleQuotaRetry() {
-  window.clearTimeout(quotaRetry);
-  quotaRetry = window.setTimeout(() => {
-    quotaRetry = undefined;
-    void retryQuotaSave();
-  }, 60_000);
-}
-
 async function retryQuotaSave() {
-  if (!quotaMoves.length || !currentAttempt) return;
-  if (saving) {
-    scheduleQuotaRetry();
+  if (!tableSave.pendingMove || !tableSave.currentAttempt) return;
+  if (tableSave.saving) {
+    tableSave.scheduleQuotaRetry();
     return;
   }
-  const saved = await persist(quotaMoves.at(-1)!);
+  const saved = await persist(tableSave.pendingMove);
   if (saved && app.querySelector(".finish")) finish(false, saved.newFinish);
   else {
     syncSaveStatus();
@@ -396,13 +374,6 @@ async function retryQuotaSave() {
   }
 }
 
-function queueQuotaMove(next: TableAttempt) {
-  if (quotaMoves.at(-1) !== next) quotaMoves.push(next);
-  notice = `This device is out of space. ${quotaMoves.length} unsaved ${quotaMoves.length === 1 ? "move" : "moves"} only in this tab. Keep playing. Pieceglade retries every minute.`;
-  if (quotaRetry === undefined) scheduleQuotaRetry();
-}
-
-let needsClear = false;
 let gesture:
   { id: number; x: number; y: number; proxy?: HTMLElement } | undefined;
 
@@ -466,7 +437,11 @@ function clearStudioSave() {
 }
 
 function syncStudioSave() {
-  if (!studioSave || studioSave.attemptId !== currentAttempt?.id || notice)
+  if (
+    !studioSave ||
+    studioSave.attemptId !== tableSave.currentAttempt?.id ||
+    tableSave.notice
+  )
     return;
   const titleNote = app.querySelector(".studio-save-confirmation");
   if (!titleNote || getComputedStyle(titleNote).display === "none") return;
@@ -479,21 +454,21 @@ function syncStudioSave() {
 }
 
 function announceSaveNotice() {
-  const message = notice || studioSave?.announced || "";
+  const message = tableSave.notice || studioSave?.announced || "";
   if (saveAnnouncements.textContent !== message)
     saveAnnouncements.textContent = message;
 }
 
 function quotaStatus() {
-  return `<div class="quota-warning" ${quotaMoves.length ? "" : "hidden"}>
-    <p>${quotaMoves.length ? notice : ""}</p>
+  return `<div class="quota-warning" ${tableSave.pendingMove ? "" : "hidden"}>
+    <p>${tableSave.pendingMove ? tableSave.notice : ""}</p>
     <button type="button" class="secondary storage-recovery" data-open-storage>Free up space</button>
   </div>`;
 }
 
 function saveStatus(onTable = false) {
   announceSaveNotice();
-  return `<p class="save-note" ${quotaMoves.length ? "hidden" : ""} ${notice ? 'data-save-warning tabindex="0"' : "data-save-idle"}>${saveMessage()}</p>
+  return `<p class="save-note" ${tableSave.pendingMove ? "hidden" : ""} ${tableSave.notice ? 'data-save-warning tabindex="0"' : "data-save-idle"}>${saveMessage()}</p>
     ${onTable ? "" : quotaStatus()}`;
 }
 
@@ -501,16 +476,18 @@ function syncSaveStatus() {
   const note = app.querySelector(".save-note");
   if (note) {
     note.textContent = saveMessage();
-    note.toggleAttribute("hidden", quotaMoves.length > 0);
-    note.toggleAttribute("data-save-idle", !notice);
-    note.toggleAttribute("data-save-warning", !!notice);
-    if (notice) note.setAttribute("tabindex", "0");
+    note.toggleAttribute("hidden", Boolean(tableSave.pendingMove));
+    note.toggleAttribute("data-save-idle", !tableSave.notice);
+    note.toggleAttribute("data-save-warning", !!tableSave.notice);
+    if (tableSave.notice) note.setAttribute("tabindex", "0");
     else note.removeAttribute("tabindex");
   }
   const quota = app.querySelector<HTMLElement>(".quota-warning");
   if (quota) {
-    quota.hidden = !quotaMoves.length;
-    quota.querySelector("p")!.textContent = quotaMoves.length ? notice : "";
+    quota.hidden = !tableSave.pendingMove;
+    quota.querySelector("p")!.textContent = tableSave.pendingMove
+      ? tableSave.notice
+      : "";
   }
   announceSaveNotice();
   syncStudioSave();
@@ -523,7 +500,12 @@ function savedCopy() {
 }
 
 function saveMessage() {
-  return notice || (currentAttempt && !hasUnsavedChanges ? savedCopy() : "");
+  return (
+    tableSave.notice ||
+    (tableSave.currentAttempt && !tableSave.hasUnsavedChanges
+      ? savedCopy()
+      : "")
+  );
 }
 
 let tableActivity: ReturnType<typeof bindTableActivity> | undefined;
@@ -532,10 +514,10 @@ let savedActivity: PlayActivity | undefined;
 
 async function saveActivity(end = false): Promise<boolean> {
   while (activityWrite) await activityWrite;
-  const board = currentAttempt;
+  const board = tableSave.currentAttempt;
   if (!tableActivity || !board || tableActivity.id !== board.id) return true;
-  if (revision === undefined || saving) return false;
-  if (hasUnsavedChanges) return false;
+  if (tableSave.revision === undefined || tableSave.saving) return false;
+  if (tableSave.hasUnsavedChanges) return false;
   const activity = tableActivity.snapshot(end);
   const signature = JSON.stringify(activity);
   if (!activity.highestHelp || signature === JSON.stringify(savedActivity))
@@ -543,13 +525,13 @@ async function saveActivity(end = false): Promise<boolean> {
   const tracker = tableActivity;
   activityWrite = checkpointPlayActivity(
     playerId(),
-    revision,
+    tableSave.revision,
     board.id,
     activity,
     tracker.trackingRevision(),
   )
     .then((saved) => {
-      revision = saved.revision;
+      tableSave.revision = saved.revision;
       tracker.accepted(saved.activity);
       savedActivity = saved.activity;
       if (JSON.stringify(savedActivity) !== signature) syncPlaySettings();
@@ -557,10 +539,9 @@ async function saveActivity(end = false): Promise<boolean> {
     })
     .catch((error) => {
       if (error instanceof TableConflict) {
-        revision = undefined;
-        notice = `The ${tableLabel()} changed in another tab. Reload to reopen the saved table.`;
+        tableSave.markActivityConflict();
       } else {
-        notice = "Couldn’t save active play. Try again.";
+        tableSave.notice = "Couldn’t save active play. Try again.";
       }
       clearStudioSave();
       syncSaveStatus();
@@ -573,211 +554,125 @@ async function saveActivity(end = false): Promise<boolean> {
 }
 
 function stopTableActivity() {
-  if (currentAttempt && currentAttempt.id === tableActivity?.id)
-    currentAttempt = { ...currentAttempt, activity: savedActivity };
+  if (
+    tableSave.currentAttempt &&
+    tableSave.currentAttempt.id === tableActivity?.id
+  )
+    tableSave.currentAttempt = {
+      ...tableSave.currentAttempt,
+      activity: savedActivity,
+    };
   tableActivity?.dispose();
   tableActivity = undefined;
 }
 
 async function leaveTable() {
-  if (saving) return;
+  if (tableSave.saving) return;
   tableActivity?.snapshot(true);
   await saveActivity(true);
-  if (saving) return;
-  if (!quotaMoves.length) stopTableActivity();
+  if (tableSave.saving) return;
+  if (!tableSave.pendingMove) stopTableActivity();
   welcome();
 }
 
-async function persist(
+function persist(
   next: TableAttempt | null,
   pinRevision?: number,
   resumeId?: string,
   history?: { direction: HistoryDirection; id: string },
   recover = false,
 ) {
-  if (saving || revision === undefined) return false;
-  const requested = next;
-  const pending = quotaMoves.at(-1);
-  if (pending) {
-    if (recover || resumeId || history || requested?.id !== pending.id)
-      return false;
-    if (requested !== pending) {
-      queueQuotaMove(requested);
-      return false;
-    }
-  }
-  saving = true;
-  const tracker =
-    tableActivity && tableActivity.id === (history?.id ?? next?.id) && !recover
-      ? tableActivity
-      : undefined;
-  const historyActivity = history && tracker?.snapshot();
-  if (next && tracker) {
-    const activity = tracker.snapshot(isFinished(next));
-    if (activity.highestHelp) next = { ...next, activity };
-    if (isFinished(next) && !quotaMoves.length) tracker.dispose();
-  }
-  const trackingRevision = tracker?.trackingRevision();
-  if (activityWrite) await activityWrite;
-  if (revision === undefined) {
-    saving = false;
-    return false;
-  }
-  app.querySelectorAll("[data-history]").forEach((button) => {
-    button.setAttribute("aria-disabled", "true");
-  });
-  const openDialog = document.querySelector("dialog[open]");
-  if (!openDialog) app.setAttribute("aria-busy", "true");
-  const controls = app.querySelectorAll<HTMLButtonElement>(
-    "button:not(:disabled):not([data-history]):not([data-studio-view])",
-  );
-  controls.forEach((button) => {
-    button.disabled = true;
-  });
-  const savingFinish = next && !resumeId && isFinished(next);
-  const pendingMessage = history
-    ? history.direction === "undo"
-      ? "Undoing move…"
-      : "Redoing move…"
-    : savingFinish
-      ? "Saving finish…"
-      : next || resumeId
-        ? `Saving ${tableLabel()}…`
-        : `Clearing ${tableLabel()}…`;
-  const saveNote =
-    openDialog?.querySelector(".dialog-pending") ??
-    app.querySelector(".save-note");
-  if (saveNote) {
-    saveNote.removeAttribute("data-save-idle");
-    saveNote.textContent = pendingMessage;
-  }
-  saveAnnouncements.textContent = pendingMessage;
-  try {
-    const saved = history
-      ? await stepTable(
-          playerId(),
-          revision,
-          history.id,
-          history.direction,
-          historyActivity || undefined,
+  let controls: NodeListOf<HTMLButtonElement>;
+  return tableSave.persist(
+    { next, pinRevision, resumeId, history, recover },
+    {
+      prepare(next) {
+        const tracker =
+          tableActivity &&
+          tableActivity.id === (history?.id ?? next?.id) &&
+          !recover
+            ? tableActivity
+            : undefined;
+        const historyActivity = history ? tracker?.snapshot() : undefined;
+        if (next && tracker) {
+          const activity = tracker.snapshot(isFinished(next));
+          if (activity.highestHelp) next = { ...next, activity };
+          if (isFinished(next) && !tableSave.pendingMove) tracker.dispose();
+        }
+        const trackingRevision = tracker?.trackingRevision();
+
+        const acceptActivity =
+          tracker &&
+          ((saved: TableAttempt | null) => {
+            tracker.accepted(saved?.activity);
+            savedActivity = saved?.activity;
+            if (
+              JSON.stringify(savedActivity) !==
+              JSON.stringify(historyActivity ?? next?.activity)
+            )
+              syncPlaySettings();
+          });
+        return {
+          next,
+          historyActivity,
           trackingRevision,
-        )
-      : resumeId
-        ? await resumeTable(playerId(), revision, resumeId, recover)
-        : await writeTable(
-            playerId(),
-            revision,
-            next,
-            pinRevision,
-            recover,
-            trackingRevision,
-            quotaMoves.slice(0, -1),
-          );
-    revision = saved.revision;
-    if (tracker) {
-      tracker.accepted(saved.attempt?.activity);
-      savedActivity = saved.attempt?.activity;
-      if (
-        JSON.stringify(savedActivity) !==
-        JSON.stringify(historyActivity ?? next?.activity)
-      )
-        syncPlaySettings();
-    }
-    historyMoves = { undo: saved.undo, redo: saved.redo };
-    if (history && saved.historyApplied && saved.attempt)
-      currentAttempt = saved.attempt;
-    earlierAttempt = saved.earlier;
-    touched = saved.touched;
-    created = saved.created;
-    if (saved.archived) {
-      archived = saved.archived;
-      archiveDamaged = false;
-    }
-    if (saved.completions) {
-      const attempts = archived.map(({ attempt }) => attempt);
-      if (saved.attempt) attempts.push(saved.attempt);
-      if (saved.earlier) attempts.push(saved.earlier);
-      rewardHistory = completionHistory(saved.completions, attempts, true);
-      completions = rewardHistory.filter((row) => !row.awardOnly);
-      achievementEvidence = saved.achievements ?? achievementEvidence;
-      sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
-      completionDamaged = false;
-    }
-    notice =
-      history && !saved.historyApplied
-        ? "This move is no longer available."
-        : "";
-    hasUnsavedChanges = false;
-    resetQuotaRetry();
-    needsClear = false;
-    if (
-      !resumeId &&
-      !notice &&
-      saved.attempt &&
-      boardMode(saved.attempt) === "Studio" &&
-      !isFinished(saved.attempt)
-    ) {
-      clearStudioSave();
-      studioSave = {
-        attemptId: saved.attempt.id,
-        timeout: window.setTimeout(clearStudioSave, 3000),
-      };
-    } else if (notice) clearStudioSave();
-    return history && !saved.historyApplied ? false : saved;
-  } catch (error) {
-    clearStudioSave();
-    if (
-      error instanceof DOMException &&
-      error.name === "QuotaExceededError" &&
-      requested &&
-      requested.id === currentAttempt?.id &&
-      !recover &&
-      !resumeId
-    ) {
-      queueQuotaMove(requested);
-    } else if (error instanceof TableConflict) {
-      resetQuotaRetry();
-      revision = undefined;
-      notice = `The ${tableLabel()} changed in another tab. Reload to reopen the saved table.`;
-    } else if (error instanceof ArchiveError) {
-      resetQuotaRetry();
-      archiveDamaged = true;
-      notice = error.message;
-    } else if (error instanceof CompletionError) {
-      completionDamaged = true;
-      notice = error.message;
-    } else if (
-      error instanceof PinChanged ||
-      error instanceof PlayRuleError ||
-      error instanceof ProfileError
-    ) {
-      notice = error.message;
-    } else {
-      notice = history
-        ? "Couldn’t save the history change. Your saved table is still available."
-        : savingFinish
-          ? "Pieceglade couldn’t save the finish. Your previous saved progress is still available."
-          : next
-            ? `The latest ${tableLabel()} changes are only in this tab. Keep it open to continue.`
-            : `The ${tableLabel()} could not be cleared. Your saved progress is still available.`;
-    }
-    if (quotaMoves.length && quotaRetry === undefined) scheduleQuotaRetry();
-    return false;
-  } finally {
-    saving = false;
-    app.removeAttribute("aria-busy");
-    app
-      .querySelector(".save-note")
-      ?.toggleAttribute("data-save-warning", !!notice);
-    controls.forEach((button) => {
-      button.disabled = false;
-    });
-    window.setTimeout(reconcileLibraryAvailability, 0);
-  }
+          activityWrite,
+          acceptActivity,
+        };
+      },
+      begin(pendingMessage) {
+        app.querySelectorAll("[data-history]").forEach((button) => {
+          button.setAttribute("aria-disabled", "true");
+        });
+        const openDialog = document.querySelector("dialog[open]");
+        if (!openDialog) app.setAttribute("aria-busy", "true");
+        controls = app.querySelectorAll<HTMLButtonElement>(
+          "button:not(:disabled):not([data-history]):not([data-studio-view])",
+        );
+        controls.forEach((button) => {
+          button.disabled = true;
+        });
+        const saveNote =
+          openDialog?.querySelector(".dialog-pending") ??
+          app.querySelector(".save-note");
+        if (saveNote) {
+          saveNote.removeAttribute("data-save-idle");
+          saveNote.textContent = pendingMessage;
+        }
+        saveAnnouncements.textContent = pendingMessage;
+      },
+      saved(saved) {
+        if (
+          !resumeId &&
+          !tableSave.notice &&
+          saved.attempt &&
+          boardMode(saved.attempt) === "Studio" &&
+          !isFinished(saved.attempt)
+        ) {
+          clearStudioSave();
+          studioSave = {
+            attemptId: saved.attempt.id,
+            timeout: window.setTimeout(clearStudioSave, 3000),
+          };
+        } else if (tableSave.notice) clearStudioSave();
+      },
+      failed: clearStudioSave,
+      end() {
+        app.removeAttribute("aria-busy");
+        app
+          .querySelector(".save-note")
+          ?.toggleAttribute("data-save-warning", !!tableSave.notice);
+        controls.forEach((button) => {
+          button.disabled = false;
+        });
+        window.setTimeout(reconcileLibraryAvailability, 0);
+      },
+    },
+  );
 }
 
 function openDestination(next: Destination, resetLibrary = false) {
-  if (saving) return;
+  if (tableSave.saving) return;
   if (next === 1 && resetLibrary) resetLibraryView();
   destination = next;
   viewingPaused = false;
@@ -851,20 +746,24 @@ async function syncPhotoLibrary(force = false) {
   if (photoBoard && removed.has(photoBoard.id)) clearPhotoBoard();
   if (removed.size) {
     ++pictureRequest;
-    const tableRemoved = currentAttempt && removed.has(currentAttempt.artwork);
+    const tableRemoved =
+      tableSave.currentAttempt && removed.has(tableSave.currentAttempt.artwork);
     if (tableRemoved) {
       applyTable(loaded.state);
       void releasePlayLock();
     } else {
-      archived = archived.filter(
+      tableSave.archived = tableSave.archived.filter(
         ({ attempt }) => !removed.has(attempt.artwork),
       );
-      if (earlierAttempt && removed.has(earlierAttempt.artwork)) {
-        earlierAttempt = loaded.state.earlier;
+      if (
+        tableSave.earlierAttempt &&
+        removed.has(tableSave.earlierAttempt.artwork)
+      ) {
+        tableSave.earlierAttempt = loaded.state.earlier;
       }
-      completions = loaded.state.completions;
-      rewardHistory = loaded.state.rewardHistory;
-      achievementEvidence = loaded.state.achievements;
+      tableSave.completions = loaded.state.completions;
+      tableSave.rewardHistory = loaded.state.rewardHistory;
+      tableSave.achievementEvidence = loaded.state.achievements;
     }
     for (const id of removed) favourites.delete(id);
     if (
@@ -919,7 +818,7 @@ function shell(content: string, active: Destination | null) {
   closeStickerAlbum?.();
   closeStickerAlbum = undefined;
   clearStudioSave();
-  if (active !== null && !hasUnsavedChanges) releasePlayLock();
+  if (active !== null && !tableSave.hasUnsavedChanges) releasePlayLock();
   closePhotoImport?.();
   closePhotoImport = undefined;
   app.classList.add("appearance-shell");
@@ -956,7 +855,7 @@ function permissionsButton(inSettings = false) {
 function bindPreferencesButton(onSaved = () => openDestination(destination)) {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button");
   button?.addEventListener("click", () => {
-    if (saving || document.querySelector("dialog[open]")) return;
+    if (tableSave.saving || document.querySelector("dialog[open]")) return;
     const initial = {
       ...owner().preferences,
       age: activePlayer?.age,
@@ -1009,10 +908,16 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
 }
 
 async function openPlayPermissions(onSaved: () => void) {
-  if (!activePlayer || saving || document.querySelector("dialog[open]")) return;
+  if (
+    !activePlayer ||
+    tableSave.saving ||
+    document.querySelector("dialog[open]")
+  )
+    return;
   const id = activePlayer.id;
   const pinRevision = await grownUpGate("permissions");
-  if (pinRevision === undefined || id !== playerId() || saving) return;
+  if (pinRevision === undefined || id !== playerId() || tableSave.saving)
+    return;
   try {
     await refreshPlaySettings();
     if (activePlayer?.id !== id || document.querySelector("dialog[open]"))
@@ -1035,7 +940,7 @@ let lastRewardPage = 0;
 let rewardEntry: { artwork: string; earned: string } | undefined;
 
 function deletedPhotoFinishes() {
-  const rows = completions.filter(({ photoDeleted }) => photoDeleted);
+  const rows = tableSave.completions.filter(({ photoDeleted }) => photoDeleted);
   return rows.length
     ? `<section class="deleted-photo-finishes">
     <h2>Deleted photo finishes</h2>
@@ -1052,14 +957,15 @@ function renderDestination() {
   clearGesture();
   status.textContent = "";
   const style = voice();
-  const art = artOf(currentAttempt);
+  const art = artOf(tableSave.currentAttempt);
   const finished =
-    currentAttempt &&
-    currentAttempt.placed.length === pieceCount(currentAttempt);
+    tableSave.currentAttempt &&
+    tableSave.currentAttempt.placed.length ===
+      pieceCount(tableSave.currentAttempt);
   const profile = destination === 3;
   const make = destination === 2;
   const appearance = look().appearance;
-  const showBook = profile && style.rewards && !completionDamaged;
+  const showBook = profile && style.rewards && !tableSave.completionDamaged;
   const illustratedBook = showBook && appearance !== "classic";
   const profileControls = profile
     ? `<button type="button" class="secondary open-journal">Puzzle Journal</button>${preferencesButton()}${permissionsButton()}`
@@ -1073,10 +979,10 @@ function renderDestination() {
       : destination === 2
         ? '<section class="destination-panel photo-import" aria-label="Photo puzzles"><p class="photo-status" role="status"></p><div class="photo-body"></div></section>'
         : `<section class="destination-panel">
-          ${look().appearance === "classic" ? `<h2>Current table</h2><p>${currentAttempt ? progressText(currentAttempt) : "No puzzle started."}</p>` : ""}
+          ${look().appearance === "classic" ? `<h2>Current table</h2><p>${tableSave.currentAttempt ? progressText(tableSave.currentAttempt) : "No puzzle started."}</p>` : ""}
           ${
             style.rewards
-              ? completionDamaged
+              ? tableSave.completionDamaged
                 ? '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>'
                 : '<section class="reward-book" aria-label="Picture rewards"></section>'
               : look().appearance === "classic"
@@ -1155,12 +1061,12 @@ function renderDestination() {
   if (showBook) {
     const book = app.querySelector<HTMLElement>(".reward-book")!;
     const progress = achievementProgress(
-      completions,
+      tableSave.completions,
       photoPuzzles()
         .map(({ photo }) => photo)
         .filter(({ owner }) => owner === playerId())
         .reverse(),
-      achievementEvidence,
+      tableSave.achievementEvidence,
       achievementCatalogue,
       owner().preferences?.performanceAnalytics !== false,
     );
@@ -1169,12 +1075,12 @@ function renderDestination() {
         book,
         app.querySelector(".album-count")!,
         style.reward,
-        rewardHistory,
-        completions,
+        tableSave.rewardHistory,
+        tableSave.completions,
         progress,
         {
           browse: (id) => {
-            if (saving) return;
+            if (tableSave.saving) return;
             resetLibraryView(id);
             openDestination(1);
           },
@@ -1195,7 +1101,7 @@ function renderDestination() {
       const toggle = book.querySelector<HTMLButtonElement>(
         "[aria-controls=album-achievement-families]",
       )!;
-      mountAchievements(families, progress, completions, false);
+      mountAchievements(families, progress, tableSave.completions, false);
       toggle.addEventListener("click", () => {
         families.hidden = !families.hidden;
         toggle.setAttribute("aria-expanded", String(!families.hidden));
@@ -1206,7 +1112,7 @@ function renderDestination() {
     } else {
       mountRewardBook(
         book,
-        rewardHistory,
+        tableSave.rewardHistory,
         style.reward,
         lastRewardPage,
         (page) => {
@@ -1217,13 +1123,13 @@ function renderDestination() {
       const section = document.createElement("section");
       section.className = "achievement-section";
       book.after(section);
-      mountAchievements(section, progress, completions);
+      mountAchievements(section, progress, tableSave.completions);
     }
     rewardEntry = undefined;
   }
   if (profile) {
     app.querySelector(".open-journal")!.addEventListener("click", () => {
-      if (saving) return;
+      if (tableSave.saving) return;
       renderJournal();
       app.querySelector("h1")?.focus();
       window.scrollTo(0, 0);
@@ -1247,7 +1153,7 @@ function renderJournal() {
   shell(
     `<section class="destination journal">
       <header class="destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${playerButton()}</header>
-      ${completionDamaged || archiveDamaged ? '<p role="status">Some saved puzzle history could not be read. The Journal shows the history available on this device.</p>' : ""}
+      ${tableSave.completionDamaged || tableSave.archiveDamaged ? '<p role="status">Some saved puzzle history could not be read. The Journal shows the history available on this device.</p>' : ""}
       <div class="journal-body"></div>
       <p class="picture-feedback" role="status"></p>
       ${saveStatus()}
@@ -1257,12 +1163,14 @@ function renderJournal() {
   bindPlayerButton();
   mountJournal(
     app.querySelector<HTMLElement>(".journal-body")!,
-    completions,
+    tableSave.completions,
     savedBoards().map(({ attempt }) => attempt),
     playerId(),
     owner(),
-    voice().rewards && !completionDamaged ? rewardHistory : undefined,
-    achievementEvidence,
+    voice().rewards && !tableSave.completionDamaged
+      ? tableSave.rewardHistory
+      : undefined,
+    tableSave.achievementEvidence,
     (finish, grid, fromKeyboard) =>
       void replayJournalFinish(finish, grid, fromKeyboard),
   );
@@ -1273,11 +1181,13 @@ async function replayJournalFinish(
   grid: GridPreset,
   fromKeyboard: boolean,
 ) {
-  if (saving || needsClear) return;
+  if (tableSave.saving || tableSave.needsClear) return;
   const page = app.firstElementChild;
   const request = ++pictureRequest;
   const isCurrent = () =>
-    request === pictureRequest && page === app.firstElementChild && !saving;
+    request === pictureRequest &&
+    page === app.firstElementChild &&
+    !tableSave.saving;
   try {
     await refreshPlaySettings();
     if (isPhotoId(finish.artwork)) await syncPhotoLibrary(true);
@@ -1316,13 +1226,13 @@ async function replayJournalFinish(
 }
 
 async function showOfflineCollections(opener: HTMLButtonElement) {
-  if (saving || document.querySelector("dialog[open]")) return;
+  if (tableSave.saving || document.querySelector("dialog[open]")) return;
   opener.focus({ preventScroll: true });
   const scroll = window.scrollY;
   if (
     (await grownUpGate("offline")) === undefined ||
     !opener.isConnected ||
-    saving
+    tableSave.saving
   )
     return;
 
@@ -1428,7 +1338,7 @@ function renderLibraryResults() {
     collectionStatus,
     filters,
     savedBoards().map(({ attempt }) => attempt),
-    needsClear,
+    tableSave.needsClear,
     favourites,
     voice().nubbin ? nubbin : "",
   );
@@ -1581,7 +1491,7 @@ function bindLibrary() {
     }
   });
   section.addEventListener("click", (event) => {
-    if (!(event.target instanceof Element) || saving) return;
+    if (!(event.target instanceof Element) || tableSave.saving) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
     if (button === clearQuery) {
@@ -1668,7 +1578,7 @@ function bindCollectionButtons() {
     .querySelectorAll<HTMLButtonElement>("[data-collection]")
     .forEach((button) => {
       button.addEventListener("click", () => {
-        if (saving) return;
+        if (tableSave.saving) return;
         resetLibraryView(button.dataset.collection);
         openDestination(1);
       });
@@ -1732,7 +1642,7 @@ favouriteChannel.addEventListener("message", ({ data }) => {
 });
 window.addEventListener("focus", () => void refreshFavourites());
 app.addEventListener("click", async (event) => {
-  if (!(event.target instanceof Element) || saving) return;
+  if (!(event.target instanceof Element) || tableSave.saving) return;
   const button = event.target.closest<HTMLButtonElement>("[data-favourite]");
   if (!button) return;
   const art = findArtwork(button.dataset.favourite!);
@@ -1789,7 +1699,7 @@ async function loadPicture(art: Artwork, request: number) {
     return Boolean(isCurrent());
   } catch {
     if (feedback && isCurrent()) {
-      feedback.textContent = `Couldn’t open ${art.title}. Reconnect and try again.${currentAttempt ? " Your saved table is still here." : ""}`;
+      feedback.textContent = `Couldn’t open ${art.title}. Reconnect and try again.${tableSave.currentAttempt ? " Your saved table is still here." : ""}`;
     }
     return false;
   } finally {
@@ -1813,8 +1723,8 @@ function openHistory(
     : "#attempt-history-title";
   dialog.querySelector(initialFocus)!.setAttribute("autofocus", "");
   const source =
-    rows.find(({ attempt }) => attempt.id === currentAttempt?.id)?.attempt ??
-    rows.at(-1)?.attempt;
+    rows.find(({ attempt }) => attempt.id === tableSave.currentAttempt?.id)
+      ?.attempt ?? rows.at(-1)?.attempt;
   const opener = document.activeElement;
   let selected: string | undefined;
   dialog.addEventListener("click", (event) => {
@@ -1854,9 +1764,14 @@ function openHistory(
 }
 
 async function openSavedBoard(entry: SavedAttempt, fromKeyboard: boolean) {
-  if (saving || needsClear || document.querySelector("dialog[open]")) return;
+  if (
+    tableSave.saving ||
+    tableSave.needsClear ||
+    document.querySelector("dialog[open]")
+  )
+    return;
   const { attempt } = entry;
-  if (sealedAttemptIds.has(attempt.id) && !isFinished(attempt)) {
+  if (tableSave.sealedAttemptIds.has(attempt.id) && !isFinished(attempt)) {
     showPictureError(
       "This attempt is finished. Its complete board could not be read.",
     );
@@ -1868,28 +1783,28 @@ async function openSavedBoard(entry: SavedAttempt, fromKeyboard: boolean) {
     !(await loadPicture(artOf(attempt), request)) ||
     request !== pictureRequest ||
     page !== app.firstElementChild ||
-    saving ||
+    tableSave.saving ||
     document.querySelector("dialog[open]")
   )
     return;
 
-  if (attempt.id !== currentAttempt?.id || isOnHold(entry)) {
+  if (attempt.id !== tableSave.currentAttempt?.id || isOnHold(entry)) {
     if (
       !(await saveCurrentBoard()) ||
       !(await persist(attempt, undefined, attempt.id))
     ) {
-      showPictureError(notice || "Reload to open the saved attempt.");
+      showPictureError(tableSave.notice || "Reload to open the saved attempt.");
       return;
     }
   } else if (
-    !hasUnsavedChanges &&
-    revision !== undefined &&
+    !tableSave.hasUnsavedChanges &&
+    tableSave.revision !== undefined &&
     !isFinished(attempt)
   ) {
     // A visit counts as activity without changing either recovery snapshot.
     await persist(attempt, undefined, attempt.id);
   }
-  currentAttempt = attempt;
+  tableSave.currentAttempt = attempt;
   viewingPaused = false;
   showAttempt(attempt, fromKeyboard);
 }
@@ -1910,14 +1825,15 @@ function showPictureError(message: string) {
 
 async function saveCurrentBoard() {
   return (
-    !hasUnsavedChanges || (await persist(quotaMoves.at(-1) ?? currentAttempt))
+    !tableSave.hasUnsavedChanges ||
+    (await persist(tableSave.pendingMove ?? tableSave.currentAttempt))
   );
 }
 
 async function saveBeforeNextMove() {
-  if (quotaMoves.length || (await saveCurrentBoard())) return true;
+  if (tableSave.pendingMove || (await saveCurrentBoard())) return true;
   showPictureError(
-    notice || "Save the previous move before making another move.",
+    tableSave.notice || "Save the previous move before making another move.",
   );
   return false;
 }
@@ -1929,7 +1845,12 @@ async function openPicture(
   source?: TableAttempt,
   onCancel?: () => void,
 ) {
-  if (saving || needsClear || document.querySelector("dialog[open]")) return;
+  if (
+    tableSave.saving ||
+    tableSave.needsClear ||
+    document.querySelector("dialog[open]")
+  )
+    return;
   const rows = savedBoards()
     .filter(({ attempt }) => attempt.artwork === art.id)
     .sort(
@@ -1941,18 +1862,21 @@ async function openPicture(
     openHistory(art, fromKeyboard, rows);
     return;
   }
-  if (entry === "continue" && currentAttempt?.artwork === art.id) {
-    await openSavedBoard({ attempt: currentAttempt, touched }, fromKeyboard);
+  if (entry === "continue" && tableSave.currentAttempt?.artwork === art.id) {
+    await openSavedBoard(
+      { attempt: tableSave.currentAttempt, touched: tableSave.touched },
+      fromKeyboard,
+    );
     return;
   }
   const page = app.firstElementChild;
-  const previous = currentAttempt;
+  const previous = tableSave.currentAttempt;
   const request = ++pictureRequest;
   const isCurrent = () =>
     request === pictureRequest &&
     page === app.firstElementChild &&
-    previous === currentAttempt &&
-    !saving;
+    previous === tableSave.currentAttempt &&
+    !tableSave.saving;
   if (
     !(await loadPicture(art, request)) ||
     !isCurrent() ||
@@ -2022,7 +1946,7 @@ async function openPicture(
 function welcome(
   settingsOpen = Boolean(app.querySelector(".home-settings[open]")),
 ) {
-  if (saving) return;
+  if (tableSave.saving) return;
   clearGesture();
   status.textContent = "";
   destination = 0;
@@ -2035,20 +1959,22 @@ function welcome(
   const keepGuest =
     !activePlayer &&
     (boards.length > 0 ||
-      archiveDamaged ||
-      completions.length > 0 ||
-      completionDamaged);
+      tableSave.archiveDamaged ||
+      tableSave.completions.length > 0 ||
+      tableSave.completionDamaged);
   const settingUp =
     !activePlayer &&
     profiles.length === 0 &&
     !keepGuest &&
-    !needsClear &&
+    !tableSave.needsClear &&
     !viewingPaused;
   const canRestore =
-    earlierAttempt &&
-    currentAttempt &&
-    (!sealedAttemptIds.has(earlierAttempt.id) || isFinished(earlierAttempt)) &&
-    (!isFinished(currentAttempt) || earlierAttempt.id !== currentAttempt.id);
+    tableSave.earlierAttempt &&
+    tableSave.currentAttempt &&
+    (!tableSave.sealedAttemptIds.has(tableSave.earlierAttempt.id) ||
+      isFinished(tableSave.earlierAttempt)) &&
+    (!isFinished(tableSave.currentAttempt) ||
+      tableSave.earlierAttempt.id !== tableSave.currentAttempt.id);
   const age = activePlayer?.age;
   const youngPlayer =
     age === "2–3" || age === "4" || age === "5" || age === "6–7";
@@ -2103,7 +2029,7 @@ function welcome(
                   : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
                 : ""
             }
-            ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
+            ${tableSave.revision !== undefined && (tableSave.needsClear || (tableSave.currentAttempt && (!activePlayer || isFinished(tableSave.currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
             </div>
             ${hero ? "<p>A piece you were moving when you left returns to the shelf.</p>" : ""}
           </div>
@@ -2127,8 +2053,8 @@ function welcome(
       }
       ${hero && !youngPlayer ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
       <div class="welcome-actions">
-        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
-        ${hero ? puzzleActions : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
+        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : hero.attempt.id === tableSave.currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
+        ${hero ? puzzleActions : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
         ${settingUp ? playerButton(true) : ""}
       </div>
       <p class="picture-feedback" role="status"></p>
@@ -2136,9 +2062,9 @@ function welcome(
     ${
       !settingUp && !viewingPaused
         ? `<div class="home-save-controls">
-      ${canRestore && revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
-      ${archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
-      ${completionDamaged ? '<p role="status">Saved finishes could not be opened. Their data is still on this device.</p>' : ""}
+      ${canRestore && tableSave.revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
+      ${tableSave.archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
+      ${tableSave.completionDamaged ? '<p role="status">Saved finishes could not be opened. Their data is still on this device.</p>' : ""}
     </div>`
         : ""
     }
@@ -2163,18 +2089,18 @@ function welcome(
     <dialog class="clear-dialog" aria-labelledby="clear-title">
       <form method="dialog">
         <h2 id="clear-title">Clear ${tableLabel()}?</h2>
-        <p>This removes the saved ${tableLabel()} and its earlier recovery copy.${currentAttempt && isFinished(currentAttempt) ? " Your finish will be kept." : ""}</p>
+        <p>This removes the saved ${tableLabel()} and its earlier recovery copy.${tableSave.currentAttempt && isFinished(tableSave.currentAttempt) ? " Your finish will be kept." : ""}</p>
         <button class="secondary" type="submit" autofocus>Keep playing</button>
         <button class="primary confirm-clear" type="button">Clear table</button>
         <p class="dialog-pending" role="status"></p>
       </form>
     </dialog>
     ${
-      earlierAttempt
+      tableSave.earlierAttempt
         ? `<dialog class="earlier-dialog" aria-labelledby="earlier-title">
       <form method="dialog">
         <h2 id="earlier-title">Use the earlier ${activePlayer ? "puzzle" : "Guest"} save?</h2>
-        <p>${artOf(earlierAttempt).title} · ${progressText(earlierAttempt)}. Your current saved board stays available as the earlier copy. The earlier copy has no undo history.</p>
+        <p>${artOf(tableSave.earlierAttempt).title} · ${progressText(tableSave.earlierAttempt)}. Your current saved board stays available as the earlier copy. The earlier copy has no undo history.</p>
         <button class="secondary" type="submit" autofocus>Keep current table</button>
         <button class="primary confirm-earlier" type="button">Use earlier save</button>
         <p class="dialog-pending" role="status"></p>
@@ -2250,7 +2176,10 @@ function welcome(
     .addEventListener("click", () => openDestination(1, true));
   addOfflineHelp(
     settings.querySelector<HTMLElement>(".home-panel")!,
-    revision !== undefined && !activePlayer && !boards.length && !needsClear,
+    tableSave.revision !== undefined &&
+      !activePlayer &&
+      !boards.length &&
+      !tableSave.needsClear,
   );
   bindPlayerButton();
   app
@@ -2275,7 +2204,7 @@ function welcome(
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
-      if (saving || needsClear) return;
+      if (tableSave.saving || tableSave.needsClear) return;
       if (hero) void openSavedBoard(hero, event.detail === 0);
       else if (settingUp) void openPicture(starter, event.detail === 0);
       else openDestination(1);
@@ -2301,7 +2230,7 @@ function welcome(
     });
   app.querySelectorAll<HTMLDialogElement>("dialog").forEach((dialog) => {
     dialog.addEventListener("cancel", (event) => {
-      if (saving) event.preventDefault();
+      if (tableSave.saving) event.preventDefault();
     });
   });
 
@@ -2314,31 +2243,31 @@ function welcome(
   app
     .querySelector<HTMLButtonElement>(".confirm-clear")!
     .addEventListener("click", async () => {
-      if (saving || clearPinRevision === undefined) return;
+      if (tableSave.saving || clearPinRevision === undefined) return;
       if (
-        quotaMoves.length &&
-        !(await persist(currentAttempt, clearPinRevision))
+        tableSave.pendingMove &&
+        !(await persist(tableSave.currentAttempt, clearPinRevision))
       ) {
         dialog.querySelector(".dialog-pending")!.textContent =
           "Your recent moves are still in this tab. Use Free up space before clearing this board.";
         return;
       }
       if (
-        currentAttempt &&
-        isFinished(currentAttempt) &&
-        hasUnsavedChanges &&
-        !(await persist(currentAttempt, clearPinRevision))
+        tableSave.currentAttempt &&
+        isFinished(tableSave.currentAttempt) &&
+        tableSave.hasUnsavedChanges &&
+        !(await persist(tableSave.currentAttempt, clearPinRevision))
       ) {
         dialog.querySelector(".dialog-pending")!.textContent =
-          `Finish still pending. ${notice}`;
+          `Finish still pending. ${tableSave.notice}`;
         return;
       }
       const id = playerId();
       const pin = clearPinRevision;
       const saved = await persist(null, pin);
       if (saved) {
-        currentAttempt = null;
-        notice = "";
+        tableSave.currentAttempt = null;
+        tableSave.notice = "";
       }
       welcome(false);
       app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
@@ -2357,17 +2286,26 @@ function welcome(
           message.textContent = "Board cleared.";
         }, storageUndoMs);
         undo.addEventListener("click", async () => {
-          if (saving || id !== playerId() || hasUnsavedChanges) return;
+          if (
+            tableSave.saving ||
+            id !== playerId() ||
+            tableSave.hasUnsavedChanges
+          )
+            return;
           undo.disabled = true;
           try {
             await restoreClearedBoard(id, pin, cleared, expires);
             window.clearTimeout(deadline);
             if (id !== playerId() || !undo.isConnected) return;
             const loaded = await readPhotoLibraryState(id);
-            if (id !== playerId() || !undo.isConnected || hasUnsavedChanges)
+            if (
+              id !== playerId() ||
+              !undo.isConnected ||
+              tableSave.hasUnsavedChanges
+            )
               return;
             applyTable(loaded.state);
-            notice = "Board restored.";
+            tableSave.notice = "Board restored.";
             welcome();
             app.querySelector<HTMLButtonElement>(".welcome-play")?.focus();
           } catch {
@@ -2386,8 +2324,8 @@ function welcome(
   app
     .querySelector<HTMLButtonElement>(".confirm-earlier")
     ?.addEventListener("click", async () => {
-      if (!earlierAttempt || saving) return;
-      if (quotaMoves.length) {
+      if (!tableSave.earlierAttempt || tableSave.saving) return;
+      if (tableSave.pendingMove) {
         olderDialog
           ?.querySelector(".dialog-pending")
           ?.replaceChildren(
@@ -2395,7 +2333,7 @@ function welcome(
           );
         return;
       }
-      const chosen = earlierAttempt;
+      const chosen = tableSave.earlierAttempt;
       const request = ++pictureRequest;
       if (chosen.artwork !== starter.id) {
         olderDialog!.close();
@@ -2403,22 +2341,23 @@ function welcome(
         if (
           !(await loadPicture(artOf(chosen), request)) ||
           request !== pictureRequest ||
-          saving ||
+          tableSave.saving ||
           page !== app.firstElementChild ||
-          earlierAttempt !== chosen ||
+          tableSave.earlierAttempt !== chosen ||
           document.querySelector("dialog[open]")
         )
           return;
       }
-      const wasUnsaved = hasUnsavedChanges;
-      const legacyId = chosen.id !== currentAttempt?.id ? chosen.id : undefined;
+      const wasUnsaved = tableSave.hasUnsavedChanges;
+      const legacyId =
+        chosen.id !== tableSave.currentAttempt?.id ? chosen.id : undefined;
       if (await persist(chosen, undefined, legacyId, undefined, true)) {
-        currentAttempt = chosen;
-        notice = `Earlier ${activePlayer ? "puzzle" : "Guest"} save opened. More recent moves may be missing from this board. The earlier copy has no undo history.`;
+        tableSave.currentAttempt = chosen;
+        tableSave.notice = `Earlier ${activePlayer ? "puzzle" : "Guest"} save opened. More recent moves may be missing from this board. The earlier copy has no undo history.`;
         showAttempt(chosen, true);
       } else {
-        if (revision !== undefined) {
-          notice = wasUnsaved
+        if (tableSave.revision !== undefined) {
+          tableSave.notice = wasUnsaved
             ? "Could not open the earlier save. Your recent moves are still only in this tab."
             : "Could not open the earlier save. Your current saved table is still available.";
         }
@@ -2429,9 +2368,13 @@ function welcome(
   showUpdateOnHome(
     app.querySelector<HTMLElement>(".appearance-page")!,
     async () =>
-      !saving && (!hasUnsavedChanges || Boolean(await persist(currentAttempt))),
+      !tableSave.saving &&
+      (!tableSave.hasUnsavedChanges ||
+        Boolean(await persist(tableSave.currentAttempt))),
     () =>
-      !saving && !hasUnsavedChanges && !document.querySelector("dialog[open]"),
+      !tableSave.saving &&
+      !tableSave.hasUnsavedChanges &&
+      !document.querySelector("dialog[open]"),
   );
 }
 
@@ -2445,7 +2388,10 @@ async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
   }
   // An older tab can resume after the permissions changed elsewhere.
   await refreshPlaySettings().catch(() => {});
-  if (page !== app.firstElementChild || currentAttempt?.id !== attempt.id) {
+  if (
+    page !== app.firstElementChild ||
+    tableSave.currentAttempt?.id !== attempt.id
+  ) {
     releaseIdlePlayLock();
     return;
   }
@@ -2463,7 +2409,7 @@ async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
       if (
         !photoPuzzle(photo.id) ||
         page !== app.firstElementChild ||
-        currentAttempt?.id !== attempt.id
+        tableSave.currentAttempt?.id !== attempt.id
       ) {
         releaseIdlePlayLock();
         return;
@@ -2494,7 +2440,7 @@ function releaseIdlePlayLock() {
   if (
     app.classList.contains("appearance-shell") &&
     !app.querySelector(".finish") &&
-    !hasUnsavedChanges
+    !tableSave.hasUnsavedChanges
   )
     void releasePlayLock();
 }
@@ -2506,7 +2452,7 @@ async function start(
   order: number[],
   preparedPhoto?: PhotoOutput,
 ) {
-  if (saving || needsClear) return;
+  if (tableSave.saving || tableSave.needsClear) return;
   const page = app.firstElementChild;
   if (!(await holdPlayLock())) {
     showPictureError(
@@ -2514,8 +2460,8 @@ async function start(
     );
     return;
   }
-  if (page !== app.firstElementChild || saving) {
-    if (!saving) releaseIdlePlayLock();
+  if (page !== app.firstElementChild || tableSave.saving) {
+    if (!tableSave.saving) releaseIdlePlayLock();
     return;
   }
   const grid = findGrid(cut.grid) ?? defaultGrid;
@@ -2535,8 +2481,8 @@ async function start(
       releaseIdlePlayLock();
       return;
     }
-    if (page !== app.firstElementChild || saving) {
-      if (!saving) releaseIdlePlayLock();
+    if (page !== app.firstElementChild || tableSave.saving) {
+      if (!tableSave.saving) releaseIdlePlayLock();
       return;
     }
   }
@@ -2577,9 +2523,8 @@ async function start(
   if (output) next.photoColours = output.colours;
   next.boardHelp =
     cut.boardHelp ?? boardHelpSnapshot(next, defaults.choices, defaults.mode);
-  const hadSave = Boolean(currentAttempt || archived.length || archiveDamaged);
-  const writable = revision !== undefined;
-  if (!writable && !hadSave) {
+  const savePolicy = tableSave.newAttemptPolicy();
+  if (savePolicy.validateLocalStart) {
     const rules = checkNewAttempt(playOwner, {
       grid: next.grid,
       turning: next.layout?.turning ?? false,
@@ -2591,15 +2536,9 @@ async function start(
     }
   }
   const saved = (await saveCurrentBoard()) && (await persist(next));
-  if (
-    !saved &&
-    ((activePlayer && writable) ||
-      hadSave ||
-      archiveDamaged ||
-      (writable && revision === undefined))
-  ) {
+  if (!savePolicy.canStart(saved)) {
     showPictureError(
-      `Couldn’t start the new attempt. ${notice || "Reload to reopen your saved puzzles."}`,
+      `Couldn’t start the new attempt. ${tableSave.notice || "Reload to reopen your saved puzzles."}`,
     );
     releaseIdlePlayLock();
     return;
@@ -2610,13 +2549,12 @@ async function start(
   }
   if (photo && output) usePhotoBoard(photo.id, grid.id, output.board);
   viewingPaused = false;
-  hasUnsavedChanges = !saved;
-  currentAttempt = next;
+  tableSave.keepMove(next, saved);
   showAttempt(next, fromKeyboard);
 }
 
 function artworkLayer() {
-  return `<image href="${artOf(currentAttempt).src}" width="${boardWidth}" height="${boardHeight}" />`;
+  return `<image href="${artOf(tableSave.currentAttempt).src}" width="${boardWidth}" height="${boardHeight}" />`;
 }
 
 function clippedPiece(piece: number, id: string) {
@@ -2631,21 +2569,24 @@ function pieceImage(piece: number, id: string) {
 }
 
 async function mixUp(event: MouseEvent) {
-  if (saving || !currentAttempt) return;
-  const unavailable = currentAttempt.layout
+  if (tableSave.saving || !tableSave.currentAttempt) return;
+  const unavailable = tableSave.currentAttempt.layout
     ? new Set([
         ...placed,
-        ...currentAttempt.layout.groups.flatMap((group) => group.members),
+        ...tableSave.currentAttempt.layout.groups.flatMap(
+          (group) => group.members,
+        ),
       ])
     : placed;
-  const order = mixLooseOrder(currentAttempt.order, unavailable);
+  const order = mixLooseOrder(tableSave.currentAttempt.order, unavailable);
   if (!order) return;
   let workshopTrayPage = 0;
-  if (boardMode(currentAttempt) === "Workshop") {
+  if (boardMode(tableSave.currentAttempt) === "Workshop") {
     const pinned =
-      currentAttempt.layout?.groups.filter((group) => group.status === "tray")
-        .length ?? 0;
-    const before = currentAttempt.order.filter(
+      tableSave.currentAttempt.layout?.groups.filter(
+        (group) => group.status === "tray",
+      ).length ?? 0;
+    const before = tableSave.currentAttempt.order.filter(
       (piece) => !unavailable.has(piece),
     );
     const firstChanged = order
@@ -2655,9 +2596,8 @@ async function mixUp(event: MouseEvent) {
       workshopTrayPage = Math.floor((pinned + firstChanged) / shelfCapacity);
   }
   // Save the permutation with the same attempt and placement snapshot.
-  const next = { ...currentAttempt, order, sound: attemptSound() };
-  hasUnsavedChanges = !(await persist(next));
-  currentAttempt = next;
+  const next = { ...tableSave.currentAttempt, order, sound: attemptSound() };
+  tableSave.keepMove(next, await persist(next));
   selected = undefined;
   renderTable(workshopTrayPage);
   if (event.detail === 0)
@@ -2699,13 +2639,13 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   bindPlayroomListen(table, settings.spokenLabels);
   const sound = tools.querySelector<HTMLButtonElement>(".table-sound")!;
   sound.addEventListener("click", async () => {
-    if (saving || !currentAttempt) return;
+    if (tableSave.saving || !tableSave.currentAttempt) return;
     const focused = document.activeElement === sound;
-    const next = { ...currentAttempt, sound: !attemptSound() };
-    currentAttempt = next;
+    const next = { ...tableSave.currentAttempt, sound: !attemptSound() };
+    tableSave.currentAttempt = next;
     sound.setAttribute("aria-pressed", String(next.sound));
     unlockTableSound();
-    hasUnsavedChanges = !(await persist(next));
+    tableSave.recordMoveResult(await persist(next));
     syncSaveStatus();
     refreshTableHistory?.();
     if (focused && document.activeElement === document.body)
@@ -2719,11 +2659,11 @@ function reportPlacement(saved: boolean, cell?: string) {
   const cue = app.querySelector<HTMLElement>(
     cell ? ".cell-outcome" : ".placement-cue",
   );
-  if (!cue || !currentAttempt) return;
-  const progress = `${placed.size} of ${pieceCount(currentAttempt)} pieces placed`;
+  if (!cue || !tableSave.currentAttempt) return;
+  const progress = `${placed.size} of ${pieceCount(tableSave.currentAttempt)} pieces placed`;
   const result = cell ? `Placed at ${cell}. ` : "";
   const remaining = cell
-    ? ` ${pieceCount(currentAttempt) - placed.size} remaining.`
+    ? ` ${pieceCount(tableSave.currentAttempt) - placed.size} remaining.`
     : "";
   const message = saved
     ? `${result || voice().placed + " "}${progress}.${remaining}`
@@ -2736,29 +2676,29 @@ let refreshTableHistory: (() => void) | undefined;
 
 function canStepHistory(direction: HistoryDirection) {
   return (
-    !saving &&
-    !hasUnsavedChanges &&
-    !completionDamaged &&
-    revision !== undefined &&
-    historyMoves[direction]
+    !tableSave.saving &&
+    !tableSave.hasUnsavedChanges &&
+    !tableSave.completionDamaged &&
+    tableSave.revision !== undefined &&
+    tableSave.historyMoves[direction]
   );
 }
 
 async function playHistory(direction: HistoryDirection, id: string) {
-  if (!canStepHistory(direction) || currentAttempt?.id !== id) return;
+  if (!canStepHistory(direction) || tableSave.currentAttempt?.id !== id) return;
   historyAnnouncements.textContent = "";
   const applied = await persist(null, undefined, undefined, { id, direction });
   syncSaveStatus();
-  if (!applied || !currentAttempt) return;
-  placed = new Set(currentAttempt.placed);
+  if (!applied || !tableSave.currentAttempt) return;
+  placed = new Set(tableSave.currentAttempt.placed);
   selected = undefined;
-  const progress = `${placed.size} of ${pieceCount(currentAttempt)} pieces placed`;
+  const progress = `${placed.size} of ${pieceCount(tableSave.currentAttempt)} pieces placed`;
   historyAnnouncements.textContent =
     direction === "undo" ? "Move undone." : "Move redone.";
   status.textContent = progress;
   const count = app.querySelector(".table-progress");
   if (count) count.textContent = progress;
-  return currentAttempt;
+  return tableSave.currentAttempt;
 }
 
 function renderTable(workshopTrayPage = 0) {
@@ -2766,7 +2706,7 @@ function renderTable(workshopTrayPage = 0) {
   clearGesture();
   refreshOpenHelp = undefined;
   refreshTableHistory = undefined;
-  const current = currentAttempt!;
+  const current = tableSave.currentAttempt!;
   if (studioSave && studioSave.attemptId !== current.id) clearStudioSave();
   if (tableActivity?.id !== current.id) {
     stopTableActivity();
@@ -2774,18 +2714,18 @@ function renderTable(workshopTrayPage = 0) {
     tableActivity = bindTableActivity(
       app,
       current,
-      () => currentAttempt,
+      () => tableSave.currentAttempt,
       owner,
       saveActivity,
       async () => {
-        if (!hasUnsavedChanges) return saveActivity();
-        if (quotaMoves.length) return false;
+        if (!tableSave.hasUnsavedChanges) return saveActivity();
+        if (tableSave.pendingMove) return false;
         const saved = await saveCurrentBoard();
         syncSaveStatus();
         refreshTableHistory?.();
         return Boolean(saved);
       },
-      () => !saving && revision !== undefined,
+      () => !tableSave.saving && tableSave.revision !== undefined,
     );
   }
   const activity = tableActivity!;
@@ -2823,24 +2763,24 @@ function renderTable(workshopTrayPage = 0) {
     const { refreshHelp, refreshHistory } = table.bind(
       app,
       async (change, fromKeyboard, cell) => {
-        if (saving || currentAttempt?.id !== current.id) return false;
+        if (tableSave.saving || tableSave.currentAttempt?.id !== current.id)
+          return false;
         if (
-          hasUnsavedChanges &&
-          revision !== undefined &&
+          tableSave.hasUnsavedChanges &&
+          tableSave.revision !== undefined &&
           !(await saveBeforeNextMove())
         )
           return false;
         const next = { ...change, sound: attemptSound() };
         const placedMore = next.placed.length > placed.size;
         const saved = await persist(next);
-        hasUnsavedChanges = !saved;
-        currentAttempt = next;
+        tableSave.keepMove(next, saved);
         placed = new Set(change.placed);
         const progress = `${placed.size} of ${total} pieces placed`;
         if (!cell) status.textContent = progress;
         app.querySelector(".table-progress")!.textContent = progress;
         syncSaveStatus();
-        if (placedMore) reportPlacement(!hasUnsavedChanges, cell);
+        if (placedMore) reportPlacement(!tableSave.hasUnsavedChanges, cell);
         if (placed.size === total) {
           finish(
             fromKeyboard,
@@ -2868,7 +2808,7 @@ function renderTable(workshopTrayPage = 0) {
   }
   app.innerHTML = `<section class="table">
     <header class="table-header"><button type="button" class="secondary home">Home</button>
-      <h1 id="table-title" tabindex="-1">${artOf(currentAttempt).title}</h1>
+      <h1 id="table-title" tabindex="-1">${artOf(tableSave.currentAttempt).title}</h1>
       <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div></div>
       ${quotaStatus()}
     </header>
@@ -2881,13 +2821,13 @@ function renderTable(workshopTrayPage = 0) {
         ${pieces.map((name, piece) => `<button class="space" type="button" data-slot="${piece}" aria-label="${name} space" ${placed.has(piece) ? "disabled" : ""}></button>`).join("")}
       </div>
       <div class="shelf" role="group" aria-label="Loose pieces">
-        ${currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
+        ${tableSave.currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
     <div class="starter-table-tools">${historyControls}${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
-      ${liveHelpMarkup(artOf(currentAttempt), current)}
+      ${liveHelpMarkup(artOf(tableSave.currentAttempt), current)}
       ${saveStatus(true)}
-      ${pictureCredit(artOf(currentAttempt))}
+      ${pictureCredit(artOf(tableSave.currentAttempt))}
     </div>
   </section>`;
   bindPlayerButton();
@@ -2915,24 +2855,24 @@ function renderTable(workshopTrayPage = 0) {
   let hintTarget: SVGPathElement | null = null;
   refreshOpenHelp = bindLiveHelp(
     app,
-    () => currentAttempt!,
+    () => tableSave.currentAttempt!,
     owner,
     async (choices) => {
-      if (saving || currentAttempt?.id !== current.id)
+      if (tableSave.saving || tableSave.currentAttempt?.id !== current.id)
         throw new Error("Wait for the current move to save, then try again.");
       const next = {
-        ...currentAttempt,
-        boardHelp: boardHelpSnapshot(currentAttempt, choices),
+        ...tableSave.currentAttempt,
+        boardHelp: boardHelpSnapshot(tableSave.currentAttempt, choices),
       };
-      hasUnsavedChanges = !(await persist(next));
-      currentAttempt = next;
+      tableSave.keepMove(next, await persist(next));
       refreshTableHistory?.();
       syncSaveStatus();
     },
     saveTimer,
     () => {
       const piece =
-        selected ?? currentAttempt!.order.find((piece) => !placed.has(piece));
+        selected ??
+        tableSave.currentAttempt!.order.find((piece) => !placed.has(piece));
       hintTarget?.classList.remove("hint-target");
       if (piece === undefined) return;
       hintTarget = image.querySelector(`[data-shape="${piece}"]`);
@@ -2990,10 +2930,10 @@ async function attempt(
   fromKeyboard = false,
   snapped = false,
 ) {
-  if (saving || !currentAttempt) return;
+  if (tableSave.saving || !tableSave.currentAttempt) return;
   if (
-    hasUnsavedChanges &&
-    revision !== undefined &&
+    tableSave.hasUnsavedChanges &&
+    tableSave.revision !== undefined &&
     !(await saveBeforeNextMove())
   ) {
     refreshTableHistory?.();
@@ -3003,17 +2943,16 @@ async function attempt(
   if (next === placed) return;
   if (snapped) tableActivity?.snap();
   const attempt = {
-    ...currentAttempt,
+    ...tableSave.currentAttempt,
     placed: [...next],
     sound: attemptSound(),
   };
   const saved = await persist(attempt);
-  hasUnsavedChanges = !saved;
-  currentAttempt = attempt;
+  tableSave.keepMove(attempt, saved);
   placed = next;
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
-    reportPlacement(!hasUnsavedChanges);
+    reportPlacement(!tableSave.hasUnsavedChanges);
     finish(
       fromKeyboard,
       saved ? saved.newFinish : undefined,
@@ -3021,7 +2960,7 @@ async function attempt(
     );
   } else {
     renderTable();
-    reportPlacement(!hasUnsavedChanges);
+    reportPlacement(!tableSave.hasUnsavedChanges);
     if (fromKeyboard)
       app.querySelector<HTMLButtonElement>("[data-piece]")!.focus();
   }
@@ -3045,7 +2984,8 @@ function bindPiece(button: HTMLButtonElement) {
   });
 
   button.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !event.isPrimary || gesture || saving) return;
+    if (event.button !== 0 || !event.isPrimary || gesture || tableSave.saving)
+      return;
     gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
     refreshTableHistory?.();
     button.setPointerCapture(event.pointerId);
@@ -3089,7 +3029,7 @@ function bindPiece(button: HTMLButtonElement) {
       return;
     }
     const point = boardPoint(event, lift(event));
-    const current = currentAttempt!;
+    const current = tableSave.currentAttempt!;
     const snap = effectiveLiveHelp(
       owner(),
       boardMode(current),
@@ -3117,18 +3057,18 @@ function finish(
   newAchievementIds: string[] = [],
 ) {
   clearStudioSave();
-  if (!hasUnsavedChanges) stopTableActivity();
+  if (!tableSave.hasUnsavedChanges) stopTableActivity();
   clearGesture();
   const style = voice();
   const classic = look().appearance === "classic";
-  const art = artOf(currentAttempt);
-  const current = currentAttempt!;
+  const art = artOf(tableSave.currentAttempt);
+  const current = tableSave.currentAttempt!;
   const grid = findGrid(current.grid)!;
-  const pending = hasUnsavedChanges;
+  const pending = tableSave.hasUnsavedChanges;
   const exception = exceptionLabel(current);
   const reward =
-    !pending && style.rewards && !completionDamaged
-      ? pictureRewards(rewardHistory).get(art.id)
+    !pending && style.rewards && !tableSave.completionDamaged
+      ? pictureRewards(tableSave.rewardHistory).get(art.id)
       : undefined;
   const pictureAwardCount =
     Number(
@@ -3142,14 +3082,18 @@ function finish(
   const newAchievements =
     reward && newAchievementIds.length
       ? finishAchievements(
-          achievementProgress([], [], achievementEvidence, achievementCatalogue)
-            .families,
+          achievementProgress(
+            [],
+            [],
+            tableSave.achievementEvidence,
+            achievementCatalogue,
+          ).families,
           newAchievementIds,
           3 - pictureAwardCount,
         )
       : "";
   const pictureFinishes = classic
-    ? completions.filter(({ artwork }) => artwork === art.id)
+    ? tableSave.completions.filter(({ artwork }) => artwork === art.id)
     : [];
   const finishIndex = pictureFinishes.findIndex(
     ({ attemptId, finishedAt }) =>
@@ -3181,9 +3125,9 @@ function finish(
         !pending && savedFinish
           ? finishActivity(
               savedFinish,
-              completions,
+              tableSave.completions,
               owner().preferences?.performanceAnalytics !== false &&
-                !completionDamaged,
+                !tableSave.completionDamaged,
               attemptNumber,
             )
           : ""
@@ -3194,7 +3138,7 @@ function finish(
       <div class="finish-actions">
         ${
           pending
-            ? revision === undefined
+            ? tableSave.revision === undefined
               ? ""
               : '<button class="primary retry-finish" type="button">Retry saving finish</button>'
             : `<button class="primary finish-browse" type="button">${browse}</button>
@@ -3205,7 +3149,7 @@ function finish(
         <a class="save-picture" href="${art.src}" download="${art.filename}">${classic ? "Save image" : "Save as a picture"}</a>
       </div>
       ${playerButton()}
-      ${pending ? `<p>${revision === undefined ? "This tab can’t save the final placement. Reload to open the latest saved board." : "Your final placement is only in this tab. Keep it open until the finish is saved."}</p>` : ""}
+      ${pending ? `<p>${tableSave.revision === undefined ? "This tab can’t save the final placement. Reload to open the latest saved board." : "Your final placement is only in this tab. Keep it open until the finish is saved."}</p>` : ""}
       ${saveStatus()}
     </div>
   </section>`,
@@ -3233,7 +3177,7 @@ function finish(
     .querySelector(".finish-browse")
     ?.addEventListener("click", () => openDestination(1));
   app.querySelector(".view-picture-rewards")?.addEventListener("click", () => {
-    if (saving) return;
+    if (tableSave.saving) return;
     const pictureAwards = Array.from(
       app.querySelectorAll(".reward-stamp [data-new-reward]"),
       (node) => node.textContent?.trim(),
@@ -3245,7 +3189,7 @@ function finish(
     .querySelector(".view-achievements")
     ?.addEventListener("click", (event) => {
       event.preventDefault();
-      if (saving) return;
+      if (tableSave.saving) return;
       openDestination(3);
       app
         .querySelector<HTMLButtonElement>(
@@ -3259,7 +3203,7 @@ function finish(
       });
     });
   app.querySelector(".retry-finish")?.addEventListener("click", async () => {
-    if (saving) return;
+    if (tableSave.saving) return;
     const saved = await persist(current);
     finish(
       true,
@@ -3291,46 +3235,19 @@ function bindPlayerButton() {
   button.addEventListener("click", () => void openPlayers());
 }
 
-function applyTable(
-  loaded: Awaited<ReturnType<typeof loadActiveTable>>["state"],
-) {
+function applyTable(loaded: SavedTableState) {
   clearStudioSave();
   stopTableActivity();
-  currentAttempt = loaded.attempt;
-  touched = loaded.touched;
-  created = loaded.created;
-  archived = loaded.archived;
-  archiveDamaged = loaded.archiveDamaged;
-  completions = loaded.completions;
-  rewardHistory = loaded.rewardHistory;
-  achievementEvidence = loaded.achievements;
-  completionDamaged = loaded.completionDamaged;
-  historyMoves = { undo: loaded.undo, redo: loaded.redo };
-  sealedAttemptIds = new Set(loaded.completions.map((row) => row.attemptId));
   viewingPaused = false;
-  earlierAttempt = loaded.earlier;
-  revision = loaded.revision;
-  needsClear =
-    loaded.revision !== undefined && loaded.damaged && !loaded.attempt;
-  hasUnsavedChanges = false;
-  resetQuotaRetry();
+  tableSave.load(loaded);
   saveAnnouncements.setAttribute(
     "aria-label",
     activePlayer ? "Puzzle save status" : "Guest save status",
   );
-  notice = loaded.attempt ? "Continue from your last saved move." : "";
-  if (loaded.damaged) {
-    notice =
-      loaded.revision === undefined
-        ? `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`
-        : loaded.attempt
-          ? "The latest save could not be read. The earlier copy has no undo history. Your last move may be missing."
-          : `The ${activePlayer ? "puzzle" : "Guest"} save could not be read. Clear the table before starting a new saved puzzle.`;
-  }
 }
 
 async function openPlayers(keepGuest = false) {
-  if (saving) return;
+  if (tableSave.saving) return;
   const opener = app.querySelector(
     keepGuest ? ".keep-guest" : ".player-switch",
   );
@@ -3345,7 +3262,11 @@ async function openPlayers(keepGuest = false) {
   } catch {
     // The picker can still show known players and report failed writes.
   }
-  if (saving || !opener?.isConnected || document.querySelector("dialog[open]"))
+  if (
+    tableSave.saving ||
+    !opener?.isConnected ||
+    document.querySelector("dialog[open]")
+  )
     return;
   playerPicker(
     profiles,
@@ -3364,16 +3285,17 @@ async function openPlayers(keepGuest = false) {
         returnHomeAfterSwitch();
       },
       async create(details, converting, pinRevision) {
-        if (converting && revision === undefined) {
+        if (converting && tableSave.revision === undefined) {
           throw new Error(
-            notice || "Reload to open the saved Guest table before keeping it.",
+            tableSave.notice ||
+              "Reload to open the saved Guest table before keeping it.",
           );
         }
         await saveBeforeSwitch(converting, pinRevision);
         const result = await changePlayer(() =>
           createProfile(
             details,
-            converting ? revision : undefined,
+            converting ? tableSave.revision : undefined,
             pinRevision,
           ),
         );
@@ -3390,49 +3312,24 @@ async function openPlayers(keepGuest = false) {
 }
 
 async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
-  if (!hasUnsavedChanges) {
-    await saveActivity(true);
-    if (keepingGuest && revision === undefined)
-      throw new Error(
-        "Reload to open the saved Guest table before keeping it.",
-      );
-    return;
-  }
-  const saved = await persist(quotaMoves.at(-1) ?? currentAttempt, pinRevision);
-  syncSaveStatus();
-  if (saved) return;
-  if (revision === undefined && !keepingGuest) {
-    if (
-      window.confirm(
-        "This table could not be saved. Leave this player and discard changes made in this tab?",
-      )
+  const decision = await tableSave.beforePlayerSwitch(
+    keepingGuest,
+    () => saveActivity(true),
+    async (attempt) => {
+      const saved = await persist(attempt, pinRevision);
+      syncSaveStatus();
+      return saved;
+    },
+  );
+  if (
+    decision === "confirm-discard" &&
+    !window.confirm(
+      "This table could not be saved. Leave this player and discard changes made in this tab?",
     )
-      return;
+  )
     throw new Error(
       "Player change cancelled. Your current table is still open.",
     );
-  }
-  throw new Error(`Save this ${tableLabel()} before switching. ${notice}`);
-}
-
-async function changePlayer<T>(action: () => Promise<T>) {
-  try {
-    return await action();
-  } catch (error) {
-    if (
-      error instanceof ProfileError ||
-      error instanceof PinChanged ||
-      error instanceof ArchiveError ||
-      error instanceof CompletionError
-    )
-      throw error;
-    if (error instanceof TableConflict) {
-      throw new Error(
-        "The Guest table changed in another tab. Reload before keeping it.",
-      );
-    }
-    throw new Error("Pieceglade couldn’t save the player change. Try again.");
-  }
 }
 
 function returnHomeAfterSwitch() {
@@ -3455,7 +3352,7 @@ function refreshLibraryAvailability() {
     destination === 1 &&
     rendered &&
     rendered.dataset.online !== String(navigator.onLine) &&
-    !saving &&
+    !tableSave.saving &&
     !document.querySelector("dialog[open]")
   ) {
     const position = currentLibraryPosition();
@@ -3486,7 +3383,7 @@ let downloadedPicturesChanged = false;
 function refreshDownloadedPictures() {
   if (
     !downloadedPicturesChanged ||
-    saving ||
+    tableSave.saving ||
     document.querySelector("dialog[open]")
   )
     return;
@@ -3536,14 +3433,14 @@ async function reopen() {
         .addEventListener("click", () => location.reload());
       return;
     }
-    notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
+    tableSave.notice = `Pieceglade could not open the saved ${tableLabel()}. You can play in this tab, but changes may not be saved.`;
   }
   await refreshFavourites();
   welcome(settingsOpen);
 }
 
 function canRestoreBackup() {
-  return !saving && !hasUnsavedChanges;
+  return !tableSave.saving && !tableSave.hasUnsavedChanges;
 }
 
 function reloadAfterRestore() {
@@ -3555,16 +3452,17 @@ async function refreshErasedJournal(id: string | null) {
   if (id !== playerId()) return;
   if (activityWrite) await activityWrite;
   const { state } = await readPhotoLibraryState(id);
-  if (id !== playerId() || saving || hasUnsavedChanges) return;
+  if (id !== playerId() || tableSave.saving || tableSave.hasUnsavedChanges)
+    return;
   const onJournal = app.querySelector(".journal");
   const onTable = app.querySelector(".table-header, .finish");
   ++pictureRequest;
   applyTable(state);
   if (app.querySelector(".offline-collections")) return;
-  if (onTable && currentAttempt) {
-    placed = new Set(currentAttempt.placed);
+  if (onTable && tableSave.currentAttempt) {
+    placed = new Set(tableSave.currentAttempt.placed);
     selected = undefined;
-    if (isFinished(currentAttempt)) finish(false);
+    if (isFinished(tableSave.currentAttempt)) finish(false);
     else renderTable();
   } else if (onJournal) {
     app.querySelector<HTMLDialogElement>(".journal dialog[open]")?.close();
@@ -3589,33 +3487,36 @@ app.addEventListener("click", (event) => {
   if (
     !(event.target instanceof Element) ||
     !event.target.closest("[data-open-storage]") ||
-    saving
+    tableSave.saving
   )
     return;
   void openStoragePanel(
     (owner, board) =>
       owner.id === playerId() &&
-      hasUnsavedChanges &&
-      (board.onTable || board.id === currentAttempt?.id),
+      tableSave.hasUnsavedChanges &&
+      (board.onTable || board.id === tableSave.currentAttempt?.id),
     async (owner, id) => {
       if (owner !== playerId()) return;
       const loaded = await readPhotoLibraryState(owner);
       if (owner !== playerId()) return;
       if (
-        !hasUnsavedChanges &&
-        (currentAttempt?.id === id ||
-          (!currentAttempt && loaded.state.attempt?.id === id) ||
-          (app.querySelector(".welcome") && loaded.state.revision !== revision))
+        !tableSave.hasUnsavedChanges &&
+        (tableSave.currentAttempt?.id === id ||
+          (!tableSave.currentAttempt && loaded.state.attempt?.id === id) ||
+          (app.querySelector(".welcome") &&
+            loaded.state.revision !== tableSave.revision))
       ) {
         applyTable(loaded.state);
         welcome();
         return;
       }
-      archived = loaded.state.archived;
-      completions = loaded.state.completions;
-      rewardHistory = loaded.state.rewardHistory;
-      achievementEvidence = loaded.state.achievements;
-      sealedAttemptIds = new Set(completions.map((row) => row.attemptId));
+      tableSave.archived = loaded.state.archived;
+      tableSave.completions = loaded.state.completions;
+      tableSave.rewardHistory = loaded.state.rewardHistory;
+      tableSave.achievementEvidence = loaded.state.achievements;
+      tableSave.sealedAttemptIds = new Set(
+        tableSave.completions.map((row) => row.attemptId),
+      );
       if (app.querySelector(".welcome") && !app.querySelector(".table"))
         welcome();
     },

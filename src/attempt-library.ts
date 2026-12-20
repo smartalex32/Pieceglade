@@ -1,6 +1,7 @@
 import { findArtwork, pictureCredit, pictureImage } from "./catalogue";
 import { paintBoard } from "./cut-canvas";
-import { pieceCount, type SavedAttempt, type TableAttempt } from "./guest-save";
+import { isFinished, pieceCount } from "./completions";
+import type { SavedAttempt, TableAttempt } from "./guest-save";
 import { progressText } from "./library";
 import { isDownloaded } from "./offline-collections";
 import { boardHeight, boardWidth, piecePath, pieces } from "./puzzle";
@@ -18,9 +19,7 @@ export function isPaused({ touched }: SavedAttempt, now = Date.now()) {
   );
 }
 
-export function isFinished(attempt: TableAttempt) {
-  return attempt.placed.length === pieceCount(attempt);
-}
+export { isFinished } from "./completions";
 
 export function boardPreview(
   attempt: TableAttempt,
