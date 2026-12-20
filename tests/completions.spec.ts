@@ -54,7 +54,9 @@ async function openGuestBoard(page: Page) {
 }
 
 async function clear(page: Page, label = "Guest table") {
+  await openHomeSettings(page);
   await page
+    .locator(".home-settings")
     .getByRole("button", { name: `Clear ${label}`, exact: true })
     .click();
   const dialog = page.getByRole("dialog", { name: `Clear ${label}?` });

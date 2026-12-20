@@ -83,15 +83,15 @@ test("a cached first visit can start, close and resume a Guest table offline", a
   await openHomeSettings(reopened);
   await reopened.getByRole("button", { name: "Clear Guest table" }).click();
   await reopened.getByRole("button", { name: "Clear table" }).click();
+  await expect(
+    reopened.getByRole("button", { name: "Just play", exact: true }),
+  ).toBeEnabled();
   await openHomeSettings(reopened);
   await expect(
-    reopened.getByRole("heading", {
+    reopened.locator(".home-settings").getByRole("heading", {
       name: "No Guest table saved in this browser",
     }),
   ).toBeVisible();
-  await expect(
-    reopened.getByRole("button", { name: "Just play" }),
-  ).toBeEnabled();
 
   await writeFile(
     info.outputPath("journey-requests.json"),
