@@ -106,11 +106,11 @@
   font-size: 1.3em;
 }
 .setup-start,
-.all-sizes .setup-play,
-.all-sizes .setup-options > fieldset {
+.setup-options:has(> details[open]) > .setup-play,
+.setup-options:has(> details[open]) > fieldset {
   display: none;
 }
-.all-sizes .setup-start {
+.setup-options:has(> details[open]) > .setup-start {
   display: block;
 }
 @media (max-width: 42em) {

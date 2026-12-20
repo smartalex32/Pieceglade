@@ -89,7 +89,6 @@ export function chooseCut(
   const rules = dialog.querySelector(".setup-rules")!;
   const play = dialog.querySelector(".setup-play small")!;
   const start = dialog.querySelector(".setup-start")!;
-  const options = dialog.querySelector("details")!;
   let decoded = false;
   function showFit() {
     const width = preview.getBoundingClientRect().width;
@@ -151,9 +150,6 @@ export function chooseCut(
       },
       { once: true },
     );
-    options.addEventListener("toggle", () => {
-      dialog.classList.toggle("all-sizes", options.open);
-    });
     dialog.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) return;
       const button = event.target.closest<HTMLButtonElement>("button");
