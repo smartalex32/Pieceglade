@@ -33,17 +33,22 @@ for (const height of [606, 654]) {
     await page.setViewportSize({ width: 1133, height });
     await openSetup(page, "Dino Valley");
     const dialog = page.getByRole("dialog", { name: "Dino Valley" });
-    await expect(dialog.locator(".setup-play")).toBeInViewport({ ratio: 1 });
+    const more = dialog.getByText("More options", { exact: true });
+    await more.press("Enter");
+    const size = dialog.getByRole("button", {
+      name: "48 pieces, 8 columns by 6 rows",
+    });
+    await size.press("Enter");
+    await more.press("Enter");
+    await expect(
+      dialog.getByRole("button", { name: "Play 48 pieces" }),
+    ).toBeInViewport({ ratio: 1 });
     await page.screenshot({
       path: info.outputPath("landscape-quick-setup.png"),
       scale: "css",
     });
 
-    await dialog.getByText("More options", { exact: true }).press("Enter");
-    const size = dialog.getByRole("button", {
-      name: "48 pieces, 8 columns by 6 rows",
-    });
-    await size.press("Enter");
+    await more.press("Enter");
     await expect(size).toHaveAttribute("aria-pressed", "true");
     const start = dialog.getByRole("button", {
       name: "Start puzzle · 48 pieces",
@@ -60,9 +65,32 @@ for (const height of [606, 654]) {
       scale: "css",
     });
 
-    const turning = dialog.getByRole("checkbox", { name: /Turn pieces/ });
-    await turning.scrollIntoViewIfNeeded();
-    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(
+      dialog.getByRole("checkbox", { name: /Turn pieces/ }),
+    ).toBeInViewport({ ratio: 1 });
+    const sizes = dialog.locator("details .size-choice");
+    await expect(sizes).toHaveCount(20);
+    for (const choice of await sizes.all()) {
+      await expect(choice).toBeInViewport({ ratio: 1 });
+    }
+    expect(
+      await dialog.evaluate((node) => {
+        const picker = node.querySelector(".setup-choices")!;
+        return {
+          dialogFits: node.scrollHeight <= node.clientHeight,
+          pickerFits: picker.scrollHeight <= picker.clientHeight,
+          dialogScroll: node.scrollTop,
+          pickerScroll: picker.scrollTop,
+          pageScroll: window.scrollY,
+        };
+      }),
+    ).toEqual({
+      dialogFits: true,
+      pickerFits: true,
+      dialogScroll: 0,
+      pickerScroll: 0,
+      pageScroll: 0,
+    });
     await start.click();
     await expect(progress(page)).toHaveText("0 of 48 pieces placed");
   });

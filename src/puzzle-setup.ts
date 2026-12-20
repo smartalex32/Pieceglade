@@ -75,8 +75,8 @@ export function chooseCut(
           .join("")}
         <label class="setup-turning"><input type="checkbox" name="turning" ${newPlayDefaults(owner, grid).turning ? "checked" : ""} ${allowTurning ? "" : "disabled"} /> Turn pieces <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></label>
       </details>
-      <p class="setup-rules"></p>
-      <p class="fit-details" role="status"></p>
+      <p class="setup-soft-warning" hidden>The photo may look soft at this size.</p>
+      <p class="visually-hidden" role="status"></p>
     </div>
     <button type="button" class="primary setup-start">Start puzzle</button>
   </section>`;
@@ -87,15 +87,17 @@ export function chooseCut(
     ".setup-preview canvas",
   )!;
   const image = dialog.querySelector<HTMLImageElement>(".setup-preview img")!;
-  const fit = dialog.querySelector(".fit-details")!;
-  const rules = dialog.querySelector(".setup-rules")!;
+  const fit = dialog.querySelector('[role="status"]')!;
+  const softWarning = dialog.querySelector<HTMLElement>(".setup-soft-warning")!;
   const play = dialog.querySelector(".setup-play small")!;
   const start = dialog.querySelector(".setup-start")!;
   let decoded = false;
   function showFit() {
     const width = preview.getBoundingClientRect().width;
-    rules.textContent = `${owner.preferences?.pinnedMode ?? grid.mode} · Turning ${turning.checked ? "on" : "off"}`;
-    fit.textContent = `${countLabel(grid.count)} pieces · ${grid.columns} columns × ${grid.rows} rows · ${Math.round(width / grid.columns)} × ${Math.round((width * 0.75) / grid.rows)} px at preview fit${crop ? (sharpAt(crop, grid) ? " · Sharp" : " · Soft") : ""}`;
+    const soft = crop !== undefined && !sharpAt(crop, grid);
+    softWarning.hidden = !soft;
+    const details = `${countLabel(grid.count)} pieces · ${grid.columns} columns × ${grid.rows} rows · ${Math.round(width / grid.columns)} × ${Math.round((width * 0.75) / grid.rows)} px at preview fit · ${owner.preferences?.pinnedMode ?? grid.mode} · Turning ${turning.checked ? "on" : "off"}${soft ? " · The photo may look soft at this size." : ""}`;
+    if (fit.textContent !== details) fit.textContent = details;
   }
   function update() {
     const label = `${countLabel(grid.count)} pieces`;

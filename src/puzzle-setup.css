@@ -55,7 +55,7 @@
   gap: 0.5rem;
 }
 .size-choice {
-  min-height: 3rem;
+  min-height: max(44px, 3rem);
   border: 2px solid transparent;
   border-radius: 0.8rem;
   background: #ede4d0;
@@ -93,11 +93,8 @@
 .setup-options details fieldset {
   margin-block-start: 0.85rem;
 }
-.fit-details {
+.setup-soft-warning {
   margin: 0;
-  padding: 0.65rem;
-  background: #fffaf2;
-  border-radius: 0.75rem;
 }
 .setup-play {
   min-height: 4rem;
@@ -148,6 +145,16 @@
   .setup-preview {
     flex: none;
     max-width: 78dvh;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 60em) and (max-height: 48em) {
+  .puzzle-setup[open]:has(details[open]) {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+
+  .setup-options details fieldset {
+    margin-block-start: 0.5rem;
   }
 }
 
