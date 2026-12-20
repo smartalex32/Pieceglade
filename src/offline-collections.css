@@ -10,6 +10,10 @@
   overflow-wrap: anywhere;
 }
 
+.offline-collections :is(h1, h2)[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .offline-heading [data-offline-back] {
   min-height: 44px;
   padding: 0.35rem 0.65rem;
@@ -89,6 +93,13 @@
 }
 
 .offline-collection-actions [data-download-action="remove"] {
-  background: var(--rail);
-  color: var(--rail-ink);
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.offline-remove-all {
+  margin-top: 0.5rem;
+  justify-content: end;
 }

@@ -10,7 +10,12 @@ import {
 import { placeSeeded, playSetup } from "./seeded-helpers";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import {
+  expect as baseExpect,
+  test,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 
@@ -31,6 +36,12 @@ const remove = (page: Page) =>
     name: "Remove all Space pictures",
     exact: true,
   });
+
+async function captureOffline(page: Page, info: TestInfo, name: string) {
+  const path = info.outputPath(`${name}.png`);
+  await page.screenshot({ path, scale: "css" });
+  await info.attach(name, { path, contentType: "image/png" });
+}
 
 async function returnToPictures(page: Page) {
   await offlineBack(page).click();
@@ -533,7 +544,12 @@ test("individual downloads cache the exact pair, survive a failed thumbnail and 
 test("shows the unavailable state when offline downloads are unsupported", async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "desktop", "One unsupported browser check");
+  const landscape = info.project.name === "tablet";
+  test.skip(
+    !landscape && info.project.name !== "desktop",
+    "Unsupported state on desktop and iPad landscape",
+  );
+  if (landscape) await page.setViewportSize({ width: 1133, height: 606 });
   await page.addInitScript(() => {
     Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
   });
@@ -544,6 +560,7 @@ test("shows the unavailable state when offline downloads are unsupported", async
   ).toBeVisible();
   await expect(download(page)).toHaveCount(0);
   await expect(space(page)).toContainText("Status unavailable");
+  await captureOffline(page, info, "offline-unsupported");
 });
 
 test("captures clean collection list and per-picture management", async ({
@@ -556,19 +573,33 @@ test("captures clean collection list and per-picture management", async ({
   );
   if (landscape) await page.setViewportSize({ width: 1133, height: 606 });
   await page.goto("/");
+  if (landscape) {
+    await offlineEntry(page).scrollIntoViewIfNeeded();
+    await captureOffline(page, info, "offline-home-launcher");
+    await offlineEntry(page).click();
+    await expect(
+      grownUps(page).getByRole("button", { name: "Hold for two seconds" }),
+    ).toBeVisible();
+    await captureOffline(page, info, "offline-gate");
+    await grownUps(page)
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(offlineEntry(page)).toBeFocused();
+    await expect(offlineTitle(page)).toHaveCount(0);
+    await captureOffline(page, info, "offline-gate-cancelled");
+  }
   await offlineList(page);
   const spaceEntry = page.getByRole("button", { name: /^Space / });
-  await expect(spaceEntry).toContainText("Not downloaded");
+  await expect(spaceEntry).toContainText("Not downloaded · 678.7 KB");
+  await expect(offlineTitle(page)).toBeFocused();
+  await expect(offlineTitle(page)).toHaveCSS("outline-style", "none");
+  await expect(offlineBack(page)).toHaveAccessibleDescription("Return to Home");
   const heading = await offlineTitle(page).boundingBox();
   const back = await offlineBack(page).boundingBox();
   expect(back!.x + back!.width).toBeLessThan(heading!.x);
   expect(back!.y + back!.height / 2).toBeGreaterThan(heading!.y);
   expect(back!.y + back!.height / 2).toBeLessThan(heading!.y + heading!.height);
-  const capture = async (name: string) => {
-    const path = info.outputPath(`${name}.png`);
-    await page.screenshot({ path, scale: "css" });
-    await info.attach(name, { path, contentType: "image/png" });
-  };
+  const capture = (name: string) => captureOffline(page, info, name);
   await capture("offline-list");
   if (landscape) {
     await page.setViewportSize({ width: 1133, height: 654 });
@@ -576,6 +607,11 @@ test("captures clean collection list and per-picture management", async ({
     await page.setViewportSize({ width: 1133, height: 606 });
   }
   await spaceEntry.click();
+  await expect(offlineBack(page)).toHaveAccessibleDescription(
+    "Return to the collection list",
+  );
+  await expect(download(page)).toHaveClass("primary");
+  await expect(download(page)).toHaveAccessibleDescription("678.7 KB download");
   await page
     .getByRole("button", { name: "Download Cosmic Cliffs", exact: true })
     .click();
@@ -583,12 +619,21 @@ test("captures clean collection list and per-picture management", async ({
     page.getByRole("button", { name: "Remove Cosmic Cliffs", exact: true }),
   ).toBeVisible();
   await expect(space(page)).toContainText("1 of 5 downloaded");
+  await expect(download(page)).toHaveAccessibleDescription(/KB remaining/);
+  await expect(remove(page)).toBeVisible();
+  const downloadBox = await download(page).boundingBox();
+  const removeBox = await remove(page).boundingBox();
+  expect(removeBox!.y).toBeGreaterThan(downloadBox!.y + downloadBox!.height);
   await offlineTitle(page).focus();
   await capture("offline-detail");
   if (landscape) {
     await page.setViewportSize({ width: 1133, height: 654 });
     await capture("offline-detail-654");
   }
+  await offlineBack(page).click();
+  await expect(spaceEntry).toBeFocused();
+  await expect(spaceEntry).toContainText("1 of 5 downloaded · 678.7 KB");
+  await capture("offline-list-partial");
 });
 
 test("another tab can cancel one picture without deleting other offline art", async ({

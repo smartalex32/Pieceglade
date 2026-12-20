@@ -138,7 +138,8 @@ export function sizeText(bytes: number) {
 export function offlineCollections() {
   return `<section class="destination offline-collections" aria-label="Collection downloads">
     <header class="offline-heading">
-      <button type="button" class="secondary" data-offline-back>Back</button>
+      <button type="button" class="secondary" data-offline-back aria-describedby="offline-back-destination">Back</button>
+      <span class="visually-hidden" id="offline-back-destination"></span>
       <h1 tabindex="-1">Offline collections</h1>
     </header>
     <p class="collection-banner" role="status"></p>
@@ -167,17 +168,21 @@ export function renderDownloads(panel: HTMLElement) {
 
   const content = panel.querySelector<HTMLElement>(".offline-content")!;
   const selected = collections.find(({ id }) => id === panel.dataset.selected);
+  panel.querySelector("#offline-back-destination")!.textContent = selected
+    ? "Return to the collection list"
+    : "Return to Home";
   const html = selected
     ? detail()
     : `<ul class="offline-collection-list">${collections
         .map(
           ({ id, title, pictures }) =>
-            `<li><button type="button" class="secondary" data-pack="${id}"><strong>${title}</strong><small>${summary(id, pictures.length - (id === "dinosaurs" ? 1 : 0))}</small></button></li>`,
+            `<li><button type="button" class="secondary" data-pack="${id}"><strong>${title}</strong><small>${summary(id, pictures.length - (id === "dinosaurs" ? 1 : 0))} · ${sizeText(__COLLECTION_SIZES__[id])}</small></button></li>`,
         )
         .join("")}</ul>`;
   if (content.dataset.rendered === html) return;
   const active = document.activeElement;
   const row = active?.closest<HTMLElement>("[data-download-row]");
+  const focusedHeading = active?.id === "offline-pack-title";
   const action = (active as HTMLElement | null)?.dataset.downloadAction;
   const pack = (active as HTMLElement | null)?.dataset.pack;
   content.dataset.rendered = html;
@@ -191,11 +196,13 @@ export function renderDownloads(panel: HTMLElement) {
       `[data-download-row="${row.dataset.downloadRow}"]`,
     );
     (
+      (focusedHeading ? replacement?.querySelector<HTMLElement>("h2") : null) ??
       replacement?.querySelector<HTMLElement>(
         `[data-download-action="${action}"]`,
       ) ??
       replacement?.querySelector<HTMLElement>("button") ??
-      replacement
+      replacement ??
+      content.querySelector<HTMLElement>("#offline-pack-title")
     )?.focus({ preventScroll: true });
   }
 
@@ -208,18 +215,26 @@ export function renderDownloads(panel: HTMLElement) {
         : `Downloading · ${Math.min(status.percent, 99)}%`;
     if (status.state === "removing") return "Removing";
     if (status.state === "ready") return "On this device";
+    const count = status.pictures.length
+      ? `${status.pictures.length} of ${total} downloaded`
+      : "";
     if (status.failed || status.incomplete.length)
-      return online
-        ? "Download incomplete"
-        : "Download incomplete · Needs a connection";
-    if (status.pictures.length)
-      return `${status.pictures.length} of ${total} downloaded`;
+      return [count, "Download incomplete", online ? "" : "Needs a connection"]
+        .filter(Boolean)
+        .join(" · ");
+    if (count) return count;
     return online ? "Not downloaded" : "Needs a connection";
   }
 
   function detail() {
     const { id, title, pictures } = selected!;
     const total = pictures.filter((art) => art !== starter).length;
+    const status = rows?.[id];
+    const canRemoveAll =
+      available &&
+      status?.bytes &&
+      status.state !== "downloading" &&
+      status.state !== "removing";
     return `<section data-pack="${id}" aria-labelledby="offline-pack-title">
       <div class="offline-download-row" data-download-row="${id}" tabindex="-1">
         <div class="offline-collection-description">
@@ -263,6 +278,13 @@ export function renderDownloads(panel: HTMLElement) {
           })
           .join("")}
       </ul>
+      ${
+        canRemoveAll
+          ? `<div class="offline-collection-actions offline-remove-all" data-download-row="remove-all">
+        <button type="button" class="secondary" data-download-action="remove" aria-label="Remove all ${title} pictures">Remove all</button>
+      </div>`
+          : ""
+      }
     </section>`;
   }
 
@@ -279,8 +301,7 @@ export function renderDownloads(panel: HTMLElement) {
       ? status.incomplete.includes(picture)
       : status.failed || Boolean(status.incomplete.length);
     const download = online && !busy && !ready;
-    const remove =
-      cancel || (!busy && (picture ? ready || retry : Boolean(status.bytes)));
+    const remove = cancel || (!busy && picture && (ready || retry));
     const scope = picture ? ` data-picture="${picture}"` : "";
     const name = picture ? title : `${title} pictures`;
     const downloadLabel = retry
@@ -295,9 +316,16 @@ export function renderDownloads(panel: HTMLElement) {
       : picture
         ? "Remove"
         : "Remove all";
+    const wholeDownload = download && !picture;
+    const remaining = __COLLECTION_SIZES__[id] - (status.bytes ?? 0);
+    const cost =
+      remaining === __COLLECTION_SIZES__[id]
+        ? `${sizeText(remaining)} download`
+        : `${sizeText(remaining)} remaining`;
     return `<div class="offline-collection-actions">
       ${cancel && !picture ? `<progress aria-label="Downloading ${title}" value="${Math.min(percent, 99)}" max="100"></progress>` : ""}
-      ${download ? `<button type="button" class="secondary" data-download-action="download"${scope} aria-label="${downloadLabel} ${name}">${downloadLabel}</button>` : ""}
+      ${download ? `<button type="button" class="${wholeDownload ? "primary" : "secondary"}" data-download-action="download"${scope} aria-label="${downloadLabel} ${name}"${wholeDownload ? ' aria-describedby="offline-download-size"' : ""}>${downloadLabel}</button>` : ""}
+      ${wholeDownload ? `<small id="offline-download-size">${cost}</small>` : ""}
       ${remove ? `<button type="button" class="secondary" data-download-action="remove"${scope} aria-label="${removeLabel} ${name}">${removeLabel}</button>` : ""}
     </div>`;
   }
