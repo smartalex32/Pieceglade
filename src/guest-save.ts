@@ -4,10 +4,7 @@ import {
   type AchievementEvidence,
 } from "./achievements";
 import { readPlayActivity, type PlayActivity } from "./active-play";
-import {
-  readTableAccessibility,
-  type TableAccessibility,
-} from "./table-accessibility";
+import { readTableAccessibility } from "./table-accessibility";
 import {
   readAttemptHistory,
   recordAttemptMove,
@@ -21,17 +18,7 @@ import {
   validAttemptLayout,
   type AttemptLayout,
 } from "./attempt-layout";
-import {
-  discardPhotoUndo,
-  lastBackupKey,
-  mergeSafetyKey,
-  openDatabase,
-  updateJournalKey,
-  readyForSaves,
-  saveSchemaVersion as schemaVersion,
-} from "./update-storage";
-import { acquireSaveLock } from "./update-lock";
-import { defaultLook, type Look } from "./appearance";
+import { defaultLook } from "./appearance";
 import {
   CompletionError,
   completionFor,
@@ -46,20 +33,20 @@ import {
   encodePhoto,
   isOmittedPhotoId,
   isPhotoId,
-  photoKey,
+  canSeePhoto,
   readPhotoPuzzles,
   setPhotoPuzzles,
   type PhotoPuzzle,
   type StoredPhoto,
 } from "./photo-puzzles";
 import { achievementCatalogue, findArtwork } from "./catalogue";
-import { favouriteKey, readFavourites } from "./favourites";
+import { readFavourites } from "./favourite-record";
 import {
   authorizePhotoPicker,
   invalidatePhotoPermission,
   photoPermissionVersion,
 } from "./photo-permission-version";
-import { checkPinRevision, pinKey } from "./household-pin";
+import { checkPinRevision } from "./household-pin";
 import { engineVersion } from "./puzzle";
 import { findGrid, tableModes } from "./puzzle-grids";
 import {
@@ -72,20 +59,59 @@ import {
   checkNewAttempt,
   ghostLevels,
   type LiveHelp,
-  type PlayOwner,
   type PlayPermissions,
   type PlayPreferences,
   type TableMode,
 } from "./play-rules";
+
+import {
+  avatars,
+  decodePlayers,
+  photoOwners,
+  playOwner,
+  profileLimit,
+  ProfileError,
+  type Players,
+  type PlayerPreferences,
+  type Profile,
+} from "./player-roster";
+import { saveSchemaVersion as schemaVersion } from "./save-database";
+import {
+  archiveKey,
+  archivePrefix,
+  backupPhotoRevisionKey,
+  completionKey,
+  completionPrefix,
+  favouriteKey,
+  guestKey,
+  isTableKey,
+  journalErasureKey,
+  lastBackupKey,
+  mergeSafetyKey,
+  photoKey,
+  pinKey,
+  playersKey,
+  tableKey,
+  updateJournalKey,
+} from "./save-keys";
+import { readOrWrite } from "./save-transaction";
+import { discardPhotoUndo } from "./update-storage";
+
+export {
+  ageBands,
+  avatars,
+  profileLimit,
+  ProfileError,
+  type HelpDefaults,
+  type PlayerPreferences,
+  type Profile,
+} from "./player-roster";
 
 export type BoardHelp = Omit<LiveHelp, "snap"> & {
   mode: TableMode;
   // The original four-piece engine has no layout.
   snap?: LiveHelp["snap"];
 };
-
-const guestKey = "table";
-export const playersKey = "players";
 
 export type TableCut =
   { engineVersion: typeof engineVersion; grid: "2x2" } | SeededCutInputs;
@@ -147,72 +173,12 @@ export class ArchiveError extends Error {
   }
 }
 
-function archiveKey(player: string | null) {
-  return `attempts:${tableKey(player)}`;
-}
-
-function completionKey(player: string | null) {
-  return `completions:${tableKey(player)}`;
-}
-
 export class TableConflict extends Error {}
-
-export const avatars = [
-  "Dinosaur",
-  "Rocket",
-  "Rabbit",
-  "Fox",
-  "Turtle",
-  "Butterfly",
-] as const;
-export const ageBands = [
-  "2–3",
-  "4",
-  "5",
-  "6–7",
-  "8–12",
-  "Teen",
-  "Grown-up",
-] as const;
-export const profileLimit = 8;
-
-export type HelpDefaults = NonNullable<PlayPreferences["help"]>;
-
-export type PlayerPreferences = PlayPreferences & {
-  age?: (typeof ageBands)[number];
-  look: Look;
-  accessibility?: TableAccessibility;
-};
-
-export type Profile = PlayPreferences & {
-  id: string;
-  name: string;
-  avatar: (typeof avatars)[number];
-  age?: (typeof ageBands)[number];
-  look?: Look;
-  permissions?: PlayPermissions;
-  recentGrids?: string[];
-  accessibility?: TableAccessibility;
-};
-
-type Players = {
-  profiles: Profile[];
-  active: string | null;
-  guestLook?: Look;
-  backupPhotoOwners?: string[];
-  guestPlay?: PlayPreferences;
-  guestRecentGrids?: string[];
-  guestAccessibility?: TableAccessibility;
-};
 
 export function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
-}
-
-function tableKey(player: string | null) {
-  return player === null ? guestKey : `table:${player}`;
 }
 
 function checksum(snapshot: TableAttempt) {
@@ -394,57 +360,6 @@ function archiveTable(pairs: ArchivedPair[], record: TableRecord | undefined) {
     touched: record?.touched,
     created: record?.created,
   });
-}
-
-export async function readOrWrite<T>(
-  mode: IDBTransactionMode,
-  keys: string[],
-  apply: (values: unknown[], store: IDBObjectStore) => T,
-  relatedKeys?: (values: unknown[]) => string[],
-  options?: IDBTransactionOptions,
-): Promise<T> {
-  const release = mode === "readwrite" ? await acquireSaveLock() : undefined;
-  let close: (() => void) | undefined;
-  try {
-    await readyForSaves();
-    const database = await openDatabase();
-    close = () => database.close();
-    return await new Promise<T>((resolve, reject) => {
-      const transaction = database.transaction("guest", mode, options);
-      const store = transaction.objectStore("guest");
-      const requests = keys.map((key) => store.get(key));
-      let result: T;
-      let error: unknown;
-      function finish(values: unknown[]) {
-        try {
-          result = apply(values, store);
-        } catch (cause) {
-          error = cause;
-          transaction.abort();
-        }
-      }
-      requests.at(-1)!.onsuccess = () => {
-        const values = requests.map((request) => request.result);
-        try {
-          const related =
-            relatedKeys?.(values).map((key) => store.get(key)) ?? [];
-          const last = related.at(-1);
-          if (last)
-            last.onsuccess = () =>
-              finish([...values, ...related.map((read) => read.result)]);
-          else finish(values);
-        } catch (cause) {
-          error = cause;
-          transaction.abort();
-        }
-      };
-      transaction.oncomplete = () => resolve(result);
-      transaction.onabort = () => reject(error ?? transaction.error);
-    });
-  } finally {
-    close?.();
-    release?.();
-  }
 }
 
 function tableState(value: unknown, allowHistory = true) {
@@ -1060,15 +975,6 @@ function playerTable(
   };
 }
 
-function decodePlayers(value: unknown): Players {
-  if (value === undefined) return { profiles: [], active: null };
-  const saved = value as { schema: number } & Players;
-  if (saved?.schema !== schemaVersion || !Array.isArray(saved.profiles)) {
-    throw new Error("Player profiles use an unreadable save version.");
-  }
-  return saved;
-}
-
 export class PlayRuleError extends Error {
   constructor(reasons: readonly string[]) {
     super(
@@ -1083,17 +989,6 @@ export class PlayRuleError extends Error {
         .join(" ")}`,
     );
   }
-}
-
-function playOwner(roster: Players, id: string | null): PlayOwner {
-  if (id === null) return { kind: "guest", preferences: roster.guestPlay };
-  const profile = roster.profiles.find((entry) => entry.id === id);
-  if (!profile) throw new ProfileError("This player is unavailable.");
-  return {
-    kind: "named",
-    preferences: profile,
-    permissions: profile.permissions,
-  };
 }
 
 export function readPhotoPermission(id: string | null, pinRevision?: number) {
@@ -1116,19 +1011,6 @@ export class PhotoPermissionChanged extends Error {
   constructor(message = "Photo permission changed. Choose a source again.") {
     super(message);
   }
-}
-
-function photoOwners(
-  roster: Pick<Players, "profiles" | "backupPhotoOwners">,
-  viewer: string | null,
-) {
-  return viewer === null
-    ? [null]
-    : [
-        viewer,
-        ...roster.profiles.map(({ id }) => id).filter((id) => id !== viewer),
-        ...(roster.backupPhotoOwners ?? []),
-      ];
 }
 
 function visiblePhotos(
@@ -1157,29 +1039,6 @@ function visiblePhotos(
   );
 }
 
-export function photoFavouriteScope(roster: unknown, player: string | null) {
-  if (player === null) return [null];
-  const players = decodePlayers(roster);
-  playOwner(players, player);
-  return photoOwners(players, player);
-}
-
-export function canSeePhoto(
-  id: string,
-  player: string | null,
-  owners: (string | null)[],
-  records: unknown[],
-) {
-  return owners.some(
-    (owner, index) =>
-      Array.isArray(records[index]) &&
-      (records[index] as StoredPhoto[]).some(
-        (row) =>
-          row?.id === id && (owner === player || row.visibility === "family"),
-      ),
-  );
-}
-
 function photoRecords(value: unknown): StoredPhoto[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new Error("Saved photos could not be read.");
@@ -1187,7 +1046,6 @@ function photoRecords(value: unknown): StoredPhoto[] {
 }
 
 export const photoChangeKey = "pieceglade:photo-library-change";
-const backupPhotoRevisionKey = "photo-backup-revision";
 
 export function readPhotoChange() {
   try {
@@ -1679,8 +1537,6 @@ export function selectPlayer(id: string | null) {
     };
   });
 }
-
-export class ProfileError extends Error {}
 
 export function nameKey(name: string) {
   return name.normalize("NFKC").trim().toLowerCase();
@@ -2296,10 +2152,6 @@ function finishVersion(finish: Completion | undefined) {
 }
 
 export const journalChangeKey = "pieceglade:journal-change";
-
-export function journalErasureKey(player: string | null) {
-  return `journal-erasure:${tableKey(player)}`;
-}
 
 function eraseActivity<T extends { activity?: PlayActivity }>(value: T): T {
   const { activity: _, ...kept } = value;
@@ -3197,13 +3049,13 @@ function undoStillSafe(
   const photos = new Set(safety.addedPhotos);
   return !undoDependencyKeys(safety, roster).some((key, index) => {
     const value = values[safety.keys.length + index];
-    if (key === guestKey || key.startsWith("table:"))
+    if (isTableKey(key))
       return storagePhotoIds(decodeRecord(value)).some((id) => photos.has(id));
-    if (key.startsWith("attempts:"))
+    if (key.startsWith(archivePrefix))
       return decodeArchive(value).some((pair) =>
         storagePhotoIds(pair).some((id) => photos.has(id)),
       );
-    if (key.startsWith("completions:")) {
+    if (key.startsWith(completionPrefix)) {
       const evidence = readAchievementEvidence(value);
       return (
         [...decodeCompletions(value).values()].some(({ artwork }) =>
@@ -4132,7 +3984,7 @@ export function undoBackupMerge(pinRevision: number, restoreId: string) {
         const previous = undoValue(safety.scope, safety.keys, key, saved, {
           value: live,
         });
-        if (key === guestKey || key.startsWith("table:")) {
+        if (isTableKey(key)) {
           const revision =
             decodeRecord(current[safety.keys.indexOf(key)])!.revision + 1;
           const table = decodeRecord(previous);

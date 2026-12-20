@@ -120,8 +120,21 @@ export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
   });
 }
 
-export const photoKey = (owner: string | null) =>
-  `photo-puzzles:${owner ?? "guest"}`;
+export function canSeePhoto(
+  id: string,
+  player: string | null,
+  owners: (string | null)[],
+  records: unknown[],
+) {
+  return owners.some(
+    (owner, index) =>
+      Array.isArray(records[index]) &&
+      (records[index] as StoredPhoto[]).some(
+        (row) =>
+          row?.id === id && (owner === player || row.visibility === "family"),
+      ),
+  );
+}
 
 export type ListedPhoto = Omit<PhotoPuzzle, "original"> & {
   hasOriginal: boolean;

@@ -1,8 +1,15 @@
+import { decodePlayers, type Players } from "./player-roster";
+import { openDatabase, saveStoreName } from "./save-database";
+import {
+  archivePrefix,
+  isTableKey,
+  mergeSafetyKey,
+  photoPrefix,
+  playersKey,
+  updateJournalKey,
+} from "./save-keys";
+
 // The journal lives beside the saves so the snapshot and its marker commit together.
-export const saveSchemaVersion = 1;
-export const lastBackupKey = "last-backup";
-export const mergeSafetyKey = "backup-merge-safety";
-export const updateJournalKey = "pieceglade:update-journal";
 const migrationVersion = 1;
 
 type Entry = [IDBValidKey, unknown];
@@ -11,15 +18,6 @@ type Journal = {
   snapshot: Entry[];
 };
 
-export function openDatabase() {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open("pieceglade", saveSchemaVersion);
-    request.onupgradeneeded = () => request.result.createObjectStore("guest");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 function journalTransaction(
   database: IDBDatabase,
   mode: "readonly" | "readwrite",
@@ -27,11 +25,11 @@ function journalTransaction(
 ) {
   return new Promise<void>((resolve, reject) => {
     const transaction = database.transaction(
-      "guest",
+      saveStoreName,
       mode,
       mode === "readwrite" ? { durability: "strict" } : undefined,
     );
-    const store = transaction.objectStore("guest");
+    const store = transaction.objectStore(saveStoreName);
     let failure: unknown;
     const read = store.get(updateJournalKey);
     read.onsuccess = () => {
@@ -58,11 +56,11 @@ function journalTransaction(
 
 function checkpointEntry(key: IDBValidKey, value: unknown): Entry | undefined {
   if (typeof key !== "string") return [key, value];
-  if (key === mergeSafetyKey || key.startsWith("photo-puzzles:")) return;
+  if (key === mergeSafetyKey || key.startsWith(photoPrefix)) return;
   const isPhoto = (attempt: unknown) =>
     typeof (attempt as { artwork?: unknown } | null)?.artwork === "string" &&
     (attempt as { artwork: string }).artwork.startsWith("photo-");
-  if (key.startsWith("attempts:")) {
+  if (key.startsWith(archivePrefix)) {
     const archive = value as {
       pairs?: { current?: unknown; previous?: unknown }[];
     } | null;
@@ -82,7 +80,7 @@ function checkpointEntry(key: IDBValidKey, value: unknown): Entry | undefined {
         },
       ];
   }
-  if (key === "table" || key.startsWith("table:")) {
+  if (isTableKey(key)) {
     const table = value as { current?: unknown; previous?: unknown } | null;
     if (table && (isPhoto(table.current) || isPhoto(table.previous)))
       return [
@@ -151,36 +149,34 @@ function snapshot(database: IDBDatabase, forUpdate: boolean) {
 
 function removeOrphanedPhotoRows(database: IDBDatabase) {
   return journalTransaction(database, "readwrite", (store) => {
-    const request = store.get("players");
+    const request = store.get(playersKey);
     request.onsuccess = () => {
-      const roster = request.result as
-        | {
-            schema?: number;
-            profiles?: { id?: string }[];
-            backupPhotoOwners?: string[];
-          }
-        | undefined;
-      if (
-        roster !== undefined &&
-        (roster?.schema !== saveSchemaVersion ||
-          !Array.isArray(roster.profiles) ||
-          roster.profiles.some((profile) => typeof profile?.id !== "string"))
-      )
+      let roster: Players;
+      try {
+        roster = decodePlayers(request.result);
+      } catch {
+        return;
+      }
+      if (roster.profiles.some((profile) => typeof profile?.id !== "string"))
         return;
       const owners = new Set([
-        ...(roster?.profiles?.map(({ id }) => id) ?? []),
-        ...(Array.isArray(roster?.backupPhotoOwners)
+        ...roster.profiles.map(({ id }) => id),
+        ...(Array.isArray(roster.backupPhotoOwners)
           ? roster.backupPhotoOwners
           : []),
       ]);
-      const prefix = "photo-puzzles:";
       const cursor = store.openKeyCursor(
-        IDBKeyRange.bound(prefix, "photo-puzzles;", true, true),
+        IDBKeyRange.bound(
+          photoPrefix,
+          photoPrefix.slice(0, -1) + ";",
+          true,
+          true,
+        ),
       );
       cursor.onsuccess = () => {
         const row = cursor.result;
         if (!row) return;
-        const owner = String(row.key).slice(prefix.length);
+        const owner = String(row.key).slice(photoPrefix.length);
         if (/^[a-f0-9]{32}$/.test(owner) && !owners.has(owner))
           store.delete(row.key);
         row.continue();

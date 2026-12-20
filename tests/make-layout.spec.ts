@@ -1,7 +1,8 @@
+import { saveRecords } from "./save-fixtures";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { photoKey } from "../src/photo-puzzles";
-import { saveSchemaVersion } from "../src/update-storage";
+import { photoKey, playersKey } from "../src/save-keys";
+import { saveSchemaVersion } from "../src/save-database";
 
 const sizes = {
   tablet: { width: 1133, height: 606 },
@@ -23,8 +24,8 @@ for (const state of ["default", "approved", "off", "classic"] as const) {
 
     const player = state === "default" ? null : "a".repeat(32);
     const artwork = readFileSync("src/art/make/photos.svg", "utf8");
-    await page.evaluate(
-      async ({ player, key, artwork, state, schema }) => {
+    const writes = await page.evaluateHandle(
+      async ({ player, key, rosterKey, artwork, state, schema }) => {
         // Use the same synthetic scenes as the approved mockup in genuine saved records.
         const svg = new DOMParser().parseFromString(artwork, "image/svg+xml");
         const images = Array.from(svg.querySelectorAll("svg svg"));
@@ -71,58 +72,48 @@ for (const state of ["default", "approved", "off", "classic"] as const) {
             }
           }),
         );
-        const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open("pieceglade");
-          request.onerror = () => reject(request.error);
-          request.onsuccess = () => resolve(request.result);
-        });
-        try {
-          await new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction("guest", "readwrite");
-            transaction.oncomplete = () => resolve();
-            transaction.onabort = () => reject(transaction.error);
-            const store = transaction.objectStore("guest");
-            store.put(records, key);
-            if (player) {
-              store.put(
+        return {
+          [key]: records,
+          ...(player && {
+            [rosterKey]: {
+              schema,
+              active: player,
+              profiles: [
                 {
-                  schema,
-                  active: player,
-                  profiles: [
-                    {
-                      id: player,
-                      name: state === "classic" ? "Anna" : "Mia",
-                      avatar: "Dinosaur",
-                      look: {
-                        appearance: state === "classic" ? "classic" : "playful",
-                      },
-                      permissions: {
-                        photos:
-                          state === "approved"
-                            ? "ask"
-                            : state === "off"
-                              ? "off"
-                              : "allow",
-                      },
-                    },
-                  ],
+                  id: player,
+                  name: state === "classic" ? "Anna" : "Mia",
+                  avatar: "Dinosaur",
+                  look: {
+                    appearance: state === "classic" ? "classic" : "playful",
+                  },
+                  permissions: {
+                    photos:
+                      state === "approved"
+                        ? "ask"
+                        : state === "off"
+                          ? "off"
+                          : "allow",
+                  },
                 },
-                "players",
-              );
-            }
-          });
-        } finally {
-          db.close();
-        }
+              ],
+            },
+          }),
+        };
       },
       {
         player,
         key: photoKey(player),
+        rosterKey: playersKey,
         artwork,
         state,
         schema: saveSchemaVersion,
       },
     );
+    try {
+      await saveRecords(page, writes, []);
+    } finally {
+      await writes.dispose();
+    }
     await page.reload();
     await page
       .getByRole("navigation", { name: "Main navigation" })

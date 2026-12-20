@@ -7,7 +7,11 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { extname, resolve } from "node:path";
 import fixtures from "./fixtures/pre-update-saves.json" with { type: "json" };
-import { updateJournalKey } from "../src/update-storage";
+import { updateJournalKey } from "../src/save-keys";
+import { resetPinRecord, saveRecords as records } from "./save-fixtures";
+
+const legacyDatabase = { name: "pieceglade", storeName: "guest" };
+const legacySchemaVersion = 1;
 
 let server: Server;
 let origin: string;
@@ -82,38 +86,6 @@ test.afterEach(async () => {
   });
 });
 
-async function records(page: Page, writes: Record<string, unknown> = {}) {
-  return page.evaluate(async (writes) => {
-    const request = indexedDB.open("pieceglade", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("guest");
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      const transaction = database.transaction(
-        "guest",
-        Object.keys(writes).length ? "readwrite" : "readonly",
-      );
-      const store = transaction.objectStore("guest");
-      for (const [key, value] of Object.entries(writes)) store.put(value, key);
-      const keys = store.getAllKeys();
-      const values = store.getAll();
-      return await new Promise<Record<string, unknown>>((resolve, reject) => {
-        transaction.oncomplete = () =>
-          resolve(
-            Object.fromEntries(
-              keys.result.map((key, index) => [key, values.result[index]]),
-            ),
-          );
-        transaction.onabort = () => reject(transaction.error);
-      });
-    } finally {
-      database.close();
-    }
-  }, writes);
-}
-
 async function control(page: Page) {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 }
@@ -148,10 +120,13 @@ async function seed(page: Page) {
       fixtures.rawKeyValueExamples["attempts:tableAfterArchiveAssertion"],
     "future-data": { nested: [1, 2] },
     players: { schema: 1, profiles: [], active: null },
-    "household-pin": { version: 1, revision: 1, hash: null },
+    "household-pin": resetPinRecord,
     "favourites:guest": ["dino-valley-1"],
   };
-  await records(page, original);
+  await records(page, original, [], {
+    ...legacyDatabase,
+    version: legacySchemaVersion,
+  });
   await page.goto(origin);
   await control(page);
   await expect(
@@ -467,7 +442,7 @@ test("natively opens browser-generated saves from the pre-update archive build",
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),
   ).toBeEnabled();
-  const before = await records(page);
+  const before = await records(page, {}, undefined, legacyDatabase);
   expect(before).toMatchObject({
     "attempts:table": {
       schema: 1,

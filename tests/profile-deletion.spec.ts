@@ -1,3 +1,4 @@
+import { saveRecords } from "./save-fixtures";
 import { openHomeSettings } from "./home-settings";
 import { pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -32,9 +33,12 @@ const householdPin = (pin: string, revision: number) => {
   };
 };
 
-function records(page: Page, changes?: Record<string, unknown>) {
-  return page.evaluate(
-    async ({ changes, photoKey }) => {
+async function records(page: Page, changes: Record<string, unknown> = {}) {
+  const photos = changes[photoKey] as
+    { id: string; visibility: string; number: number }[] | undefined;
+  if (!photos) return saveRecords(page, changes);
+  const writes = await page.evaluateHandle(
+    ({ changes, photos, photoKey }) => {
       const jpeg = () => {
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 160;
@@ -49,54 +53,28 @@ function records(page: Page, changes?: Record<string, unknown>) {
         ).buffer;
         return { type: "image/jpeg", bytes };
       };
-      const request = indexedDB.open("pieceglade");
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      try {
-        return await new Promise<Record<string, unknown>>((resolve, reject) => {
-          const tx = db.transaction(
-            "guest",
-            changes ? "readwrite" : "readonly",
-          );
-          const store = tx.objectStore("guest");
-          for (const [key, value] of Object.entries(changes ?? {})) {
-            if (key === photoKey) {
-              const image = jpeg();
-              store.put(
-                (
-                  value as { id: string; visibility: string; number: number }[]
-                ).map((row) => ({
-                  ...row,
-                  crop: { x: 0, y: 0, width: 160, height: 160 },
-                  source: { width: 160, height: 160 },
-                  grid: "2x2",
-                  turns: 0,
-                  master: image,
-                  thumbnails: [image, image],
-                  original: image,
-                })),
-                key,
-              );
-            } else store.put(value, key);
-          }
-          const keys = store.getAllKeys();
-          const values = store.getAll();
-          tx.oncomplete = () =>
-            resolve(
-              Object.fromEntries(
-                keys.result.map((key, index) => [key, values.result[index]]),
-              ),
-            );
-          tx.onabort = () => reject(tx.error);
-        });
-      } finally {
-        db.close();
-      }
+      const image = jpeg();
+      return {
+        ...changes,
+        [photoKey]: photos.map((row) => ({
+          ...row,
+          crop: { x: 0, y: 0, width: 160, height: 160 },
+          source: { width: 160, height: 160 },
+          grid: "2x2",
+          turns: 0,
+          master: image,
+          thumbnails: [image, image],
+          original: image,
+        })),
+      };
     },
-    { changes, photoKey },
+    { changes, photos, photoKey },
   );
+  try {
+    return await saveRecords(page, writes);
+  } finally {
+    await writes.dispose();
+  }
 }
 
 function button(page: Page, name: string) {
