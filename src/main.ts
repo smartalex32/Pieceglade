@@ -1153,7 +1153,7 @@ function renderJournal() {
     savedBoards().map(({ attempt }) => attempt),
     playerId(),
     owner(),
-    voice().rewards && !completionDamaged,
+    voice().rewards && !completionDamaged ? rewardHistory : undefined,
     achievementEvidence?.removedPhotos ?? 0,
     (finish, grid, fromKeyboard) =>
       void replayJournalFinish(finish, grid, fromKeyboard),

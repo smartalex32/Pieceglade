@@ -1184,6 +1184,13 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
     large: other,
     missing,
     deleted,
+    "retained-ring": {
+      ...other,
+      attemptId: "retained-ring",
+      artwork: initial.artwork,
+      artworkVersion: initial.artwork,
+      awardOnly: true,
+    },
   };
   await replaceHistory(page, {
     schema: 1,
@@ -1246,6 +1253,9 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await journal.getByRole("button", { name: "Gallery", exact: true }).click();
   const cards = journal.locator(".journal-gallery > li");
   await expect(cards).toHaveCount(2);
+  await expect(cards.filter({ hasText: "Dino Valley" })).toContainText(
+    "Bronze ring",
+  );
   if (["phone", "compact-touch"].includes(info.project.name)) {
     for (const control of [
       journal.getByLabel("Records only"),
