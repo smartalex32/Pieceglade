@@ -904,6 +904,8 @@ test("shares only after consent and removes photo bytes across profiles and stal
 
   await switchTo(page, "Noah");
   await openCreate(page);
+  await expect(page.getByText("No photo puzzles saved yet")).toBeVisible();
+  await expect(button(page, "See all")).toBeHidden();
   await expect(photoButton(page)).toHaveCount(0);
   await switchTo(page, "Mia");
   await openCreate(page);
