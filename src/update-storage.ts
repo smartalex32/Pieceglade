@@ -1,5 +1,6 @@
 // The journal lives beside the saves so the snapshot and its marker commit together.
 export const saveSchemaVersion = 1;
+export const mergeSafetyKey = "backup-merge-safety";
 export const updateJournalKey = "pieceglade:update-journal";
 const migrationVersion = 1;
 
@@ -56,7 +57,7 @@ function journalTransaction(
 
 function checkpointEntry(key: IDBValidKey, value: unknown): Entry | undefined {
   if (typeof key !== "string") return [key, value];
-  if (key.startsWith("photo-puzzles:")) return;
+  if (key === mergeSafetyKey || key.startsWith("photo-puzzles:")) return;
   const isPhoto = (attempt: unknown) =>
     typeof (attempt as { artwork?: unknown } | null)?.artwork === "string" &&
     (attempt as { artwork: string }).artwork.startsWith("photo-");
@@ -95,6 +96,25 @@ function checkpointEntry(key: IDBValidKey, value: unknown): Entry | undefined {
   return [key, value];
 }
 
+function scrubCheckpoint(snapshot: Entry[]) {
+  return snapshot.flatMap(([key, value]) => {
+    const entry = checkpointEntry(key, value);
+    return entry ? [entry] : [];
+  });
+}
+
+export function discardPhotoUndo(store: IDBObjectStore, value: unknown) {
+  store.delete(mergeSafetyKey);
+  if (value === undefined) return;
+  const journal = value as Journal;
+  const snapshot = scrubCheckpoint(journal.snapshot);
+  if (
+    snapshot.length !== journal.snapshot.length ||
+    snapshot.some((entry, index) => entry[1] !== journal.snapshot[index][1])
+  )
+    store.put({ ...journal, snapshot }, updateJournalKey);
+}
+
 function snapshot(database: IDBDatabase, forUpdate: boolean) {
   return journalTransaction(database, "readwrite", (store, journal) => {
     if (journal && !forUpdate) return;
@@ -109,10 +129,7 @@ function snapshot(database: IDBDatabase, forUpdate: boolean) {
         );
         return;
       }
-      if (
-        row.key !== updateJournalKey &&
-        !(typeof row.key === "string" && row.key.startsWith("photo-puzzles:"))
-      ) {
+      if (row.key !== updateJournalKey) {
         const entry = checkpointEntry(row.key, row.value);
         if (entry) entries.push(entry);
       }
@@ -126,7 +143,12 @@ function removeOrphanedPhotoRows(database: IDBDatabase) {
     const request = store.get("players");
     request.onsuccess = () => {
       const roster = request.result as
-        { schema?: number; profiles?: { id?: string }[] } | undefined;
+        | {
+            schema?: number;
+            profiles?: { id?: string }[];
+            backupPhotoOwners?: string[];
+          }
+        | undefined;
       if (
         roster !== undefined &&
         (roster?.schema !== saveSchemaVersion ||
@@ -134,7 +156,12 @@ function removeOrphanedPhotoRows(database: IDBDatabase) {
           roster.profiles.some((profile) => typeof profile?.id !== "string"))
       )
         return;
-      const owners = new Set(roster?.profiles?.map(({ id }) => id) ?? []);
+      const owners = new Set([
+        ...(roster?.profiles?.map(({ id }) => id) ?? []),
+        ...(Array.isArray(roster?.backupPhotoOwners)
+          ? roster.backupPhotoOwners
+          : []),
+      ]);
       const prefix = "photo-puzzles:";
       const cursor = store.openKeyCursor(
         IDBKeyRange.bound(prefix, "photo-puzzles;", true, true),
@@ -167,10 +194,7 @@ async function migrate() {
     await snapshot(database, false);
     await journalTransaction(database, "readwrite", (store, journal) => {
       if (!journal) throw new Error("No safety copy");
-      const snapshot = journal.snapshot.flatMap(([key, value]) => {
-        const entry = checkpointEntry(key, value);
-        return entry ? [entry] : [];
-      });
+      const snapshot = scrubCheckpoint(journal.snapshot);
       if (
         journal.migration === migrationVersion &&
         snapshot.length === journal.snapshot.length &&

@@ -22,7 +22,10 @@ import {
   type AttemptLayout,
 } from "./attempt-layout";
 import {
+  discardPhotoUndo,
+  mergeSafetyKey,
   openDatabase,
+  updateJournalKey,
   readyForSaves,
   saveSchemaVersion as schemaVersion,
 } from "./update-storage";
@@ -1190,8 +1193,8 @@ export async function changePhotoPuzzle(
 ) {
   await readOrWrite(
     "readwrite",
-    [playersKey, pinKey, photoKey(owner)],
-    ([value, pin, stored, ...saves], store) => {
+    [playersKey, pinKey, photoKey(owner), updateJournalKey],
+    ([value, pin, stored, journal, ...saves], store) => {
       const roster = decodePlayers(value);
       if (roster.active !== owner)
         throw new PhotoPermissionChanged("The active player changed.");
@@ -1214,6 +1217,7 @@ export async function changePhotoPuzzle(
         if (pinRevision === undefined)
           throw new Error("Ask a grown-up to remove this photo.");
         checkPinRevision(pin, pinRevision);
+        discardPhotoUndo(store, journal);
       }
       if (action === "delete") {
         for (const [index, player] of [
@@ -1903,8 +1907,8 @@ export function savePlayPermissions(
 ) {
   return readOrWrite(
     "readwrite",
-    [playersKey, pinKey, photoKey(id)],
-    ([value, pin, photos], store) => {
+    [playersKey, pinKey, photoKey(id), updateJournalKey],
+    ([value, pin, photos, journal], store) => {
       checkPinRevision(pin, pinRevision);
       const roster = decodePlayers(value);
       const profile = roster.profiles.find((entry) => entry.id === id);
@@ -1921,6 +1925,7 @@ export function savePlayPermissions(
         permissions?.keepPhotoOriginals === false &&
         profile.permissions?.keepPhotoOriginals !== false
       ) {
+        discardPhotoUndo(store, journal);
         const records = photoRecords(photos);
         if (records.some((record) => record?.original)) {
           if (!confirmRemoveOriginals)
@@ -2591,7 +2596,6 @@ export function restoreClearedBoard(
   );
 }
 
-const mergeSafetyKey = "backup-merge-safety";
 const mergeSafetyDays = 7 * 24 * 60 * 60 * 1000;
 type MergeSafety = {
   expires: number;

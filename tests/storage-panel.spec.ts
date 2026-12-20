@@ -857,6 +857,22 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
 
   await open();
   await dialog.getByLabel("Backup scope").selectOption("puzzle");
+  await puzzleSelect.selectOption({ label: "Ben · Photo puzzle 2" });
+  await dialog
+    .getByRole("checkbox", { name: /Include permitted photos/ })
+    .check();
+  const photoOnly = await download();
+  expect(photoOnly.scope).toEqual({
+    kind: "puzzle",
+    player: ben,
+    artwork: otherPrivate,
+  });
+  expect(ids(photoOnly, "photo")).toEqual([otherPrivate]);
+  expect(ids(photoOnly, "attempt")).toEqual([]);
+  expect(ids(photoOnly, "completion")).toEqual([]);
+
+  await open();
+  await dialog.getByLabel("Backup scope").selectOption("puzzle");
   await dialog
     .getByRole("combobox", { name: "Puzzle", exact: true })
     .selectOption({ label: "Ada · Photo puzzle from Ben" });
@@ -933,6 +949,7 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
     ["player", player],
     ["puzzle", puzzle],
     ["omitted", without],
+    ["photo only", photoOnly],
   ] as const) {
     const { viewport, isMobile, hasTouch, deviceScaleFactor } =
       info.project.use;
@@ -974,6 +991,10 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
       await expect(restore.getByText(/Backup merged/)).toBeVisible();
       await restore.getByRole("button", { name: "Done", exact: true }).click();
       await expect(restore).toHaveCount(0);
+      await restorePage.reload();
+      await expect(
+        restorePage.getByRole("button", { name: "Storage and backup" }),
+      ).toBeVisible();
       const read = (key: string) => getRecord(restorePage, key);
       const historyKey = `completions:table:${ada}`;
       const tableKey = `table:${ada}`;
@@ -993,13 +1014,15 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
         boards.map(({ current }) => current),
       );
       expect(totals).toEqual(
-        label === "puzzle"
-          ? { finishes: 2, piecesPlaced: 9, uniquePictures: 1 }
-          : {
-              finishes: 4,
-              piecesPlaced: label === "omitted" ? 16 : 17,
-              uniquePictures: 3,
-            },
+        label === "photo only"
+          ? { finishes: 0, piecesPlaced: 0, uniquePictures: 0 }
+          : label === "puzzle"
+            ? { finishes: 2, piecesPlaced: 9, uniquePictures: 1 }
+            : {
+                finishes: 4,
+                piecesPlaced: label === "omitted" ? 16 : 17,
+                uniquePictures: 3,
+              },
       );
       if (label === "player" || label === "puzzle") {
         expect(await read("players")).toMatchObject({
@@ -1012,6 +1035,11 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
         }[];
         expect(sharedPhotos.map(({ id }) => id)).toEqual([shared]);
         expect(sharedPhotos[0].original).toBeUndefined();
+      }
+      if (label === "photo only") {
+        expect(await read(`photo-puzzles:${ben}`)).toMatchObject([
+          { id: otherPrivate, original: { type: "image/jpeg" } },
+        ]);
       }
       if (label === "omitted")
         expect(await read(`photo-puzzles:${ben}`)).toBeUndefined();
@@ -1026,6 +1054,11 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
       expect(await read(historyKey)).toEqual(history);
       expect(await read(tableKey)).toEqual(table);
       expect(await read(archiveKey)).toEqual(archive);
+      if (label === "photo only") {
+        expect(await read(`photo-puzzles:${ben}`)).toMatchObject([
+          { id: otherPrivate },
+        ]);
+      }
 
       if (label === "omitted") {
         await provideBackup(restorePage, all);

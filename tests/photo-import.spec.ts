@@ -1058,6 +1058,66 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await expectPictureRecordOnly();
   await button(page, "Stickers").click();
 
+  const seedPhotoUndoCopies = () =>
+    page.evaluate(async () => {
+      const open = indexedDB.open("pieceglade");
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction("guest", "readwrite");
+          const store = tx.objectStore("guest");
+          const read = store.get("players");
+          read.onsuccess = () => {
+            const keys = (read.result.profiles as { id: string }[]).map(
+              ({ id }) => `photo-puzzles:${id}`,
+            );
+            const photos = store.get(`photo-puzzles:${read.result.active}`);
+            photos.onsuccess = () => {
+              const before = keys.map((key) => [key, photos.result]);
+              const undo = { expires: Date.now() + 10_000, before };
+              store.put(undo, "backup-merge-safety");
+              store.put(
+                {
+                  migration: 1,
+                  snapshot: [
+                    ...before,
+                    ["backup-merge-safety", undo],
+                    ["unrelated", "keep-me"],
+                  ],
+                },
+                "pieceglade:update-journal",
+              );
+            };
+          };
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+        });
+      } finally {
+        db.close();
+      }
+    });
+  const photoUndoRecords = async () => {
+    const rows = await databaseRecords(page);
+    return {
+      safety: rows.find(
+        (row) => row && typeof row === "object" && "before" in row,
+      ),
+      journal: rows.find(
+        (row) => row && typeof row === "object" && "snapshot" in row,
+      ),
+    };
+  };
+  const expectCopiesPurged = async () => {
+    expect(await photoUndoRecords()).toEqual({
+      safety: undefined,
+      journal: { migration: 1, snapshot: [["unrelated", "keep-me"]] },
+    });
+  };
+  await seedPhotoUndoCopies();
+  expect((await photoUndoRecords()).safety).toBeDefined();
   await openPermissions();
   await page.getByLabel("Make photo puzzles").selectOption("off");
   await page.getByLabel("Allow keeping uncropped photos").uncheck();
@@ -1080,6 +1140,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
       .flat()
       .filter((entry) => entry?.id === stored.id);
   expect(savedPhotos(await databaseRecords(page))[0].original).toBeUndefined();
+  await expectCopiesPurged();
   await openCreate(page);
   await expect(photoButton(page)).toBeVisible();
   await button(page, "Home").click();
@@ -1155,6 +1216,9 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await switchTo(page, "Noah");
   await switchTo(page, "Mia");
   await openCreate(page);
+  await seedPhotoUndoCopies();
+  const beforeDelete = await photoUndoRecords();
+  expect(beforeDelete.safety).toBeDefined();
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {
@@ -1182,6 +1246,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
       .getByRole("status"),
   ).not.toBeEmpty();
   expect(savedPhotos(await databaseRecords(page))).toHaveLength(1);
+  expect(await photoUndoRecords()).toEqual(beforeDelete);
   await expect(
     other.getByRole("button", { name: "Puzzle board" }),
   ).toBeVisible();
@@ -1193,6 +1258,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
     0,
   );
   expect(await decodedPhotoUrls()).not.toContain(true);
+  await expectCopiesPurged();
   await page.reload();
   const forbidden = await databaseRecords(page);
   expect(savedPhotos(forbidden)).toHaveLength(0);
