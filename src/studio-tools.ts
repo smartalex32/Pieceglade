@@ -65,16 +65,18 @@ export function studioTrayFilters() {
     .join("")}</div></div>`;
 }
 
-export function studioChoices(area: "board" | "tray") {
+export function studioChoices(area: "board" | "tray", showZoom = true) {
   const name = `${area}Zoom`;
   const label = area === "board" ? "Board zoom" : "Tray zoom";
-  const zoom = `<div class="studio-zoom" role="group" aria-label="${label}">
+  const zoom = showZoom
+    ? `<div class="studio-zoom" role="group" aria-label="${label}">
     ${area === "tray" ? '<span class="studio-tray-zoom-label">Tray zoom</span>' : ""}
     <button type="button" data-studio-view data-zoom="${name}" data-step="-25" aria-label="Zoom out ${area}">−</button>
     <output aria-label="${label}" data-zoom-value="${name}"></output>
     <button type="button" data-studio-view data-zoom="${name}" data-step="25" aria-label="Zoom in ${area}">+</button>
     ${area === "board" ? '<button type="button" class="studio-fit" data-studio-view>Fit board</button>' : ""}
-  </div>`;
+  </div>`
+    : "";
   return `<div class="studio-controls">${
     area === "board"
       ? zoom +

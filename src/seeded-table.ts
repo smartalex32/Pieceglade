@@ -108,6 +108,10 @@ export function seededTable(
   const playroom = mode === "Playroom";
   const studio = mode === "Studio";
   const workshop = mode === "Workshop";
+  const fixedBoard = grid.count <= 48;
+  const fixedCamera = fixedBoard
+    ? { boardZoom: 100, x: 0, y: 0, fit: false }
+    : {};
   const lowCountStudio = studio && grid.count >= 35 && grid.count <= 108;
   const touch = matchMedia("(pointer: coarse)").matches;
   const navigatorOpen =
@@ -141,7 +145,10 @@ export function seededTable(
   );
   // The untransformed board already fits its responsive viewport.
   const minimumBoardZoom = studio ? 100 : 75;
-  let view = studioView(initial.studio, minimumBoardZoom);
+  let view = studioView(
+    { ...initial.studio, ...fixedCamera },
+    minimumBoardZoom,
+  );
   const scatter = playroom && grid.count <= 24;
   const padding = Math.ceil(
     Math.min(boardWidth / grid.columns, boardHeight / grid.rows) * 0.24 + 2,
@@ -279,7 +286,7 @@ export function seededTable(
         </button>
         ${playroom ? "" : '<p class="frame-status" role="status" hidden>Frame locked</p>'}
         </div>
-        ${studio ? studioChoices("board") : ""}
+        ${studio ? studioChoices("board", !fixedBoard) : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
         ${fitted ? `<div class="playroom-bar">${liveHelpMarkup(art, attempt)}${turnButtons}${moreButton}</div>` : ""}
       </div>
@@ -562,7 +569,7 @@ export function seededTable(
 
     function adjustView(next: Partial<StudioView>) {
       const wasFitted = boardFits();
-      view = studioView({ ...view, ...next }, minimumBoardZoom);
+      view = studioView({ ...view, ...next, ...fixedCamera }, minimumBoardZoom);
       paintView();
       if (
         studio &&
@@ -661,7 +668,7 @@ export function seededTable(
     }
 
     function toggleFit() {
-      if (gesture.active()) return;
+      if (fixedBoard || gesture.active()) return;
       adjustView({ fit: !view.fit });
       saveView();
     }
@@ -1674,7 +1681,7 @@ export function seededTable(
               .isPointInPath(pieceOutline(cut, piece), x, y)
           ? piece
           : ([Math.round(x * units), Math.round(y * units)] as const);
-      const next = groups.place(piece, target);
+      const next = groups.place(piece, target, clearOnMiss);
       if (next) {
         if (typeof target === "number") activity?.board();
         else activity?.snap();
@@ -1888,6 +1895,7 @@ export function seededTable(
         else trayViewport().scrollTop -= delta.y;
         return;
       }
+      if (fixedBoard) return;
       const box = (
         surface === "work" ? panel.querySelector("canvas")! : board
       ).getBoundingClientRect();
@@ -1930,6 +1938,7 @@ export function seededTable(
               : undefined);
           if (
             (area !== "board" && area !== "tray" && area !== "work") ||
+            (fixedBoard && area !== "tray") ||
             !event.deltaY ||
             event.shiftKey
           )
@@ -2246,7 +2255,7 @@ export function seededTable(
             select(selection === piece ? undefined : piece);
             return;
           }
-          if (!playroom && selection === undefined) {
+          if (!playroom && !fixedBoard && selection === undefined) {
             const now = performance.now();
             if (
               lastTap &&
@@ -2464,15 +2473,17 @@ export function seededTable(
           subtitle.className = "studio-compact-subtitle";
           subtitle.textContent = `Studio · ${grid.count} pieces`;
           header.querySelector(".studio-title")!.append(subtitle);
-          zoomBoard = document.createElement("button");
-          zoomBoard.type = "button";
-          zoomBoard.className = "secondary studio-start-zoom";
-          zoomBoard.textContent = "Zoom board";
-          zoomBoard.hidden = true;
-          zoomBoard.setAttribute("data-studio-view", "");
-          zoomBoard.setAttribute("data-zoom", "boardZoom");
-          zoomBoard.setAttribute("data-step", "25");
-          tools.insertBefore(zoomBoard, chip);
+          if (!fixedBoard) {
+            zoomBoard = document.createElement("button");
+            zoomBoard.type = "button";
+            zoomBoard.className = "secondary studio-start-zoom";
+            zoomBoard.textContent = "Zoom board";
+            zoomBoard.hidden = true;
+            zoomBoard.setAttribute("data-studio-view", "");
+            zoomBoard.setAttribute("data-zoom", "boardZoom");
+            zoomBoard.setAttribute("data-step", "25");
+            tools.insertBefore(zoomBoard, chip);
+          }
         }
 
         function layoutStudio() {
@@ -2515,6 +2526,8 @@ export function seededTable(
           }
           if (lowCountStudio) {
             simpleStudio = compact;
+            if (fixedBoard)
+              feedback.classList.toggle("visually-hidden", compact);
             table.classList.toggle("studio-low-count", compact);
             moreToggle!.textContent = compact ? "Tools" : "More";
             more!.setAttribute(

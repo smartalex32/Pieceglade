@@ -370,3 +370,23 @@ test("versioned layouts round-trip rotated groups at 4,000 pieces and reject inv
     expect(ops.readLayout(invalid)).toBeNull();
   }
 });
+
+test("small loose-piece drops accept substantial overlap while Precise keeps its tolerance", () => {
+  const grid = gridPresets.find(({ count }) => count === 48)!;
+  const cut = cutFor(grid);
+  const ops = createGroupOperations(cut);
+  const piece = 0;
+  const { left, right, top, bottom } = pieceBounds(cut, piece);
+  const drop = (x: number, y: number) =>
+    ops.singleton(piece, [
+      Math.floor((left + right) / 2 + x * (right - left)),
+      Math.floor((top + bottom) / 2 + y * (bottom - top)),
+    ])!;
+  // About 62% overlap along one axis and 61% along both.
+  for (const group of [drop(0.38, 0), drop(0.22, 0.22)]) {
+    expect(ops.placeBySnap(group, piece, "Normal")).toBeNull();
+    expect(ops.placeBySnap(group, piece, "Normal", true)).not.toBeNull();
+    expect(ops.placeBySnap(group, piece, "Precise", true)).toBeNull();
+  }
+  expect(ops.placeBySnap(drop(0.6, 0), piece, "Normal", true)).toBeNull();
+});

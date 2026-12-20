@@ -1,4 +1,8 @@
-import { snapPercent, type SnapStrength } from "./piece-groups";
+import {
+  overlapsSmallDrop,
+  snapPercent,
+  type SnapStrength,
+} from "./piece-groups";
 import { boardWidth, boardHeight } from "./seeded-cut";
 export { boardWidth, boardHeight };
 export const pieceWidth = boardWidth / 2;
@@ -42,9 +46,13 @@ export function fitsDrop(
 ) {
   const target = home(piece);
   const tolerance = snapPercent[snap] / 100;
+  const dx = x - (target.x + pieceWidth / 2);
+  const dy = y - (target.y + pieceHeight / 2);
   return (
-    Math.abs(x - (target.x + pieceWidth / 2)) <= pieceWidth * tolerance &&
-    Math.abs(y - (target.y + pieceHeight / 2)) <= pieceHeight * tolerance
+    (snap !== "Precise" &&
+      overlapsSmallDrop(dx, dy, pieceWidth, pieceHeight)) ||
+    (Math.abs(dx) <= pieceWidth * tolerance &&
+      Math.abs(dy) <= pieceHeight * tolerance)
   );
 }
 
