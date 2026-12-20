@@ -184,8 +184,12 @@ export function bindCompactPlayroom(table: HTMLElement) {
       }
     }
     if (starter) toggle.hidden = !next;
-    if (focused instanceof HTMLElement && focused.getClientRects().length)
-      focused.focus({ preventScroll: true });
+    if (focused instanceof HTMLElement && table.contains(focused)) {
+      const target = focused.getClientRects().length
+        ? focused
+        : header.querySelector<HTMLElement>(".home");
+      target?.focus({ preventScroll: true });
+    }
   };
   update();
   const observer = new ResizeObserver(() => {

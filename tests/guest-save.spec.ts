@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { setHelpers } from "./seeded-helpers";
 
 async function place(page: Page, name: string, count: number) {
+  await setHelpers(page, false);
   await page.getByRole("button", { name: `${name} piece` }).click();
   await page.getByRole("button", { name: `${name} space` }).click();
   await expect(
@@ -52,6 +54,7 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   await expect(
     reopened.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
+  await setHelpers(reopened, true);
   await expect(
     reopened.getByRole("button", { name: "Undo", exact: true }),
   ).toBeDisabled();
@@ -226,10 +229,12 @@ test("legacy placements keep their history cursor across reload and branch from 
   const progress = page.getByRole("status", { name: "Puzzle progress" });
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
+  await setHelpers(page, true);
   await expect(undo).toBeDisabled();
   await place(page, "Top left", 1);
   await place(page, "Bottom right", 2);
 
+  await setHelpers(page, true);
   await undo.focus();
   await undo.press("Control+z");
   await expect(progress).toHaveText("1 of 4 pieces placed");
@@ -246,6 +251,7 @@ test("legacy placements keep their history cursor across reload and branch from 
 
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
+  await setHelpers(page, true);
   await expect(undo).toBeEnabled();
   await expect(redo).toBeEnabled();
   expect(
@@ -261,6 +267,7 @@ test("legacy placements keep their history cursor across reload and branch from 
   await undo.click();
   await expect(progress).toHaveText("1 of 4 pieces placed");
   await place(page, "Bottom left", 2);
+  await setHelpers(page, true);
   await expect(redo).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Bottom right piece" }),

@@ -60,8 +60,17 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await expect(button(page, "Close Helpers")).toBeFocused();
   await expectNoScroll(page);
   await shots("just-play-helpers.png");
+  await page.setViewportSize({ width: 702, height: 1133 });
+  await expect(button(page, "Home")).toBeFocused();
+  await page.setViewportSize({ width: 1133, height: 702 });
+  await expect(helpers).toHaveAttribute("aria-expanded", "false");
+  await helpers.click();
   await button(page, "Close Helpers").press("Escape");
   await expect(helpers).toBeFocused();
+  await page.setViewportSize({ width: 702, height: 1133 });
+  await expect(button(page, "Home")).toBeFocused();
+  await page.setViewportSize({ width: 1133, height: 702 });
+  await expect(helpers).toBeInViewport();
   await button(page, "Top left piece").press("Enter");
   await button(page, "Top left space").press("Enter");
   await expect(button(page, "Top left space")).toBeDisabled();

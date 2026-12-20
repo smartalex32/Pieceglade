@@ -253,10 +253,19 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   const tray = page.locator(".seeded-shelf [data-piece]:visible");
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   await toolbar.getByRole("button", { name: "Home", exact: true }).focus();
-  await page.keyboard.press("Tab");
-  await expect(
-    toolbar.getByRole("button", { name: /Switch player/ }),
-  ).toBeFocused();
+  if (await toolbar.getByRole("button", { name: "Helpers" }).isVisible()) {
+    for (const name of ["Peek", "Hint", "Helpers"]) {
+      await page.keyboard.press("Tab");
+      await expect(
+        toolbar.getByRole("button", { name, exact: true }),
+      ).toBeFocused();
+    }
+  } else {
+    await page.keyboard.press("Tab");
+    await expect(
+      toolbar.getByRole("button", { name: /Switch player/ }),
+    ).toBeFocused();
+  }
   for (const piece of await tray.all()) {
     await page.keyboard.press("Tab");
     await expect(piece).toBeFocused();
