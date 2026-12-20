@@ -2617,6 +2617,7 @@ function reportPlacement(saved: boolean, cell?: string) {
   const message = saved
     ? `${result || voice().placed + " "}${progress}.${remaining}`
     : `${result}${progress} in this tab.${remaining} Changes are unsaved.`;
+  cue.toggleAttribute("data-placement-saved", saved);
   showPlacementCue(cue, message, saved && attemptSound(), soundContext);
   if (cell) status.textContent = message;
 }

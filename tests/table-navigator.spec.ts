@@ -31,8 +31,8 @@ async function start(page: Page, placePiece = false) {
     .click();
   await button(page, "Play Fern Creek").click();
   await page.getByText("More options", { exact: true }).click();
-  await button(page, "35 pieces, 7 columns by 5 rows").click();
-  await button(page, "Play 35 pieces").click();
+  await button(page, "70 pieces, 10 columns by 7 rows").click();
+  await button(page, "Play 70 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await button(page, "Close reference picture").click();
   await idle(page);
@@ -41,13 +41,13 @@ async function start(page: Page, placePiece = false) {
     const shelf = page.locator(".seeded-shelf [data-piece]").first();
     const piece = Number(await shelf.getAttribute("data-piece"));
     await shelf.press("Enter");
-    for (let x = 0; x < piece % 7; x++) await board.press("ArrowRight");
-    for (let y = 0; y < Math.floor(piece / 7); y++)
+    for (let x = 0; x < piece % 10; x++) await board.press("ArrowRight");
+    for (let y = 0; y < Math.floor(piece / 10); y++)
       await board.press("ArrowDown");
     await board.press("Enter");
     await expect(
       page.getByRole("status", { name: "Puzzle progress" }),
-    ).toHaveText("1 of 35 pieces placed");
+    ).toHaveText("1 of 70 pieces placed");
     await idle(page);
   }
   await openNavigator(page);
@@ -150,7 +150,7 @@ test("navigator tracks the board through zoom and pan and resumes exactly", asyn
   await expect(button(page, "Restore navigator")).toBeFocused();
   await expect(panel).toBeHidden();
   const collapsed = button(page, "Restore navigator");
-  await expect(collapsed).toHaveText("2% · Navigator");
+  await expect(collapsed).toHaveText("1% · Navigator");
   const chipPosition = await collapsed.boundingBox();
   const scroll = await page.evaluate(() => window.scrollY);
   expect(
@@ -212,7 +212,7 @@ test("pointer can drag the viewport without taking a table piece", async ({
 });
 
 test("Gather keeps an off-screen group intact and undoes its relocation in one move", () => {
-  const grid = findGrid("7x5")!;
+  const grid = findGrid("10x7")!;
   const initial: SeededAttempt = {
     id: "strays",
     artwork: "fern-creek",
@@ -408,8 +408,8 @@ test("a piece can be placed on the board beneath the hidden card", async ({
           y: box.top + box.height / 2,
         };
         const to = {
-          x: board.left + (((id % 7) + 0.5) / 7) * board.width,
-          y: board.top + ((Math.floor(id / 7) + 0.5) / 5) * board.height,
+          x: board.left + (((id % 10) + 0.5) / 10) * board.width,
+          y: board.top + ((Math.floor(id / 10) + 0.5) / 7) * board.height,
         };
         if (
           piece.contains(document.elementFromPoint(from.x, from.y)) &&
@@ -441,7 +441,7 @@ test("a piece can be placed on the board beneath the hidden card", async ({
   await page.mouse.up();
   await expect(
     page.getByRole("status", { name: "Puzzle progress" }),
-  ).toHaveText("1 of 35 pieces placed");
+  ).toHaveText("1 of 70 pieces placed");
   await expect(panel).toBeVisible();
 });
 

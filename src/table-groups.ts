@@ -630,7 +630,7 @@ export function createTableGroups(
     };
   }
 
-  function fit(piece: number, target: number | GroupPoint) {
+  function fit(piece: number, target: number | GroupPoint, dragged: boolean) {
     if (placed.has(piece) || rotation(piece)) return;
     const onBoard = typeof target === "number";
     if (onBoard && target !== piece) return;
@@ -640,13 +640,29 @@ export function createTableGroups(
     }
     if (!advanced && !attempt.layout && !onBoard) {
       const source = ops().singleton(piece, target);
-      if (!source || !ops().placeBySnap(source, piece, snap())) return;
+      if (
+        !source ||
+        !ops().placeBySnap(
+          source,
+          piece,
+          snap(),
+          dragged && cut.grid.count <= 48,
+        )
+      )
+        return;
       return { ...attempt, placed: [...attempt.placed, piece] };
     }
     const source = members.get(piece) ?? ops().singleton(piece, center(piece))!;
     if (!onBoard) {
       const moved = ops().move(source, piece, target);
-      const fitted = moved && ops().placeBySnap(moved, piece, snap());
+      const fitted =
+        moved &&
+        ops().placeBySnap(
+          moved,
+          piece,
+          snap(),
+          dragged && cut.grid.count <= 48 && moved.members.length === 1,
+        );
       if (fitted) return changeGroup(fitted);
       return;
     }
@@ -666,8 +682,8 @@ export function createTableGroups(
   );
   const frameMembers = new Set(frame);
 
-  function place(piece: number, target: number | GroupPoint) {
-    const next = fit(piece, target);
+  function place(piece: number, target: number | GroupPoint, dragged = false) {
+    const next = fit(piece, target, dragged);
     if (
       !next ||
       !advanced ||

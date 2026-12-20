@@ -22,6 +22,17 @@ export type GroupLayout = Readonly<{
   groups: readonly PieceGroup[];
 }>;
 
+export function overlapsSmallDrop(
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+) {
+  const overlapX = Math.max(0, 1 - Math.abs(dx) / width);
+  const overlapY = Math.max(0, 1 - Math.abs(dy) / height);
+  return overlapX * overlapY >= 0.6;
+}
+
 export const snapPercent = { Gentle: 40, Normal: 25, Precise: 12 } as const;
 
 function add([x, y]: GroupPoint, [dx, dy]: GroupPoint): GroupPoint {
@@ -94,7 +105,12 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
       Math.floor((left + right) / 2),
       Math.floor((top + bottom) / 2),
     ];
-    return { center, size: Math.min(right - left, bottom - top) };
+    return {
+      center,
+      width: right - left,
+      height: bottom - top,
+      size: Math.min(right - left, bottom - top),
+    };
   });
 
   function offset(anchor: number, member: number, rotation: GroupRotation) {
@@ -289,12 +305,21 @@ export function createGroupOperations(cut: SeededCut, turning = false) {
     return !isPlaced(group) && group.rotation === 0;
   }
 
-  function placeBySnap(group: PieceGroup, member: number, snap: SnapStrength) {
+  function placeBySnap(
+    group: PieceGroup,
+    member: number,
+    snap: SnapStrength,
+    forgivingDrop = false,
+  ) {
     if (!canPlace(group)) return null;
     const position = memberPosition(group, member);
     if (!position) return null;
-    const { center, size } = cells[member];
-    return withinSnap(difference(position, center), size, snap)
+    const { center, size, width, height } = cells[member];
+    const error = difference(position, center);
+    return (forgivingDrop &&
+      snap !== "Precise" &&
+      overlapsSmallDrop(...error, width, height)) ||
+      withinSnap(error, size, snap)
       ? placed(group)
       : null;
   }

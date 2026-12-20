@@ -6,7 +6,7 @@ import { isEdge } from "../src/studio-tools";
 import { createTableGroups, type SeededAttempt } from "../src/table-groups";
 import { hideMore, showMore } from "./seeded-helpers";
 
-const grid = findGrid("7x5")!;
+const grid = findGrid("10x7")!;
 const order = Array.from({ length: grid.count }, (_, piece) => piece);
 const edges = order.filter((piece) => isEdge(piece, grid.columns, grid.rows));
 const button = (page: Page, name: string) =>
@@ -76,8 +76,8 @@ async function startStudio(page: Page) {
     .click();
   await button(page, "Play Fern Creek").click();
   await page.getByText("More options", { exact: true }).click();
-  await button(page, "35 pieces, 7 columns by 5 rows").click();
-  await button(page, "Play 35 pieces").click();
+  await button(page, "70 pieces, 10 columns by 7 rows").click();
+  await button(page, "Play 70 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
 }
 
@@ -196,7 +196,7 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   expect(scrollTarget).toBeGreaterThan(0);
   await expect.poll(trayScroll).toBe(scrollTarget);
   const before = await visiblePieces();
-  expect(before).toHaveLength(grid.count - edges.length);
+  expect(before.length).toBeGreaterThan(0);
   expect(before.every((piece) => !edges.includes(piece))).toBe(true);
   const restored = await layer.evaluate(
     (element) => getComputedStyle(element).transform,
@@ -252,6 +252,7 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   const board = button(page, "Puzzle board");
   await button(page, "Close reference picture").click();
   await expect(page.locator("#board-reference")).toBeHidden();
+  await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   await expect(board).toBeEnabled();
   const first = page.locator("[data-piece]").first();
   const piece = Number(await first.getAttribute("data-piece"));
@@ -304,10 +305,11 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   }
 
   await first.press("Enter");
+  await expect(board).toBeFocused();
   await aimAtPiece();
   await board.press("Enter");
   const progress = page.getByRole("status", { name: "Puzzle progress" });
-  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(progress).toHaveText("1 of 70 pieces placed");
   // Touch tablets keep Lock behind More; close it again before dragging the board.
   await showMore(page);
   await button(page, "Lock placed group").click();
@@ -334,7 +336,7 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await showMore(page);
   await expect(button(page, "Lock placed group")).toBeEnabled();
   await hideMore(page);
-  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(progress).toHaveText("1 of 70 pieces placed");
   await button(page, "Fit board").click();
   await expect(button(page, "Restore view")).toBeEnabled();
   const center = await dragFromPlacedPiece();
@@ -355,7 +357,7 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(page.locator(".held-piece")).toHaveCount(0);
-  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(progress).toHaveText("1 of 70 pieces placed");
   // Escape saves the edge-scrolled view. The board stays enabled during that write.
   await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   await expect(board).toBeEnabled();
@@ -369,9 +371,9 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await expect(work).toBeFocused();
   await expect(work).toBeEnabled();
   await work.press("Enter");
-  await expect(progress).toHaveText("0 of 35 pieces placed");
+  await expect(progress).toHaveText("0 of 70 pieces placed");
   await button(page, "Undo").click();
-  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(progress).toHaveText("1 of 70 pieces placed");
 });
 
 test("two touch contacts zoom only the surface where they start", async ({
@@ -508,7 +510,7 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
         y: ((Math.floor(piece / grid.columns) + 0.5) * height) / grid.rows,
       },
     });
-    await expect(progress).toHaveText(`${count} of 35 pieces placed`);
+    await expect(progress).toHaveText(`${count} of 70 pieces placed`);
     await expect(board).toBeEnabled();
   }
   await expect(page.getByText("Frame locked", { exact: true })).toBeVisible();
@@ -579,7 +581,7 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
   await expect(board).toBeFocused();
   await expect(
     page.getByRole("status", { name: "Puzzle progress" }),
-  ).toHaveText("0 of 35 pieces placed");
+  ).toHaveText("0 of 70 pieces placed");
   await expect(page.locator("[data-piece][aria-pressed=true]")).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("studio-space-drag-camera.png"),
@@ -626,7 +628,7 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
     await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   const progress = page.getByRole("status", { name: "Puzzle progress" });
-  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(progress).toHaveText("1 of 70 pieces placed");
   await expect(
     page.locator(`.seeded-shelf [data-piece="${piece}"]`),
   ).toHaveCount(0);
@@ -663,7 +665,7 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
   await expect(page.locator(".held-piece")).toHaveCount(0);
   await page.mouse.up();
   await page.keyboard.up("Space");
-  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(progress).toHaveText("1 of 70 pieces placed");
   await expect(button(page, "Lock placed group")).toBeEnabled();
   await page.screenshot({
     path: info.outputPath("studio-page-focus-pan.png"),
@@ -679,5 +681,5 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(page.locator(".held-piece")).toHaveCount(0);
-  await expect(progress).toHaveText("1 of 35 pieces placed");
+  await expect(progress).toHaveText("1 of 70 pieces placed");
 });

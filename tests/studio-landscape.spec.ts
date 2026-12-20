@@ -244,44 +244,17 @@ test("ages 6–7 start at 48 pieces with the reference in the Studio tray", asyn
   await expect(button(page, "Tools")).toBeFocused();
   await button(page, "Close reference picture").click();
 
-  await button(page, "Zoom board").press("Enter");
-  await expect(button(page, "Zoom in board")).toBeFocused();
-  await expect(
-    page.getByLabel("Board zoom", { exact: true }).last(),
-  ).toHaveText("125%");
-  const expectWholeTray = async () => {
-    await expect
-      .poll(() =>
-        tray.locator(".shelf-viewport").evaluate((viewport) => {
-          const frame = viewport.getBoundingClientRect();
-          return Array.from(viewport.querySelectorAll("[data-piece]"))
-            .map((piece) => piece.getBoundingClientRect())
-            .every(
-              (piece) => piece.top >= frame.top && piece.bottom <= frame.bottom,
-            );
-        }),
-      )
-      .toBe(true);
-    await expect(button(page, "Next tray page")).toBeInViewport({ ratio: 1 });
-    const navigator = await button(page, "Restore navigator").boundingBox();
-    const boardFrame = await page.locator(".board-viewport").boundingBox();
-    expect(navigator!.x).toBeGreaterThan(boardFrame!.x);
-    expect(navigator!.x + navigator!.width).toBeLessThan(
-      boardFrame!.x + boardFrame!.width,
-    );
-    expect(navigator!.y + navigator!.height).toBeLessThan(
-      boardFrame!.y + boardFrame!.height,
-    );
-  };
-  await expectWholeTray();
+  await expect(page.locator(".placement-cue")).toHaveCSS(
+    "clip-path",
+    "inset(50%)",
+  );
+  await expect(button(page, "Zoom board")).toBeHidden();
+  await expect(button(page, "Zoom in board")).toBeHidden();
+  await expect(button(page, "Fit board")).toBeHidden();
+  const layer = page.locator(".board-layer");
+  await board.press("0");
+  await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   await expectNoScroll(page);
-  await shots("48-zoomed.png");
-  await page.setViewportSize({ width: 1133, height: 654 });
-  await expectWholeTray();
-  await expectNoScroll(page);
-  await shots("48-zoomed-short.png");
-  await button(page, "Fit board").press("Enter");
-  await expect(button(page, "Restore view")).toBeFocused();
 });
 
 test("108-piece Studio reflows after rotation and preserves the tray controls", async ({
