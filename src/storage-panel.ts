@@ -208,15 +208,17 @@ export async function openStoragePanel(
     opener: HTMLButtonElement,
   ) {
     const confirmation = document.createElement("dialog");
-    confirmation.className = "storage-panel";
+    confirmation.className = "storage-panel journal-erasure";
     confirmation.setAttribute("aria-labelledby", "delete-journal-title");
+    confirmation.setAttribute("aria-describedby", "delete-journal-summary");
     confirmation.innerHTML = `
       <h2 id="delete-journal-title" tabindex="-1"></h2>
       <form class="player-form backup-form">
-        <p>This permanently deletes this player’s finishes, stickers, achievements, and time and activity. Saved puzzles, photos and preferences stay.</p>
+        <p id="delete-journal-summary">This permanently deletes this player’s finishes, stickers, achievements, and time and activity. Saved puzzles, photos and preferences stay.</p>
         <button type="button" class="secondary journal-backup">Back up this player first</button>
         <p class="journal-erase-status" role="status"></p>
-        <label>Type the player’s name to confirm <input required autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+        <label for="journal-player-name">Type the player’s name to confirm</label>
+        <input id="journal-player-name" required autocomplete="off" spellcheck="false" autocapitalize="off">
         <div class="player-actions">
           <button type="button" class="secondary journal-cancel">Cancel</button>
           <button type="submit" class="primary" disabled>Delete Journal</button>
