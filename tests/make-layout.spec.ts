@@ -158,9 +158,26 @@ for (const state of ["default", "approved", "off", "classic"] as const) {
       ).toBeVisible();
     }
     await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(size.width - 1, size.height - 1);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(size.width);
+    if (project === "tablet") {
+      expect(
+        await page.locator("#make-saved-title").evaluate((heading) => {
+          const text = document.createRange();
+          text.selectNodeContents(heading);
+          const button = heading
+            .closest(".make-summary")!
+            .querySelector(".make-more")!;
+          return (
+            text.getClientRects().length === 1 &&
+            text.getBoundingClientRect().right <=
+              button.getBoundingClientRect().left
+          );
+        }),
+      ).toBe(true);
+    }
     await page.screenshot({
       path: info.outputPath(`make-${project}-${state}.png`),
     });
