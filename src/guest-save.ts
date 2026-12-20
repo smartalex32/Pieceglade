@@ -1,4 +1,9 @@
 import {
+  ArchiveError,
+  PlayRuleError,
+  TableConflict,
+} from "./table-save-errors";
+import {
   achievementProgress,
   readAchievementEvidence,
   type AchievementEvidence,
@@ -146,9 +151,12 @@ function withoutHistory(snapshot: Snapshot | null): Snapshot | null {
   return activity ? { ...board, activity } : board;
 }
 
-export function pieceCount(attempt: TableAttempt) {
-  return findGrid(attempt.grid)!.count;
-}
+export { pieceCount } from "./completions";
+export {
+  ArchiveError,
+  PlayRuleError,
+  TableConflict,
+} from "./table-save-errors";
 
 type SnapshotPair = {
   current: Snapshot | null;
@@ -165,16 +173,6 @@ export type SavedAttempt = {
   touched?: number;
   created?: number;
 };
-export class ArchiveError extends Error {
-  constructor() {
-    super(
-      "The saved attempt archive could not be read. Its data is still on this device.",
-    );
-  }
-}
-
-export class TableConflict extends Error {}
-
 export function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
@@ -973,22 +971,6 @@ function playerTable(
     completionDamaged: false,
     achievements: readAchievementEvidence(history),
   };
-}
-
-export class PlayRuleError extends Error {
-  constructor(reasons: readonly string[]) {
-    super(
-      `Choose new puzzle settings. ${[
-        reasons.includes("piece-limit") &&
-          "This size is above the current piece limit.",
-        reasons.includes("turning-forbidden") &&
-          "Turning is off for new puzzles.",
-        reasons.includes("unknown-grid") && "This puzzle size is unavailable.",
-      ]
-        .filter(Boolean)
-        .join(" ")}`,
-    );
-  }
 }
 
 export function readPhotoPermission(id: string | null, pinRevision?: number) {

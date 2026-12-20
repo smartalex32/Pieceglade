@@ -28,6 +28,14 @@ export class CompletionError extends Error {
   }
 }
 
+export function pieceCount(attempt: TableAttempt) {
+  return findGrid(attempt.grid)!.count;
+}
+
+export function isFinished(attempt: TableAttempt) {
+  return attempt.placed.length === pieceCount(attempt);
+}
+
 export function puzzleDefinition(attempt: TableAttempt): PuzzleDefinition {
   const grid = findGrid(attempt.grid)!;
   const cut: TableCut =
