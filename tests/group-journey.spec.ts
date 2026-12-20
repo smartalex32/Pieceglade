@@ -13,7 +13,7 @@ import {
   units,
 } from "../src/seeded-cut";
 import { createGroupOperations } from "../src/piece-groups";
-import { setHelpers, showMore } from "./seeded-helpers";
+import { showMore } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 
 type Snapshot = {
@@ -113,7 +113,6 @@ async function at(target: ReturnType<typeof work>, x: number, y: number) {
 }
 
 async function selectShelf(page: Page, piece: number) {
-  await setHelpers(page, false);
   const target = page.locator(`[data-piece="${piece}"]`);
   if ((await target.getAttribute("aria-pressed")) !== "true")
     await target.click();
@@ -137,16 +136,12 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await startTurning(page);
   await combobox(page, "Snap").selectOption("Precise");
   await turnShelfTo(page, 1, 0);
-  await setHelpers(page, true);
   await button(page, "Work area").click();
-  await setHelpers(page, false);
   await at(work(page), 750, 450);
   await expect(picker(page).locator('option[value="1"]')).toHaveCount(1);
   const stationary = (await current(page)).layout!.groups[0];
   await turnShelfTo(page, 0, 0);
-  await setHelpers(page, true);
   await button(page, "Clear selection").click();
-  await setHelpers(page, false);
   await page.evaluate(() => window.scrollTo(0, 0));
 
   const workPoint = async (x: number, y: number) => {
@@ -225,7 +220,6 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect(picker(page).locator('option[value="1"]')).toHaveText(/90°/);
   const turned = (await current(page)).layout!.groups[0];
   expect(ops.memberPosition(turned, 1)).toEqual(stationary.position);
-  await setHelpers(page, true);
   await button(page, "Undo").press("Enter");
   await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
   await expect
@@ -237,7 +231,6 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect
     .poll(async () => (await current(page)).layout!.groups)
     .toEqual([turned]);
-  await setHelpers(page, false);
   await picker(page).selectOption("1");
 
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -268,7 +261,6 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
-  await setHelpers(page, false);
   await expect
     .poll(async () => (await current(page)).layout!.groups)
     .toEqual([joined]);
@@ -289,7 +281,6 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await button(page, "Continue Guest table").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
-  await setHelpers(page, false);
   await expect
     .poll(async () => (await current(page)).layout!.groups)
     .toEqual([moved]);
@@ -328,7 +319,6 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect.poll(async () => (await current(page)).placed).toEqual([0, 1]);
   const { activity: dragActivity, ...byDrag } = await current(page);
   expect(dragActivity?.highestHelp).toBeDefined();
-  await setHelpers(page, true);
   await button(page, "Undo").press("Enter");
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
   await expect(page.getByText("2 connected off the board")).toBeVisible();
@@ -354,7 +344,6 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await picker(page).selectOption("1");
-  await setHelpers(page, false);
   await at(board(page), 600, 225);
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
   await expect
@@ -402,9 +391,7 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
     .poll(async () => (await current(page)).layout?.snap)
     .toBe("Precise");
   await turnShelfTo(page, 0, 0);
-  await setHelpers(page, true);
   await button(page, "Work area").click();
-  await setHelpers(page, false);
   await at(work(page), 340, 450);
   await expect(picker(page)).toBeVisible();
   const stationary = (await current(page)).layout!.groups[0].position;
@@ -469,7 +456,6 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
     /90°.*group of 2/,
   );
   expect((await current(page)).layout).toEqual(turned);
-  await setHelpers(page, false);
 
   await picker(page).selectOption("1");
   await work(page).press("q");
@@ -716,9 +702,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
       scale: "css",
     });
     await turnShelfTo(page, 0, 0);
-    await setHelpers(page, true);
     await button(page, "Work area").click();
-    await setHelpers(page, false);
     await at(work(page), 340, 450);
     await expect(picker(page)).toBeVisible();
     await turnShelfTo(page, 1, 0);
@@ -1142,7 +1126,6 @@ test("a turned piece returned to the Playroom tray can be turned and placed by c
 }) => {
   await startTurning(page);
   await turnShelfTo(page, 0, 1);
-  await setHelpers(page, true);
   await button(page, "Work area").click();
   await work(page).press("Enter");
   await expect(picker(page).locator('option[value="0"]')).toHaveCount(1);

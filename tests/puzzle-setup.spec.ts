@@ -253,19 +253,10 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   const tray = page.locator(".seeded-shelf [data-piece]:visible");
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   await toolbar.getByRole("button", { name: "Home", exact: true }).focus();
-  if (await toolbar.getByRole("button", { name: "Helpers" }).isVisible()) {
-    for (const name of ["Peek", "Hint", "Helpers"]) {
-      await page.keyboard.press("Tab");
-      await expect(
-        toolbar.getByRole("button", { name, exact: true }),
-      ).toBeFocused();
-    }
-  } else {
-    await page.keyboard.press("Tab");
-    await expect(
-      toolbar.getByRole("button", { name: /Switch player/ }),
-    ).toBeFocused();
-  }
+  await page.keyboard.press("Tab");
+  await expect(
+    toolbar.getByRole("button", { name: /Switch player/ }),
+  ).toBeFocused();
   for (const piece of await tray.all()) {
     await page.keyboard.press("Tab");
     await expect(piece).toBeFocused();
@@ -481,12 +472,13 @@ test("iPad mini landscape Playroom centres a fixed board and keeps secondary too
       .querySelector(".seeded-board")!
       .getBoundingClientRect();
     return {
-      fixed: document.documentElement.scrollHeight <= innerHeight,
+      scrollHeight: document.documentElement.scrollHeight,
+      viewportHeight: innerHeight,
       centre: Math.abs(board.left + board.width / 2 - innerWidth / 2),
       width: board.width,
     };
   });
-  expect(layout.fixed).toBe(true);
+  expect(layout.scrollHeight).toBeLessThanOrEqual(layout.viewportHeight);
   expect(layout.centre).toBeLessThan(2);
   expect(layout.width).toBeGreaterThan(370);
   await page.screenshot({ path: info.outputPath("ipad-mini-playroom.png") });

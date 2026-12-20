@@ -1,17 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { PlayActivity } from "../src/active-play";
-import { setHelpers } from "./seeded-helpers";
 
 const date = new Date("2026-12-20T12:00:00Z");
 const play = (page: Page) =>
   page.getByRole("button", { name: "Just play", exact: true });
 const prefs = (page: Page) =>
   page.getByRole("button", { name: "Player preferences" });
-async function openPreferences(page: Page) {
-  await setHelpers(page, true);
-  await prefs(page).press("Enter");
-}
-
 const time = (page: Page) =>
   page.locator(".table-timer:visible, .navigator-timer:visible");
 const placement = (page: Page, position: string) =>
@@ -63,7 +57,7 @@ async function changePrivacy(
   timer: boolean,
   project: string,
 ) {
-  await openPreferences(page);
+  await prefs(page).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
   for (const [label, checked] of [
     ["Track active play time", enabled],
@@ -79,7 +73,6 @@ async function changePrivacy(
   await dialog.getByRole("radio", { name: /^Classic/ }).press("Space");
   await dialog.getByRole("button", { name: "Save preferences" }).press("Enter");
   await expect(dialog).toBeHidden();
-  await setHelpers(page, false);
 }
 
 async function activity(page: Page) {
@@ -95,7 +88,7 @@ test("saved active time matches an independently timed play and reference scenar
   const piece = placement(page, "Top left");
   await page.locator(".picture-peek").dispatchEvent("click");
   await page.clock.runFor(20_000);
-  await openPreferences(page);
+  await prefs(page).press("Enter");
   const menu = page.getByRole("dialog", { name: "Player preferences" });
   await expect(menu).toBeVisible();
   await expect
@@ -104,7 +97,6 @@ test("saved active time matches an independently timed play and reference scenar
   await page.clock.runFor(90_000);
   await menu.getByRole("button", { name: "Cancel" }).press("Enter");
   await expect(menu).toBeHidden();
-  await setHelpers(page, false);
   await page.clock.runFor(10_000);
   await page.locator(".board-reference").dispatchEvent("wheel");
   await page.clock.runFor(200_000);
@@ -336,7 +328,7 @@ test("Playroom saves revealed aids without treating settings as play", async ({
   page,
 }, { project }) => {
   await open(page);
-  await openPreferences(page);
+  await prefs(page).press("Enter");
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences
     .getByRole("checkbox", { name: "Show timer" })
@@ -346,6 +338,8 @@ test("Playroom saves revealed aids without treating settings as play", async ({
     .press("Enter");
   await expect(preferences).toBeHidden();
   await home(page).press("Enter");
+  if (project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 702 });
   await page
     .getByRole("button", { name: "Choose a puzzle size" })
     .press("Enter");

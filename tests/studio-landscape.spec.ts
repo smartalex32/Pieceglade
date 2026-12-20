@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { placeSeeded, playSetup, showMore } from "./seeded-helpers";
+import { placeSeeded, showMore } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -67,8 +67,12 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await helpers.click();
   await button(page, "Close Helpers").press("Escape");
   await expect(helpers).toBeFocused();
-  await page.setViewportSize({ width: 702, height: 1133 });
+  await page.setViewportSize({ width: 1080, height: 810 });
   await expect(button(page, "Home")).toBeFocused();
+  await expect(helpers).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: /^Switch player/ }),
+  ).toBeVisible();
   await page.setViewportSize({ width: 1133, height: 702 });
   await expect(helpers).toBeInViewport();
   await button(page, "Top left piece").press("Enter");
@@ -77,8 +81,9 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await button(page, "Home").click();
 
   await dinoSetup(page, "Fern Creek");
+  await page.getByText("More options", { exact: true }).click();
   await chooseSize(page, 24);
-  await playSetup(page);
+  await button(page, "Start puzzle · 24 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   const pieces = page.locator(".seeded-shelf-pieces button");
   await expect(pieces).toHaveCount(24);

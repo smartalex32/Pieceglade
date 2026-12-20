@@ -425,6 +425,8 @@
   }
   :is(.connected-count, .save-note[data-save-idle]) {
     position: absolute;
+    inset-block-end: 0;
+    inset-inline-start: 0;
     inline-size: 1px;
     block-size: 1px;
     overflow: hidden;

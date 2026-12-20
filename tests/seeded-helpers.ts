@@ -4,19 +4,6 @@ export async function playSetup(page: Page) {
   await page.locator(".setup-play").click();
 }
 
-export async function setHelpers(page: Page, open: boolean) {
-  const toggle = page.getByRole("button", { name: "Helpers", exact: true });
-  if (!(await toggle.isVisible())) return;
-  const expanded = String(open);
-  if ((await toggle.getAttribute("aria-expanded")) === expanded) return;
-  await (
-    open
-      ? toggle
-      : page.getByRole("button", { name: "Close Helpers", exact: true })
-  ).press("Enter");
-  await expect(toggle).toHaveAttribute("aria-expanded", expanded);
-}
-
 export async function placeSeeded(
   page: Page,
   piece: number,

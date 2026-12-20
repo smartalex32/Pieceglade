@@ -8,7 +8,7 @@ import {
 import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
 import { seededEngineVersion } from "../src/seeded-cut";
-import { placeSeeded, playSetup, setHelpers, showMore } from "./seeded-helpers";
+import { placeSeeded, playSetup, showMore } from "./seeded-helpers";
 
 const positions = ["Top left", "Top right", "Bottom left", "Bottom right"];
 const progress = (page: Page) =>
@@ -304,7 +304,6 @@ test("an aborted final transaction leaves the previous board and retry wins once
   expect(Object.keys(history.records)).toHaveLength(1);
   const sealed = await read(page, "table");
   expect(sealed.current?.history).toBeUndefined();
-  await setHelpers(second, true);
   await second.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(second.locator(".save-note")).toContainText(
     "changed in another tab",
@@ -569,10 +568,8 @@ test("damaged optional move history leaves the board playable and a new move sta
   await openGuestBoard(page);
   await expect(progress(page)).toHaveText("1 of 4 pieces placed");
   const undo = page.getByRole("button", { name: "Undo", exact: true });
-  await setHelpers(page, true);
   await expect(undo).toBeDisabled();
   await place(page, 1);
-  await setHelpers(page, true);
   await undo.click();
   await expect(progress(page)).toHaveText("1 of 4 pieces placed");
   await expect(undo).toBeDisabled();
@@ -597,7 +594,6 @@ test("an aborted undo leaves both the board and its cursor at the saved state", 
     };
   });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
-  await setHelpers(page, true);
   await undo.click();
   await expect(page.locator(".save-note")).toContainText(
     "Couldn’t save the history change",
@@ -629,12 +625,10 @@ test("retry saves each placement as a separate undo step", async ({ page }) => {
   await place(page, 0);
   expect((await read(page, "table")).current?.placed).toEqual([]);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
-  await setHelpers(page, true);
   await expect(undo).toBeDisabled();
 
   await place(page, 1);
   expect((await read(page, "table")).current?.history?.cursor).toBe(2);
-  await setHelpers(page, true);
   await undo.click();
   await expect(progress(page)).toHaveText("1 of 4 pieces placed");
   await undo.click();

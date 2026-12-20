@@ -89,7 +89,7 @@ export function bindCompactPlayroom(table: HTMLElement) {
 
   const header = table.querySelector<HTMLElement>(".table-header")!;
   const layout = matchMedia(
-    "(pointer: coarse) and (orientation: landscape) and (min-width: 1050px) and (min-height: 600px)",
+    "(pointer: coarse) and (min-aspect-ratio: 3/2) and (min-width: 1050px) and (min-height: 600px)",
   );
   const panel = more ?? document.createElement("div");
   const toggle =
