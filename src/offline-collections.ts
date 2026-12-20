@@ -282,10 +282,23 @@ export function renderDownloads(panel: HTMLElement) {
     const remove =
       cancel || (!busy && (picture ? ready || retry : Boolean(status.bytes)));
     const scope = picture ? ` data-picture="${picture}"` : "";
+    const name = picture ? title : `${title} pictures`;
+    const downloadLabel = retry
+      ? "Retry download"
+      : picture
+        ? "Download"
+        : "Download all";
+    const removeLabel = cancel
+      ? picture
+        ? "Cancel and remove"
+        : "Cancel and remove all"
+      : picture
+        ? "Remove"
+        : "Remove all";
     return `<div class="offline-collection-actions">
       ${cancel && !picture ? `<progress aria-label="Downloading ${title}" value="${Math.min(percent, 99)}" max="100"></progress>` : ""}
-      ${download ? `<button type="button" class="secondary" data-download-action="download"${scope} aria-label="${retry ? "Retry download" : "Download"} ${title}">${retry ? "Retry" : picture ? "Download" : "Download all"}</button>` : ""}
-      ${remove ? `<button type="button" class="secondary" data-download-action="remove"${scope} aria-label="${cancel ? "Cancel download and remove" : "Remove"} ${title}">${cancel ? "Cancel" : picture ? "Remove" : "Remove all"}</button>` : ""}
+      ${download ? `<button type="button" class="secondary" data-download-action="download"${scope} aria-label="${downloadLabel} ${name}">${downloadLabel}</button>` : ""}
+      ${remove ? `<button type="button" class="secondary" data-download-action="remove"${scope} aria-label="${removeLabel} ${name}">${removeLabel}</button>` : ""}
     </div>`;
   }
 }

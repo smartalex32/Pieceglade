@@ -850,7 +850,10 @@ async function syncPhotoLibrary(force = false) {
       achievementEvidence = loaded.state.achievements;
     }
     for (const id of removed) favourites.delete(id);
-    if (tableRemoved || !app.querySelector(".table-header")) {
+    if (
+      (tableRemoved || !app.querySelector(".table-header")) &&
+      !app.querySelector(".offline-collections")
+    ) {
       clearGesture();
       refreshOpenHelp = refreshTableHistory = undefined;
       for (const canvas of app.querySelectorAll("canvas"))
@@ -3327,6 +3330,7 @@ async function refreshErasedJournal(id: string | null) {
   const onTable = app.querySelector(".table-header, .finish");
   ++pictureRequest;
   applyTable(state);
+  if (app.querySelector(".offline-collections")) return;
   if (onTable && currentAttempt) {
     placed = new Set(currentAttempt.placed);
     selected = undefined;

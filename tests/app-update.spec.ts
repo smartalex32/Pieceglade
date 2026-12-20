@@ -167,7 +167,7 @@ test("waits for play and pending writes across tabs, then preserves the exact ta
   await seed(page);
   await manageSpace(page);
   await page
-    .getByRole("button", { name: "Download Space", exact: true })
+    .getByRole("button", { name: "Download all Space pictures", exact: true })
     .click();
   await expect(page.locator('[data-pack="space"]')).toContainText(
     "On this device",

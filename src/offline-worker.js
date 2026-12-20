@@ -285,7 +285,11 @@ function changeCollection(id, pack, action, picture, files) {
           await previous?.done;
           if (picture && (await caches.has(pack.name))) {
             const cache = await caches.open(pack.name);
-            await Promise.all(files.map(({ url }) => cache.delete(url)));
+            const removals = await Promise.allSettled(
+              files.map(({ url }) => cache.delete(url)),
+            );
+            if (removals.some(({ status }) => status === "rejected"))
+              throw new Error("Picture removal incomplete");
           } else if (!picture) await caches.delete(pack.name);
         }
         if (!controller.signal.aborted) {

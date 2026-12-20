@@ -22,9 +22,15 @@ const navigation = (page: Page) =>
     .getByRole("button", { name: /^(Pictures|Library|Explore)$/ });
 const space = (page: Page) => page.locator('[data-pack="space"]');
 const download = (page: Page) =>
-  space(page).getByRole("button", { name: "Download Space", exact: true });
+  space(page).getByRole("button", {
+    name: "Download all Space pictures",
+    exact: true,
+  });
 const remove = (page: Page) =>
-  space(page).getByRole("button", { name: "Remove Space", exact: true });
+  space(page).getByRole("button", {
+    name: "Remove all Space pictures",
+    exact: true,
+  });
 
 async function returnToPictures(page: Page) {
   await offlineBack(page).click();
@@ -219,7 +225,7 @@ test("progress survives interruption and retry, and another tab can remove a run
       .click();
     await expect.poll(() => attempts).toBe(2);
     await space(second)
-      .getByRole("button", { name: "Cancel download and remove Space" })
+      .getByRole("button", { name: "Cancel and remove all Space pictures" })
       .click();
     release?.();
     await expect(download(page)).toBeEnabled();
@@ -616,7 +622,7 @@ test("another tab can cancel one picture without deleting other offline art", as
     const second = await context.newPage();
     await second.goto("/");
     await manage(second);
-    const title = "Pillars of Creation";
+    const title = "Star Pillars";
     const start = page.getByRole("button", {
       name: `Download ${title}`,
       exact: true,
@@ -624,7 +630,7 @@ test("another tab can cancel one picture without deleting other offline art", as
     await start.click();
     await expect.poll(() => Boolean(release)).toBe(true);
     await second
-      .getByRole("button", { name: `Cancel download and remove ${title}` })
+      .getByRole("button", { name: `Cancel and remove ${title}` })
       .click();
     release?.();
     await expect(start).toBeVisible();
