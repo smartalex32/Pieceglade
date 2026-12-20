@@ -46,6 +46,7 @@ export function bindNavigator(
   actions: {
     state: () => NavigatorState;
     remembered: () => boolean;
+    returnFocus?: () => HTMLElement | null | undefined;
     camera: () => BoardRect;
     update: (next: Partial<NavigatorState>) => void;
     pan: (x: number, y: number) => void;
@@ -320,10 +321,14 @@ export function bindNavigator(
   function toggle() {
     if (!actions.available()) return;
     const open = !actions.state().open;
+    const opener = !open ? actions.returnFocus?.() : undefined;
+    // Move focus before removing the active control from the layout.
+    opener?.focus({ preventScroll: true });
     update({ open });
-    (open ? close : restore.hidden ? chip : restore).focus({
-      preventScroll: true,
-    });
+    if (!opener)
+      (open ? close : restore.hidden ? chip : restore).focus({
+        preventScroll: true,
+      });
   }
 
   chip.addEventListener("click", toggle);

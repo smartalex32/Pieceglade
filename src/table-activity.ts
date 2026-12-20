@@ -73,7 +73,11 @@ export function bindTableActivity(
       if (gap > 15 * 60_000) tracker.end(lastTick);
     }
     lastTick = at;
-    const moreOpen = Boolean(app.querySelector("#table-more:not([hidden])"));
+    const moreOpen = Boolean(
+      app.querySelector(
+        '.table-more-toggle[aria-expanded="true"]:not([hidden])',
+      ),
+    );
     const openedMore = moreOpen && !moreWasOpen;
     moreWasOpen = moreOpen;
     const away = hidden || !document.hasFocus() || takingBreak;
