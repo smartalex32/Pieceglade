@@ -19,20 +19,27 @@ export function progressText(attempt: TableAttempt) {
     : `${attempt.placed.length} of ${count} pieces placed`;
 }
 
-export function collectionButton(collection: Collection, summary?: string) {
+export function collectionButton(collection: Collection) {
   const cover = collection.pictures[0];
   const showCover = navigator.onLine || isDownloaded(cover);
   return `<div class="collection-tile" data-tint="${collection.tint}"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}">
-    ${showCover ? (summary ? `<span class="collection-cover">${pictureImage(cover, "library-image", true, "")}</span>` : pictureImage(cover, "collection-cover", true, "")) : '<span class="collection-cover" aria-hidden="true"></span>'}
-    <span><strong>${collection.title}</strong><small>${summary ?? `${collection.pictures.length} pictures`}</small></span>
+    ${showCover ? pictureImage(cover, "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
+    <span><strong>${collection.title}</strong><small>${collection.pictures.length} pictures</small></span>
   </button>
-  ${showCover ? (summary ? libraryCredit(cover) : pictureCredit(cover)) : ""}</div>`;
+  ${showCover ? pictureCredit(cover) : ""}</div>`;
 }
 
-function libraryCredit(art: Artwork) {
-  return art.credit
-    ? `<details class="library-credit"><summary>Image credits<span class="visually-hidden"> for ${art.title}</span></summary>${pictureCredit(art)}</details>`
-    : "";
+function collectionTile(
+  id: string,
+  title: string,
+  summary: string,
+  cover: string,
+  tint = "",
+) {
+  return `<button type="button" class="collection-choice" data-collection="${id}" data-tint="${tint}">
+    ${cover}
+    <span class="collection-caption"><strong>${title}</strong><small>${summary}</small></span>
+  </button>`;
 }
 
 export function availablePictures(collection: Collection) {
@@ -209,10 +216,7 @@ export function libraryResults(
   const started = new Set(attempts.map(({ artwork }) => artwork));
   if (!collection) {
     return `<nav class="collection-picker" aria-label="Collections">
-      <div class="collection-tile"><button type="button" class="collection-choice" data-collection="favourites">
-        <span class="collection-cover favourites-cover" aria-hidden="true">${favourites.size ? "♥" : "♡"}</span>
-        <span><strong>Favourites</strong><small>${favourites.size} saved</small></span>
-      </button></div>
+      ${collectionTile("favourites", "Favourites", `${favourites.size} saved`, `<span class="collection-cover favourites-cover" aria-hidden="true">${favourites.size ? "♥" : "♡"}</span>`)}
       ${collections
         .map((world) => {
           const count = world.pictures.length;
@@ -220,9 +224,15 @@ export function libraryResults(
             done.has(id),
           ).length;
           const local = world.pictures.filter(isDownloaded).length;
-          return collectionButton(
-            world,
+          const cover = world.pictures[0];
+          return collectionTile(
+            world.id,
+            world.title,
             `${completed} of ${count} done${navigator.onLine ? "" : ` · ${local} on this device${local < count ? " · Needs a connection" : ""}`}`,
+            navigator.onLine || isDownloaded(cover)
+              ? `<span class="collection-cover">${pictureImage(cover, "library-image", true, "")}</span>`
+              : "",
+            world.tint,
           );
         })
         .join("")}
@@ -328,8 +338,7 @@ function card(
       ${progress ? `<progress aria-hidden="true" value="${progress.placed.length}" max="${pieceCount(progress)}"></progress>` : ""}
     </button>
     ${favouriteButton(art.title, art.id, favourite)}
-    ${world ? `<p class="search-detail"><strong>${world.title}</strong>${description ? ` · ${description}` : ""}${artist ? ` · ${artist}` : ""}${place ? ` · ${place}` : ""}</p>` : ""}
-    ${available ? libraryCredit(art) : ""}
+    ${world ? `<p class="search-detail"><strong>${world.title}</strong>${description ? ` · ${description}` : ""}${artist && !art.credit ? ` · ${artist}` : ""}${place ? ` · ${place}` : ""}</p>` : ""}
   </div>`;
 }
 
