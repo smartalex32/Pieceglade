@@ -166,6 +166,12 @@ test("age suggestions and appearance are editable without replacing a player’s
     page.locator(".finish-copy").getByText("4 pieces · 2 × 2", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".reward-stamp")).toHaveCount(0);
+  const earnedDate = await page.evaluate(() =>
+    new Date().toLocaleDateString(undefined, {
+      day: "numeric",
+      month: "short",
+    }),
+  );
   await expect(page.getByRole("link", { name: "Save image" })).toHaveAttribute(
     "download",
     "dino-valley.svg",
@@ -186,10 +192,18 @@ test("age suggestions and appearance are editable without replacing a player’s
     .check();
   await savePreferences(page);
   await nav(page).getByRole("button", { name: "Badges" }).click();
-  const dinoReward = page
-    .getByRole("listitem")
-    .filter({ hasText: "Dino Valley" });
-  await expect(dinoReward).toContainText("Earned:");
+  const dinoReward = page.getByRole("button", {
+    name: "Dino Valley badge, found",
+  });
+  const expectEarnedBadge = async () => {
+    await dinoReward.click();
+    const detail = page.getByRole("dialog", { name: "Dino Valley" });
+    await expect(
+      detail.getByText(`Found ${earnedDate} · finished 1 time`),
+    ).toBeVisible();
+    await detail.getByRole("button", { name: "Close" }).click();
+  };
+  await expectEarnedBadge();
   await page.screenshot({
     path: info.outputPath("adventure-badges.png"),
     fullPage: true,
@@ -208,7 +222,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     .getByRole("button", { name: /^Rosie/ })
     .click();
   await nav(page).getByRole("button", { name: "Badges" }).click();
-  await expect(dinoReward).toContainText("Earned:");
+  await expectEarnedBadge();
 });
 
 test("Guest defaults, themes and artwork work offline in the production shell", async ({

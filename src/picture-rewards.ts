@@ -7,7 +7,7 @@ import {
 } from "./catalogue";
 import type { Completion } from "./completions";
 
-const rings = [
+export const rings = [
   { name: "Bronze", pieces: 24 },
   { name: "Silver", pieces: 300 },
   { name: "Gold", pieces: 1000 },
@@ -17,7 +17,7 @@ const rings = [
 const highestFirst = [...rings].reverse();
 
 type Ring = (typeof rings)[number];
-type PictureReward = {
+export type PictureReward = {
   sticker: Completion;
   largest: number;
   ring?: Ring & { finish: Completion };
@@ -47,7 +47,7 @@ export function pictureRewards(history: readonly Completion[]) {
   return rewards;
 }
 
-function ringProgress(reward: PictureReward) {
+export function ringProgress(reward: PictureReward) {
   const next = rings.find(({ pieces }) => pieces > reward.largest);
   return next
     ? `Next: ${next.name} at ${next.pieces.toLocaleString()} pieces`
@@ -80,14 +80,17 @@ export function finishReward(
   </div>`;
 }
 
-function displayDate(finish: Completion) {
+export function displayDate(
+  finish: Completion,
+  options?: Intl.DateTimeFormatOptions,
+) {
   const date = finish.finishedAt === null ? null : new Date(finish.finishedAt);
   return date && Number.isFinite(date.getTime())
-    ? date.toLocaleDateString()
+    ? date.toLocaleDateString(undefined, options)
     : "Date unknown";
 }
 
-function rewardDetails(reward: PictureReward) {
+export function rewardDetails(reward: PictureReward) {
   return `<span class="reward-date">Earned: ${displayDate(reward.sticker)}</span>
     ${reward.ring ? `<span>${reward.ring.name} ring<span class="reward-date"> · ${displayDate(reward.ring.finish)}</span></span>` : ""}
     <span>${ringProgress(reward)}</span>`;
@@ -98,7 +101,6 @@ const slotsPerPage = 6;
 export function mountRewardBook(
   book: HTMLElement,
   history: readonly Completion[],
-  appearance: Appearance,
   label: string,
   lastPage: number,
   rememberPage: (page: number) => void,
@@ -163,7 +165,6 @@ export function mountRewardBook(
   const details = book.querySelector(".reward-page-count")!;
   const sheet = book.querySelector<HTMLElement>(".reward-sheet")!;
   const status = book.querySelector(".reward-page-status")!;
-  const classic = appearance === "classic";
 
   function renderPage(announce: boolean) {
     rememberPage(current);
@@ -174,20 +175,17 @@ export function mountRewardBook(
     jump.value = String(current);
     previous.setAttribute("aria-disabled", String(current === 0));
     next.setAttribute("aria-disabled", String(current === pages.length - 1));
-    const empty = page.slots.every(({ id }) => !rewards.has(id));
     sheet.innerHTML = `<ul class="reward-cards" role="list">${page.slots
       .map(({ id, art }) => {
         const reward = rewards.get(id);
         const earned = finish?.artwork === id ? finish.earned : "";
         return `<li class="reward-card"${earned ? " data-earned-now" : ""}>
-          ${classic || !art ? "" : reward ? pictureImage(art, "sticker-art", true, "") : '<span class="sticker-art sticker-hidden" aria-hidden="true">☆</span>'}
           <strong>${art?.title ?? "Unavailable picture"}</strong>
           ${earned ? `<span class="reward-new">${earned}</span>` : ""}
-          ${reward ? rewardDetails(reward) : classic ? `<span>Finish to earn a ${label}</span><span>Bronze at 24 pieces</span>` : "<span>Still hiding</span>"}
+          ${reward ? rewardDetails(reward) : `<span>Finish to earn a ${label}</span><span>Bronze at 24 pieces</span>`}
         </li>`;
       })
-      .join("")}</ul>
-      ${empty && !classic ? `<p class="reward-prompt">Finish a picture from this collection to earn a ${label}.</p>` : ""}`;
+      .join("")}</ul>`;
     if (announce) status.textContent = `${page.title}. ${progress}.`;
   }
 

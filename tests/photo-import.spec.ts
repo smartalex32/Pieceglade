@@ -1292,6 +1292,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await expect(
     page.getByText(/Photo puzzle \(deleted\) · 4 pieces/),
   ).toBeVisible();
+  await page.getByRole("button", { name: "See all 12" }).click();
   const photographer = page
     .locator(".achievement-family")
     .filter({ hasText: "Photographer" });
