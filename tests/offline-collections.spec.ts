@@ -1,3 +1,12 @@
+import {
+  answerOfflineCheck,
+  grownUps,
+  manageSpace as manage,
+  offlineBack,
+  offlineEntry,
+  offlineList,
+  offlineTitle,
+} from "./offline-helpers";
 import { placeSeeded, playSetup } from "./seeded-helpers";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -17,14 +26,11 @@ const download = (page: Page) =>
 const remove = (page: Page) =>
   space(page).getByRole("button", { name: "Remove Space", exact: true });
 
-async function manage(page: Page) {
+async function returnToPictures(page: Page) {
+  await offlineBack(page).click();
+  await offlineBack(page).click();
+  await expect(offlineEntry(page)).toBeFocused();
   await navigation(page).click();
-  await page
-    .getByRole("button", { name: "Offline collections", exact: true })
-    .click();
-  await expect(
-    page.getByRole("heading", { name: "Offline collections" }),
-  ).toBeFocused();
 }
 
 test("offline collections fit at 200% text and preserve a removed picture’s table and favourite", async ({
@@ -47,9 +53,6 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
   await expect(space(page)).toContainText("On this device");
   await context.setOffline(true);
   await expect(page.getByText(/You’re offline/)).toBeVisible();
-  await expect(page.locator('[data-pack="photography"]')).toContainText(
-    "Needs a connection",
-  );
   await page.screenshot({
     path: info.outputPath("offline-collections.png"),
     fullPage: true,
@@ -77,7 +80,7 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
     document.documentElement.style.removeProperty("font-size"),
   );
 
-  await page.getByRole("button", { name: "Back to pictures" }).click();
+  await returnToPictures(page);
   const query = page.getByRole("searchbox", { name: "Search pictures" });
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
@@ -121,11 +124,7 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
       /Couldn’t open Cosmic Cliffs.*Your saved table is still here/,
     ),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Manage offline collections" })
-    .click();
-  await expect(space(page)).toContainText("Needs a connection");
-  await page.getByRole("button", { name: "Back to pictures" }).click();
+  await navigation(page).click();
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await query.fill("Cosmic Cliffs");
@@ -273,7 +272,7 @@ test("closing the size picker reconciles a collection removed in another tab", a
   await manage(page);
   await download(page).click();
   await expect(remove(page)).toBeEnabled();
-  await page.getByRole("button", { name: "Back to pictures" }).click();
+  await returnToPictures(page);
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await page.getByRole("button", { name: "Play Cosmic Cliffs" }).click();
@@ -399,9 +398,248 @@ test("a shell upgrade retains downloaded art and detects an evicted entry", asyn
     await expect(space(next)).toContainText(
       "Download incomplete · Needs a connection",
     );
-    await expect(space(next)).not.toContainText("On this device");
+    await expect(
+      space(next).locator("[data-download-row=cosmic-cliffs-1]"),
+    ).not.toContainText("On this device");
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("gates Offline collections with the reading check and configured Parent PIN", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "One gate journey");
+  await page.goto("/");
+  await navigation(page).click();
+  await expect(offlineEntry(page)).toHaveCount(0);
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Home", exact: true })
+    .click();
+  await offlineEntry(page).click();
+  await answerOfflineCheck(page, true);
+  const gate = grownUps(page);
+  await expect(gate.getByRole("status")).toContainText(
+    "Try the hold and reading check again",
+  );
+  await gate.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(offlineEntry(page)).toBeFocused();
+  await expect(offlineTitle(page)).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Set up players" }).click();
+  const picker = page.locator(".player-dialog");
+  await picker.getByRole("button", { name: "Grown-ups" }).click();
+  await answerOfflineCheck(page);
+  await gate.getByRole("button", { name: "Set PIN", exact: true }).click();
+  await gate.getByLabel("New four-digit PIN").fill("4926");
+  await gate.getByLabel("Repeat PIN").fill("4926");
+  await gate.getByRole("button", { name: "Save PIN" }).click();
+  await expect(gate.getByRole("status")).toHaveText("Parent PIN saved.");
+  await gate.getByRole("button", { name: "Lock and go back" }).click();
+  await picker.getByRole("button", { name: "Close" }).click();
+
+  await offlineEntry(page).click();
+  await expect(gate).toHaveAccessibleName("Parent PIN");
+  const enter = async (pin: string) => {
+    await gate.getByLabel("Four-digit PIN", { exact: true }).fill(pin);
+    await gate.getByRole("button", { name: "Continue", exact: true }).click();
+  };
+  await enter("1111");
+  await expect(gate.getByRole("status")).toContainText("PIN didn’t match");
+  await gate.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(offlineTitle(page)).toHaveCount(0);
+  await expect(offlineEntry(page)).toBeFocused();
+  await offlineEntry(page).click();
+  await enter("4926");
+  await expect(offlineTitle(page)).toBeFocused();
+  await offlineBack(page).click();
+  await expect(offlineEntry(page)).toBeFocused();
+});
+
+test("individual downloads cache the exact pair, survive a failed thumbnail and play offline", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "One exact-cache and offline playback check",
+  );
+  const thumbnail = "**/pictures/cosmic-cliffs-1-thumb.webp";
+  await context.route(thumbnail, (route) =>
+    route.request().serviceWorker() ? route.abort() : route.continue(),
+  );
+  await page.goto("/");
+  await manage(page);
+  const downloadPicture = page.getByRole("button", {
+    name: "Download Cosmic Cliffs",
+    exact: true,
+  });
+  const picture = page.locator("[data-download-row=cosmic-cliffs-1]");
+  await downloadPicture.click();
+  await expect(picture).toContainText("Download incomplete");
+  const second = await context.newPage();
+  await second.goto("/");
+  await manage(second);
+  await context.unroute(thumbnail);
+  await second
+    .getByRole("button", { name: "Retry download Cosmic Cliffs" })
+    .click();
+  const removePicture = (tab: Page) =>
+    tab.getByRole("button", { name: "Remove Cosmic Cliffs", exact: true });
+  await expect(removePicture(page)).toBeVisible();
+  const cachedPaths = () =>
+    page.evaluate(async () => {
+      const name = (await caches.keys()).find((key) =>
+        key.startsWith("pieceglade-collection-space-"),
+      );
+      return name
+        ? (await (await caches.open(name)).keys())
+            .map(({ url }) => new URL(url).pathname)
+            .sort()
+        : [];
+    });
+  expect(await cachedPaths()).toEqual([
+    "/pictures/cosmic-cliffs-1-thumb.webp",
+    "/pictures/cosmic-cliffs-1.webp",
+  ]);
+  await offlineBack(page).click();
+  const partial = page.getByRole("button", { name: /^Space / });
+  await expect(partial).toHaveText(/1 of 5 downloaded/);
+  await expect(partial).toBeFocused();
+  await context.setOffline(true);
+  await offlineBack(page).click();
+  await navigation(page).click();
+  await page.getByRole("searchbox").fill("Cosmic Cliffs");
+  const play = page.getByRole("button", { name: "Play Cosmic Cliffs" });
+  await expect(play).toBeEnabled();
+  await play.click();
+  await playSetup(page);
+  await expect(
+    page.getByRole("heading", { name: "Cosmic Cliffs" }),
+  ).toBeVisible();
+  await removePicture(second).click();
+  await expect(removePicture(second)).toHaveCount(0);
+  expect(await cachedPaths()).toEqual([]);
+});
+
+test("shows the unavailable state when offline downloads are unsupported", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "One unsupported browser check");
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(Navigator.prototype, "serviceWorker");
+  });
+  await page.goto("/");
+  await manage(page);
+  await expect(
+    page.getByText(/Offline downloads aren’t supported here/),
+  ).toBeVisible();
+  await expect(download(page)).toHaveCount(0);
+  await expect(space(page)).toContainText("Status unavailable");
+});
+
+test("captures clean collection list and per-picture management", async ({
+  page,
+}, info) => {
+  const landscape = info.project.name === "tablet";
+  test.skip(
+    info.project.name === "compact-touch",
+    "Uses the four review layouts",
+  );
+  if (landscape) await page.setViewportSize({ width: 1133, height: 606 });
+  await page.goto("/");
+  await offlineList(page);
+  const spaceEntry = page.getByRole("button", { name: /^Space / });
+  await expect(spaceEntry).toContainText("Not downloaded");
+  const heading = await offlineTitle(page).boundingBox();
+  const back = await offlineBack(page).boundingBox();
+  expect(back!.x + back!.width).toBeLessThan(heading!.x);
+  expect(back!.y + back!.height / 2).toBeGreaterThan(heading!.y);
+  expect(back!.y + back!.height / 2).toBeLessThan(heading!.y + heading!.height);
+  const capture = async (name: string) => {
+    const path = info.outputPath(`${name}.png`);
+    await page.screenshot({ path, scale: "css" });
+    await info.attach(name, { path, contentType: "image/png" });
+  };
+  await capture("offline-list");
+  if (landscape) {
+    await page.setViewportSize({ width: 1133, height: 654 });
+    await capture("offline-list-654");
+    await page.setViewportSize({ width: 1133, height: 606 });
+  }
+  await spaceEntry.click();
+  await page
+    .getByRole("button", { name: "Download Cosmic Cliffs", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Remove Cosmic Cliffs", exact: true }),
+  ).toBeVisible();
+  await expect(space(page)).toContainText("1 of 5 downloaded");
+  await offlineTitle(page).focus();
+  await capture("offline-detail");
+  if (landscape) {
+    await page.setViewportSize({ width: 1133, height: 654 });
+    await capture("offline-detail-654");
+  }
+});
+
+test("another tab can cancel one picture without deleting other offline art", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "One cross-tab individual cancellation check",
+  );
+  let release: (() => void) | undefined;
+  await context.route(
+    "**/pictures/pillars-of-creation-1-thumb.webp",
+    async (route) => {
+      if (!route.request().serviceWorker()) return route.continue();
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await route.continue().catch(() => {});
+    },
+  );
+  try {
+    await page.goto("/");
+    await manage(page);
+    await page
+      .getByRole("button", { name: "Download Cosmic Cliffs", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Remove Cosmic Cliffs", exact: true }),
+    ).toBeVisible();
+    const second = await context.newPage();
+    await second.goto("/");
+    await manage(second);
+    const title = "Pillars of Creation";
+    const start = page.getByRole("button", {
+      name: `Download ${title}`,
+      exact: true,
+    });
+    await start.click();
+    await expect.poll(() => Boolean(release)).toBe(true);
+    await second
+      .getByRole("button", { name: `Cancel download and remove ${title}` })
+      .click();
+    release?.();
+    await expect(start).toBeVisible();
+    await expect(
+      second.getByRole("button", { name: "Remove Cosmic Cliffs", exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(async () => {
+        const name = (await caches.keys()).find((key) =>
+          key.startsWith("pieceglade-collection-space-"),
+        )!;
+        return (await (await caches.open(name)).keys()).length;
+      }),
+    ).toBe(2);
+  } finally {
+    release?.();
   }
 });

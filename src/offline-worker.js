@@ -164,7 +164,7 @@ const artCaches = new Map(
   ),
 );
 const operations = new Map();
-const failures = new Set();
+const failures = new Map();
 
 async function notifyCollections() {
   for (const client of await self.clients.matchAll()) {
@@ -183,11 +183,12 @@ async function collectionStatus(id, pack, names) {
   const stored = names.includes(pack.name) ? await storedFiles(pack) : [];
   const operation = operations.get(id);
   const count = stored.filter(Boolean).length;
+  const failed = failures.get(id);
   const state =
     operation?.state ??
     (count === pack.files.length
       ? "ready"
-      : names.includes(pack.name) || failures.has(id)
+      : count || failed?.has(null)
         ? "incomplete"
         : "empty");
   const bytes = pack.files.reduce(
@@ -198,19 +199,35 @@ async function collectionStatus(id, pack, names) {
     (100 * bytes) / pack.files.reduce((sum, file) => sum + file.bytes, 0),
   );
   const pictures = [];
+  const incomplete = [];
   for (let index = 0; index < pack.files.length; index += 2) {
-    if (stored[index] && stored[index + 1])
-      pictures.push(pack.files[index].path);
+    const path = pack.files[index].path;
+    if (
+      operation?.state === "removing" &&
+      (!operation.picture || operation.picture === path)
+    )
+      continue;
+    if (stored[index] && stored[index + 1]) pictures.push(path);
+    else if (stored[index] || stored[index + 1] || failed?.has(path))
+      incomplete.push(path);
   }
   return [
     id,
-    { state, percent, bytes, pictures: state === "removing" ? [] : pictures },
+    {
+      state,
+      percent,
+      bytes,
+      pictures,
+      incomplete,
+      target: operation?.picture,
+      failed: state === "incomplete" && (failed?.has(null) ?? false),
+    },
   ];
 }
 
-async function downloadCollection(pack, signal) {
+async function downloadFiles(pack, files, signal) {
   const cache = await caches.open(pack.name);
-  for (const { url, integrity } of pack.files) {
+  for (const { url, integrity } of files) {
     if (signal.aborted) return;
     if (await cache.match(url)) continue;
     const response = await fetch(url, {
@@ -229,36 +246,59 @@ async function downloadCollection(pack, signal) {
     await cache.put(url, response);
     await notifyCollections();
   }
-  if (!(await storedFiles(pack)).every(Boolean))
-    throw new Error("Collection incomplete");
+  if (
+    !signal.aborted &&
+    !(
+      await Promise.all(
+        files.map(({ url }) => caches.match(url, { cacheName: pack.name })),
+      )
+    ).every(Boolean)
+  )
+    throw new Error("Download incomplete");
 }
 
-function changeCollection(id, pack, action) {
+function changeCollection(id, pack, action, picture, files) {
   const previous = operations.get(id);
-  if (action === "download" && previous) return previous.done;
-  if (action === "remove" && previous?.state === "removing")
-    return previous.done;
+  if (previous) {
+    if (
+      previous.state === (action === "download" ? "downloading" : "removing") &&
+      previous.picture === picture
+    )
+      return previous.done;
+    if (action === "download" || (picture && previous.picture !== picture))
+      return Promise.resolve("busy");
+  }
 
   const controller = new AbortController();
   previous?.controller.abort();
   const operation = {
     controller,
+    picture,
     state: action === "download" ? "downloading" : "removing",
     done: (async () => {
       try {
         await notifyCollections();
         if (action === "download") {
-          await downloadCollection(pack, controller.signal);
+          await downloadFiles(pack, files, controller.signal);
         } else {
           // Wait for any cache put already in flight before deleting the cache.
           await previous?.done;
-          await caches.delete(pack.name);
+          if (picture && (await caches.has(pack.name))) {
+            const cache = await caches.open(pack.name);
+            await Promise.all(files.map(({ url }) => cache.delete(url)));
+          } else if (!picture) await caches.delete(pack.name);
         }
-        if (!controller.signal.aborted) failures.delete(id);
+        if (!controller.signal.aborted) {
+          if (picture) failures.get(id)?.delete(picture);
+          else failures.delete(id);
+        }
         return true;
       } catch {
         if (controller.signal.aborted) return true;
-        failures.add(id);
+        if (action === "download") {
+          if (!failures.has(id)) failures.set(id, new Set());
+          failures.get(id).add(picture ?? null);
+        }
         return false;
       } finally {
         if (operations.get(id) === operation) operations.delete(id);
@@ -273,7 +313,7 @@ function changeCollection(id, pack, action) {
 self.addEventListener("message", (event) => {
   const reply = event.ports[0];
   if (!reply) return;
-  const { action, id } = event.data ?? {};
+  const { action, id, picture } = event.data ?? {};
   if (action === "collection-status") {
     event.waitUntil(
       caches
@@ -292,7 +332,20 @@ self.addEventListener("message", (event) => {
   }
   const pack = packs.get(id);
   if (!pack || (action !== "download" && action !== "remove")) return;
+  const index =
+    picture === undefined
+      ? -1
+      : pack.files.findIndex(
+          ({ path }, index) => index % 2 === 0 && path === picture,
+        );
+  if (picture !== undefined && index < 0) {
+    reply.postMessage(false);
+    return;
+  }
+  const files = index < 0 ? pack.files : pack.files.slice(index, index + 2);
   event.waitUntil(
-    changeCollection(id, pack, action).then((ok) => reply.postMessage(ok)),
+    changeCollection(id, pack, action, picture, files).then((ok) =>
+      reply.postMessage(ok),
+    ),
   );
 });

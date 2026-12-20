@@ -1,3 +1,4 @@
+import { manageSpace } from "./offline-helpers";
 import { expect, test, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
@@ -164,10 +165,7 @@ test("waits for play and pending writes across tabs, then preserves the exact ta
 }, info) => {
   test.skip(info.project.name !== "desktop", "Cross-tab lifecycle in Chromium");
   await seed(page);
-  await page.getByRole("button", { name: "Pictures", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Offline collections", exact: true })
-    .click();
+  await manageSpace(page);
   await page
     .getByRole("button", { name: "Download Space", exact: true })
     .click();
@@ -258,10 +256,7 @@ test("waits for play and pending writes across tabs, then preserves the exact ta
   });
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole("button", { name: "Pictures", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Offline collections", exact: true })
-    .click();
+  await manageSpace(page);
   await expect(page.locator('[data-pack="space"]')).toContainText(
     "On this device",
   );

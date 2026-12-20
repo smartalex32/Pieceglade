@@ -76,7 +76,6 @@ export function library(title: string, player: string, filtersOpen: boolean) {
       </div>
       <small class="visually-hidden" id="local-search-note">Search stays on this device.</small>
       <button type="button" class="secondary" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="library-filters">Filters</button>
-      <button type="button" class="secondary" data-manage-offline>Offline collections</button>
       ${player}
     </header>
       <div class="library-filters" id="library-filters" ${filtersOpen ? "" : "hidden"}>
