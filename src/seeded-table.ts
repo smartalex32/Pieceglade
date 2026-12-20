@@ -253,7 +253,7 @@ export function seededTable(
         <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
         <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
     : "";
-  const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${scatter ? " seeded-playroom" : ""}">
+  const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${scatter ? " seeded-playroom" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
     ${workshop ? focusBar : ""}
     ${header}
     <div class="seeded-play-area">

@@ -1218,7 +1218,7 @@
         inset-block: 0;
       }
       .seeded-shelf-pieces canvas {
-        width: min(100%, calc(64px * var(--tray-zoom, 1)));
+        width: min(100%, calc(var(--studio-tile) * var(--tray-zoom, 1)));
       }
       .seeded-shelf-pieces > button {
         padding: 0;
@@ -1514,6 +1514,10 @@
   }
   .seeded-shelf .shelf-viewport {
     overflow: auto;
+  }
+  &[data-large-dock-pieces] .seeded-shelf .seeded-shelf-pieces {
+    --studio-tile: 68px;
+    gap: 2px;
   }
   .studio-tray-card #board-reference {
     position: relative;
