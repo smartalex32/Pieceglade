@@ -60,22 +60,24 @@ export function chooseCut(
   </section>
   <section class="setup-options" aria-label="Puzzle size">
     <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
-    <fieldset><legend>Or pick how many</legend><div class="size-options">${quickGrids.map((preset) => gridButton(preset, true)).join("")}</div></fieldset>
-    ${cap === undefined ? "" : `<p id="size-limit">New puzzles can use up to ${countLabel(cap)} pieces.</p>`}
-    <details><summary>More options</summary>
-      ${tableModes
-        .map(
-          (mode) =>
-            `<fieldset data-mode="${mode}"><legend>${mode}</legend><div class="size-options">${gridPresets
-              .filter((preset) => preset.mode === mode)
-              .map((preset) => gridButton(preset))
-              .join("")}</div></fieldset>`,
-        )
-        .join("")}
-      <label class="setup-turning"><input type="checkbox" name="turning" ${newPlayDefaults(owner, grid).turning ? "checked" : ""} ${allowTurning ? "" : "disabled"} /> Turn pieces <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></label>
-    </details>
-    <p class="setup-rules"></p>
-    <p class="fit-details" role="status"></p>
+    <div class="setup-choices">
+      <fieldset><legend>Or pick how many</legend><div class="size-options">${quickGrids.map((preset) => gridButton(preset, true)).join("")}</div></fieldset>
+      ${cap === undefined ? "" : `<p id="size-limit">New puzzles can use up to ${countLabel(cap)} pieces.</p>`}
+      <details><summary>More options</summary>
+        ${tableModes
+          .map(
+            (mode) =>
+              `<fieldset data-mode="${mode}"><legend>${mode}</legend><div class="size-options">${gridPresets
+                .filter((preset) => preset.mode === mode)
+                .map((preset) => gridButton(preset))
+                .join("")}</div></fieldset>`,
+          )
+          .join("")}
+        <label class="setup-turning"><input type="checkbox" name="turning" ${newPlayDefaults(owner, grid).turning ? "checked" : ""} ${allowTurning ? "" : "disabled"} /> Turn pieces <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></label>
+      </details>
+      <p class="setup-rules"></p>
+      <p class="fit-details" role="status"></p>
+    </div>
     <button type="button" class="primary setup-start">Start puzzle</button>
   </section>`;
   document.body.append(dialog);

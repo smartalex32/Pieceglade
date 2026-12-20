@@ -1,7 +1,9 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import { hideMore, placeSeeded, playSetup, showMore } from "./seeded-helpers";
 
 async function preferences(page: Page) {
+  await openHomeSettings(page, "Player preferences");
   await page.getByRole("button", { name: "Player preferences" }).click();
   return page.getByRole("dialog", { name: "Player preferences" });
 }

@@ -111,32 +111,77 @@
   font-size: clamp(2.25rem, 4vw, 4.5rem);
 }
 
+.welcome
+  :is(.welcome-actions > button, .home-settings > summary, .home-browse) {
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0.5rem 0.8rem;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.home-settings {
+  margin-block-start: 0.75rem;
+}
+
+.home-settings > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.home-settings > summary:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.home-settings[open] > summary {
+  margin-block-end: 0.75rem;
+}
+
+.appearance-page .first-launch {
+  min-height: 0;
+}
+
 @media (orientation: landscape) and (min-width: 45rem) and (max-height: 48rem) {
   .appearance-page .welcome {
-    gap: 24px;
-    padding: 24px;
-  }
-
-  .appearance-page .first-launch {
-    align-content: start;
+    gap: 1.25rem;
+    padding: 1.25rem;
   }
 
   .first-launch .brand {
-    margin-block-end: 12px;
+    margin-block-end: 0.5rem;
   }
 
   .first-launch h1 {
-    font-size: clamp(2.25rem, 3.6vw, 3.5rem);
+    font-size: clamp(2rem, 3.4vw, 3rem);
   }
 
   .first-launch .welcome-copy > p:not(:empty) {
-    margin-block: 12px 16px;
+    margin-block: 0.5rem 0.75rem;
   }
 
-  .first-launch .welcome-actions > button {
-    min-height: 48px;
-    padding: 8px 10px;
-    font-size: 1rem;
+  .home-attempt-header > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .home-attempt-header .current-player {
+    margin: 0;
+  }
+
+  .welcome .preview {
+    width: min(100%, 21rem);
+    justify-self: center;
+  }
+
+  .welcome .home-collection-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  }
+
+  .welcome .home-collection-grid .collection-cover {
+    width: min(100%, 8rem);
   }
 }
 
@@ -780,10 +825,6 @@
 .appearance-choice:has(:focus-visible) {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
-}
-
-.welcome .preferences-button {
-  margin-block: 12px 0;
 }
 
 .player-form.new-player-form {

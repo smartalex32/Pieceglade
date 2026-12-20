@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 
@@ -137,6 +138,7 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
     }),
   );
   await page.goto("/");
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Home Screen & storage help" })
     .click();
@@ -275,7 +277,7 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
     expect(url.origin).toBe(new URL(baseURL!).origin);
     expect(url.search).toBe("");
     expect(url.pathname).toMatch(
-      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$)/,
+      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$|pictures\/[\w-]+-thumb\.webp$)/,
     );
     expect(request.method).toBe("GET");
     expect(request.body).toBeNull();

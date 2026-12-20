@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import {
   completionHistory,
@@ -478,6 +479,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     page,
   }, info) => {
     await page.goto("/");
+    await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
@@ -776,6 +778,7 @@ test("rewards and celebrations are independent and persist for Guest", async ({
   page,
 }) => {
   await page.goto("/");
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show stickers" }).uncheck();
   });
@@ -785,6 +788,7 @@ test("rewards and celebrations are independent and persist for Guest", async ({
   await expect(celebration(page)).toBeVisible();
 
   await home(page).click();
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show stickers" }).check();
     await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
@@ -799,6 +803,7 @@ test("rewards and celebrations are independent and persist for Guest", async ({
   await expect(celebration(page)).toHaveCount(0);
 
   await home(page).click();
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "Show celebrations" }).check();
   });
@@ -973,6 +978,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   page,
 }, info) => {
   await page.goto("/");
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
     await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
@@ -1061,6 +1067,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
 
   await home(page).click();
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     const field = dialog.getByRole("checkbox", {
       name: "Performance analytics",
@@ -1094,6 +1101,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
 
   await home(page).click();
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog
       .getByRole("checkbox", { name: "Performance analytics" })
@@ -1398,6 +1406,7 @@ test("finish caps new results at three and opens the full achievement catalogue"
   page,
 }, info) => {
   await page.goto("/");
+  await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByRole("checkbox", { name: "High contrast" }).check();
     for (const name of ["Ghost", "Outlines", "Hints"])

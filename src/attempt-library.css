@@ -188,6 +188,16 @@
   }
 }
 
+@media (orientation: landscape) and (min-width: 45rem) and (max-height: 48rem) {
+  .appearance-page .welcome.saved-home {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+
+  .appearance-page .saved-home .preview {
+    width: min(100%, 21rem);
+  }
+}
+
 .home-save-controls {
   grid-column: 1 / -1;
   display: flex;

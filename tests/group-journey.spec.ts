@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PlayActivity } from "../src/active-play";
 import type { Completion } from "../src/completions";
@@ -660,6 +661,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     if (appearance !== "Playful") {
+      await openHomeSettings(page);
       await button(page, "Player preferences").click();
       await page
         .getByRole("dialog")
@@ -807,6 +809,7 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
 });
 
 async function openPlayPermissions(page: Page) {
+  await openHomeSettings(page);
   await button(page, "Play permissions").click();
   await button(page, "Start two-second wait").click();
   await button(page, "Continue to reading check").click();

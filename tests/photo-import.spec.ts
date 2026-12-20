@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { completionComparison } from "../src/completion-comparisons";
@@ -371,9 +372,11 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
   await button(page, "Add a player").click();
   await page.getByRole("textbox", { name: "Name" }).fill("Mia");
   await button(page, "Create player").click();
+  await openHomeSettings(page);
   await expect(button(page, "Play permissions")).toBeVisible();
 
   const setPermission = async (value: string) => {
+    await openHomeSettings(page);
     await button(page, "Play permissions").click();
     await readingCheck(page);
     const photoBackups = page.getByRole("combobox", {
@@ -500,6 +503,7 @@ test("revoked approval cannot open a picker before another tab's notification", 
   const other = await context.newPage();
   await other.goto("/");
   const setPermission = async (value: "off" | "ask") => {
+    await openHomeSettings(other);
     await button(other, "Play permissions").click();
     await readingCheck(other);
     await other
@@ -843,6 +847,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
     ).toBeEnabled();
   };
   const openPermissions = async () => {
+    await openHomeSettings(page);
     await button(page, "Play permissions").click();
     await readingCheck(page);
   };
@@ -1015,6 +1020,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
     db.close();
   }, stored.id);
   await page.reload();
+  await openHomeSettings(page);
   await expect(button(page, "Play permissions")).toBeVisible();
   const checkpoint = (await databaseRecords(page)).find(
     (row) => row && typeof row === "object" && "snapshot" in row,

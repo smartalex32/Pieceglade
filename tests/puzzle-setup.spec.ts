@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
@@ -22,6 +23,49 @@ async function openSetup(page: Page, title = "Fern Creek") {
     .getByRole("button", { name: `Play ${title}`, exact: true })
     .click();
   await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+}
+
+for (const height of [606, 654]) {
+  test(`short iPad landscape keeps the selected size and start action in view at ${height}px`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "tablet", "iPad landscape layout");
+    await page.setViewportSize({ width: 1133, height });
+    await openSetup(page, "Dino Valley");
+    const dialog = page.getByRole("dialog", { name: "Dino Valley" });
+    await expect(dialog.locator(".setup-play")).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath("landscape-quick-setup.png"),
+      scale: "css",
+    });
+
+    await dialog.getByText("More options", { exact: true }).press("Enter");
+    const size = dialog.getByRole("button", {
+      name: "48 pieces, 8 columns by 6 rows",
+    });
+    await size.press("Enter");
+    await expect(size).toHaveAttribute("aria-pressed", "true");
+    const start = dialog.getByRole("button", {
+      name: "Start puzzle · 48 pieces",
+    });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(size).toBeInViewport({ ratio: 1 });
+    const preview = await dialog.locator(".setup-preview").boundingBox();
+    const title = await dialog
+      .getByRole("heading", { name: "Dino Valley" })
+      .boundingBox();
+    expect(preview!.y + preview!.height).toBeLessThan(title!.y);
+    await page.screenshot({
+      path: info.outputPath("landscape-48-piece-setup.png"),
+      scale: "css",
+    });
+
+    const turning = dialog.getByRole("checkbox", { name: /Turn pieces/ });
+    await turning.scrollIntoViewIfNeeded();
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await start.click();
+    await expect(progress(page)).toHaveText("0 of 48 pieces placed");
+  });
 }
 
 async function tableRecord(page: Page) {
@@ -104,6 +148,9 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
     path: info.outputPath("exact-setup-200.png"),
     scale: "css",
   });
+  await expect(
+    dialog.getByRole("button", { name: "Start puzzle · 4,000 pieces" }),
+  ).toBeInViewport({ ratio: 1 });
   const previewDigest = await dialog
     .locator(".setup-preview canvas")
     .getAttribute("data-cut");
@@ -1422,6 +1469,7 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Studio");
@@ -1504,6 +1552,7 @@ test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Naviga
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.goto("/");
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Workshop");

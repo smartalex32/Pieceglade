@@ -1888,6 +1888,7 @@ function welcome() {
       completionDamaged);
   const settingUp =
     !activePlayer && profiles.length === 0 && !keepGuest && !viewingPaused;
+  const settingsOpen = Boolean(app.querySelector(".home-settings[open]"));
   const canRestore =
     earlierAttempt &&
     currentAttempt &&
@@ -1918,21 +1919,32 @@ function welcome() {
       }
       ${hero ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
       <div class="welcome-actions">
-        ${settingUp ? `${playerButton(true)}<button class="secondary launch-restore" type="button">Restore from a backup</button>` : ""}
-        <button class="${settingUp || (viewingPaused && paused.length) ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
+        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
         ${hero ? '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>' : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button">${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
+        ${settingUp ? playerButton(true) : ""}
       </div>
       <p class="picture-feedback" role="status"></p>
       ${viewingPaused ? "" : saveStatus()}
-      ${settingUp ? preferencesButton() : ""}
-      ${settingUp && archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
+      ${
+        viewingPaused
+          ? ""
+          : `<details class="home-settings" ${settingsOpen ? "open" : ""}>
+        <summary class="secondary">${(!activePlayer && !boards.length) || needsClear || archiveDamaged || completionDamaged ? "Settings &amp; recovery" : "Settings"}</summary>
+        <div class="welcome-actions">
+          ${preferencesButton()}
+          ${permissionsButton()}
+          <button type="button" class="secondary" data-open-storage>Storage and backup</button>
+          ${settingUp ? '<button class="secondary launch-restore" type="button">Restore from a backup</button>' : ""}
+        </div>
+      </details>`
+      }
     </div>
     ${hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}${pictureCredit(art)}</div>` : ""}
     <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Picture collections">
       <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Picture collections"}</h2>
         <button type="button" class="secondary home-browse">Browse all 12 collections</button></div>
       ${
-        !settingUp && navigator.onLine
+        navigator.onLine
           ? `<div class="home-collection-grid">${collections
               .slice(0, 5)
               .map((world) => collectionButton(world))
@@ -1951,8 +1963,6 @@ function welcome() {
     ${
       !settingUp && !viewingPaused
         ? `<div class="home-save-controls">
-      ${preferencesButton()}
-      ${permissionsButton()}
       ${
         keepGuest
           ? profiles.length < profileLimit
@@ -1992,6 +2002,7 @@ function welcome() {
   </section>`,
     0,
   );
+  const settings = app.querySelector<HTMLDetailsElement>(".home-settings");
   bindPreferencesButton();
   const restore = app.querySelector<HTMLButtonElement>(".launch-restore");
   restore?.addEventListener("click", async () => {
@@ -2000,25 +2011,15 @@ function welcome() {
     if (pin !== undefined && restore.isConnected && canRestoreBackup())
       openBackupRestore(pin, restore, canRestoreBackup, reloadAfterRestore);
   });
-  if (!viewingPaused)
-    app
-      .querySelector(settingUp ? ".welcome-copy" : ".home-save-controls")
-      ?.insertAdjacentHTML(
-        "beforeend",
-        '<button type="button" class="secondary" data-open-storage>Storage and backup</button>',
-      );
   bindCollectionButtons();
   app
     .querySelector(".home-browse")!
     .addEventListener("click", () => openDestination(1, true));
-  if (!viewingPaused) {
+  if (settings)
     addOfflineHelp(
-      app.querySelector<HTMLElement>(
-        settingUp ? ".welcome-copy" : ".home-save-controls",
-      )!,
+      settings,
       revision !== undefined && !activePlayer && !boards.length && !needsClear,
     );
-  }
   bindPlayerButton();
   app
     .querySelector(".keep-guest")
@@ -3029,7 +3030,7 @@ function finish(
 
 function playerButton(setup = false) {
   return setup
-    ? '<button class="primary player-switch" type="button">Set up players</button>'
+    ? '<button class="secondary player-switch" type="button">Set up players</button>'
     : '<button class="player-switch current-player" type="button"></button>';
 }
 
