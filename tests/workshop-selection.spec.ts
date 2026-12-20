@@ -820,6 +820,7 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   const explore = page.getByText("Explore and place by cell", { exact: true });
   await explore.click();
   const cells = page.getByRole("form", { name: "Place by cell" });
+  await expect(cells).toBeVisible();
   await cells
     .getByRole("combobox", { name: "Piece", exact: true })
     .selectOption("0");

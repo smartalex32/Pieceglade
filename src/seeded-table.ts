@@ -2000,9 +2000,11 @@ export function seededTable(
 
     const openWorkspace = (target: Element) =>
       !playroom &&
-      !target.closest("button, input, select, a") &&
+      !target.closest("button, input, select, a, summary") &&
       area.contains(target) &&
-      !target.closest(".seeded-shelf, .studio-controls, .table-navigator");
+      !target.closest(
+        ".seeded-shelf, .studio-controls, .table-navigator, .table-more",
+      );
     const loopCanvas = table.querySelector<HTMLCanvasElement>(".workshop-loop");
     let loopSurface: HTMLElement;
     function drawLoop(points?: readonly TablePoint[]) {
