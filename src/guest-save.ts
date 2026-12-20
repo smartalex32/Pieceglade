@@ -47,7 +47,7 @@ import {
   type StoredPhoto,
 } from "./photo-puzzles";
 import { achievementCatalogue, findArtwork } from "./catalogue";
-import { favouriteKey } from "./favourites";
+import { favouriteKey, readFavourites } from "./favourites";
 import {
   authorizePhotoPicker,
   invalidatePhotoPermission,
@@ -1153,6 +1153,7 @@ function photoRecords(value: unknown): StoredPhoto[] {
 }
 
 export const photoChangeKey = "pieceglade:photo-library-change";
+const backupPhotoRevisionKey = "photo-backup-revision";
 
 export function readPhotoChange() {
   try {
@@ -1246,6 +1247,7 @@ export async function changePhotoPuzzle(
           photoKey(owner),
         );
       }
+      store.put(newId(), backupPhotoRevisionKey);
     },
     ([value]) =>
       action === "delete"
@@ -1471,6 +1473,7 @@ export async function savePhotoPuzzle(
         },
       ];
       store.put(records, key);
+      store.put(newId(), backupPhotoRevisionKey);
       try {
         const completions = decodeCompletions(history);
         const achievements = achievementProgress(
@@ -1727,6 +1730,7 @@ export function createProfile(
             photoKey(profile.id),
           );
           store.delete(photoKey(null));
+          store.put(newId(), backupPhotoRevisionKey);
         }
         store.put(emptyTable(record.revision + 1), guestKey);
       }
@@ -1916,6 +1920,7 @@ export function savePlayPermissions(
             ),
             photoKey(id),
           );
+          store.put(newId(), backupPhotoRevisionKey);
         }
       }
       const player = { ...profile, permissions };
@@ -1933,6 +1938,268 @@ export function savePlayPermissions(
 
 const smallStorageDeletion = 1_000_000;
 export const storageUndoMs = 10_000;
+
+export type BackupScope =
+  | { kind: "everything" }
+  | { kind: "player"; player: string | null }
+  | { kind: "puzzle"; player: string | null; artwork: string };
+
+type BackupSource = {
+  items: {
+    kind: string;
+    owner: string | null;
+    id: string | null;
+    data: unknown;
+  }[];
+  photos: (PhotoPuzzle & { owner: string | null })[];
+  photoRevision: unknown;
+};
+
+function omittedPhotoArtwork(artwork: string) {
+  const id = artwork.slice("photo-".length);
+  return `omitted-photo:${[0, 8, 16, 24]
+    .map((start) =>
+      hashText(id.slice(start, start + 8))
+        .toString(16)
+        .padStart(8, "0"),
+    )
+    .join("")}`;
+}
+
+export function readBackup(
+  scope: BackupScope,
+  includePhotos: boolean,
+  pinRevision: number,
+  handoff?: (source: BackupSource) => void,
+): Promise<BackupSource> {
+  const ownerIds = (roster: Players) => [
+    null,
+    ...roster.profiles.map(({ id }) => id),
+  ];
+  const selected = (id: string | null) =>
+    scope.kind === "everything" || scope.player === id;
+  const inScope = (artwork: string) =>
+    scope.kind !== "puzzle" || scope.artwork === artwork;
+  const progressKeys = (id: string | null) => [
+    tableKey(id),
+    archiveKey(id),
+    completionKey(id),
+    favouriteKey(id),
+  ];
+  return readOrWrite(
+    "readonly",
+    [playersKey, pinKey, backupPhotoRevisionKey],
+    ([raw, pin, photoRevision, ...data]) => {
+      checkPinRevision(pin, pinRevision);
+      const roster = decodePlayers(raw);
+      const owners = ownerIds(roster);
+      const players = owners.filter(selected);
+      if (!players.length) throw new TableConflict();
+      const records = data.slice(0, owners.length);
+      const photos = new Map<string, PhotoPuzzle & { owner: string | null }>();
+      const usedPhotos = new Set<string>();
+      const profiles = new Map(
+        roster.profiles.map((profile) => [profile.id, profile]),
+      );
+      for (const [index, owner] of owners.entries()) {
+        for (const photo of readPhotoPuzzles(records[index])) {
+          if (photos.has(photo.id))
+            throw new Error("Photo ownership could not be verified.");
+          photos.set(photo.id, { ...photo, owner });
+        }
+      }
+      const items: BackupSource["items"] = [];
+      for (const [index, player] of players.entries()) {
+        const [table, archive, history, favourites] = data.slice(
+          owners.length + index * 4,
+          owners.length + index * 4 + 4,
+        );
+        const profile = player === null ? undefined : profiles.get(player);
+        const visible = (id: string) =>
+          player === null
+            ? photos.get(id)?.owner === null
+            : canSeePhoto(id, player, owners, records);
+        function permitted(artwork: string) {
+          if (!inScope(artwork)) return false;
+          if (!isPhotoId(artwork)) return true;
+          const photo = photos.get(artwork);
+          return Boolean(
+            includePhotos &&
+            photo &&
+            visible(artwork) &&
+            profile?.permissions?.photoBackups !== "never" &&
+            (photo.owner === null ||
+              profiles.get(photo.owner)?.permissions?.photoBackups !== "never"),
+          );
+        }
+        function usable(artwork: string) {
+          if (!permitted(artwork)) return false;
+          if (isPhotoId(artwork)) usedPhotos.add(artwork);
+          return true;
+        }
+        const favs = [...readFavourites(favourites)].filter(usable);
+        items.push({
+          kind: "player",
+          owner: player,
+          id: null,
+          data: {
+            profile,
+            ...(player === null && {
+              look: roster.guestLook,
+              play: roster.guestPlay,
+              recentGrids: roster.guestRecentGrids,
+              accessibility: roster.guestAccessibility,
+            }),
+            favourites: favs,
+          },
+        });
+        const record = decodeRecord(table);
+        const attempts = new Map(
+          decodeArchive(archive).map((pair) => [pair.current.id, pair]),
+        );
+        const tableAttempt = latestValid(record);
+        if (tableAttempt && record) {
+          const earlier = record.previous;
+          if (
+            validSnapshot(earlier) &&
+            earlier.id !== tableAttempt.id &&
+            !attempts.has(earlier.id)
+          )
+            attempts.set(earlier.id, { current: earlier, previous: null });
+          attempts.set(tableAttempt.id, {
+            current: tableAttempt,
+            previous:
+              earlier !== tableAttempt &&
+              validSnapshot(earlier) &&
+              earlier.id === tableAttempt.id
+                ? earlier
+                : null,
+            created: record.created,
+            touched: record.touched,
+          });
+        }
+        for (const [id, { current, previous, created, touched }] of attempts) {
+          if (!usable(current.artwork)) continue;
+          items.push({
+            kind: "attempt",
+            owner: player,
+            id,
+            data: {
+              current,
+              previous: previous?.artwork === current.artwork ? previous : null,
+              created,
+              touched,
+              onTable: tableAttempt?.id === id,
+            },
+          });
+        }
+        const finishes = completionHistory(
+          decodeCompletions(history),
+          [...attempts.values()].map(({ current }) => current),
+          true,
+        );
+        for (const finish of finishes) {
+          if (!inScope(finish.artwork)) continue;
+          let entry = finish;
+          if (
+            isPhotoId(finish.artwork) &&
+            (finish.photoDeleted || !usable(finish.artwork))
+          ) {
+            if (
+              !visible(finish.artwork) &&
+              (!finish.photoDeleted || photos.has(finish.artwork))
+            )
+              continue;
+            const artwork = omittedPhotoArtwork(finish.artwork);
+            entry = {
+              ...finish,
+              artwork,
+              photoDeleted: true,
+              ...(finish.engineVersion === seededEngineVersion && {
+                artworkVersion: artwork,
+              }),
+            };
+          }
+          items.push({
+            kind: "completion",
+            owner: player,
+            id: finish.attemptId,
+            data: entry,
+          });
+        }
+        const evidence = readAchievementEvidence(history);
+        if (evidence) {
+          const filter = (
+            entry: AchievementEvidence["collections"][number],
+          ) => {
+            const [key, value] = entry;
+            if (!inScope(value.artwork)) return [];
+            if (!isPhotoId(value.artwork) || usable(value.artwork))
+              return [entry];
+            if (photos.has(value.artwork) && !visible(value.artwork)) return [];
+            const artwork = omittedPhotoArtwork(value.artwork);
+            return [
+              [
+                key,
+                {
+                  ...value,
+                  artwork,
+                  id: value.id === value.artwork ? artwork : value.id,
+                },
+              ] as typeof entry,
+            ];
+          };
+          items.push({
+            kind: "achievements",
+            owner: player,
+            id: null,
+            data: {
+              awards: evidence.awards.flatMap(filter),
+              collections: evidence.collections.flatMap(filter),
+              removedPhotos:
+                scope.kind === "puzzle" ? undefined : evidence.removedPhotos,
+            },
+          });
+        }
+        for (const photo of photos.values())
+          if (photo.owner === player) usable(photo.id);
+      }
+      if (scope.kind === "everything")
+        items.push({
+          kind: "device",
+          owner: null,
+          id: null,
+          data: { active: roster.active },
+        });
+      const source = {
+        items,
+        photoRevision,
+        photos: [...usedPhotos].map((id) => {
+          const { original, ...photo } = photos.get(id)!;
+          return {
+            ...photo,
+            original:
+              selected(photo.owner) &&
+              (photo.owner === null ||
+                profiles.get(photo.owner)?.permissions?.keepPhotoOriginals !==
+                  false)
+                ? original
+                : undefined,
+          };
+        }),
+      };
+      handoff?.(source);
+      return source;
+    },
+    ([raw]) => {
+      const owners = ownerIds(decodePlayers(raw));
+      return [
+        ...owners.map(photoKey),
+        ...owners.filter(selected).flatMap(progressKeys),
+      ];
+    },
+  );
+}
 
 function recordBytes(value: unknown) {
   return value === undefined
@@ -1972,6 +2239,7 @@ export function readStorageUsage() {
     archiveKey(id),
     completionKey(id),
     photoKey(id),
+    favouriteKey(id),
   ];
   return readOrWrite(
     "readonly",
@@ -1980,9 +2248,9 @@ export function readStorageUsage() {
       const roster = decodePlayers(value);
       return [{ id: null, name: "Guest" }, ...roster.profiles].map(
         ({ id, name }, index) => {
-          const [table, archive, history, photos] = data.slice(
-            index * 4,
-            index * 4 + 4,
+          const [table, archive, history, photos, favourites] = data.slice(
+            index * 5,
+            index * 5 + 5,
           );
           let record: TableRecord | undefined;
           let damaged = false;
@@ -2002,6 +2270,13 @@ export function readStorageUsage() {
             damaged = true;
           }
           const rawPairs = pairs.archiveDamaged ? [] : decodeArchive(archive);
+          const evidence = readAchievementEvidence(history);
+          let favouriteArtwork: string[] = [];
+          try {
+            favouriteArtwork = [...readFavourites(favourites)];
+          } catch {
+            // Unreadable favourites do not invalidate the saved boards.
+          }
           const ids = new Set([
             ...[record?.current, record?.previous]
               .filter(validSnapshot)
@@ -2015,10 +2290,19 @@ export function readStorageUsage() {
             id,
             name,
             damaged,
+            backupArtwork: [
+              ...favouriteArtwork,
+              ...[...finishes.values()].map(({ artwork }) => artwork),
+              ...[
+                ...(evidence?.awards ?? []),
+                ...(evidence?.collections ?? []),
+              ].map(([, { artwork }]) => artwork),
+            ],
             progressBytes:
               recordBytes(table) + recordBytes(archive) + recordBytes(history),
             photos: readPhotoPuzzles(photos).map((photo) => ({
               id: photo.id,
+              visibility: photo.visibility,
               name:
                 photo.number === 1
                   ? "Photo puzzle"

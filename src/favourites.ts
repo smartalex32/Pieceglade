@@ -10,7 +10,7 @@ export function favouriteKey(player: string | null) {
   return player === null ? "favourites:guest" : `favourites:player:${player}`;
 }
 
-function read(value: unknown): Set<string> {
+export function readFavourites(value: unknown): Set<string> {
   if (value === undefined) return new Set();
   if (!Array.isArray(value) || value.some((id) => typeof id !== "string")) {
     throw new Error("Favourites could not be read.");
@@ -20,7 +20,7 @@ function read(value: unknown): Set<string> {
 
 export function loadFavourites(player: string | null) {
   return readOrWrite("readonly", [favouriteKey(player)], ([value]) =>
-    read(value),
+    readFavourites(value),
   );
 }
 
@@ -45,7 +45,7 @@ export function saveFavourite(
         )
       )
         throw new Error("This photo puzzle is no longer available.");
-      const updated = read(value);
+      const updated = readFavourites(value);
       if (favourite) updated.add(artwork);
       else updated.delete(artwork);
       store.put([...updated], key);

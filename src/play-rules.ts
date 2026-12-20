@@ -47,6 +47,7 @@ export type PlayPermissions = Readonly<{
   photos?: PhotoPermission;
   photoSharing?: "grown-ups" | "anyone" | "off";
   keepPhotoOriginals?: boolean;
+  photoBackups?: "grown-ups" | "anyone" | "never";
 }>;
 
 export type PlayOwner =

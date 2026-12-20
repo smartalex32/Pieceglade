@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import {
   achievementProgress,
@@ -123,7 +124,7 @@ test("full storage keeps playing and retries two moves with undo after reload", 
   });
   const panel = await storagePanel(page, "Free up space");
   await expect(
-    panel.getByText("Backup status unavailable", { exact: false }),
+    panel.getByText("No backup download requested yet."),
   ).toBeVisible();
   await expect(panel.getByRole("button", { name: "Clear board" })).toHaveCount(
     0,
@@ -233,7 +234,7 @@ test("a stale clear leaves another tab's newer save intact", async ({
   await expect(progress(other)).toHaveText("2 of 4 pieces placed");
   page.on("dialog", (dialog) => dialog.accept());
   await panel.getByRole("button", { name: "Clear board" }).click();
-  await expect(panel.getByRole("status")).toContainText(
+  await expect(panel.locator(".storage-status")).toContainText(
     "This saved item changed",
   );
   expect(await getRecord(page, "table")).toMatchObject({
@@ -466,3 +467,463 @@ for (const source of ["Home", "Storage and backup"]) {
     expect(await getRecord(page, "photo-puzzles:guest")).toBeUndefined();
   });
 }
+
+test("downloads deterministic scoped backups with only permitted photo data", async ({
+  page,
+}, info) => {
+  const now = Date.UTC(2026, 11, 19, 12);
+  await page.clock.install({ time: now });
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  const [ada, ben, cam] = ["a", "b", "c"].map((letter) => letter.repeat(32));
+  const [personal, shared, otherPrivate, blocked] = ["d", "e", "f", "9"].map(
+    (letter) => `photo-${letter.repeat(32)}`,
+  );
+  const activity = {
+    sessions: [
+      { startedAt: now - 4000, activeMs: 4000, days: { "2026-12-19": 4000 } },
+    ],
+    fullyTimed: true,
+  };
+  const board = (id: string, artwork: string, placed: number[]) => {
+    const fields = [id, artwork, "2x2", 1, placed, [0, 1, 2, 3]];
+    return {
+      id,
+      artwork,
+      grid: "2x2",
+      engineVersion: 1,
+      placed,
+      order: [0, 1, 2, 3],
+      activity,
+      checksum: hashText(JSON.stringify(fields)).toString(16),
+    };
+  };
+  const started = board("ada-shared", shared, [0]);
+  const adaDino = board("ada-dino", "dino-valley-1", [0, 1, 2, 3]);
+  await page.evaluate(
+    async ({
+      ada,
+      ben,
+      cam,
+      personal,
+      shared,
+      otherPrivate,
+      blocked,
+      started,
+      adaDino,
+      stale,
+      other,
+      banned,
+      now,
+    }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 8;
+      const blob = await new Promise<Blob>((resolve) =>
+        canvas.toBlob((image) => resolve(image!), "image/jpeg"),
+      );
+      const image = { bytes: await blob.arrayBuffer(), type: blob.type };
+      const photo = (id: string, number: number, visibility: string) => ({
+        id,
+        number,
+        visibility,
+        grid: "2x2",
+        turns: 0,
+        source: { width: 8, height: 8 },
+        crop: { x: 0, y: 0, width: 8, height: 8 },
+        master: image,
+        thumbnails: [image, image],
+        original: image,
+      });
+      const open = indexedDB.open("pieceglade");
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      try {
+        const tx = db.transaction("guest", "readwrite");
+        const store = tx.objectStore("guest");
+        store.put(
+          {
+            schema: 1,
+            active: null,
+            guestPlay: { showTimer: false },
+            profiles: [
+              { id: ada, name: "Ada", avatar: "Rocket", showTimer: true },
+              { id: ben, name: "Ben", avatar: "Dinosaur" },
+              {
+                id: cam,
+                name: "Cam",
+                avatar: "Rocket",
+                permissions: { photoBackups: "never" },
+              },
+            ],
+          },
+          "players",
+        );
+        store.put([photo(personal, 3, "personal")], `photo-puzzles:${ada}`);
+        store.put(
+          [photo(shared, 1, "family"), photo(otherPrivate, 2, "personal")],
+          `photo-puzzles:${ben}`,
+        );
+        store.put([photo(blocked, 1, "family")], `photo-puzzles:${cam}`);
+        store.put(
+          [shared, otherPrivate, blocked, "dino-valley-1", "cosmic-cliffs-1"],
+          `favourites:player:${ada}`,
+        );
+        const pair = (current: unknown) => ({
+          current,
+          previous: null,
+          touched: now,
+        });
+        store.put({ schema: 1, revision: 1, ...pair(started) }, `table:${ada}`);
+        store.put(
+          { schema: 1, pairs: [pair(adaDino), pair(stale), pair(banned)] },
+          `attempts:table:${ada}`,
+        );
+        store.put({ schema: 1, revision: 1, ...pair(other) }, `table:${ben}`);
+        const finish = (
+          attemptId: string,
+          artwork: string,
+          awardOnly = false,
+        ) => ({
+          attemptId,
+          artwork,
+          engineVersion: 1,
+          grid: "2x2",
+          pieces: 4,
+          rules: { turning: false },
+          finishedAt: now,
+          ...(awardOnly && { awardOnly }),
+        });
+        store.put(
+          {
+            schema: 1,
+            records: {
+              "shared-first": finish("shared-first", shared),
+              "shared-second": finish("shared-second", shared),
+              "personal-first": finish("personal-first", personal),
+              "award-only": finish("award-only", "saturn-rings-1", true),
+            },
+            achievements: {
+              awards: [
+                [
+                  "hours:days:1",
+                  { id: "ada-shared", artwork: shared, date: now },
+                ],
+                [
+                  "pieces:total:4",
+                  { id: "ada-dino", artwork: "dino-valley-1", date: now },
+                ],
+              ],
+              collections: [],
+            },
+          },
+          `completions:table:${ada}`,
+        );
+        await new Promise<void>((resolve, reject) => {
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+        });
+      } finally {
+        db.close();
+      }
+    },
+    {
+      ada,
+      ben,
+      cam,
+      personal,
+      shared,
+      otherPrivate,
+      blocked,
+      started,
+      adaDino,
+      stale: board("ada-stale", otherPrivate, [0]),
+      other: board("ben-shared", shared, [1]),
+      banned: board("ada-banned", blocked, [0]),
+      now,
+    },
+  );
+
+  const panel = await storagePanel(page, "Storage and backup");
+  await expect(
+    panel.getByText("No backup download requested yet."),
+  ).toBeVisible();
+  const outbound: string[] = [];
+  const origin = new URL(page.url()).origin;
+  page.context().on("request", (request) => {
+    const url = new URL(request.url());
+    if (
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      (url.origin !== origin ||
+        request.method() !== "GET" ||
+        request.postData() ||
+        [ada, ben, cam, personal, shared, otherPrivate, blocked].some((id) =>
+          url.href.includes(id),
+        ))
+    )
+      outbound.push(request.url());
+  });
+  const dialog = page.getByRole("dialog", {
+    name: "What should the backup include?",
+  });
+  async function open() {
+    await panel.getByRole("button", { name: "Make a backup file" }).click();
+    await expect(
+      dialog.getByText(/Anyone with this unencrypted file can read/),
+    ).toBeVisible();
+  }
+  async function download(screenshotName?: string) {
+    const event = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Save backup file" }).click();
+    const file = await event;
+    expect(file.suggestedFilename()).toMatch(
+      /^pieceglade-.*-2026-12-19\.pgbackup$/,
+    );
+    const value = JSON.parse(await readFile((await file.path())!, "utf8"));
+    const { format, version, createdAt, scope, entries, checksum } = value;
+    expect({ format, version }).toEqual({
+      format: "pieceglade-backup",
+      version: 1,
+    });
+    const digest = (item: unknown) =>
+      hashText(JSON.stringify(item)).toString(16).padStart(8, "0");
+    for (const entry of entries)
+      expect(entry.checksum).toBe(
+        digest([entry.kind, entry.owner, entry.id, entry.data]),
+      );
+    expect(checksum).toBe(
+      digest([
+        { format, version, createdAt, scope },
+        entries.map((entry: { checksum: string }) => entry.checksum),
+      ]),
+    );
+    await expect(
+      dialog.getByText(/Keep a copy on another device/),
+    ).toBeVisible();
+    if (screenshotName) {
+      const path = info.outputPath(screenshotName);
+      await page.screenshot({ path, animations: "disabled" });
+      await info.attach("Backup download", { path, contentType: "image/png" });
+    }
+    await dialog.getByRole("button", { name: "Done" }).click();
+    return value;
+  }
+  function ids(
+    backup: { entries: { kind: string; id: string }[] },
+    kind: string,
+  ) {
+    return backup.entries
+      .filter((entry) => entry.kind === kind)
+      .map(({ id }) => id);
+  }
+
+  await open();
+  await expect(
+    dialog.getByText(/Estimated size .*No photos included/),
+  ).toBeVisible();
+  const without = await download();
+  expect(ids(without, "photo")).toEqual([]);
+  expect(ids(without, "attempt")).toEqual(["ada-dino"]);
+  expect(JSON.stringify(without)).not.toContain(shared);
+  expect(JSON.stringify(without)).not.toContain(personal);
+  const omitted = (id: string) =>
+    without.entries.find(
+      (entry: { kind: string; id: string }) =>
+        entry.kind === "completion" && entry.id === id,
+    ).data.artwork;
+  expect(omitted("shared-first")).toMatch(/^omitted-photo:[a-f0-9]{32}$/);
+  expect(omitted("shared-first")).toBe(omitted("shared-second"));
+  expect(omitted("shared-first")).not.toBe(omitted("personal-first"));
+
+  await open();
+  await dialog
+    .getByRole("checkbox", { name: /Include permitted photos/ })
+    .check();
+  await expect(
+    dialog.getByRole("list", { name: "Included photos" }).locator("li"),
+  ).toHaveCount(3);
+  const all = await download();
+  expect(all.scope).toEqual({ kind: "everything" });
+  expect(ids(all, "photo").sort()).toEqual(
+    [personal, shared, otherPrivate].sort(),
+  );
+  expect(ids(all, "attempt").sort()).toEqual([
+    "ada-dino",
+    "ada-shared",
+    "ben-shared",
+  ]);
+  expect(JSON.stringify(all)).not.toContain(blocked);
+
+  await open();
+  await dialog.getByLabel("Backup scope").selectOption("player");
+  await dialog
+    .getByRole("combobox", { name: "Player", exact: true })
+    .selectOption({ label: "Ada" });
+  await dialog
+    .getByRole("checkbox", { name: /Include permitted photos/ })
+    .check();
+  await expect(
+    dialog.getByText("Photo puzzle · Ben · Puzzle crop"),
+  ).toBeVisible();
+  const player = await download();
+  expect(player.scope).toEqual({ kind: "player", player: ada });
+  expect(ids(player, "photo").sort()).toEqual([personal, shared].sort());
+  expect(ids(player, "attempt").sort()).toEqual(["ada-dino", "ada-shared"]);
+  expect(JSON.stringify(player)).not.toContain(otherPrivate);
+  expect(JSON.stringify(player)).not.toContain("ben-shared");
+  expect(
+    player.entries.find((entry: { id: string }) => entry.id === shared),
+  ).toMatchObject({
+    owner: ben,
+    data: { master: expect.stringMatching(/^data:image\/jpeg;base64,/) },
+  });
+  expect(
+    player.entries.find((entry: { id: string }) => entry.id === shared).data
+      .original,
+  ).toBeUndefined();
+  expect(
+    player.entries.find((entry: { kind: string }) => entry.kind === "player")
+      .data.profile.showTimer,
+  ).toBe(true);
+  expect(
+    player.entries.find(
+      (entry: { kind: string; id: string }) =>
+        entry.kind === "completion" && entry.id === "ada-dino",
+    ),
+  ).toMatchObject({
+    id: "ada-dino",
+    data: { activity },
+  });
+
+  await open();
+  await dialog.getByLabel("Backup scope").selectOption("puzzle");
+  await dialog
+    .getByRole("combobox", { name: "Puzzle", exact: true })
+    .selectOption({ label: "Ada · Photo puzzle from Ben" });
+  await dialog
+    .getByRole("checkbox", { name: /Include permitted photos/ })
+    .check();
+  await expect(
+    dialog.getByText("Photo puzzle · Ben · Puzzle crop"),
+  ).toBeVisible();
+  const puzzleSelect = dialog.getByRole("combobox", {
+    name: "Puzzle",
+    exact: true,
+  });
+  await expect(
+    puzzleSelect.locator("option").filter({ hasText: "Ada · Cosmic Cliffs" }),
+  ).toHaveCount(1);
+  await expect(
+    puzzleSelect.locator("option").filter({ hasText: "Ada · Saturn’s Rings" }),
+  ).toHaveCount(1);
+  await expect(
+    puzzleSelect
+      .locator("option")
+      .filter({ hasText: "Ada · Photo puzzle 2 from Ben" }),
+  ).toHaveCount(0);
+  const screenshot = info.outputPath("backup-preview.png");
+  await page.screenshot({ path: screenshot, animations: "disabled" });
+  await info.attach("Backup preview", {
+    path: screenshot,
+    contentType: "image/png",
+  });
+  const puzzle = await download("backup-download.png");
+  expect(puzzle.scope).toEqual({
+    kind: "puzzle",
+    player: ada,
+    artwork: shared,
+  });
+  expect(ids(puzzle, "attempt")).toEqual(["ada-shared"]);
+  expect(ids(puzzle, "photo")).toEqual([shared]);
+  expect(ids(puzzle, "completion")).toEqual(["shared-first", "shared-second"]);
+  expect(
+    puzzle.entries.find((entry: { kind: string }) => entry.kind === "attempt")
+      .data.current.activity,
+  ).toEqual(activity);
+  expect(
+    puzzle.entries.find(
+      (entry: { kind: string }) => entry.kind === "achievements",
+    ).data.awards,
+  ).toEqual([
+    ["hours:days:1", { id: "ada-shared", artwork: shared, date: now }],
+  ]);
+  await expect(
+    panel.getByText(/Last backup download requested .*One puzzle.*No changes/),
+  ).toBeVisible();
+
+  await open();
+  await dialog.getByLabel("Backup scope").selectOption("puzzle");
+  await dialog
+    .getByRole("combobox", { name: "Puzzle", exact: true })
+    .selectOption({ label: "Ada · Photo puzzle from Ben" });
+  await dialog
+    .getByRole("checkbox", { name: /Include permitted photos/ })
+    .check();
+  await expect(
+    dialog.getByText("Photo puzzle · Ben · Puzzle crop"),
+  ).toBeVisible();
+  let unexpectedDownloads = 0;
+  page.on("download", () => ++unexpectedDownloads);
+  const peer = await page.context().newPage();
+  await peer.goto("/");
+  await page.evaluate(() => {
+    const original = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (blob) {
+      FileReader.prototype.readAsDataURL = original;
+      document.documentElement.dataset.encodingPaused = "true";
+      document.addEventListener(
+        "release-backup-encoding",
+        () => original.call(this, blob),
+        { once: true },
+      );
+    };
+  });
+  await dialog.getByRole("button", { name: "Save backup file" }).click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-encoding-paused",
+    "true",
+  );
+  await peer.evaluate(async (ben) => {
+    const open = indexedDB.open("pieceglade");
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const tx = db.transaction("guest", "readwrite");
+      const store = tx.objectStore("guest");
+      const roster = store.get("players");
+      roster.onsuccess = () => {
+        roster.result.profiles.find(
+          ({ id }: { id: string }) => id === ben,
+        ).permissions = { photoBackups: "never" };
+        store.put(roster.result, "players");
+      };
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, ben);
+  await peer.close();
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("release-backup-encoding")),
+  );
+  await expect(
+    dialog.getByText(/Saved data or permissions changed/),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("checkbox", { name: /Include permitted photos/ }),
+  ).not.toBeChecked();
+  expect(unexpectedDownloads).toBe(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await panel.getByRole("button", { name: "Lock and go back" }).click();
+  await storagePanel(page, "Storage and backup");
+  await expect(
+    panel.getByText("Data in that backup scope has changed.", { exact: false }),
+  ).toBeVisible();
+  expect(outbound).toEqual([]);
+});

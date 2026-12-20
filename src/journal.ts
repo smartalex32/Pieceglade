@@ -9,7 +9,12 @@ import { completionComparison } from "./completion-comparisons";
 import { completionTotals, type Completion } from "./completions";
 import { finishActivity } from "./finish-activity";
 import type { TableAttempt } from "./guest-save";
-import { isPhotoId, photoPuzzle, photoPuzzles } from "./photo-puzzles";
+import {
+  isOmittedPhotoId,
+  isPhotoId,
+  photoPuzzle,
+  photoPuzzles,
+} from "./photo-puzzles";
 import { pictureRewards } from "./picture-rewards";
 import { permittedGrids, type PlayOwner } from "./play-rules";
 import { gridPresets, type GridPreset } from "./puzzle-grids";
@@ -45,7 +50,7 @@ function journalFinish(
   history: readonly Completion[],
   analytics: boolean,
 ) {
-  const photo = isPhotoId(finish.artwork);
+  const photo = isPhotoId(finish.artwork) || isOmittedPhotoId(finish.artwork);
   const art = finish.photoDeleted ? undefined : findArtwork(finish.artwork);
   const collection = collectionByPicture.get(finish.artwork);
   const title =

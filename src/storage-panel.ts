@@ -1,4 +1,6 @@
 import { findArtwork } from "./catalogue";
+import { backupStatus } from "./backup";
+import { openBackupPreview } from "./backup-preview";
 import {
   readStorageUsage,
   removeStorageAttempt,
@@ -31,11 +33,12 @@ export async function openStoragePanel(
   const opener = document.activeElement;
   dialog.innerHTML = `
     <h2 id="storage-title" tabindex="-1">Storage and backup</h2>
-    <p>Pieceglade saves in this browser. The browser can remove website data, so keep a separate backup when backup files are available.</p>
+    <p>Pieceglade saves in this browser. The browser can remove website data, so keep a backup file somewhere else too.</p>
     <p class="storage-estimate"></p>
     <p class="storage-persistence"></p>
     <p class="storage-install"></p>
-    <p>Backup status unavailable. Backup files are not supported yet.</p>
+    <p class="backup-status" role="status">Checking backup status…</p>
+    <button type="button" class="secondary open-backup" disabled>Make a backup file</button>
     <p class="storage-totals"></p>
     <p class="storage-status" role="status">Checking storage…</p>
     <button type="button" class="secondary storage-undo" hidden>Undo</button>
@@ -45,6 +48,8 @@ export async function openStoragePanel(
   const items = dialog.querySelector<HTMLElement>(".storage-items")!;
   const status = dialog.querySelector<HTMLElement>(".storage-status")!;
   const undo = dialog.querySelector<HTMLButtonElement>(".storage-undo")!;
+  const backup = dialog.querySelector<HTMLButtonElement>(".open-backup")!;
+  const lastBackup = dialog.querySelector<HTMLElement>(".backup-status")!;
   let expiration: number | undefined;
   let busy = false;
   let refreshId = 0;
@@ -270,6 +275,28 @@ export async function openStoragePanel(
       list.append(item);
     }
     items.replaceChildren(list);
+    backup.disabled = false;
+    backup.onclick = () =>
+      openBackupPreview(owners, pinRevision, backup, lastBackup);
+    const previousStatus = lastBackup.textContent;
+    void backupStatus(pinRevision).then(
+      (message) => {
+        if (
+          request === refreshId &&
+          dialog.open &&
+          lastBackup.textContent === previousStatus
+        )
+          lastBackup.textContent = message;
+      },
+      () => {
+        if (
+          request === refreshId &&
+          dialog.open &&
+          lastBackup.textContent === previousStatus
+        )
+          lastBackup.textContent = "Backup status could not be read.";
+      },
+    );
   }
 
   document.body.append(dialog);
