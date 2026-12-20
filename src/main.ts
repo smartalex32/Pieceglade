@@ -15,6 +15,7 @@ import "./library.css";
 import "./attempt-library.css";
 import "./play-controls.css";
 import {
+  bindCompactPlayroom,
   bindLiveHelp,
   boardChoices,
   boardException,
@@ -959,7 +960,12 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
       () => {
         applyAppearance();
         onSaved();
-        app.querySelector<HTMLButtonElement>(".preferences-button")?.focus();
+        const next = app.querySelector<HTMLButtonElement>(
+          ".preferences-button",
+        );
+        if (next?.closest(".playroom-compact #table-more[hidden]"))
+          app.querySelector<HTMLButtonElement>(".table-more-toggle")?.click();
+        next?.focus();
       },
       activePlayer?.permissions,
     );
@@ -2628,6 +2634,7 @@ function renderTable(workshopTrayPage = 0) {
     );
     refreshOpenHelp = refreshHelp;
     refreshTableHistory = refreshHistory;
+    if (mode === "Playroom") bindCompactPlayroom(app.querySelector(".table")!);
     return;
   }
   app.innerHTML = `<section class="table">
@@ -2711,6 +2718,7 @@ function renderTable(workshopTrayPage = 0) {
     activity,
   );
   bindTableAccessibility(boardMode(current));
+  bindCompactPlayroom(app.querySelector(".table")!);
   refreshTableHistory = bindHistoryControls(
     app.querySelector<HTMLElement>(".table")!,
     (direction) => !gesture && canStepHistory(direction),
@@ -2730,10 +2738,12 @@ function renderTable(workshopTrayPage = 0) {
       refreshTableHistory?.();
       if (await stepping) {
         renderTable();
-        (
-          app.querySelector<HTMLElement>(selector) ??
-          app.querySelector<HTMLElement>("h1")
-        )?.focus({ preventScroll: true });
+        const target = app.querySelector<HTMLElement>(selector);
+        if (target?.closest(".playroom-compact #table-more[hidden]"))
+          app.querySelector<HTMLButtonElement>(".table-more-toggle")?.click();
+        (target ?? app.querySelector<HTMLElement>("h1"))?.focus({
+          preventScroll: true,
+        });
       } else if (
         focused instanceof HTMLElement &&
         document.activeElement === document.body
