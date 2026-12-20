@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { JSHandle, Page } from "@playwright/test";
 import {
   saveDatabaseName,
   saveSchemaVersion,
@@ -7,28 +7,51 @@ import {
 
 export const resetPinRecord = { version: 1, revision: 1, hash: null };
 
+type SaveDatabase = {
+  name: string;
+  storeName: string;
+  version?: number;
+};
+
+type SaveWrites = Record<string, unknown> | ((store: IDBObjectStore) => void);
+
+// Pass a browser handle for writes that need native values or related reads.
 export function saveRecords(
   page: Page,
-  writes: Record<string, unknown> = {},
+  writes: Record<string, unknown> | JSHandle<SaveWrites> = {},
   readKeys?: string[],
+  database: SaveDatabase = {
+    name: saveDatabaseName,
+    storeName: saveStoreName,
+    version: saveSchemaVersion,
+  },
 ) {
   return page.evaluate(
     async ({ writes, readKeys, name, version, storeName }) => {
-      const request = indexedDB.open(name, version);
-      request.onupgradeneeded = () =>
-        request.result.createObjectStore(storeName);
+      const request =
+        version === undefined
+          ? indexedDB.open(name)
+          : indexedDB.open(name, version);
+      request.onupgradeneeded = () => {
+        if (version === undefined) request.transaction!.abort();
+        else request.result.createObjectStore(storeName);
+      };
       const database = await new Promise<IDBDatabase>((resolve, reject) => {
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
       try {
-        const entries = Object.entries(writes);
+        const entries =
+          typeof writes === "function" ? [] : Object.entries(writes);
         const transaction = database.transaction(
           storeName,
-          entries.length ? "readwrite" : "readonly",
+          entries.length || typeof writes === "function"
+            ? "readwrite"
+            : "readonly",
         );
         const store = transaction.objectStore(storeName);
-        for (const [key, value] of entries) store.put(value, key);
+        if (typeof writes === "function") writes(store);
+        else for (const [key, value] of entries) store.put(value, key);
         const keys = readKeys === undefined ? store.getAllKeys() : undefined;
         const values = readKeys === undefined ? store.getAll() : undefined;
         const reads = readKeys?.map((key) => store.get(key));
@@ -51,9 +74,7 @@ export function saveRecords(
     {
       writes,
       readKeys,
-      name: saveDatabaseName,
-      version: saveSchemaVersion,
-      storeName: saveStoreName,
+      ...database,
     },
   );
 }

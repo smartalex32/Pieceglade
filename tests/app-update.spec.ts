@@ -7,8 +7,11 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { extname, resolve } from "node:path";
 import fixtures from "./fixtures/pre-update-saves.json" with { type: "json" };
-import { pinKey, updateJournalKey } from "../src/save-keys";
+import { updateJournalKey } from "../src/save-keys";
 import { resetPinRecord, saveRecords as records } from "./save-fixtures";
+
+const legacyDatabase = { name: "pieceglade", storeName: "guest" };
+const legacySchemaVersion = 1;
 
 let server: Server;
 let origin: string;
@@ -117,10 +120,13 @@ async function seed(page: Page) {
       fixtures.rawKeyValueExamples["attempts:tableAfterArchiveAssertion"],
     "future-data": { nested: [1, 2] },
     players: { schema: 1, profiles: [], active: null },
-    [pinKey]: resetPinRecord,
+    "household-pin": resetPinRecord,
     "favourites:guest": ["dino-valley-1"],
   };
-  await records(page, original);
+  await records(page, original, [], {
+    ...legacyDatabase,
+    version: legacySchemaVersion,
+  });
   await page.goto(origin);
   await control(page);
   await expect(
@@ -436,7 +442,7 @@ test("natively opens browser-generated saves from the pre-update archive build",
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),
   ).toBeEnabled();
-  const before = await records(page);
+  const before = await records(page, {}, undefined, legacyDatabase);
   expect(before).toMatchObject({
     "attempts:table": {
       schema: 1,

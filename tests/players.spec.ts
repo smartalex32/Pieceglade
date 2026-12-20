@@ -1,4 +1,4 @@
-import { seedSaveRecord } from "./save-fixtures";
+import { saveRecords, seedSaveRecord } from "./save-fixtures";
 import { playersKey } from "../src/save-keys";
 import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -404,27 +404,23 @@ test("a player can reopen even when their table record cannot be read", async ({
   expect(height).toBeLessThan(80);
   await switchTo(page, "Guest");
 
-  await page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("pieceglade");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const transaction = database.transaction("guest", "readwrite");
-      const store = transaction.objectStore("guest");
-      const roster = store.get("players");
+  const damage = await page.evaluateHandle(
+    (rosterKey) => (store: IDBObjectStore) => {
+      const roster = store.get(rosterKey);
       roster.onsuccess = () => {
         const key = `table:${roster.result.profiles[0].id}`;
         const table = store.get(key);
         table.onsuccess = () =>
           store.put({ ...table.result, revision: null }, key);
       };
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(transaction.error);
-    });
-    database.close();
-  });
+    },
+    playersKey,
+  );
+  try {
+    await saveRecords(page, damage, []);
+  } finally {
+    await damage.dispose();
+  }
 
   await switchTo(page, name);
   await expect(
