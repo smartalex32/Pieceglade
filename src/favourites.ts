@@ -33,17 +33,10 @@ export function saveFavourite(
   const photo = isPhotoId(artwork) && favourite;
   return readOrWrite(
     "readwrite",
-    photo ? [key, playersKey] : [key],
+    [key, playersKey],
     ([value, roster, ...records], store) => {
-      if (
-        photo &&
-        !canSeePhoto(
-          artwork,
-          player,
-          photoFavouriteScope(roster, player),
-          records,
-        )
-      )
+      const owners = photoFavouriteScope(roster, player);
+      if (photo && !canSeePhoto(artwork, player, owners, records))
         throw new Error("This photo puzzle is no longer available.");
       const updated = readFavourites(value);
       if (favourite) updated.add(artwork);

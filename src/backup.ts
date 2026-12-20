@@ -1,8 +1,8 @@
 import { readBackup, readOrWrite, type BackupScope } from "./guest-save";
 import { isPhotoId, type PhotoPuzzle } from "./photo-puzzles";
 import { hashText } from "./seeded-cut";
+import { lastBackupKey } from "./update-storage";
 
-const lastBackupKey = "last-backup";
 export const backupChecksum = (value: unknown) =>
   hashText(JSON.stringify(value)).toString(16).padStart(8, "0");
 

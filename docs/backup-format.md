@@ -12,7 +12,7 @@ The required fields are `format` (`"pieceglade-backup"`), `version` (`1`), `crea
 | `{"kind":"player","player":…}` | One player ID, or `null` for Guest |
 | `{"kind":"puzzle","player":…,"artwork":…}` | One player's attempts and other records for a single artwork, across cuts and sizes. Artwork is `null` if the selected photo was omitted. |
 
-Every entry contains `kind`, `owner`, `id`, `data`, and `checksum`. A named player's ID or `null` for Guest identifies ownership. A photo's owner is its original creator even if only another player's progress for that family photo is included. Photo dependencies can therefore have an owner ID without a corresponding player entry.
+Every entry contains `kind`, `owner`, `id`, `data`, and `checksum`. A named player's ID or `null` for Guest identifies ownership. A photo's owner is its original creator even if only another player's progress for that family photo is included. A family photo can have an owner ID without a corresponding player entry. Everything backups with photos include permitted family crops kept after a profile is deleted, even when no surviving record references the photo. A scoped backup includes another player's family crop only when a record in that scope references it. A deleted owner's uncropped originals and photos excluded by their backup permission stay out of the file.
 
 | Kind | ID | Data |
 | --- | --- | --- |
