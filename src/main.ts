@@ -2009,7 +2009,7 @@ function welcome(
       }
       ${hero && !youngPlayer ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
       <div class="welcome-actions">
-        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (isFinished(hero.attempt) ? "View finished puzzle" : youngPlayer ? "Keep going" : hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
+        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : hero.attempt.id === currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
         ${hero ? puzzleActions : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
         ${settingUp ? playerButton(true) : ""}
       </div>

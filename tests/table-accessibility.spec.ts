@@ -1,6 +1,12 @@
 import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
-import { hideMore, placeSeeded, playSetup, showMore } from "./seeded-helpers";
+import {
+  chooseSetupSize,
+  hideMore,
+  placeSeeded,
+  playSetup,
+  showMore,
+} from "./seeded-helpers";
 
 async function preferences(page: Page, scene: "home" | "table" = "home") {
   if (scene === "home") await openHomeSettings(page);
@@ -28,14 +34,7 @@ async function seeded(page: Page, size = 4, title = "Fern Creek") {
   await page
     .getByRole("button", { name: `Play ${title}`, exact: true })
     .click();
-  if (size !== 4) {
-    const dialog = page.getByRole("dialog");
-    if (size > 24)
-      await dialog.getByText("More options", { exact: true }).click();
-    await dialog
-      .getByRole("button", { name: new RegExp(`^${size} pieces,`) })
-      .click();
-  }
+  if (size !== 4) await chooseSetupSize(page, size);
   await playSetup(page);
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),

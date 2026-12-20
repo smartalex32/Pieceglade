@@ -931,10 +931,10 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(
     setupDialog.getByRole("button", { name: "Play 4 pieces" }),
   ).toBeEnabled();
+  await setupDialog.getByText("More options").click();
   await expect(
     setupDialog.getByRole("button", { name: "6 pieces, 3 columns by 2 rows" }),
   ).toBeDisabled();
-  await setupDialog.getByText("More options").click();
   await expect(setupDialog.getByLabel(/Turn pieces/)).toBeDisabled();
   await setupDialog
     .getByRole("button", { name: "Play 4 pieces", exact: true })

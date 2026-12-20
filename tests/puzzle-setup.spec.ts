@@ -5,7 +5,13 @@ import type { AttemptHistory } from "../src/attempt-history";
 import type { AttemptLayout } from "../src/attempt-layout";
 import { gridPresets } from "../src/puzzle-grids";
 import { createCut, cutDigest } from "../src/seeded-cut";
-import { hideMore, placeSeeded, playSetup, showMore } from "./seeded-helpers";
+import {
+  chooseSetupSize,
+  hideMore,
+  placeSeeded,
+  playSetup,
+  showMore,
+} from "./seeded-helpers";
 
 const progress = (page: Page) =>
   page.getByRole("status", { name: "Puzzle progress" });
@@ -638,9 +644,7 @@ test("iPad mini landscape Playroom centres a fixed board and keeps secondary too
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.setViewportSize({ width: 1133, height: 654 });
   await openSetup(page, "Dino Valley");
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
   const more = page.getByRole("button", { name: "Helpers", exact: true });
@@ -1751,9 +1755,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openSetup(page);
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   const originalViewport = page.viewportSize()!;
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
@@ -1929,9 +1931,7 @@ test("Playroom keeps the board, shelf and controls reachable at 200% text", asyn
   page,
 }, info) => {
   await openSetup(page);
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
   await page.evaluate(() => {
@@ -2039,9 +2039,7 @@ test("iPad Safari contact geometry allows tap and carry on a seeded puzzle", asy
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad Safari touch metadata");
   await openSetup(page);
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
   const source = page.locator("[data-piece]:visible").first();

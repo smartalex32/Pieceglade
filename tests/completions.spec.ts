@@ -9,7 +9,12 @@ import {
 import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
 import { seededEngineVersion } from "../src/seeded-cut";
-import { placeSeeded, playSetup, showMore } from "./seeded-helpers";
+import {
+  chooseSetupSize,
+  placeSeeded,
+  playSetup,
+  showMore,
+} from "./seeded-helpers";
 
 const positions = ["Top left", "Top right", "Bottom left", "Bottom right"];
 const progress = (page: Page) =>
@@ -848,9 +853,7 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
     .getByRole("button", { name: "See finished puzzle: Dino Valley" })
     .click();
   await page.getByRole("button", { name: "Change size" }).click();
-  await page
-    .getByRole("button", { name: "24 pieces, 6 columns by 4 rows" })
-    .click();
+  await chooseSetupSize(page, 24);
   await playSetup(page);
   for (let index = 0; index < 24; index++) {
     const first = page.locator("[data-piece]:visible").first();

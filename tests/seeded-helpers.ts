@@ -1,5 +1,20 @@
 import { expect, type Page } from "@playwright/test";
 
+/** Pick an exact size in the open setup, expanding More options when it is not a quick size. */
+export async function chooseSetupSize(page: Page, count: number) {
+  const dialog = page.locator(".puzzle-setup[open]");
+  const name = new RegExp(`^${count.toLocaleString("en-US")} pieces,`);
+  await expect(dialog.locator(".setup-quick")).toBeAttached();
+  if (
+    !(await dialog
+      .locator(".setup-quick")
+      .getByRole("button", { name })
+      .count())
+  )
+    await dialog.getByRole("button", { name: "More options" }).click();
+  await dialog.getByRole("button", { name }).click();
+}
+
 export async function playSetup(page: Page) {
   await page.locator(".puzzle-setup[open] .setup-play").click();
 }
