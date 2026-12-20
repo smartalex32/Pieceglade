@@ -140,13 +140,14 @@ for (const state of ["default", "approved", "off", "classic"] as const) {
     if (state === "approved") {
       await photos.click();
       const gate = page.getByRole("dialog", { name: "Grown-ups" });
-      await gate.getByRole("button", { name: "Start two-second wait" }).click();
-      await gate
-        .getByRole("button", { name: "Continue to reading check" })
-        .click();
-      const word = await gate.locator("#gate-question strong").textContent();
+      const hold = gate.getByRole("button", { name: "Hold for two seconds" });
+      await expect(hold).toBeFocused();
+      await hold.press("Space", { delay: 2100 });
+      const reading = page.getByRole("dialog", { name: "Reading check" });
+      await expect(reading).toBeVisible();
+      const word = await reading.locator("#gate-question strong").textContent();
       const digits = { two: "2", four: "4", seven: "7", nine: "9" };
-      await gate
+      await reading
         .getByRole("button", {
           name: digits[word as keyof typeof digits],
           exact: true,
