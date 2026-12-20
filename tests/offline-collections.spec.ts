@@ -38,6 +38,17 @@ const remove = (page: Page) =>
     exact: true,
   });
 
+async function removeSpace(page: Page, accept = true) {
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toMatch(
+      /Remove all downloaded Space pictures and free [\d.]+ KB/,
+    );
+    if (accept) await dialog.accept();
+    else await dialog.dismiss();
+  });
+  await remove(page).click();
+}
+
 async function captureOffline(page: Page, info: TestInfo, name: string) {
   const path = info.outputPath(`${name}.png`);
   await page.screenshot({ path, scale: "css" });
@@ -133,7 +144,9 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
   ).toHaveText("1 of 4 pieces placed");
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await manage(page);
-  await remove(page).click();
+  await removeSpace(page, false);
+  await expect(space(page)).toContainText("On this device");
+  await removeSpace(page);
   await expect(space(page)).toContainText("Needs a connection");
   await page.reload();
   await resume.click();
@@ -309,7 +322,7 @@ test("closing the size picker reconciles a collection removed in another tab", a
   const second = await context.newPage();
   await second.goto("/");
   await manage(second);
-  await remove(second).click();
+  await removeSpace(second);
   await expect(download(second)).toBeEnabled();
   await expect(page.locator("html")).toHaveAttribute(
     "data-cache-changed",
@@ -332,7 +345,7 @@ test("closing the size picker reconciles a collection removed in another tab", a
   await expect(card).not.toContainText("On this device");
   await download(second).click();
   await expect(card).toContainText("On this device");
-  await remove(second).click();
+  await removeSpace(second);
   await expect(card).not.toContainText("On this device");
 });
 
@@ -459,7 +472,11 @@ test("gates Offline collections with the reading check and configured Parent PIN
   await expect(gate.getByRole("status")).toHaveText("Parent PIN saved.");
   await gate.getByRole("button", { name: "Lock and go back" }).click();
   await picker.getByRole("button", { name: "Close" }).click();
+  await offlineEntry(page).focus();
 
+  await expect(
+    page.getByRole("button", { name: "Restore from a backup" }),
+  ).toHaveAccessibleDescription("Requires a grown-up check");
   await offlineEntry(page).click();
   await expect(gate).toHaveAccessibleName("Parent PIN");
   const enter = async (pin: string) => {
@@ -564,7 +581,9 @@ test("shows the unavailable state when offline downloads are unsupported", async
     page.getByText(/Offline downloads aren’t supported here/),
   ).toBeVisible();
   await expect(download(page)).toHaveCount(0);
-  await expect(space(page)).toContainText("Status unavailable");
+  await expect(page.locator(".collection-banner")).toBeVisible();
+  await expect(space(page)).toContainText("678.7 KB");
+  await expect(space(page)).not.toContainText("Status unavailable");
   await captureOffline(page, info, "offline-unsupported");
 });
 
@@ -585,6 +604,12 @@ test("captures clean collection list and per-picture management", async ({
     await captureOffline(page, info, "offline-home-closed");
     const browseBefore = await browse.boundingBox();
     await openHomeSettings(page);
+    await expect(offlineEntry(page)).toHaveAccessibleDescription(
+      "Requires a grown-up check",
+    );
+    await expect(
+      page.getByRole("button", { name: "Home Screen & storage help" }),
+    ).toBeInViewport({ ratio: 1 });
     await expect(offlineEntry(page)).toBeInViewport({ ratio: 1 });
     await expect(browse).toBeInViewport({ ratio: 1 });
     expect(await browse.boundingBox()).toEqual(browseBefore);
@@ -657,11 +682,11 @@ test("captures clean collection list and per-picture management", async ({
     await page.setViewportSize({ width: 1133, height: 654 });
     await capture("offline-detail-654");
   }
-  await offlineBack(page).click();
+  await offlineBack(page).press("Enter");
   await expect(spaceEntry).toBeFocused();
   await expect(spaceEntry).toContainText("1 of 5 downloaded · 678.7 KB");
   await capture("offline-list-partial");
-  await offlineBack(page).click();
+  await offlineBack(page).press("Enter");
   await expect(offlineEntry(page)).toBeFocused();
   await expect(page.locator(".home-settings")).toHaveAttribute("open", "");
   if (landscape) {
@@ -728,5 +753,59 @@ test("another tab can cancel one picture without deleting other offline art", as
     ).toBe(2);
   } finally {
     release?.();
+  }
+});
+
+test("captures individual download progress on iPad landscape", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad landscape capture");
+  let release: (() => void) | undefined;
+  const server = createServer(async (request, response) => {
+    try {
+      const upstream = await fetch(new URL(request.url!, baseURL));
+      const bytes = Buffer.from(await upstream.arrayBuffer());
+      if (request.url === "/pictures/pillars-of-creation-1-thumb.webp") {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      response.statusCode = upstream.status;
+      const contentType = upstream.headers.get("content-type");
+      if (contentType) response.setHeader("Content-Type", contentType);
+      response.end(bytes);
+    } catch {
+      response.writeHead(502).end();
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Expected a local server address");
+  try {
+    await page.setViewportSize({ width: 1133, height: 606 });
+    await page.goto(`http://127.0.0.1:${address.port}`);
+    await manage(page);
+    await page
+      .getByRole("button", { name: "Download Star Pillars", exact: true })
+      .click();
+    await expect.poll(() => Boolean(release)).toBe(true);
+    const progress = page.getByRole("progressbar", {
+      name: "Star Pillars download progress",
+    });
+    await expect(progress).toBeVisible();
+    await expect(progress).not.toHaveAttribute("value");
+    await captureOffline(page, info, "offline-picture-progress");
+    await page.setViewportSize({ width: 1133, height: 654 });
+    await captureOffline(page, info, "offline-picture-progress-654");
+    release?.();
+    await expect(
+      page.getByRole("button", { name: "Remove Star Pillars", exact: true }),
+    ).toBeVisible();
+  } finally {
+    release?.();
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

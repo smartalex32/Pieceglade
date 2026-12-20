@@ -59,6 +59,7 @@ import { navigation, type Destination } from "./appearance-shell";
 import { appearanceSettings } from "./appearance-settings";
 import {
   changeDownload,
+  confirmCollectionRemoval,
   isDownloaded,
   offlineCollections,
   refreshCollections,
@@ -97,6 +98,7 @@ import {
   photoChangeKey,
   journalChangeKey,
   readPhotoChange,
+  readOrWrite,
   readPhotoLibraryState,
   restoreClearedBoard,
   storageUndoMs,
@@ -128,7 +130,7 @@ import {
 } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
-import { PinChanged } from "./household-pin";
+import { pinKey, PinChanged, readPin } from "./household-pin";
 import { avatar, playerPicker } from "./player-picker";
 import { makeMark, makeSteps } from "./make-view";
 import {
@@ -941,9 +943,12 @@ function preferencesButton() {
   return '<button type="button" class="secondary preferences-button">Player preferences</button>';
 }
 
-function permissionsButton() {
+const settingsLock =
+  '<svg class="settings-lock" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+
+function permissionsButton(inSettings = false) {
   return activePlayer
-    ? '<button class="secondary permissions-button" type="button">Play permissions</button>'
+    ? `<button class="secondary permissions-button" type="button"${inSettings ? ' aria-describedby="settings-grown-up-check"' : ""}>Play permissions${inSettings ? settingsLock : ""}</button>`
     : "";
 }
 
@@ -1338,6 +1343,11 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     const { pack, downloadAction, picture } = button.dataset;
     if (pack) view(pack);
     else if (downloadAction && panel.dataset.selected) {
+      if (
+        button.hasAttribute("data-remove-all") &&
+        !confirmCollectionRemoval(panel.dataset.selected)
+      )
+        return;
       void changeDownload(
         panel.dataset.selected,
         downloadAction === "download" ? "download" : "remove",
@@ -2078,10 +2088,11 @@ function welcome(
           <div class="home-panel">
             <div class="welcome-actions">
               ${preferencesButton()}
-              ${permissionsButton()}
-              <button type="button" class="secondary" data-open-storage>Storage and backup</button>
-              <button type="button" class="secondary" data-open-offline>Offline collections</button>
-              ${settingUp ? '<button class="secondary launch-restore" type="button">Restore from a backup</button>' : ""}
+              ${permissionsButton(true)}
+              <button type="button" class="secondary" data-open-storage aria-describedby="settings-grown-up-check">Storage and backup${settingsLock}</button>
+              <button type="button" class="secondary" data-open-offline aria-describedby="settings-grown-up-check">Offline collections${settingsLock}</button>
+              ${settingUp ? `<button class="secondary launch-restore" type="button">Restore from a backup<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
+              <span id="settings-grown-up-check" class="visually-hidden">Requires a grown-up check</span>
             </div>
             <div class="home-save-controls">
             ${
@@ -2091,7 +2102,7 @@ function welcome(
                   : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
                 : ""
             }
-            ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
+            ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
             </div>
             ${hero ? "<p>A piece you were moving when you left returns to the shelf.</p>" : ""}
           </div>
@@ -2174,6 +2185,34 @@ function welcome(
     0,
   );
   const settings = app.querySelector<HTMLDetailsElement>(".home-settings")!;
+  const pinLocks = settings.querySelectorAll<HTMLElement>(".settings-pin-lock");
+  if (pinLocks.length) {
+    const refreshPinLocks = () => {
+      if (!settings.open) return;
+      void readOrWrite("readonly", [pinKey], ([value]) =>
+        Boolean(readPin(value).hash),
+      ).then(
+        (hasPin) => {
+          for (const lock of pinLocks) {
+            lock.hidden = !hasPin;
+            if (hasPin)
+              lock.parentElement!.setAttribute(
+                "aria-describedby",
+                "settings-grown-up-check",
+              );
+            else lock.parentElement!.removeAttribute("aria-describedby");
+          }
+        },
+        () => {},
+      );
+    };
+    settings.addEventListener("toggle", refreshPinLocks);
+    settings.addEventListener("focusin", (event) => {
+      if (!settings.contains(event.relatedTarget as Node | null))
+        refreshPinLocks();
+    });
+    refreshPinLocks();
+  }
   if (youngPlayer && !viewingPaused)
     app.querySelector(".home-attempt-header h1")!.textContent =
       `Hi, ${activePlayer!.name}!`;

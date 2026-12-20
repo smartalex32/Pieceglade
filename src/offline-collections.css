@@ -58,6 +58,13 @@
   padding: 0.4rem 0.75rem;
 }
 
+@media (max-width: 30rem) {
+  .offline-collection-list button[data-pack] {
+    display: grid;
+    justify-content: start;
+  }
+}
+
 .offline-download-row {
   display: flex;
   flex-wrap: wrap;
@@ -87,12 +94,20 @@
   padding: 0.35rem 0.65rem;
 }
 
+.offline-progress {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.875rem;
+}
+
 .offline-collection-actions progress {
   inline-size: min(8rem, 100%);
   accent-color: var(--teal, #157669);
 }
 
 .offline-collection-actions [data-download-action="remove"] {
+  min-block-size: 44px;
+  min-inline-size: 44px;
   background: transparent;
   border-color: transparent;
   text-decoration: underline;

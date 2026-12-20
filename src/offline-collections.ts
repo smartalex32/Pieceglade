@@ -135,6 +135,18 @@ export function sizeText(bytes: number) {
   );
 }
 
+export function confirmCollectionRemoval(id: string) {
+  const title = collections.find((collection) => collection.id === id)?.title;
+  const bytes = rows?.[id]?.bytes;
+  return Boolean(
+    title &&
+    bytes &&
+    window.confirm(
+      `Remove all downloaded ${title} pictures and free ${sizeText(bytes)}? Saved puzzles and progress will stay.`,
+    ),
+  );
+}
+
 export function offlineCollections() {
   return `<section class="destination offline-collections" aria-label="Collection downloads">
     <header class="offline-heading">
@@ -176,7 +188,7 @@ export function renderDownloads(panel: HTMLElement) {
     : `<ul class="offline-collection-list">${collections
         .map(
           ({ id, title, pictures }) =>
-            `<li><button type="button" class="secondary" data-pack="${id}"><strong>${title}</strong><small>${summary(id, pictures.length - (id === "dinosaurs" ? 1 : 0))} · ${sizeText(__COLLECTION_SIZES__[id])}</small></button></li>`,
+            `<li><button type="button" class="secondary" data-pack="${id}"><strong>${title}</strong><small>${collectionDetails(id, pictures.length - (id === "dinosaurs" ? 1 : 0))}</small></button></li>`,
         )
         .join("")}</ul>`;
   if (content.dataset.rendered === html) return;
@@ -206,9 +218,15 @@ export function renderDownloads(panel: HTMLElement) {
     )?.focus({ preventScroll: true });
   }
 
+  function collectionDetails(id: string, total: number) {
+    return [summary(id, total), sizeText(__COLLECTION_SIZES__[id])]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
   function summary(id: string, total: number) {
     const status = rows?.[id];
-    if (!status || !available) return "Status unavailable";
+    if (!status || !available) return "";
     if (status.state === "downloading")
       return status.target
         ? "Downloading a picture"
@@ -239,7 +257,7 @@ export function renderDownloads(panel: HTMLElement) {
       <div class="offline-download-row" data-download-row="${id}" tabindex="-1">
         <div class="offline-collection-description">
           <h2 id="offline-pack-title" tabindex="-1">${title}</h2>
-          <small role="status">${summary(id, total)} · ${sizeText(__COLLECTION_SIZES__[id])}</small>
+          <small role="status">${collectionDetails(id, total)}</small>
           ${rows?.[id]?.failed ? '<small role="alert">Download did not finish. Check your connection or free up space, then try again.</small>' : ""}
           ${removeErrors.has(id) && rows?.[id]?.bytes ? '<small role="alert">Couldn’t remove this download. Try again.</small>' : ""}
         </div>
@@ -255,7 +273,7 @@ export function renderDownloads(panel: HTMLElement) {
               art === starter
                 ? "Built in"
                 : !available
-                  ? "Status unavailable"
+                  ? ""
                   : status?.target === art.src && status.state === "downloading"
                     ? "Downloading"
                     : status?.state === "removing" &&
@@ -270,7 +288,7 @@ export function renderDownloads(panel: HTMLElement) {
                             : "Needs a connection";
             return `<li class="offline-download-row" data-download-row="${art.id}" tabindex="-1">
             <div class="offline-collection-description">
-              <strong>${art.title}</strong><small role="status">${label}</small>
+              <strong>${art.title}</strong>${label ? `<small role="status">${label}</small>` : ""}
               ${removeErrors.has(art.src) && (ready || incomplete) ? '<small role="alert">Couldn’t remove this download. Try again.</small>' : ""}
             </div>
             ${art === starter ? "" : actions(id, art.title, art.src)}
@@ -281,7 +299,7 @@ export function renderDownloads(panel: HTMLElement) {
       ${
         canRemoveAll
           ? `<div class="offline-collection-actions offline-remove-all" data-download-row="remove-all">
-        <button type="button" class="secondary" data-download-action="remove" aria-label="Remove all ${title} pictures">Remove all</button>
+        <button type="button" class="secondary" data-download-action="remove" data-remove-all aria-label="Remove all ${title} pictures">Remove all</button>
       </div>`
           : ""
       }
@@ -323,7 +341,7 @@ export function renderDownloads(panel: HTMLElement) {
         ? `${sizeText(remaining)} download`
         : `${sizeText(remaining)} remaining`;
     return `<div class="offline-collection-actions">
-      ${cancel && !picture ? `<progress aria-label="Downloading ${title}" value="${Math.min(percent, 99)}" max="100"></progress>` : ""}
+      ${cancel ? `<label class="offline-progress">Download progress<progress aria-label="${title} download progress"${picture ? "" : ` value="${Math.min(percent, 99)}" max="100"`}></progress></label>` : ""}
       ${download ? `<button type="button" class="${wholeDownload ? "primary" : "secondary"}" data-download-action="download"${scope} aria-label="${downloadLabel} ${name}"${wholeDownload ? ' aria-describedby="offline-download-size"' : ""}>${downloadLabel}</button>` : ""}
       ${wholeDownload ? `<small id="offline-download-size">${cost}</small>` : ""}
       ${remove ? `<button type="button" class="secondary" data-download-action="remove"${scope} aria-label="${removeLabel} ${name}">${removeLabel}</button>` : ""}
