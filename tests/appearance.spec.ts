@@ -313,6 +313,15 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     ),
   ).toBe(true);
   await preferences(page).getByRole("button", { name: "Cancel" }).click();
+  const settings = page.locator(".home-settings");
+  const preferencesOpener = settings.getByRole("button", {
+    name: "Player preferences",
+    exact: true,
+  });
+  await expect(preferencesOpener).toBeFocused();
+  await preferencesOpener.press("Escape");
+  await expect(settings.locator("summary")).toBeFocused();
+  await expect(preferencesOpener).toBeHidden();
   await page.evaluate(() =>
     document.documentElement.style.removeProperty("font-size"),
   );
