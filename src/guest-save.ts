@@ -2055,6 +2055,7 @@ export function readBackup(
           return Boolean(
             includePhotos &&
             photo &&
+            !photo.backupExcluded &&
             visible(artwork) &&
             profile?.permissions?.photoBackups !== "never" &&
             (photo.owner === null ||
@@ -2193,13 +2194,23 @@ export function readBackup(
         for (const photo of photos.values())
           if (photo.owner === player) usable(photo.id);
       }
-      if (scope.kind === "everything")
+      if (scope.kind === "everything") {
+        if (includePhotos)
+          for (const photo of photos.values())
+            if (
+              photo.owner !== null &&
+              roster.backupPhotoOwners?.includes(photo.owner) &&
+              photo.visibility === "family" &&
+              !photo.backupExcluded
+            )
+              usedPhotos.add(photo.id);
         items.push({
           kind: "device",
           owner: null,
           id: null,
           data: { active: roster.active },
         });
+      }
       const source = {
         items,
         photoRevision,
@@ -2759,7 +2770,12 @@ export function profileDeletion(
         for (const key of keys) store.delete(key);
         if (shared.length)
           store.put(
-            shared.map(({ original: _, ...row }) => row),
+            shared.map(({ original: _, ...row }) => ({
+              ...row,
+              ...(profile.permissions?.photoBackups === "never" && {
+                backupExcluded: true as const,
+              }),
+            })),
             photoKey(id),
           );
         store.put(roster, playersKey);
@@ -3213,6 +3229,7 @@ function replacementBaseline(
 export function planBackupMerge(
   entries: MergeEntry[],
   pinRevision: number,
+  sourceScope: BackupScope["kind"],
   expected?: string,
   safetyCopy = true,
   replace?: Replacement,
@@ -3385,7 +3402,8 @@ export function planBackupMerge(
             originalPhotoOwners.has(item.id) &&
             originalPhotoOwners.get(item.id) !== item.owner) ||
           (!hasPlayer(item.owner) &&
-            (item.data.visibility !== "family" || !dependants)) ||
+            (item.data.visibility !== "family" ||
+              (!dependants && sourceScope !== "everything"))) ||
           profile?.permissions?.photoBackups === "never"
         ) {
           counts.skipped++;

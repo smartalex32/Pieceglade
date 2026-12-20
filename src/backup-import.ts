@@ -480,7 +480,12 @@ function intactEntries(items: ImportEntry[], scope: Scope) {
   }
   for (const item of items) {
     if (item.kind !== "photo") continue;
-    if (photos.has(item.id) && (used.has(item.id) || players.has(item.owner)))
+    if (
+      photos.has(item.id) &&
+      (used.has(item.id) ||
+        players.has(item.owner) ||
+        (scope.kind === "everything" && item.data.visibility === "family"))
+    )
       valid.push(item);
     else damaged++;
   }

@@ -1,6 +1,13 @@
 import { pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Page,
+  type Browser,
+  type BrowserContext,
+  type TestInfo,
+} from "@playwright/test";
 import { playSetup } from "./seeded-helpers";
 
 const leo = "a".repeat(32);
@@ -101,10 +108,15 @@ async function enterPIN(page: Page, value: string) {
   await gate.getByRole("button", { name: "Continue" }).click();
 }
 
-test("deletes only the confirmed profile and leaves its family photo playable", async ({
-  page,
-  context,
-}, info) => {
+async function checkProfileDeletion(
+  {
+    page,
+    context,
+    browser,
+  }: { page: Page; context: BrowserContext; browser: Browser },
+  info: TestInfo,
+  photoBackups: "grown-ups" | "never",
+) {
   const fixtures = JSON.parse(
     await readFile("tests/fixtures/pre-update-saves.json", "utf8"),
   );
@@ -113,7 +125,12 @@ test("deletes only the confirmed profile and leaves its family photo playable", 
     schema: 1,
     active: leo,
     profiles: [
-      { id: leo, name: "Leo", avatar: "Dinosaur" },
+      {
+        id: leo,
+        name: "Leo",
+        avatar: "Dinosaur",
+        permissions: { photoBackups },
+      },
       { id: mia, name: "Mia", avatar: "Rabbit" },
     ],
   };
@@ -144,7 +161,7 @@ test("deletes only the confirmed profile and leaves its family photo playable", 
     [leoHistory]: history,
     [miaHistory]: history,
     [leoFavourite]: ["dino-valley-1"],
-    [`favourites:player:${mia}`]: [family],
+    [`favourites:player:${mia}`]: ["dino-valley-1"],
     [marker]: 1,
     [photoKey]: [
       { id: personal, visibility: "personal", number: 1 },
@@ -169,7 +186,9 @@ test("deletes only the confirmed profile and leaves its family photo playable", 
   ).toBeVisible();
 
   const storage = page.getByRole("dialog", { name: "Storage and backup" });
-  const deletion = page.getByRole("dialog", { name: "Delete Leo’s profile?" });
+  const deletion = page.getByRole("dialog", {
+    name: "Delete Leo’s profile?",
+  });
   const open = async () => {
     await storage
       .getByRole("button", { name: "Delete Leo’s profile", exact: true })
@@ -211,7 +230,7 @@ test("deletes only the confirmed profile and leaves its family photo playable", 
     file.entries
       .filter(({ kind }: { kind: string }) => kind === "photo")
       .map(({ id }: { id: string }) => id),
-  ).toEqual([personal, family]);
+  ).toEqual(photoBackups === "never" ? [] : [personal, family]);
   await backup.getByRole("button", { name: "Done" }).click();
   const original = await records(page);
 
@@ -317,13 +336,80 @@ test("deletes only the confirmed profile and leaves its family photo playable", 
   ])
     expect(after[key]).toBeUndefined();
   expect(after[miaHistory]).toEqual(history);
-  expect(after[`favourites:player:${mia}`]).toEqual([family]);
+  expect(after[`favourites:player:${mia}`]).toEqual(["dino-valley-1"]);
   expect(after[journalKey]).toMatchObject({
     snapshot: [
       ["players", { active: null, profiles: [roster.profiles[1]] }],
       [miaHistory, history],
     ],
   });
+
+  const exportScope = async (scope: "everything" | "player") => {
+    await storage.getByRole("button", { name: "Make a backup file" }).click();
+    await backup.getByLabel("Backup scope").selectOption(scope);
+    if (scope === "player")
+      await backup
+        .getByRole("combobox", { name: "Player", exact: true })
+        .selectOption({ label: "Mia" });
+    await backup.getByLabel("Include permitted photos").check();
+    const downloaded = page.waitForEvent("download");
+    await backup.getByRole("button", { name: "Save backup file" }).click();
+    const path = (await (await downloaded).path())!;
+    const contents = JSON.parse(await readFile(path, "utf8"));
+    await backup.getByRole("button", { name: "Done" }).click();
+    return contents;
+  };
+  if (photoBackups === "never")
+    await records(other, { [`favourites:player:${mia}`]: [family] });
+  await button(page, "Storage and backup").click();
+  await enterPIN(page, "5678");
+  const scoped = await exportScope("player");
+  expect(scoped.scope).toEqual({ kind: "player", player: mia });
+  expect(
+    scoped.entries.some(({ kind }: { kind: string }) => kind === "photo"),
+  ).toBe(false);
+  const everything = await exportScope("everything");
+  const included = everything.entries.filter(
+    ({ kind }: { kind: string }) => kind === "photo",
+  );
+  if (photoBackups === "never") {
+    expect(included).toEqual([]);
+    expect(after[photoKey]).toMatchObject([{ backupExcluded: true }]);
+  } else {
+    expect(included).toMatchObject([{ id: family, owner: leo }]);
+    expect(included).toHaveLength(1);
+    expect(included[0].data.original).toBeUndefined();
+    const clean = await browser.newPage();
+    try {
+      await clean.goto(page.url());
+      await expect(button(clean, "Storage and backup")).toBeVisible();
+      await records(clean, { "household-pin": householdPin("5678", 2) });
+      await button(clean, "Storage and backup").click();
+      await enterPIN(clean, "5678");
+      await clean
+        .getByRole("dialog", { name: "Storage and backup" })
+        .getByRole("button", { name: "Restore from a backup", exact: true })
+        .click();
+      await clean.getByLabel("Open a Pieceglade backup file").setInputFiles({
+        name: "synthetic.pgbackup",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(everything)),
+      });
+      await button(clean, "Merge backup").click();
+      await expect(clean.getByText(/^Backup merged/)).toBeVisible();
+      const restored = await records(clean);
+      expect(restored.players).toMatchObject({
+        profiles: [roster.profiles[1]],
+        backupPhotoOwners: [leo],
+      });
+      expect(restored[photoKey]).toMatchObject([
+        { id: family, visibility: "family" },
+      ]);
+    } finally {
+      await clean.close();
+    }
+  }
+  await storage.getByRole("button", { name: "Lock and go back" }).click();
 
   await page.getByRole("button", { name: /Switch player/ }).click();
   const picker = page.getByRole("dialog");
@@ -346,4 +432,13 @@ test("deletes only the confirmed profile and leaves its family photo playable", 
     contentType: "image/png",
   });
   await other.close();
-});
+}
+
+for (const photoBackups of ["grown-ups", "never"] as const)
+  test(`deletes the confirmed profile and keeps family photos playable with ${photoBackups} backups`, async ({
+    page,
+    context,
+    browser,
+  }, info) => {
+    await checkProfileDeletion({ page, context, browser }, info, photoBackups);
+  });

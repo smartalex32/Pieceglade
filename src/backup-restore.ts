@@ -163,7 +163,7 @@ export function openBackupRestore(
     status.textContent = "Checking differences…";
     try {
       const [result, available] = await Promise.all([
-        planBackupMerge(entries, pinRevision),
+        planBackupMerge(entries, pinRevision, backup.scope.kind),
         availableSpace(),
       ]);
       if (!dialog.open || request !== revision) return;
@@ -290,7 +290,9 @@ export function openBackupRestore(
     status.textContent = "Checking what would be replaced…";
     try {
       [replacePlan, free] = await Promise.all([
-        planBackupMerge(entries, pinRevision, undefined, true, { scope }),
+        planBackupMerge(entries, pinRevision, scope.kind, undefined, true, {
+          scope,
+        }),
         availableSpace(),
       ]);
       if (!replacePlan.changed) {
@@ -364,6 +366,7 @@ export function openBackupRestore(
       const checkedPlan = await planBackupMerge(
         entries,
         pinRevision,
+        scope.kind,
         undefined,
         true,
         {
@@ -447,6 +450,7 @@ export function openBackupRestore(
       const result = await planBackupMerge(
         entries,
         pinRevision,
+        scope.kind,
         replacePlan.stamp,
         localCopy,
         {
@@ -501,12 +505,18 @@ export function openBackupRestore(
     proof.disabled = pending;
   }
   merge.addEventListener("click", async () => {
-    if (busy || !plan?.changed || !canRestore()) return;
+    if (busy || !backup || !plan?.changed || !canRestore()) return;
     lock(true);
     status.textContent = "Merging backup…";
     try {
       restoreId = (
-        await planBackupMerge(entries, pinRevision, plan.stamp, safety)
+        await planBackupMerge(
+          entries,
+          pinRevision,
+          backup.scope.kind,
+          plan.stamp,
+          safety,
+        )
       ).restoreId;
       saved = true;
       plan = undefined;
