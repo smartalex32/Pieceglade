@@ -102,7 +102,7 @@ export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
   const help = owner.preferences?.help;
   const choices: LiveHelp = {
     snap: help?.snap ?? defaults.snap,
-    ghost: help?.ghost ?? defaults.ghost,
+    ghost: help?.ghost ?? "Faint",
     outlines: help?.outlines ?? defaults.outlines,
     hints: help?.hints ?? defaults.hints,
     peek: help?.peek ?? defaults.peek,

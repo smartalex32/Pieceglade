@@ -114,7 +114,7 @@ test("three table defaults work without saved preferences or permissions", () =>
     turning: false,
     choices: {
       snap: "Normal",
-      ghost: "Off",
+      ghost: "Faint",
       outlines: false,
       hints: true,
       peek: true,
