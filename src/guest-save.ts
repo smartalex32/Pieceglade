@@ -2604,6 +2604,7 @@ type MergeSafety = {
   before: [string, unknown][];
   after: string;
   keys: string[];
+  scope?: Exclude<BackupScope, { kind: "everything" }>;
 };
 type MergeEntry = import("./backup-import").ImportEntry;
 
@@ -2683,6 +2684,88 @@ type Replacement = {
   recovery?: MergeEntry[];
 };
 
+const guestSettings = (roster: Players) => ({
+  guestLook: roster.guestLook,
+  guestPlay: roster.guestPlay,
+  guestRecentGrids: roster.guestRecentGrids,
+  guestAccessibility: roster.guestAccessibility,
+});
+
+function undoValue(
+  scope: MergeSafety["scope"],
+  keys: string[],
+  key: string,
+  value: unknown,
+  current?: { value: unknown },
+) {
+  if (!scope) return value;
+  if (key === playersKey) {
+    const roster = decodePlayers(value);
+    const profile = roster.profiles.find(({ id }) => id === scope.player);
+    const guest = scope.player === null ? guestSettings(roster) : undefined;
+    const orphanOwners = (roster.backupPhotoOwners ?? []).filter((id) =>
+      keys.includes(photoKey(id)),
+    );
+    if (!current) return { profile, guest, orphanOwners };
+    const live = decodePlayers(current.value);
+    const profiles = live.profiles.flatMap((row) =>
+      row.id !== scope.player ? [row] : profile ? [profile] : [],
+    );
+    if (profile) {
+      if (
+        profiles.some(
+          ({ id, name }) =>
+            id !== profile.id && nameKey(name) === nameKey(profile.name),
+        )
+      )
+        throw new TableConflict();
+      if (!profiles.some(({ id }) => id === profile.id)) {
+        if (profiles.length >= profileLimit) throw new TableConflict();
+        profiles.push(profile);
+      }
+    }
+    const backupPhotoOwners = [
+      ...(live.backupPhotoOwners ?? []).filter(
+        (id) => !keys.includes(photoKey(id)),
+      ),
+      ...orphanOwners,
+    ];
+    return {
+      ...live,
+      ...guest,
+      schema: schemaVersion,
+      profiles,
+      backupPhotoOwners,
+      active: profiles.some(({ id }) => id === live.active)
+        ? live.active
+        : null,
+    };
+  }
+  if (scope.kind === "puzzle" && key === favouriteKey(scope.player)) {
+    const included = readFavourites(value).has(scope.artwork);
+    if (!current) return included;
+    const live = readFavourites(current.value);
+    if (included) live.add(scope.artwork);
+    else live.delete(scope.artwork);
+    return [...live];
+  }
+  return value;
+}
+
+function undoStamp(
+  safety: Pick<MergeSafety, "scope" | "keys">,
+  values: unknown[],
+) {
+  return mergeStamp(
+    values.map((value, index) =>
+      undoValue(safety.scope, safety.keys, safety.keys[index], value),
+    ),
+  );
+}
+
+const safetyId = (safety: MergeSafety) =>
+  safety.id ?? `legacy:${safety.expires}:${safety.after}`;
+
 function replacementBaseline(
   scope: BackupScope,
   ids: (string | null)[],
@@ -2716,7 +2799,41 @@ function replacementBaseline(
     }),
   };
   baseline.set(playersKey, roster);
+  const playerName = (id: string | null) =>
+    id === null
+      ? "Guest"
+      : (current.profiles.find((profile) => profile.id === id)?.name ??
+        entries
+          .filter((entry) => entry.kind === "player")
+          .find((entry) => entry.owner === id)?.data.profile?.name ??
+        "Saved player");
+  const localPhotos = new Map(
+    ids.flatMap((id) =>
+      photoRecords(before.get(photoKey(id))).map(
+        (photo) => [photo.id, photo] as const,
+      ),
+    ),
+  );
+  const artworkName = (artwork: string) => {
+    const photo = localPhotos.get(artwork);
+    const number = photo?.number;
+    return (
+      findArtwork(artwork)?.title ??
+      (number ? `Photo puzzle ${number}` : "Photo puzzle")
+    );
+  };
   const loss = {
+    player: all ? undefined : playerName(scope.player),
+    puzzle: art === undefined ? undefined : artworkName(art),
+    settings:
+      art === undefined &&
+      (current.profiles.some(({ id }) => selected.has(id)) ||
+        (guest &&
+          Object.values(guestSettings(current)).some(
+            (value) => value !== undefined,
+          ))),
+    boardsShown: [] as string[],
+    photosShown: [] as string[],
     profiles: current.profiles.filter(
       ({ id }) => selected.has(id) && art === undefined,
     ).length,
@@ -2763,6 +2880,10 @@ function replacementBaseline(
     );
     loss.boards += new Set(removed.map(({ current }) => current.id)).size;
     for (const pair of removed) {
+      if (loss.boardsShown.length < 2)
+        loss.boardsShown.push(
+          `${playerName(id)} · ${artworkName(pair.current.artwork)} · ${pair.current.grid} board`,
+        );
       has(
         id,
         "attempt",
@@ -2888,6 +3009,10 @@ function replacementBaseline(
       if (!removed && !originalRemoved) continue;
       if (removed) loss.photos++;
       else loss.originals++;
+      if (loss.photosShown.length < 2)
+        loss.photosShown.push(
+          `${playerName(id)} · ${artworkName(photo.id)}${removed ? "" : " uncropped original"}`,
+        );
       has(
         id,
         "photo",
@@ -3093,7 +3218,30 @@ export function planBackupMerge(
           profile?.permissions?.keepPhotoOriginals === false
             ? undefined
             : item.data.original;
-        if (local && (replace || local.photo.original || !original)) continue;
+        if (
+          local &&
+          (local.photo.original ||
+            !original ||
+            (replace &&
+              replace.scope.kind !== "everything" &&
+              replace.scope.player !== item.owner))
+        )
+          continue;
+        if (replace && local) {
+          const source = new Uint8Array(item.data.master.bytes);
+          const retained = new Uint8Array(local.photo.master.bytes);
+          if (
+            source.length !== retained.length ||
+            !source.every((byte, index) => byte === retained[index]) ||
+            !sameSaved(
+              [item.data.crop, item.data.source, item.data.turns],
+              [local.photo.crop, local.photo.source, local.photo.turns],
+            )
+          )
+            throw new Error(
+              "A recovery photo differs from the saved crop. Review the backup file.",
+            );
+        }
         const photo = local
           ? { ...local.photo, original }
           : { ...item.data, original };
@@ -3402,42 +3550,35 @@ export function planBackupMerge(
       }
       if (writes.has(playersKey) && !counts.players) counts.other++;
       const changed = writes.size > 0;
-      const after = mergeStamp(
-        [...actual].map(([key, value]) => writes.get(key) ?? value),
-      );
+      const scope =
+        replace?.scope.kind === "everything" ? undefined : replace?.scope;
+      const keys = scope
+        ? [...new Set([playersKey, ...writes.keys()])].filter(
+            (key) => key !== backupPhotoRevisionKey,
+          )
+        : [...actual.keys()];
+      const record: MergeSafety = {
+        id:
+          expected !== undefined && changed && safetyCopy ? newId() : undefined,
+        expires: Date.now() + mergeSafetyDays,
+        before: [...writes.keys()].map((key) => [key, actual.get(key)]),
+        keys,
+        scope,
+        after: undoStamp(
+          { scope, keys },
+          keys.map((key) => writes.get(key) ?? actual.get(key)),
+        ),
+      };
       const writeBytes = [...writes].reduce(
         (sum, [, value]) => sum + mergeBytes(value),
         0,
       );
-      const copyBytes = changed
-        ? mergeBytes({
-            before: [...writes.keys()].map((key) => [key, actual.get(key)]),
-            keys: [...actual.keys()],
-            after,
-            expires: Date.now() + mergeSafetyDays,
-          })
-        : 0;
+      const copyBytes = changed ? mergeBytes(record) : 0;
       const bytes = writeBytes + copyBytes;
-      const restoreId =
-        expected !== undefined && changed && safetyCopy ? newId() : undefined;
       if (expected !== undefined && changed) {
-        if (safetyCopy) {
-          const saved = [...writes.keys()].map((key): [string, unknown] => [
-            key,
-            actual.get(key),
-          ]);
-          store.put(
-            {
-              id: restoreId,
-              expires: Date.now() + mergeSafetyDays,
-              before: saved,
-              keys: [...actual.keys()],
-              after,
-            } satisfies MergeSafety,
-            mergeSafetyKey,
-          );
-        } else store.delete(mergeSafetyKey);
         for (const [key, value] of writes) store.put(value, key);
+        if (safetyCopy) store.put(record, mergeSafetyKey);
+        else store.delete(mergeSafetyKey);
       }
       return {
         stamp,
@@ -3448,7 +3589,7 @@ export function planBackupMerge(
         copyBytes,
         loss: replacement?.loss,
         covered: replacement?.covered,
-        restoreId,
+        restoreId: record.id,
       };
     },
     ([raw]) => owners(raw).flatMap(mergeKeys),
@@ -3482,17 +3623,19 @@ export function backupUndoAvailable() {
     [mergeSafetyKey],
     ([value, ...current], store) => {
       const safety = value as MergeSafety | undefined;
-      if (!safety) return false;
-      if (safety.expires > Date.now() && mergeStamp(current) === safety.after)
-        return true;
+      if (!safety) return;
+      if (
+        safety.expires > Date.now() &&
+        undoStamp(safety, current) === safety.after
+      )
+        return safetyId(safety);
       store.delete(mergeSafetyKey);
-      return false;
     },
     ([value]) => (value as MergeSafety | undefined)?.keys ?? [],
   );
 }
 
-export function undoBackupMerge(pinRevision: number, restoreId?: string) {
+export function undoBackupMerge(pinRevision: number, restoreId: string) {
   return readOrWrite(
     "readwrite",
     [pinKey, mergeSafetyKey],
@@ -3501,12 +3644,16 @@ export function undoBackupMerge(pinRevision: number, restoreId?: string) {
       const safety = value as MergeSafety | undefined;
       if (
         !safety ||
-        (restoreId !== undefined && safety.id !== restoreId) ||
+        safetyId(safety) !== restoreId ||
         safety.expires <= Date.now() ||
-        mergeStamp(current) !== safety.after
+        undoStamp(safety, current) !== safety.after
       )
         throw new TableConflict();
-      for (const [key, previous] of safety.before) {
+      for (const [key, saved] of safety.before) {
+        const live = current[safety.keys.indexOf(key)];
+        const previous = undoValue(safety.scope, safety.keys, key, saved, {
+          value: live,
+        });
         if (key === guestKey || key.startsWith("table:")) {
           const revision =
             decodeRecord(current[safety.keys.indexOf(key)])!.revision + 1;

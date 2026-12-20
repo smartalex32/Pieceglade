@@ -59,6 +59,7 @@ export async function openStoragePanel(
   const lastBackup = dialog.querySelector<HTMLElement>(".backup-status")!;
   const restore = dialog.querySelector<HTMLButtonElement>(".open-restore")!;
   const undoRestore = dialog.querySelector<HTMLButtonElement>(".undo-restore")!;
+  let undoRestoreId: string | undefined;
   function afterRestore() {
     dialog.close();
     restored();
@@ -68,11 +69,12 @@ export async function openStoragePanel(
       openBackupRestore(pinRevision, restore, canRestore, afterRestore);
   });
   undoRestore.addEventListener("click", async () => {
-    if (busy || !canRestore()) return;
+    const id = undoRestoreId;
+    if (busy || !id || !canRestore()) return;
     if (!window.confirm("Undo the last backup restore?")) return;
     busy = true;
     try {
-      await undoBackupMerge(pinRevision);
+      await undoBackupMerge(pinRevision, id);
       afterRestore();
     } catch {
       status.textContent =
@@ -191,7 +193,7 @@ export async function openStoragePanel(
       navigator.storage?.estimate?.().catch(() => undefined),
       navigator.storage?.persisted?.().catch(() => undefined),
       refreshCollections(),
-      backupUndoAvailable().catch(() => false),
+      backupUndoAvailable().catch(() => undefined),
     ]);
     if (request !== refreshId || !dialog.open) return;
     const packs = cachedCollections();
@@ -307,7 +309,8 @@ export async function openStoragePanel(
       list.append(item);
     }
     items.replaceChildren(list);
-    undoRestore.hidden = !undoAvailable;
+    undoRestoreId = undoAvailable;
+    undoRestore.hidden = !undoRestoreId;
     undoRestore.disabled = !canRestore();
     backup.disabled = false;
     backup.onclick = () =>
