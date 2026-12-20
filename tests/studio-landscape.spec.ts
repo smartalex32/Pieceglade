@@ -121,7 +121,7 @@ test("108-piece Studio reflows after rotation and preserves the tray controls", 
   await page.goto("/");
   await dinoSetup(page);
   await chooseSize(page, 108);
-  await button(page, "Start puzzle · 108 pieces").click();
+  await button(page, "Play 108 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   const trayWidth = page.getByRole("slider", { name: "Tray width" });
   const expectPortraitFlow = async () => {
@@ -186,7 +186,7 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   await page.goto("/");
   await dinoSetup(page);
   await chooseSize(page, 150);
-  await button(page, "Start puzzle · 150 pieces").click();
+  await button(page, "Play 150 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(button(page, "More")).toBeVisible();
   await expect(button(page, "Navigator")).toBeVisible();
@@ -203,7 +203,7 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   await button(page, "Save preferences").click();
   await dinoSetup(page, "Fern Creek");
   await chooseSize(page, 48);
-  await button(page, "Start puzzle · 48 pieces").click();
+  await button(page, "Play 48 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(page.locator(".seeded-table")).toHaveAttribute(
     "data-table-mode",

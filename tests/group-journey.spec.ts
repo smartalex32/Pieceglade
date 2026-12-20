@@ -99,7 +99,7 @@ async function startTurning(page: Page) {
     page.getByRole("checkbox", { name: /Turn pieces/ }),
   ).not.toBeChecked();
   await page.getByRole("checkbox", { name: /Turn pieces/ }).check();
-  await button(page, "Start puzzle · 6 pieces").click();
+  await button(page, "Play 6 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
 }
@@ -583,7 +583,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   const turning = page.getByRole("checkbox", { name: /Turn pieces/ });
   await expect(turning).toBeChecked();
   await turning.uncheck();
-  await button(page, "Start puzzle · 4 pieces").click();
+  await button(page, "Play 4 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
@@ -618,7 +618,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await setup(page, "Dino Valley");
   await page.getByText("More options", { exact: true }).click();
   await expect(turning).toBeChecked();
-  await button(page, "Start puzzle · 4 pieces").click();
+  await button(page, "Play 4 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await combobox(page, "Snap").selectOption("Normal");
@@ -696,7 +696,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "";
     });
-    await button(page, "Start puzzle · 6 pieces").click();
+    await button(page, "Play 6 pieces").click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
     await page.screenshot({
@@ -751,7 +751,7 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
       page,
       `${count} pieces, ${cols} columns by ${rows} rows`,
     ).click();
-    await button(page, `Start puzzle · ${count} pieces`).click();
+    await button(page, `Play ${count} pieces`).click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
     await expect(combobox(page, "Snap")).toHaveValue("Normal");
@@ -937,7 +937,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await setupDialog.getByText("More options").click();
   await expect(setupDialog.getByLabel(/Turn pieces/)).toBeDisabled();
   await setupDialog
-    .getByRole("button", { name: "Start puzzle · 4 pieces", exact: true })
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
     .click();
   await expect(button(page, "Turn right")).toHaveCount(0);
 

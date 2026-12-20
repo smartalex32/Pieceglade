@@ -957,9 +957,15 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
         guestAccessibility = result.guestAccessibility;
       },
       () => {
+        const settings = button.closest<HTMLDetailsElement>(".home-settings");
+        if (settings) settings.open = false;
         applyAppearance();
         onSaved();
-        app.querySelector<HTMLButtonElement>(".preferences-button")?.focus();
+        app
+          .querySelector<HTMLElement>(
+            settings ? ".home-settings > summary" : ".preferences-button",
+          )
+          ?.focus({ preventScroll: true });
       },
       activePlayer?.permissions,
     );
@@ -1959,6 +1965,16 @@ function welcome(
               <button type="button" class="secondary" data-open-storage>Storage and backup</button>
               ${settingUp ? '<button class="secondary launch-restore" type="button">Restore from a backup</button>' : ""}
             </div>
+            <div class="home-save-controls">
+            ${
+              keepGuest
+                ? profiles.length < profileLimit
+                  ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>'
+                  : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
+                : ""
+            }
+            ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
+            </div>
             ${hero ? "<p>A piece you were moving when you left returns to the shelf.</p>" : ""}
             ${credits.length ? `<section aria-label="Picture credits"><h2>Picture credits</h2>${credits.map((picture) => `<div>${picture.title}${pictureCredit(picture)}</div>`).join("")}</section>` : ""}
           </div>
@@ -1987,14 +2003,6 @@ function welcome(
     ${
       !settingUp && !viewingPaused
         ? `<div class="home-save-controls">
-      ${
-        keepGuest
-          ? profiles.length < profileLimit
-            ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>'
-            : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
-          : ""
-      }
-      ${revision !== undefined && (needsClear || (currentAttempt && (!activePlayer || isFinished(currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}</button>` : ""}
       ${canRestore && revision !== undefined ? `<button class="earlier-table" type="button">Use earlier ${activePlayer ? "puzzle" : "Guest"} save</button>` : ""}
       ${archiveDamaged ? '<p role="status">Saved attempts could not be opened. Their data is still on this device.</p>' : ""}
       ${completionDamaged ? '<p role="status">Saved finishes could not be opened. Their data is still on this device.</p>' : ""}
@@ -2164,7 +2172,7 @@ function welcome(
         currentAttempt = null;
         notice = "";
       }
-      welcome();
+      welcome(saved ? false : settings.open);
       app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
       if (saved && "clearedBoard" in saved && saved.clearedBoard) {
         const cleared = saved.clearedBoard;
@@ -3257,7 +3265,7 @@ function returnHomeAfterSwitch() {
   favourites = new Set();
   announceFavourite("");
   void refreshFavourites();
-  welcome();
+  welcome(false);
   resetLibraryView();
   app.querySelector<HTMLButtonElement>(".welcome-play")!.focus();
 }

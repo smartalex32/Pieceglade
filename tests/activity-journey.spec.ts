@@ -206,6 +206,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
     .getByRole("navigation")
     .getByRole("button", { name: "Home", exact: true })
     .press("Enter");
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Clear Guest table", exact: true })
     .press("Enter");
@@ -216,6 +217,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
     .poll(async () => (await read<{ current: unknown }>(page, "table")).current)
     .toBeNull();
   expect((await getFinish()).activity.sessions).toEqual(before.sessions);
+  await openHomeSettings(page);
   await page
     .getByRole("button", { name: "Keep Guest as a profile" })
     .press("Enter");

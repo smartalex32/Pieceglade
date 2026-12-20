@@ -35,9 +35,12 @@
   height: 100%;
   object-fit: contain;
 }
-.puzzle-setup h2 {
+.puzzle-setup :is(h2, h3) {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.setup-choices h3 {
+  font-size: 1rem;
 }
 .puzzle-setup #setup-title:focus,
 .attempt-history #attempt-history-title:focus {
@@ -107,17 +110,13 @@
   display: block;
   font-size: 1.3em;
 }
-.setup-start,
-.setup-options:has(details[open]) > .setup-play,
 .setup-choices:has(details[open]) > fieldset {
   display: none;
 }
-.setup-options:has(details[open]) > .setup-start {
-  display: block;
-}
-.setup-options > :is(.setup-play, .setup-start) {
-  position: sticky;
-  bottom: 0;
+.setup-options summary:focus-visible,
+.setup-turning:has(input:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
 }
 @media (width > 42em) {
   .puzzle-setup[open] {
@@ -141,6 +140,15 @@
   .setup-options {
     display: flex;
     flex-direction: column;
+  }
+
+  .setup-options {
+    align-self: stretch;
+  }
+
+  .setup-options > .setup-play {
+    flex: none;
+    margin-block-start: auto;
   }
 
   .setup-art > button {
@@ -211,14 +219,8 @@
     font-size: 1rem;
   }
 
-  .setup-options {
-    align-self: stretch;
-  }
-
-  .setup-options > :is(.setup-play, .setup-start) {
+  .setup-options > .setup-play {
     min-height: 5rem;
-    flex: none;
-    margin-block-start: auto;
   }
 
   .setup-options details fieldset {
@@ -230,6 +232,15 @@
   .puzzle-setup[open] {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .puzzle-setup:has(details[open]) {
+    scroll-padding-block-end: 5rem;
+  }
+
+  .setup-options:has(details[open]) > .setup-play {
+    position: sticky;
+    bottom: 0;
+  }
 }
 
 .setup-turning {
@@ -238,6 +249,15 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   min-height: 44px;
+  padding-inline: 0.5rem;
+  border-radius: 0.6rem;
+  cursor: pointer;
+}
+.setup-turning input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--teal);
 }
 .setup-turning small {
   color: #545a73;

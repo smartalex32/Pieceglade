@@ -1,3 +1,4 @@
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Profile } from "../src/guest-save";
 
@@ -225,6 +226,7 @@ test("players switch from the table and Home, and reopen their own saved pieces"
   ).toBeVisible();
 
   await switchTo(reopened, "Guest");
+  await openHomeSettings(reopened);
   await reopened.getByRole("button", { name: "Clear Guest table" }).click();
   await picker(reopened).getByRole("button", { name: "Clear table" }).click();
   await expect(
@@ -316,6 +318,7 @@ test("keeping Guest moves both saves atomically and blocks a stale Guest writer"
       return put.call(this, value, key);
     };
   });
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   await namePlayer(page, "Rosie", "Keep Guest table");
   await expect(picker(page).getByRole("status")).toHaveText(
@@ -325,6 +328,7 @@ test("keeping Guest moves both saves atomically and blocks a stale Guest writer"
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await progress(page, 2);
   await page.getByRole("button", { name: "Home" }).click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   await namePlayer(page, "Rosie", "Keep Guest table");
 
@@ -494,6 +498,7 @@ test("keeping Guest never creates an empty profile when a retry finds a conflict
   await place(page, "Top right", 2);
   await place(other, "Bottom left", 2);
   await page.getByRole("button", { name: "Home" }).click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   await namePlayer(page, "Mia", "Keep Guest table");
   await expect(picker(page).getByRole("status")).toContainText(

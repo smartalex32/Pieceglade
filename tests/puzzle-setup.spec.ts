@@ -85,7 +85,7 @@ for (const height of [606, 654]) {
     await expect(size).toHaveAttribute("aria-pressed", "true");
     expect(await layout()).toEqual(originalLayout);
     const start = dialog.getByRole("button", {
-      name: "Start puzzle · 48 pieces",
+      name: "Play 48 pieces",
     });
     await expect(start).toBeInViewport({ ratio: 1 });
     expect(await start.boundingBox()).toEqual(playBounds);
@@ -194,6 +194,19 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
   await openSetup(page);
   const dialog = page.getByRole("dialog");
   await page.evaluate(() => document.fonts.ready);
+  if (
+    info.project.name === "phone" ||
+    info.project.name === "tablet-portrait"
+  ) {
+    const play = dialog.locator(".setup-play");
+    await play.scrollIntoViewIfNeeded();
+    const options = (await dialog
+      .getByText("More options", { exact: true })
+      .boundingBox())!;
+    expect(options.y + options.height).toBeLessThan(
+      (await play.boundingBox())!.y,
+    );
+  }
   await page.screenshot({
     path: info.outputPath("quick-setup.png"),
     scale: "css",
@@ -233,14 +246,12 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
     scale: "css",
   });
   await expect(
-    dialog.getByRole("button", { name: "Start puzzle · 4,000 pieces" }),
+    dialog.getByRole("button", { name: "Play 4,000 pieces" }),
   ).toBeInViewport({ ratio: 1 });
   const previewDigest = await dialog
     .locator(".setup-preview canvas")
     .getAttribute("data-cut");
-  await dialog
-    .getByRole("button", { name: "Start puzzle · 4,000 pieces" })
-    .click();
+  await dialog.getByRole("button", { name: "Play 4,000 pieces" }).click();
   await expect(board(page)).toBeEnabled();
   await expect(progress(page)).toHaveText("0 of 4000 pieces placed");
   const record = await tableRecord(page);
@@ -377,7 +388,7 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   await turning.press("Space");
   await expect(turning).toBeChecked();
   await page.keyboard.press("Tab");
-  const start = page.getByRole("button", { name: "Start puzzle · 6 pieces" });
+  const start = page.getByRole("button", { name: "Play 6 pieces" });
   await expect(start).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(board(page)).toBeEnabled();
@@ -625,7 +636,7 @@ async function startDino108(page: Page, hasTouch = false) {
   await page
     .getByRole("button", { name: "108 pieces, 12 columns by 9 rows" })
     .click();
-  const start = page.getByRole("button", { name: "Start puzzle · 108 pieces" });
+  const start = page.getByRole("button", { name: "Play 108 pieces" });
   if (hasTouch) await start.tap();
   else await start.click();
   await expect(board(page)).toBeEnabled();

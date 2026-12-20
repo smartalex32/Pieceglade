@@ -80,6 +80,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
     reopened.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
   await reopened.getByRole("button", { name: "Home" }).click();
+  await openHomeSettings(reopened);
   await reopened.getByRole("button", { name: "Clear Guest table" }).click();
   await reopened.getByRole("button", { name: "Clear table" }).click();
   await openHomeSettings(reopened);

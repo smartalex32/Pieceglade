@@ -77,7 +77,7 @@ async function startStudio(page: Page) {
   await button(page, "Play Fern Creek").click();
   await page.getByText("More options", { exact: true }).click();
   await button(page, "35 pieces, 7 columns by 5 rows").click();
-  await button(page, "Start puzzle · 35 pieces").click();
+  await button(page, "Play 35 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
 }
 

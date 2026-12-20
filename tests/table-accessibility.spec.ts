@@ -36,8 +36,7 @@ async function seeded(page: Page, size = 4, title = "Fern Creek") {
       .getByRole("button", { name: new RegExp(`^${size} pieces,`) })
       .click();
   }
-  if (size > 24)
-    await page.getByRole("button", { name: /^Start puzzle/ }).click();
+  if (size > 24) await page.getByRole("button", { name: /^Play / }).click();
   else await playSetup(page);
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),

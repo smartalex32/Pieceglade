@@ -67,7 +67,7 @@ async function start(page: Page, detail = false, turning = false) {
   await button(page, "Play Dino Valley").click();
   await page.getByText("More options", { exact: true }).click();
   await button(page, "750 pieces, 30 columns by 25 rows").click();
-  await button(page, "Start puzzle · 750 pieces").click();
+  await button(page, "Play 750 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   const { current } = (await table(page)) as {
     current: {

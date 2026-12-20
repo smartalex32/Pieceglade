@@ -46,7 +46,9 @@ export function chooseCut(
   const dialog = document.createElement("dialog");
   dialog.className = "puzzle-setup";
   dialog.setAttribute("aria-labelledby", "setup-title");
-  const quickGrids = [findGrid("3x2")!, findGrid("4x3")!, findGrid("6x4")!];
+  const quickGrids = (
+    initialGrid.count === 48 ? ["4x3", "6x4", "8x6"] : ["3x2", "4x3", "6x4"]
+  ).map((id) => findGrid(id)!);
   const gridButton = (preset: GridPreset, illustrated = false) =>
     `<button type="button" class="size-choice" data-grid="${preset.id}" aria-label="${countLabel(preset.count)} pieces, ${preset.columns} columns by ${preset.rows} rows" aria-pressed="false" ${allowed.includes(preset) ? "" : 'disabled aria-describedby="size-limit"'}>
       ${illustrated ? `<canvas aria-hidden="true" width="${boardWidth}" height="${boardHeight}"></canvas>` : ""}
@@ -59,9 +61,10 @@ export function chooseCut(
     </div>
     <h2 id="setup-title" tabindex="-1" ${fromKeyboard ? "" : "autofocus"}>${art.title}</h2>${pictureCredit(art)}
   </section>
-  <section class="setup-options" aria-label="Puzzle size">
+  <section class="setup-options" aria-labelledby="setup-size-title">
     <div class="setup-choices">
-      <fieldset><legend>Or pick how many</legend><div class="size-options">${quickGrids.map((preset) => gridButton(preset, true)).join("")}</div></fieldset>
+      <h3 id="setup-size-title">How many pieces?</h3>
+      <fieldset aria-label="Quick sizes"><div class="size-options">${quickGrids.map((preset) => gridButton(preset, true)).join("")}</div></fieldset>
       ${cap === undefined ? "" : `<p id="size-limit">New puzzles can use up to ${countLabel(cap)} pieces.</p>`}
       <details><summary>More options</summary>
         ${tableModes
@@ -79,7 +82,6 @@ export function chooseCut(
       <p class="visually-hidden" role="status"></p>
     </div>
     <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
-    <button type="button" class="primary setup-start">Start puzzle</button>
   </section>`;
   document.body.append(dialog);
   dialog.showModal();
@@ -90,8 +92,8 @@ export function chooseCut(
   const image = dialog.querySelector<HTMLImageElement>(".setup-preview img")!;
   const fit = dialog.querySelector('[role="status"]')!;
   const softWarning = dialog.querySelector<HTMLElement>(".setup-soft-warning")!;
-  const play = dialog.querySelector(".setup-play small")!;
-  const start = dialog.querySelector(".setup-start")!;
+  const play = dialog.querySelector<HTMLButtonElement>(".setup-play")!;
+  const playSize = play.querySelector("small")!;
   let decoded = false;
   function showFit() {
     const width = preview.getBoundingClientRect().width;
@@ -102,8 +104,9 @@ export function chooseCut(
   }
   function update() {
     const label = `${countLabel(grid.count)} pieces`;
-    play.textContent = label + (lastGrid === grid ? " · like last time" : "");
-    start.textContent = `Start puzzle · ${label}`;
+    play.setAttribute("aria-label", `Play ${label}`);
+    playSize.textContent =
+      label + (lastGrid === grid ? " · like last time" : "");
     dialog
       .querySelectorAll<HTMLButtonElement>("[data-grid]")
       .forEach((button) =>
@@ -161,7 +164,7 @@ export function chooseCut(
       if (button?.dataset.grid) {
         grid = findGrid(button.dataset.grid) ?? defaultGrid;
         update();
-      } else if (button?.matches(".setup-play, .setup-start")) {
+      } else if (button?.matches(".setup-play")) {
         if (!allowed.includes(grid)) return;
         choice = {
           ...inputs(),

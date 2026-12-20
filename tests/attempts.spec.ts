@@ -339,6 +339,7 @@ test("Keep Guest moves both attempt pairs atomically and profiles retain separat
   const stale = await context.newPage();
   await stale.goto("/");
   await details(stale).click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   await dialog(page).getByRole("textbox", { name: "Name" }).fill("Mia");
   await dialog(page).getByRole("button", { name: "Keep Guest table" }).click();
@@ -443,6 +444,7 @@ test("stale swaps fail and unknown or damaged archives leave active progress wri
     current: { placed: [0, 1, 2] },
   });
   const unreadable = await storage(page, { key: "attempts:table" });
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Clear Guest table" }).click();
   await dialog(page)
     .getByRole("button", { name: "Clear table", exact: true })

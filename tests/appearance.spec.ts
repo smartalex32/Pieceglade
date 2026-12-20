@@ -21,9 +21,7 @@ async function savePreferences(page: Page) {
     .getByRole("button", { name: "Save preferences" })
     .click();
   await expect(preferences(page)).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: "Player preferences" }),
-  ).toBeFocused();
+  await expect(page.locator(".home-settings > summary")).toBeFocused();
 }
 
 async function place(page: Page, name: string, count: number) {
@@ -431,6 +429,7 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
+  await openHomeSettings(other);
   await other.getByRole("button", { name: "Keep Guest as a profile" }).click();
   const keep = other.getByRole("dialog", { name: "Keep Guest as a profile" });
   await expect(keep.getByRole("radio", { name: /^Classic/ })).toBeChecked();

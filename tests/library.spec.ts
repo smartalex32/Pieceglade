@@ -123,7 +123,22 @@ test("Home offers younger players fewer primary actions using their saved age", 
     "48 pieces",
   );
   await newPlayer.getByRole("button", { name: "Create player" }).click();
+  await picturesNav(page).click();
+  await collection(page, /^Dinosaurs/).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  const setup = page.getByRole("dialog", { name: "Dino Valley" });
+  const quick = setup.getByRole("group", { name: "Quick sizes" });
+  const fortyEight = quick.getByRole("button", { name: /^48 pieces,/ });
+  await expect(fortyEight).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({
+    path: info.outputPath("young-landscape-quick-setup.png"),
+    scale: "css",
+  });
+  await quick.getByRole("button", { name: /^12 pieces,/ }).click();
+  await fortyEight.click();
+  await setup
+    .getByRole("button", { name: "Play 48 pieces", exact: true })
+    .click();
   await page.getByRole("button", { name: "Home", exact: true }).click();
 
   const resume = page.getByRole("button", { name: "Continue puzzle" });
@@ -142,6 +157,10 @@ test("Home offers younger players fewer primary actions using their saved age", 
   ).toBeInViewport({ ratio: 1 });
   await expect(puzzleDetails).toBeHidden();
   await expect(size).toBeHidden();
+  await page.screenshot({
+    path: info.outputPath("young-landscape-home.png"),
+    scale: "css",
+  });
   const more = page.getByText("More puzzle options", { exact: true });
   await more.press("Enter");
   await expect(puzzleDetails).toBeVisible();
@@ -154,6 +173,10 @@ test("Home offers younger players fewer primary actions using their saved age", 
   await preferences.getByText("8–12", { exact: true }).click();
   await preferences.getByRole("button", { name: "Save preferences" }).click();
   await expect(preferences).toBeHidden();
+  await expect(page.locator(".home-settings > summary")).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Storage and backup" }),
+  ).toBeHidden();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute(
     "data-appearance",
@@ -480,9 +503,14 @@ test.describe("when picture selections overlap", () => {
         page.getByRole("heading", { name: "Dino Valley" }),
       ).toBeVisible();
       await page.getByRole("button", { name: "Home", exact: true }).click();
+      const morePuzzles = page.locator(".home-more-puzzles");
+      await morePuzzles.getByText("More puzzles", { exact: true }).click();
       await expect(
-        page.getByRole("button", { name: /Cliff Flight.*Resume/ }),
+        morePuzzles.getByRole("button", { name: /Cliff Flight.*Resume/ }),
       ).toBeVisible();
+      await expect(
+        morePuzzles.getByRole("button", { name: /Fern Creek.*Resume/ }),
+      ).toHaveCount(0);
     } finally {
       release();
     }
@@ -567,6 +595,7 @@ test("the Parent PIN still protects Clear after starting a second board", async 
   await playSetup(page);
   await expect(page.getByRole("heading", { name: "Fern Creek" })).toBeVisible();
   await page.getByRole("button", { name: "Home", exact: true }).click();
+  await openHomeSettings(page);
   const clear = page.getByRole("button", {
     name: "Clear Guest table",
     exact: true,

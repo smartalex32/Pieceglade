@@ -427,6 +427,7 @@ for (const source of ["Home", "Storage and backup"]) {
     const home = source === "Home";
     const panel = home ? page : await storagePanel(page, source);
     if (home) {
+      await openHomeSettings(page);
       await page.getByRole("button", { name: "Clear Guest table" }).click();
       await page
         .getByRole("dialog", { name: "Clear Guest table?" })

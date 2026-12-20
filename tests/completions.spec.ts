@@ -202,6 +202,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   );
   expect((await read(page, "table")).current).toBeNull();
 
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   const keep = page.getByRole("dialog", { name: "Keep Guest as a profile" });
   await keep.getByRole("textbox", { name: "Name" }).fill("Mia");
@@ -410,6 +411,7 @@ test("an unreadable finish record survives ordinary saves and blocks a final sav
   expect(await read(page, "completions:table")).toEqual(unreadable);
 
   await page.reload();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   const keep = page.getByRole("dialog", { name: "Keep Guest as a profile" });
   await keep.getByRole("textbox", { name: "Name" }).fill("Mia");

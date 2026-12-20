@@ -780,7 +780,7 @@ test("saves before play, then replays a larger photo locally after reload", asyn
   await page
     .getByRole("button", { name: "750 pieces, 30 columns by 25 rows" })
     .click();
-  await button(page, "Start puzzle · 750 pieces").click();
+  await button(page, "Play 750 pieces").click();
   const board = page.getByRole("button", { name: "Puzzle board" });
   await expect(board).toBeEnabled();
   await expect

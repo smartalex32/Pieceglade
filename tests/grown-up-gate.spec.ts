@@ -194,16 +194,19 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
     .getByRole("button", { name: "Close", exact: true })
     .click();
 
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Keep Guest as a profile" }).click();
   await gate(page).getByRole("button", { name: "Cancel" }).click();
   await expect(picker(page)).toHaveCount(0);
   expect(await readStorage(page)).toEqual(saved);
 
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Clear Guest table" }).click();
   await enterPin(page, "1111");
   await expect(gate(page).getByRole("status")).toContainText("didn’t match");
   await gate(page).getByRole("button", { name: "Cancel" }).click();
   expect(await readStorage(page)).toEqual(saved);
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Clear Guest table" }).click();
   await enterPin(page, "7149");
   await page.getByRole("button", { name: "Clear table", exact: true }).click();
