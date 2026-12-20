@@ -53,10 +53,30 @@ const credits: Record<string, string> = {
     "NASA, ESA, and the Hubble Heritage Team (STScI/AURA)",
   "saturn-rings-1": "NASA/JPL/Space Science Institute",
   "earthrise-1": "NASA/Goddard/Arizona State University",
-  "jupiter-1": "Jason Major, NASA/JPL-Caltech/SwRI/MSSS",
-  "sahara-from-orbit-1": earthCredit,
-  "himalayas-from-orbit-1": earthCredit,
-  "howland-island-1": earthCredit,
+  "jupiter-1":
+    "Enhanced image by Jason Major based on images provided courtesy of NASA/JPL-Caltech/SwRI/MSSS",
+  "sahara-from-orbit-1": `Jeffrey Williams. ${earthCredit}`,
+  "himalayas-from-orbit-1": `Steve Swanson. ${earthCredit}`,
+  "howland-island-1": `Expedition 10 crew. ${earthCredit}`,
+};
+
+// Image-specific source records are documented in docs/artwork/picture-library-credits.md.
+const creditSources: Record<string, string> = {
+  "cosmic-cliffs-1": "https://esawebb.org/images/weic2205a/",
+  "pillars-of-creation-1":
+    "https://images.nasa.gov/details/GSFC_20171208_Archive_e000842",
+  "saturn-rings-1":
+    "https://science.nasa.gov/photojournal/across-resplendent-rings/",
+  "earthrise-1":
+    "https://science.nasa.gov/resource/nasa-releases-new-high-resolution-earthrise-image/",
+  "jupiter-1":
+    "https://science.nasa.gov/photojournal/close-up-of-jupiters-great-red-spot/",
+  "sahara-from-orbit-1":
+    "https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS022&amp;roll=E&amp;frame=5258",
+  "himalayas-from-orbit-1":
+    "https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS039&amp;roll=E&amp;frame=12534",
+  "howland-island-1":
+    "https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS010&amp;roll=E&amp;frame=9287",
 };
 
 export const collections = worlds.map(([id, title, description, tint]) => ({
@@ -113,8 +133,13 @@ export function pictureImage(
 
 export function pictureCredit(art: Artwork) {
   if (!art.credit) return "";
-  if (art.id === "cosmic-cliffs-1") {
-    return `<small class="image-credit"><a href="https://esawebb.org/images/weic2205a/" target="_blank" rel="noreferrer">${art.credit}</a> · Cropped · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></small>`;
-  }
-  return `<small class="image-credit">${art.credit}</small>`;
+  const source = creditSources[art.id];
+  const credit = source
+    ? `<a href="${source}" target="_blank" rel="noreferrer">${art.credit}</a>`
+    : art.credit;
+  const licence =
+    art.id === "cosmic-cliffs-1"
+      ? ' · Cropped · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>'
+      : "";
+  return `<small class="image-credit">${credit}${licence}</small>`;
 }
