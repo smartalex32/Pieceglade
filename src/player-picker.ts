@@ -6,7 +6,7 @@ import { avatars, profileLimit, type Profile } from "./guest-save";
 
 const avatarIcons = ["🦕", "🚀", "🐰", "🦊", "🐢", "🦋"];
 
-function avatar(name: Profile["avatar"]) {
+export function avatar(name: Profile["avatar"]) {
   const index = avatars.indexOf(name);
   return `<span class="player-avatar avatar-${index}" aria-hidden="true">${avatarIcons[index]}</span>`;
 }

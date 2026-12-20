@@ -1406,6 +1406,8 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
 test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools", async ({
   page,
 }, info) => {
+  // The regular and mirrored runs each exercise multiple tray widths and captures.
+  test.setTimeout(45_000);
   const touch = await startMini108(page, info);
   await expect(page.locator(".studio-table")).toBeAttached();
   await page.evaluate(() => document.fonts.ready);

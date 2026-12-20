@@ -425,10 +425,18 @@ async function checkProfileDeletion(
     .getByRole("navigation")
     .getByRole("button", { name: "Make", exact: true })
     .click();
-  await expect(
-    page.getByRole("heading", { name: "Family photos" }),
-  ).toBeVisible();
-  await button(page, "Photo puzzle 2 · 4 pieces").click();
+  await expect(page.getByText("1 saved · play again any size")).toBeVisible();
+  const saved = page.getByRole("region", { name: "Your photo puzzles" });
+  const seeAll = saved.getByRole("button", { name: "See all", exact: true });
+  await expect(seeAll).toHaveAttribute("aria-expanded", "false");
+  await seeAll.click();
+  const familyPhotos = page.locator("#make-saved-list section").filter({
+    has: page.getByRole("heading", { name: "Family photos", exact: true }),
+  });
+  await expect(familyPhotos.getByRole("heading")).toBeVisible();
+  await familyPhotos
+    .getByRole("button", { name: "Photo puzzle 2 · 4 pieces", exact: true })
+    .click();
   await playSetup(page);
   await expect(button(page, "Puzzle board")).toBeEnabled();
   const familyImage = info.outputPath("family-puzzle-after-deletion.png");
