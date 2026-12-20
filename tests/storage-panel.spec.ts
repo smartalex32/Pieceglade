@@ -4,6 +4,7 @@ import {
   readAchievementEvidence,
 } from "../src/achievements";
 import { completionComparison } from "../src/completion-comparisons";
+import { hashText } from "../src/seeded-cut";
 import {
   completionHistory,
   completionTotals,
@@ -71,6 +72,7 @@ test("full storage keeps playing and retries two moves with undo after reload", 
     .toMatchObject({
       current: { placed: [] },
     });
+  await place(page, 0);
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (value, key) {
@@ -90,15 +92,29 @@ test("full storage keeps playing and retries two moves with undo after reload", 
     };
     document.documentElement.setAttribute("data-test-quota", "");
   });
-  await place(page, 0);
   await place(page, 1);
+  await place(page, 2);
   await expect(
     page.getByRole("status", { name: "Guest save status" }),
   ).toContainText("2 unsaved moves");
   await expect(page.locator("html")).toHaveAttribute("data-test-attempts", "1");
   expect(await getRecord(page, "table")).toMatchObject({
-    current: { placed: [] },
+    current: { placed: [0] },
+    previous: { placed: [] },
   });
+  const warning = page.locator(".table-header .quota-warning");
+  await expect(warning).toContainText("2 unsaved moves");
+  await expect(warning).toContainText("retries every minute");
+  await expect(warning).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("button", { name: "Free up space" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page
+    .getByRole("button", { name: "Free up space" })
+    .click({ trial: true });
+  await expect(
+    page.getByRole("button", { name: "Bottom right space" }),
+  ).toBeInViewport();
   const quotaImage = info.outputPath("quota-recovery.png");
   await page.screenshot({ path: quotaImage });
   await info.attach("Quota recovery", {
@@ -113,6 +129,16 @@ test("full storage keeps playing and retries two moves with undo after reload", 
     0,
   );
   await panel.getByRole("button", { name: "Lock and go back" }).click();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Use earlier Guest save" }).click();
+  const earlier = page.getByRole("dialog", {
+    name: "Use the earlier Guest save?",
+  });
+  await earlier.getByRole("button", { name: "Use earlier save" }).click();
+  await expect(earlier.getByRole("status")).toContainText(
+    "Save the recent moves",
+  );
+  await earlier.getByRole("button", { name: "Keep current table" }).click();
   await page.clock.fastForward(60_000);
   await expect(page.locator("html")).toHaveAttribute("data-test-attempts", "2");
   await expect(
@@ -127,11 +153,13 @@ test("full storage keeps playing and retries two moves with undo after reload", 
   ).toBeHidden();
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
-  await expect(progress(page)).toHaveText("2 of 4 pieces placed");
-  await page.getByRole("button", { name: "Undo", exact: true }).press("Enter");
-  await expect(progress(page)).toHaveText("1 of 4 pieces placed");
-  await page.getByRole("button", { name: "Undo", exact: true }).press("Enter");
-  await expect(progress(page)).toHaveText("0 of 4 pieces placed");
+  await expect(progress(page)).toHaveText("3 of 4 pieces placed");
+  for (const count of [2, 1, 0]) {
+    await page
+      .getByRole("button", { name: "Undo", exact: true })
+      .press("Enter");
+    await expect(progress(page)).toHaveText(`${count} of 4 pieces placed`);
+  }
 });
 
 test("clear keeps the finish, deletion keeps the sticker, and undo expires", async ({
@@ -311,3 +339,130 @@ test("deleting the qualifying finish retains its achievement and recalculates re
     ),
   ).toEqual(finishes.map(({ attemptId }) => attemptId));
 });
+
+for (const source of ["Home", "Storage and backup"]) {
+  test(`${source} undo refuses a photo board removed in another tab`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(
+      info.project.name !== "desktop",
+      "Cross-tab storage transaction in Chromium",
+    );
+    await page.clock.install();
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+    const artwork = "photo-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const board = {
+      id: "photo-board",
+      artwork,
+      grid: "2x2",
+      engineVersion: 1,
+      placed: [0],
+      order: [0, 1, 2, 3],
+    };
+    const checksum = hashText(
+      JSON.stringify([
+        board.id,
+        board.artwork,
+        board.grid,
+        board.engineVersion,
+        board.placed,
+        board.order,
+      ]),
+    ).toString(16);
+    await page.evaluate(
+      async (current) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 48;
+        canvas.height = 36;
+        const jpeg = await new Promise<Blob>((resolve) =>
+          canvas.toBlob((blob) => resolve(blob!), "image/jpeg"),
+        );
+        const image = { bytes: await jpeg.arrayBuffer(), type: jpeg.type };
+        const open = indexedDB.open("pieceglade");
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          open.onsuccess = () => resolve(open.result);
+          open.onerror = () => reject(open.error);
+        });
+        try {
+          const transaction = db.transaction("guest", "readwrite");
+          const store = transaction.objectStore("guest");
+          store.put(
+            { schema: 1, revision: 1, current, previous: null },
+            "table",
+          );
+          store.put(
+            [
+              {
+                id: current.artwork,
+                grid: "2x2",
+                turns: 0,
+                source: { width: 48, height: 36 },
+                crop: { x: 0, y: 0, width: 48, height: 36 },
+                master: image,
+                thumbnails: [image, image],
+              },
+            ],
+            "photo-puzzles:guest",
+          );
+          await new Promise<void>((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error);
+          });
+        } finally {
+          db.close();
+        }
+      },
+      { ...board, checksum },
+    );
+    await page.reload();
+    const other = await context.newPage();
+    await other.goto("/");
+    const home = source === "Home";
+    const panel = home ? page : await storagePanel(page, source);
+    if (home) {
+      await page.getByRole("button", { name: "Clear Guest table" }).click();
+      await page
+        .getByRole("dialog", { name: "Clear Guest table?" })
+        .getByRole("button", { name: "Clear table", exact: true })
+        .click();
+    } else {
+      page.on("dialog", (dialog) => dialog.accept());
+      await panel.getByRole("button", { name: "Clear board" }).click();
+    }
+    const undo = panel.getByRole("button", {
+      name: home ? "Undo board clear" : "Undo",
+      exact: true,
+    });
+    await expect(undo).toBeVisible();
+    const cleared = await getRecord(page, "table");
+    expect(cleared).toMatchObject({ current: null, previous: null });
+    // Model a registry deletion landing before the other tab receives a notification.
+    await other.evaluate(async () => {
+      const open = indexedDB.open("pieceglade");
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      try {
+        const transaction = db.transaction("guest", "readwrite");
+        transaction.objectStore("guest").delete("photo-puzzles:guest");
+        await new Promise<void>((resolve, reject) => {
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+        });
+      } finally {
+        db.close();
+      }
+    });
+    await undo.click();
+    await expect(
+      panel.getByText(
+        home ? /Could not restore this board/ : /This saved item changed/,
+      ),
+    ).toBeVisible();
+    expect(await getRecord(page, "table")).toEqual(cleared);
+    expect(await getRecord(page, "photo-puzzles:guest")).toBeUndefined();
+  });
+}

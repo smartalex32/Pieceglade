@@ -474,24 +474,34 @@ function announceSaveNotice() {
     saveAnnouncements.textContent = message;
 }
 
-function saveStatus() {
+function quotaStatus() {
+  return `<div class="quota-warning" ${quotaMoves.length ? "" : "hidden"}>
+    <p>${quotaMoves.length ? notice : ""}</p>
+    <button type="button" class="secondary storage-recovery" data-open-storage>Free up space</button>
+  </div>`;
+}
+
+function saveStatus(onTable = false) {
   announceSaveNotice();
-  return `<p class="save-note" ${notice ? 'data-save-warning tabindex="0"' : "data-save-idle"}>${saveMessage()}</p>
-    <button type="button" class="secondary storage-recovery" data-open-storage ${quotaMoves.length ? "" : "hidden"}>Free up space</button>`;
+  return `<p class="save-note" ${quotaMoves.length ? "hidden" : ""} ${notice ? 'data-save-warning tabindex="0"' : "data-save-idle"}>${saveMessage()}</p>
+    ${onTable ? "" : quotaStatus()}`;
 }
 
 function syncSaveStatus() {
   const note = app.querySelector(".save-note");
   if (note) {
     note.textContent = saveMessage();
+    note.toggleAttribute("hidden", quotaMoves.length > 0);
     note.toggleAttribute("data-save-idle", !notice);
     note.toggleAttribute("data-save-warning", !!notice);
     if (notice) note.setAttribute("tabindex", "0");
     else note.removeAttribute("tabindex");
   }
-  app
-    .querySelector(".storage-recovery")
-    ?.toggleAttribute("hidden", !quotaMoves.length);
+  const quota = app.querySelector<HTMLElement>(".quota-warning");
+  if (quota) {
+    quota.hidden = !quotaMoves.length;
+    quota.querySelector("p")!.textContent = quotaMoves.length ? notice : "";
+  }
   announceSaveNotice();
   syncStudioSave();
 }
@@ -577,9 +587,14 @@ async function persist(
 ) {
   if (saving || revision === undefined) return false;
   const requested = next;
-  if (requested && quotaMoves.length && requested !== quotaMoves.at(-1)) {
-    queueQuotaMove(requested);
-    return false;
+  const pending = quotaMoves.at(-1);
+  if (pending) {
+    if (recover || resumeId || history || requested?.id !== pending.id)
+      return false;
+    if (requested !== pending) {
+      queueQuotaMove(requested);
+      return false;
+    }
   }
   saving = true;
   const tracker =
@@ -2123,6 +2138,14 @@ function welcome() {
     .querySelector<HTMLButtonElement>(".confirm-earlier")
     ?.addEventListener("click", async () => {
       if (!earlierAttempt || saving) return;
+      if (quotaMoves.length) {
+        olderDialog
+          ?.querySelector(".dialog-pending")
+          ?.replaceChildren(
+            "Save the recent moves in this tab before opening the earlier save.",
+          );
+        return;
+      }
       const chosen = earlierAttempt;
       const request = ++pictureRequest;
       if (chosen.artwork !== starter.id) {
@@ -2526,6 +2549,7 @@ function renderTable(workshopTrayPage = 0) {
     const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
       ${mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : title}
       <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
+      ${quotaStatus()}
     </header>`;
     const art = artOf(current);
     const table = seededTable(
@@ -2535,7 +2559,7 @@ function renderTable(workshopTrayPage = 0) {
         : art,
       placed,
       header,
-      saveStatus(),
+      saveStatus(true),
       owner,
       saveTimer,
       workshopTrayPage,
@@ -2596,6 +2620,7 @@ function renderTable(workshopTrayPage = 0) {
     <header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 id="table-title" tabindex="-1">${artOf(currentAttempt).title}</h1>
       <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div></div>
+      ${quotaStatus()}
     </header>
     <div class="play-area">
       <div class="board" role="group" aria-label="Puzzle board">
@@ -2611,7 +2636,7 @@ function renderTable(workshopTrayPage = 0) {
     </div>
     <div class="starter-table-tools">${historyControls}${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
       ${liveHelpMarkup(artOf(currentAttempt), current)}
-      ${saveStatus()}
+      ${saveStatus(true)}
       ${pictureCredit(artOf(currentAttempt))}
     </div>
   </section>`;

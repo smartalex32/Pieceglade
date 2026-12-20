@@ -2064,6 +2064,27 @@ export function readStorageUsage() {
   );
 }
 
+function storagePhotoIds(board: SnapshotPair | undefined) {
+  return [board?.current?.artwork, board?.previous?.artwork].filter(
+    (id): id is string => Boolean(id && isPhotoId(id)),
+  );
+}
+
+function checkStoragePhotos(
+  board: SnapshotPair | undefined,
+  player: string | null,
+  roster: Players,
+  photos: unknown[],
+) {
+  const owners = photoOwners(roster, player);
+  if (
+    storagePhotoIds(board).some(
+      (id) => !canSeePhoto(id, player, owners, photos),
+    )
+  )
+    throw new TableConflict();
+}
+
 export async function removeStorageAttempt(
   player: string | null,
   id: string,
@@ -2084,13 +2105,16 @@ export async function removeStorageAttempt(
       history: unknown,
       analytics: boolean,
     ) => T,
+    restoring?: SnapshotPair,
   ) =>
     readOrWrite(
       "readwrite",
       keys,
-      ([table, savedArchive, history, roster, pin], store) => {
+      ([table, savedArchive, history, players, pin, ...photos], store) => {
         checkPinRevision(pin, pinRevision);
-        const owner = playOwner(decodePlayers(roster), player);
+        const roster = decodePlayers(players);
+        const owner = playOwner(roster, player);
+        checkStoragePhotos(restoring, player, roster, photos);
         const record = decodeRecord(table);
         if (table !== undefined && !record) throw new TableConflict();
         return apply(
@@ -2102,6 +2126,10 @@ export async function removeStorageAttempt(
           owner.preferences?.performanceAnalytics !== false,
         );
       },
+      ([, , , roster]) =>
+        storagePhotoIds(restoring).length
+          ? photoOwners(decodePlayers(roster), player).map(photoKey)
+          : [],
     );
   const saveArchive = (store: IDBObjectStore, pairs: ArchivedPair[]) => {
     if (pairs.length) store.put({ schema: schemaVersion, pairs }, archive);
@@ -2199,31 +2227,34 @@ export async function removeStorageAttempt(
   return {
     expires,
     restore: () =>
-      change((record, pairs, finishes, store, history) => {
-        if (
-          Date.now() >= expires ||
-          (removed.tableRevision !== undefined &&
-            record?.revision !== removed.tableRevision) ||
-          storageBoard(record, id) ||
-          pairs.some(({ current }) => current.id === id) ||
-          finishVersion(finishes.get(id)) !== finishVersion(removed.written)
-        )
-          throw new TableConflict();
-        if (removed.tableRevision !== undefined)
-          store.put(
-            { ...removed.record, revision: removed.tableRevision + 1 },
-            key,
-          );
-        else if (removed.index >= 0) {
-          pairs.splice(removed.index, 0, removed.board as ArchivedPair);
-          saveArchive(store, pairs);
-        }
-        if (removed.written) {
-          if (removed.priorFinish) finishes.set(id, removed.priorFinish);
-          else finishes.delete(id);
-          saveFinishes(store, finishes, history);
-        }
-      }),
+      change(
+        (record, pairs, finishes, store, history) => {
+          if (
+            Date.now() >= expires ||
+            (removed.tableRevision !== undefined &&
+              record?.revision !== removed.tableRevision) ||
+            storageBoard(record, id) ||
+            pairs.some(({ current }) => current.id === id) ||
+            finishVersion(finishes.get(id)) !== finishVersion(removed.written)
+          )
+            throw new TableConflict();
+          if (removed.tableRevision !== undefined)
+            store.put(
+              { ...removed.record, revision: removed.tableRevision + 1 },
+              key,
+            );
+          else if (removed.index >= 0) {
+            pairs.splice(removed.index, 0, removed.board as ArchivedPair);
+            saveArchive(store, pairs);
+          }
+          if (removed.written) {
+            if (removed.priorFinish) finishes.set(id, removed.priorFinish);
+            else finishes.delete(id);
+            saveFinishes(store, finishes, history);
+          }
+        },
+        removed.tableRevision === undefined ? removed.board : removed.record,
+      ),
   };
 }
 
@@ -2237,9 +2268,11 @@ export function restoreClearedBoard(
   return readOrWrite(
     "readwrite",
     [key, archiveKey(player), playersKey, pinKey],
-    ([value, archive, roster, pin], store) => {
+    ([value, archive, players, pin, ...photos], store) => {
       checkPinRevision(pin, pinRevision);
-      playOwner(decodePlayers(roster), player);
+      const roster = decodePlayers(players);
+      playOwner(roster, player);
+      checkStoragePhotos(cleared.record, player, roster, photos);
       const record = decodeRecord(value);
       checkRevision(record, cleared.revision);
       if (
@@ -2252,5 +2285,9 @@ export function restoreClearedBoard(
         throw new TableConflict();
       store.put({ ...cleared.record, revision: cleared.revision + 1 }, key);
     },
+    ([, , roster]) =>
+      storagePhotoIds(cleared.record).length
+        ? photoOwners(decodePlayers(roster), player).map(photoKey)
+        : [],
   );
 }
