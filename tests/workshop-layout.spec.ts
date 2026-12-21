@@ -145,6 +145,28 @@ for (const [mode, count] of [
           .locator(".studio-tray-card")
           .evaluate((el) => el.getBoundingClientRect());
         expect([card.top, card.bottom]).toEqual([80, 614]);
+        if (mode === "Workshop") {
+          const heading = (await tray
+            .locator(".studio-tray-heading")
+            .boundingBox())!;
+          const toggle = (await tray
+            .getByRole("group", { name: "Tray filter" })
+            .boundingBox())!;
+          const pieces = (await tray.locator(".shelf-viewport").boundingBox())!;
+          expect(toggle.y - heading.y - heading.height).toBeLessThanOrEqual(5);
+          expect(pieces.y - toggle.y - toggle.height).toBeLessThanOrEqual(5);
+
+          const surface = (await page
+            .locator(".seeded-board-frame")
+            .boundingBox())!;
+          const picture = (await board(page).boundingBox())!;
+          const available = Math.min(
+            surface.width - 10,
+            ((card.height - 10) * 4) / 3,
+          );
+          expect(picture.width).toBeCloseTo(available, 0);
+          expect(picture.height).toBeCloseTo((picture.width * 3) / 4, 0);
+        }
       }
     }
     await page.evaluate(() => window.scrollTo(0, 0));

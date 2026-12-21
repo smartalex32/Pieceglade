@@ -3015,23 +3015,16 @@ export function seededTable(
     if (workshop) {
       const trayZoom = shelf.querySelector(".studio-zoom")!;
       const traySettings = trayZoom.parentElement!;
-      const card = traySettings.parentElement!;
       const filters = shelf.querySelector(".studio-filters")!.parentElement!;
       const quickTools = more!.querySelector(".workshop-quick-tools")!;
+      traySettings.after(filters);
       function layoutWorkshopTray() {
         const compact = Boolean(trayGrip!.offsetWidth);
         const zoomParent = compact ? quickTools : traySettings;
-        if (
-          trayZoom.parentElement !== zoomParent ||
-          (filters.parentElement === card) !== compact
-        ) {
+        if (trayZoom.parentElement !== zoomParent) {
           const focused = document.activeElement;
           zoomParent.append(trayZoom);
-          (compact ? traySettings : card).after(filters);
-          if (
-            focused instanceof HTMLElement &&
-            (trayZoom.contains(focused) || filters.contains(focused))
-          )
+          if (focused instanceof HTMLElement && trayZoom.contains(focused))
             (focused.getClientRects().length ? focused : moreToggle)?.focus({
               preventScroll: true,
             });
