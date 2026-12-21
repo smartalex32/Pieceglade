@@ -59,7 +59,7 @@ export function liveHelpMarkup(
     <p class="rule-exception" hidden></p>
     <dialog id="puzzle-settings" class="player-dialog appearance-dialog puzzle-settings" aria-labelledby="puzzle-settings-title">
       <h2 id="puzzle-settings-title" tabindex="-1" autofocus>Settings</h2>
-      <details class="preference-section" open>
+      <details class="preference-section" name="puzzle-settings-sections" open>
         <summary>Puzzle play</summary>
         <div class="preference-fields">
           <label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="showTimer"> Show timer</label>

@@ -52,6 +52,8 @@ for (const pieces of [108, 750]) {
   test(`${pieces} pieces share toolbar controls, settings and tray zoom`, async ({
     page,
   }, info) => {
+    if (info.project.name === "tablet")
+      await page.setViewportSize({ width: 1133, height: 654 });
     await start(page, pieces);
     await page.screenshot({
       path: info.outputPath(`table-default-${pieces}.png`),
@@ -101,15 +103,44 @@ for (const pieces of [108, 750]) {
     await expect(
       settings.getByRole("switch", { name: "Show timer" }),
     ).toBeVisible();
-    await settings
-      .locator("summary")
-      .filter({ hasText: /^Look and feel$/ })
-      .click();
-    await settings.getByText("Bottom left", { exact: true }).click();
-    await expect(
-      settings.getByRole("radio", { name: "Bottom left" }),
-    ).toBeChecked();
-    await settings.getByLabel("Table color").fill("#acdff5");
+    const sections = settings.locator(".preference-section");
+    const look = sections.filter({ hasText: "Look and feel" });
+    const accessibility = sections.filter({ hasText: "Table accessibility" });
+    await accessibility.locator("summary").click();
+    await expect(sections.locator(":scope[open]")).toHaveCount(1);
+    await expect(accessibility).toHaveAttribute("open", "");
+    await look.locator("summary").click();
+    await expect(sections.locator(":scope[open]")).toHaveCount(1);
+    await expect(look).toHaveAttribute("open", "");
+    const corners = settings.getByRole("group", {
+      name: "Zoom preview position",
+    });
+    await expect(corners.locator("legend")).toBeVisible();
+    await expect(corners.getByRole("radio")).toHaveCount(4);
+    const quadrantPositions = await corners
+      .locator("label")
+      .evaluateAll((cells) =>
+        cells.map((cell) => {
+          const box = cell.getBoundingClientRect();
+          return { x: box.x, y: box.y };
+        }),
+      );
+    const [topStart, topEnd, bottomStart, bottomEnd] = quadrantPositions;
+    expect(topStart.y).toBe(topEnd.y);
+    expect(bottomStart.y).toBe(bottomEnd.y);
+    expect(topStart.x).toBe(bottomStart.x);
+    expect(topEnd.x).toBe(bottomEnd.x);
+    expect(topStart.y).toBeLessThan(bottomStart.y);
+    const topRight = corners.getByRole("radio", { name: "Top right" });
+    await expect(topRight).toBeChecked();
+    const bottomLeft = corners.getByRole("radio", { name: "Bottom left" });
+    await bottomLeft.check();
+    await expect(bottomLeft).toBeChecked();
+    await expect(topRight).not.toBeChecked();
+    const color = settings.getByLabel("Table color");
+    await color.scrollIntoViewIfNeeded();
+    await color.fill("#acdff5");
+    await expect(color).toBeInViewport({ ratio: 1 });
     await expect(page.locator(".table")).toHaveCSS(
       "background-color",
       "rgb(172, 223, 245)",
