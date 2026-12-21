@@ -1851,6 +1851,9 @@
   min-block-size: 60px;
   font-size: 1.35em;
 }
+.playroom-paged .tray-pages button:disabled {
+  opacity: 0.5;
+}
 @media (min-width: 700px) {
   .playroom-paged .seeded-play-area {
     grid-template-columns: minmax(0, 1fr) minmax(12rem, 29%);

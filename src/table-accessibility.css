@@ -240,7 +240,7 @@
 }
 
 /* Keep the targets at their minimum when the shelf wraps. */
-.seeded-table:not(.seeded-playroom) .seeded-shelf-pieces {
+.seeded-table:not(.seeded-playroom, .playroom-paged) .seeded-shelf-pieces {
   grid-template-columns: repeat(auto-fit, minmax(var(--table-target), 1fr));
   grid-template-rows: none;
 }

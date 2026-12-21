@@ -653,6 +653,14 @@ test("iPad mini landscape Playroom fits its shared toolbar and large tray contro
   const pager = page.getByRole("group", { name: "Tray pages" });
   const next = pager.getByRole("button", { name: "Next tray page" });
   const pagerPosition = (await pager.boundingBox())!.y;
+  const tileGrid = page.locator(".seeded-shelf-pieces");
+  const gridTracks = () =>
+    tileGrid.evaluate((grid) => {
+      const { gridTemplateColumns, gridTemplateRows } = getComputedStyle(grid);
+      return [gridTemplateColumns, gridTemplateRows];
+    });
+  const tracks = await gridTracks();
+  expect(tracks.map((track) => track.split(" ").length)).toEqual([3, 4]);
   expect((await next.boundingBox())!.width).toBeGreaterThanOrEqual(64);
   expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(60);
   await expect(pager).toBeInViewport({ ratio: 1 });
@@ -667,6 +675,7 @@ test("iPad mini landscape Playroom fits its shared toolbar and large tray contro
   await next.click();
   await expect(page.locator(".seeded-shelf [data-piece]")).toHaveCount(8);
   expect((await pager.boundingBox())!.y).toBeCloseTo(pagerPosition, 0);
+  expect(await gridTracks()).toEqual(tracks);
   const canvas = board(page).locator("canvas");
   const pixels = await canvas.evaluate((element: HTMLCanvasElement) =>
     element.toDataURL(),
