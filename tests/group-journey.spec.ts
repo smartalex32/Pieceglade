@@ -429,7 +429,7 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await changeSnap(page, false);
   await expect
     .poll(async () => (await current(page)).layout?.snap)
-    .toBe("Precise");
+    .toBe("Normal");
   await turnShelfTo(page, 0, 0);
   await button(page, "Work area").click();
   await at(work(page), 340, 450);
@@ -445,8 +445,8 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await picker(page).selectOption("1");
   await work(page).press("q");
   await expect(picker(page).locator('option[value="1"]')).toHaveText(/· 0°/);
-  // 100 logical pixels is outside Precise range for a 400 px cell.
-  await at(work(page), 740, 550);
+  // A 125 px offset exceeds Normal snap for a 400 px cell.
+  await at(work(page), 740, 575);
   await expect(picker(page)).toHaveValue("");
   await expect(page.locator(".connected-count")).toHaveText(
     "0 connected off the board",

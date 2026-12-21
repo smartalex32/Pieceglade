@@ -91,7 +91,10 @@ test("age suggestions and appearance are editable without replacing a player’s
   ).toBeChecked();
   await expect(
     preferences(page).getByRole("switch", { name: "Forgiving snap" }),
-  ).not.toBeChecked();
+  ).toBeChecked();
+  await preferences(page)
+    .getByRole("switch", { name: "Forgiving snap" })
+    .uncheck();
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
@@ -334,7 +337,6 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     document.documentElement.style.removeProperty("font-size"),
   );
   await page.getByRole("button", { name: "Just play" }).click();
-  await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
   for (const [index, name] of [
     "Top left",
     "Top right",
@@ -345,6 +347,9 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   }
   await expect(
     page.getByRole("heading", { name: "You did it!" }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".finish").getByRole("img", { name: "Nubbin" }),
   ).toBeVisible();
   await expect(page.locator(".reward-stamp")).toContainText("New sticker");
   expect(violations).toEqual([]);

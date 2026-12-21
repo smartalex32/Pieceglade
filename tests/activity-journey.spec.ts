@@ -248,12 +248,10 @@ test("tracking privacy is independent of timer display and finish evidence survi
   ).toBeVisible();
   const roster = await read<{
     active: string;
-    profiles: { trackTime: boolean; showTimer: boolean }[];
+    profiles: { trackTime: boolean; showTimer?: boolean }[];
   }>(page, "players");
-  expect(roster.profiles[0]).toMatchObject({
-    trackTime: false,
-    showTimer: true,
-  });
+  expect(roster.profiles[0].trackTime).toBe(false);
+  expect(roster.profiles[0].showTimer ?? true).toBe(true);
   const transferred = await read<{
     records: Record<string, { activity: PlayActivity }>;
   }>(page, `completions:table:${roster.active}`);

@@ -820,7 +820,7 @@ test("Guest rewards and celebrations stay enabled with legacy preferences and re
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
-  await expect(reward(page)).toContainText("Sticker earned");
+  await expect(reward(page)).toContainText("New sticker");
   await expect(celebration(page)).toBeVisible();
   await expect(
     finish(page).getByRole("img", { name: "Dino Valley" }),
