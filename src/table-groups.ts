@@ -44,7 +44,7 @@ export function createTableGroups(
   effectiveSnap?: () => SnapStrength,
   advanced = false,
   returnStagedToTray = false,
-  removeLocks = false,
+  boardSurface = false,
 ) {
   let attempt = initial;
   const turning = attempt.layout?.turning ?? false;
@@ -55,43 +55,60 @@ export function createTableGroups(
   let operations: ReturnType<typeof createGroupOperations> | undefined;
   const ops = () => (operations ??= createGroupOperations(cut, turning));
 
+  function touchesBoard(group: PieceGroup) {
+    for (const [, [x, y]] of ops().memberPositions(group))
+      if (
+        x >= 0 &&
+        x <= boardWidth * units &&
+        y >= 0 &&
+        y <= boardHeight * units
+      )
+        return true;
+    return false;
+  }
+
   function update(next: SeededAttempt) {
-    // Older Playroom saves may have pieces on the former work surface.
-    if (
-      removeLocks &&
-      next.layout?.groups.some((group) => group.status === "locked")
-    )
-      next = {
-        ...next,
-        layout: {
-          ...next.layout,
-          groups: next.layout.groups.map((group) =>
-            group.status === "locked" ? { ...group, status: "placed" } : group,
-          ),
-        },
-      };
     const layout = next.layout;
-    if (
-      returnStagedToTray &&
-      layout?.groups.some((group) => group.status === "unplaced")
-    ) {
-      const rank = Math.max(
-        -1,
-        ...layout.groups
-          .filter((group) => group.status === "tray")
-          .map((group) => group.position[0]),
+    if (layout && (boardSurface || returnStagedToTray)) {
+      const recovered = layout.groups.filter(
+        (group) =>
+          group.status === "unplaced" &&
+          (returnStagedToTray || (boardSurface && !touchesBoard(group))),
       );
-      next = {
-        ...next,
-        layout: {
-          ...layout,
-          groups: layout.groups.map((group, index) =>
-            group.status === "unplaced"
-              ? { ...group, status: "tray", position: [rank + index + 1, 0] }
-              : group,
-          ),
-        },
-      };
+      const hadLocks =
+        boardSurface &&
+        layout.groups.some((group) => group.status === "locked");
+      if (
+        recovered.length ||
+        hadLocks ||
+        (boardSurface && layout.areas?.length)
+      ) {
+        const rank = Math.max(
+          -1,
+          ...layout.groups
+            .filter((group) => group.status === "tray")
+            .map((group) => group.position[0]),
+        );
+        const ranks = new Map(
+          recovered.map((group, index) => [group, rank + index + 1]),
+        );
+        // Old work area groups stay together, even when restored to the tray.
+        next = {
+          ...next,
+          layout: {
+            ...layout,
+            ...(layout.areas ? { areas: [] } : {}),
+            groups: layout.groups.map((group) => {
+              const rank = ranks.get(group);
+              if (rank !== undefined)
+                return { ...group, status: "tray", position: [rank, 0] };
+              if (hadLocks && group.status === "locked")
+                return { ...group, status: "placed" };
+              return group;
+            }),
+          },
+        };
+      }
     }
     attempt = next;
     placed = new Set(next.placed);
@@ -277,7 +294,12 @@ export function createTableGroups(
       rotation: shelfRotation(piece),
     };
     const moving = ops().move(source, piece, point);
-    if (!moving || !validWorkspaceGroup(moving)) return;
+    if (
+      !moving ||
+      !validWorkspaceGroup(moving) ||
+      (boardSurface && !touchesBoard(moving))
+    )
+      return;
     for (const member of moving.members) {
       for (const neighbour of ops().neighbours(member)) {
         const stationary = members.get(neighbour);
@@ -294,7 +316,11 @@ export function createTableGroups(
           neighbour,
           snap(),
         );
-        if (joined && validWorkspaceGroup(joined)) {
+        if (
+          joined &&
+          validWorkspaceGroup(joined) &&
+          (!boardSurface || touchesBoard(joined))
+        ) {
           const next = changeGroup(joined, existing, stationary);
           if (next) return { attempt: next, connected: joined.members.length };
         }
@@ -568,7 +594,7 @@ export function createTableGroups(
       effectiveSnap,
       advanced,
       returnStagedToTray,
-      removeLocks,
+      boardSurface,
     );
     const destination = transferred.areas()[areas().indexOf(target)];
     return transferred.fileSelection(
@@ -733,7 +759,7 @@ export function createTableGroups(
     if (
       !next ||
       !advanced ||
-      removeLocks ||
+      boardSurface ||
       !next.layout ||
       frame.every((id) => placed.has(id))
     )

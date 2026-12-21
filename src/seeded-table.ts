@@ -179,16 +179,8 @@ export function seededTable(
         grid.count,
         (piece) => {
           const group = groups.group(piece);
-          if (group?.status === "unplaced") {
-            if (groups.areaOf(piece))
-              return group.members.length > 1 ? [1, 2] : [2];
-            return group.members.length > 1 ? [1] : [0];
-          }
-          return groups.onShelf(piece)
-            ? group && group.members.length > 1
-              ? [1]
-              : [0]
-            : [];
+          if (group?.status !== "unplaced" && !groups.onShelf(piece)) return [];
+          return (group?.members.length ?? 0) > 1 ? [1] : [0];
         },
         (piece) => workshopShapes(cut, piece),
       )
@@ -303,10 +295,10 @@ export function seededTable(
       ${puzzleSettingsButton}
     </div>
     ${historyControls}
-    <div class="table-status"><p class="group-feedback${playroom || workshop ? " visually-hidden" : ""}" role="status"></p>${save}</div>
+    <div class="table-status"><p class="group-feedback visually-hidden" role="status"></p>${save}</div>
     ${workshop ? workshopFilterDialog : ""}
     <div class="staged-picker" hidden><label for="staged-piece">Piece on board</label> <select id="staged-piece" name="staged-piece"></select></div>
-    <p class="visually-hidden" id="board-instructions">Drag a piece, or select it and tap its space. Use Tab or arrows to move between pieces and Enter to pick up or place a piece. Escape returns a held piece.</p>
+    <p class="visually-hidden" id="board-instructions">${playroom ? "Drag a piece, or select it and tap its space." : "Drag pieces onto the board to arrange or join them. A correctly aligned piece or group snaps into place. Drag a loose piece back to the tray to put it away."} Use Tab or arrows to move between pieces and Enter to pick up or place a piece. Escape cancels a pickup.</p>
     ${liveHelpMarkup(art, attempt, tableViewFields(!fixedBoard && !playroom))}
     ${pictureCredit(art)}
   </section>`;
@@ -1154,17 +1146,28 @@ export function seededTable(
               .isPointInPath(pieceOutline(cut, piece), x, y)
           ? piece
           : ([Math.round(x * units), Math.round(y * units)] as const);
+      const size = groups.group(piece)?.members.length ?? 1;
       const result = groups.dropOnBoard(piece, target, clearOnMiss);
       if (result?.finalized && typeof target !== "number") activity?.snap();
       else if (result) activity?.board();
       if (clearOnMiss) select(undefined, false);
-      if (!result) feedback.textContent = "";
+      feedback.textContent = "";
+      let message: string | undefined;
+      if (result?.finalized && size > 1)
+        message = `${size} pieces snapped into place.`;
+      else if (result?.connected)
+        message = `${result.connected} pieces joined.`;
+      else if (result && !result.finalized)
+        message =
+          size === 1
+            ? "Loose piece on the board."
+            : `Group of ${size} moved on the board.`;
       void apply(result?.attempt, keyboard, {
         shelf: true,
         clear: true,
         focus: board,
         nextShelfFocus: result?.finalized,
-        message: result?.connected ? "Pieces joined." : "",
+        message,
       });
       return !!result;
     }
@@ -1398,6 +1401,7 @@ export function seededTable(
       drop(piece, at, target, releasedOver, extract) {
         const group = groups.group(piece);
         if (
+          hasPieceTray &&
           !extract &&
           shelf.contains(releasedOver) &&
           group?.status === "unplaced" &&

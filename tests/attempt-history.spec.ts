@@ -495,6 +495,56 @@ for (const gridId of ["7x5", "30x25"]) {
   });
 }
 
+test("old work area groups are recovered intact and visible groups can join", () => {
+  const base = fresh("30x25", false);
+  const cut = createCut(findGrid(base.grid)!, base);
+  const legacy = createTableGroups(cut, base, undefined, true);
+  const offset = 300 * units;
+  const [x, y] = legacy.center(0);
+  const [nextX, nextY] = legacy.center(1);
+  const offBoard = {
+    members: [30, 31],
+    position: [-300 * units, y] as const,
+    rotation: 0,
+    status: "unplaced",
+  } satisfies PieceGroup;
+  const attempt: SeededAttempt = {
+    ...base,
+    layout: {
+      ...base.layout!,
+      groups: [
+        {
+          members: [0],
+          position: [x + offset, y],
+          rotation: 0,
+          status: "unplaced",
+        },
+        offBoard,
+      ],
+      areas: [
+        {
+          name: "Sky",
+          band: "Blue",
+          bounds: { x: 0, y: 0, width: 600, height: 200 },
+          collapsed: true,
+          anchors: [0],
+        },
+      ],
+    },
+  };
+  const table = createTableGroups(cut, attempt, undefined, true, false, true);
+  assert.deepEqual(table.shelfOrder().slice(0, 1), [30]);
+  assert.deepEqual(table.group(31)?.members, offBoard.members);
+  assert.equal(table.onShelf(31), true);
+  assert.equal(table.areaOf(0), undefined);
+  assert.equal(table.group(0)?.status, "unplaced");
+  assert.equal(attempt.layout!.groups[1].status, "unplaced");
+  const joined = table.dropOnBoard(1, [nextX + offset, nextY], true)!;
+  assert.equal(joined.connected, 2);
+  assert.deepEqual(joined.attempt.layout?.areas, []);
+  assert.equal(joined.attempt.layout?.groups[1].status, "tray");
+});
+
 test("Playroom only keeps successful board snaps", () => {
   const base = fresh("7x5", false);
   const cut = createCut(findGrid(base.grid)!, base);

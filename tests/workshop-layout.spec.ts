@@ -362,11 +362,19 @@ for (const count of [35, 750]) {
       x: (((cell % columns) + 0.5) * width) / columns,
       y: ((Math.floor(cell / columns) + 0.5) * height) / rows,
     };
-    await source.click();
-    await expect(source).toHaveAttribute("aria-pressed", "true");
-    await puzzle.click({ position });
+    await expect(button(page, "Work area")).toHaveCount(0);
+    if (info.project.name === "desktop" || info.project.name === "tablet") {
+      await source.dragTo(puzzle, { targetPosition: position });
+    } else {
+      await source.click();
+      await expect(source).toHaveAttribute("aria-pressed", "true");
+      await puzzle.click({ position });
+    }
     await idle(page);
     await expect(returnLoose).toBeEnabled();
+    await expect(page.locator(".group-feedback")).toHaveText(
+      "Loose piece on the board.",
+    );
     await expect(page.locator(".table-progress")).toHaveText(
       `0 of ${count} pieces placed`,
     );
