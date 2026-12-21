@@ -987,6 +987,26 @@
       grid-column: 2;
       grid-row: 1;
     }
+    .advanced-table .workshop-tools {
+      padding: 8px;
+    }
+    .advanced-table
+      :is(
+        .workshop-selection-bar,
+        .workshop-selection-actions,
+        .workshop-filter-bar,
+        .workshop-batch,
+        .workshop-chips
+      ) {
+      gap: 6px;
+    }
+    .advanced-table .workshop-selection-bar {
+      padding-block-end: 8px;
+      margin-block-end: 8px;
+    }
+    .advanced-table [data-workshop-clear]:disabled {
+      display: none;
+    }
     .advanced-table .seeded-play-area > .workshop-tools {
       grid-column: 2;
       grid-row: 2;
@@ -997,27 +1017,60 @@
       overscroll-behavior: contain;
     }
   }
-  /* More opens as a bounded panel over the board's lower side, above an open
-     Navigator, leaving the header, tray and Workshop tools usable. */
+  .advanced-table .studio-picture-toggle {
+    position: relative;
+    justify-content: start;
+    gap: 6px;
+    margin-block-end: 8px;
+  }
+  .advanced-table .studio-picture-toggle > .table-more-toggle {
+    margin-inline-start: auto;
+  }
+  .advanced-table .studio-picture-toggle > button,
+  .advanced-table .studio-picture-toggle .history-controls button,
+  .advanced-table .table-more :is(button, select, summary) {
+    min-block-size: max(44px, var(--table-target, 44px));
+    padding: 0.35em 0.65em;
+    font-size: 1em;
+  }
   .advanced-table .table-more:not([hidden]) {
-    position: fixed;
+    position: absolute;
     z-index: 10;
-    inset-block-end: 12px;
-    inset-inline-start: 12px;
-    inline-size: min(28rem, calc(100vw - 24px));
-    max-block-size: calc(100svh - 180px - var(--quota-warning-space, 0px));
+    inset-block-start: calc(100% + 8px);
+    inset-inline-end: 0;
+    inline-size: min(26rem, 100%);
+    max-block-size: calc(100svh - 168px - var(--quota-warning-space, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 16px;
-    background: #fffaf1;
+    gap: 8px;
+    padding: 0 12px 12px;
+    border: 1px solid var(--table-line);
     border-radius: 16px;
+    background: #fffaf1;
     box-shadow: 0 8px 32px #40332255;
   }
-  .advanced-table .table-more-close {
+  .advanced-table .table-more .studio-more-heading {
     position: sticky;
     inset-block-start: 0;
     z-index: 1;
-    justify-self: end;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-block: 8px;
+    background: #fffaf1;
+    border-block-end: 1px solid var(--table-line);
+  }
+  .advanced-table .studio-more-heading h2 {
+    display: block;
+    margin: 0;
+    font-size: 1.25em;
+  }
+  .advanced-table .table-more :is(.cell-placement-region, .board-help) {
+    margin-block: 0;
+  }
+  .advanced-table .table-more summary {
+    align-content: center;
   }
 }
 

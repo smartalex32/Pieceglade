@@ -136,6 +136,7 @@ export function seededTable(
       matchMedia(
         "(orientation: landscape) and (min-width: 700px) and (min-height: 600px)",
       ).matches);
+  const compactWorkshop = workshop && toolsMore;
   let moreOpen = toolsMore && moreFor === initial.id;
   const groups = createTableGroups(
     cut,
@@ -301,7 +302,7 @@ export function seededTable(
       </div>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
-    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio ? '<div class="studio-more-heading"><h2>More</h2>' : ""}<button type="button" class="secondary table-more-close">Close More</button>${studio ? "</div>" : ""}` : ""}
+    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}<p class="connected-count" role="status"></p>${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio || compactWorkshop ? '<div class="studio-more-heading"><h2>More</h2>' : ""}<button type="button" class="secondary table-more-close">Close More</button>${studio || compactWorkshop ? "</div>" : ""}` : ""}
     ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${studio ? mixUpButton(mixable(trayPieces())) : ""}
@@ -367,7 +368,8 @@ export function seededTable(
       if (
         open &&
         (table.classList.contains("playroom-compact") ||
-          (more!.parentElement === moreToggle!.parentElement && studio))
+          (more!.parentElement === moreToggle!.parentElement &&
+            (studio || compactWorkshop)))
       ) {
         more!.scrollTop = 0;
         closeMore!.focus({ preventScroll: true });
@@ -2007,9 +2009,11 @@ export function seededTable(
 
     const openWorkspace = (target: Element) =>
       !playroom &&
-      !target.closest("button, input, select, a") &&
+      !target.closest("button, input, select, a, summary") &&
       area.contains(target) &&
-      !target.closest(".seeded-shelf, .studio-controls, .table-navigator");
+      !target.closest(
+        ".seeded-shelf, .studio-controls, .table-navigator, .table-more",
+      );
     const loopCanvas = table.querySelector<HTMLCanvasElement>(".workshop-loop");
     let loopSurface: HTMLElement;
     function drawLoop(points?: readonly TablePoint[]) {
@@ -2392,20 +2396,24 @@ export function seededTable(
       reference.append(close);
       root.querySelector(".board-viewport")!.append(reference);
     }
-    // Undo stays in reach on a fitted Workshop when the piece controls are behind More.
-    // Its selection and filter tools get their own scrolling panel under the tray.
-    if (workshop && toolsMore) {
-      root
-        .querySelector(".studio-picture-toggle")!
-        .prepend(root.querySelector(".history-controls")!);
+    if (compactWorkshop) {
+      const tools = root.querySelector<HTMLElement>(".studio-picture-toggle")!;
+      tools.prepend(root.querySelector(".history-controls")!);
       shelf.after(root.querySelector(".workshop-tools")!);
-      root
-        .querySelector(".studio-picture-toggle")!
-        .append(root.querySelector(".work-toggle")!);
+      tools.append(root.querySelector(".work-toggle")!, moreToggle!);
+
+      const instructions = more!.querySelector("#board-instructions")!;
+      const help = instructions.parentElement!;
+      const howTo = document.createElement("details");
+      howTo.innerHTML = "<summary>How to play</summary>";
+      howTo.append(instructions, help.querySelector(".table-rule-summary")!);
+      more!.querySelector(".studio-more-heading")!.after(help);
+      more!.append(howTo);
     }
     if (toolsMore) {
       // The staged-piece picker belongs to play, not to More.
       more!.before(root.querySelector(".work-details")!);
+      if (compactWorkshop) moreToggle!.after(more!);
       if (studio) {
         // Work area joins the zoom row; the table colour is a setting behind More.
         const controls = root.querySelector(

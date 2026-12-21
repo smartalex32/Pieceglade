@@ -85,6 +85,19 @@ test("Focus preserves view and selection through button, F and touch exits", asy
     const cells = morePanel.getByRole("region", { name: "Cell placement" });
     const scanLauncher = cells.getByRole("button", { name: "Scan pieces" });
     await more.click();
+    await expect(button(page, "Close More")).toBeFocused();
+    await expect(
+      morePanel.getByRole("heading", { name: "More" }),
+    ).toBeVisible();
+    const instructions = morePanel.getByText("How to play", { exact: true });
+    await expect(morePanel.locator("#board-instructions")).toBeHidden();
+    await instructions.press("Enter");
+    await expect(morePanel.locator("#board-instructions")).toBeVisible();
+    await instructions.press("Enter");
+    const trigger = (await more.boundingBox())!;
+    const panel = (await morePanel.boundingBox())!;
+    expect(panel.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
+    expect(panel.x + panel.width).toBeCloseTo(trigger.x + trigger.width, 0);
     await scanLauncher.press("Enter");
     const scan = page.getByRole("dialog", { name: "Scan pieces" });
     await expect(scan).toBeVisible();
