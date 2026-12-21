@@ -1606,18 +1606,19 @@
   position: relative;
   width: max-content;
   max-inline-size: 100%;
-  min-block-size: 42px;
+  min-block-size: 32px;
   align-content: center;
   margin: 0;
-  padding: 8px 12px;
+  padding: 4px 8px;
+  font-size: 0.875em;
   border: 1px solid var(--table-line);
   border-radius: 100vw;
   line-height: 1.2;
   direction: ltr;
 }
 .table:not([data-table-contrast]) .puzzle-header .table-progress {
-  --progress-ring: 1.5rem;
-  --progress-padding: 12px;
+  --progress-ring: 1.25rem;
+  --progress-padding: 8px;
   padding-inline-start: calc(
     var(--progress-padding) * 2 - 4px + var(--progress-ring)
   );
@@ -1737,9 +1738,6 @@
     --puzzle-target: 56px;
   }
   .table:not([data-table-scaled]) .puzzle-header h1 {
-    font-size: 1.5rem;
-  }
-  .table:not([data-table-scaled]) .puzzle-header h1 {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1750,23 +1748,6 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 2px;
-  }
-  .table:not([data-table-scaled]) .puzzle-header h1 {
-    font-size: 1.15rem;
-  }
-  .table:not([data-table-scaled]) .puzzle-header .table-progress {
-    min-block-size: 26px;
-    padding: 4px 8px;
-    font-size: 0.875em;
-  }
-  .table:not([data-table-contrast], [data-table-scaled])
-    .puzzle-header
-    .table-progress {
-    --progress-ring: 1rem;
-    --progress-padding: 8px;
-    padding-inline-start: calc(
-      var(--progress-padding) * 2 - 4px + var(--progress-ring)
-    );
   }
 }
 .workshop-table:not([data-table-scaled]) .puzzle-identity {
@@ -1789,14 +1770,6 @@
   .workshop-table:not([data-table-scaled]) .puzzle-progress {
     flex: none;
   }
-  .workshop-table[data-table-mode]:not([data-table-scaled]) .puzzle-header h1 {
-    font-size: 1.4rem;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-header .table-progress {
-    min-block-size: 32px;
-    padding-block: 4px;
-    font-size: 0.875em;
-  }
 }
 @container seeded-table (min-width: 50rem) and (max-width: 65rem) {
   .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
@@ -1810,13 +1783,8 @@
   .puzzle-header .puzzle-identity {
     column-gap: 6px;
   }
-  .puzzle-header .table-progress {
-    font-size: 0.875em;
-    padding: 6px 8px;
-  }
   .table:not([data-table-contrast]) .puzzle-header .table-progress {
     --progress-ring: 1rem;
-    --progress-padding: 8px;
   }
 }
 

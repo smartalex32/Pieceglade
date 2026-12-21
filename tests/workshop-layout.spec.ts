@@ -60,11 +60,14 @@ for (const [mode, count] of [
     await start(page, count);
     const toolbar = page.getByRole("region", { name: "Toolbar" });
     const identity = toolbar.locator(".puzzle-identity");
-    await expect(
-      identity.getByRole("heading", { name: "Dino Valley" }),
-    ).toBeVisible();
+    const title = identity.getByRole("heading", { name: "Dino Valley" });
     const progress = identity.locator(".table-progress");
+    await expect(title).toBeVisible();
     await expect(progress).toHaveText(`0 of ${count} pieces placed`);
+    await expect(progress).toHaveCSS("font-size", "14px");
+    await expect(progress).toHaveCSS("min-block-size", "32px");
+    if (info.project.name === "tablet")
+      await expect(title).toHaveCSS("font-size", "22.4px");
     expect(
       await progress.evaluate((pill) => pill.scrollWidth <= pill.clientWidth),
     ).toBe(true);
