@@ -72,7 +72,23 @@ test("age suggestions and appearance are editable without replacing a player’s
   await nav(page).getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
   await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
+  const saveNote = page.locator(".save-note");
+  await expect(saveNote).toHaveAttribute("data-save-idle", "");
+  await saveNote.evaluate((note) => {
+    new MutationObserver((records) => {
+      if (records.some((record) => record.oldValue === ""))
+        note.dataset.showedSaveMessage = "true";
+    }).observe(note, {
+      attributes: true,
+      attributeFilter: ["data-save-idle"],
+      attributeOldValue: true,
+    });
+  });
   await place(page, "Top left", 1);
+  await expect(saveNote).not.toHaveAttribute(
+    "data-showed-save-message",
+    "true",
+  );
   const placement = page.locator(".placement-cue");
   await expect(placement).toHaveText("Nice fit! 1 of 4 pieces placed.");
   await expect(placement).toHaveCSS("position", "absolute");
@@ -81,6 +97,14 @@ test("age suggestions and appearance are editable without replacing a player’s
     path: info.outputPath("playroom-after-placement.png"),
   });
   await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Keep going", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Continue from your last saved move."),
+  ).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("home-with-saved-table.png") });
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await expandPreferenceFields(page);

@@ -670,7 +670,7 @@ function persist(
         });
         const saveNote =
           openDialog?.querySelector(".dialog-pending") ??
-          app.querySelector(".save-note");
+          app.querySelector('.save-note:not([data-table-mode="playroom"] *)');
         if (saveNote) {
           saveNote.removeAttribute("data-save-idle");
           saveNote.textContent = pendingMessage;
