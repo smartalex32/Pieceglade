@@ -1767,8 +1767,8 @@
   .workshop-table:not([data-table-scaled]) .puzzle-progress {
     flex: none;
   }
-  .workshop-table:not([data-table-scaled]) .puzzle-header h1 {
-    font-size: 1.15rem;
+  .workshop-table[data-table-mode]:not([data-table-scaled]) .puzzle-header h1 {
+    font-size: 1.4rem;
   }
   .workshop-table:not([data-table-scaled]) .puzzle-header .table-progress {
     min-block-size: 32px;
