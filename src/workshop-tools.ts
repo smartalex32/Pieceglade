@@ -43,7 +43,7 @@ export const workshopTools = (
   </div>
   </details>
   <dialog id="workshop-areas" aria-labelledby="workshop-area-title">
-    <header><h2 id="workshop-area-title">Into area</h2><button type="button" data-area-height aria-expanded="false">Tall</button></header>
+    <header><h2 id="workshop-area-title">Into area</h2><button class="secondary" type="button" data-area-height aria-expanded="false">Tall</button></header>
     <form>
       <div class="sorting-area-fields">
       <label>Destination <select name="destination"></select></label>
@@ -57,8 +57,8 @@ export const workshopTools = (
       <p role="status"></p>
       </div>
       <div class="sorting-area-actions">
-        <button type="submit">File selection</button>
-        <button type="button" data-area-cancel>Cancel</button>
+        <button class="primary" type="submit">File selection</button>
+        <button class="secondary" type="button" data-area-cancel>Cancel</button>
       </div>
     </form>
   </dialog>

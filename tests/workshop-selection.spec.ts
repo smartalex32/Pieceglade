@@ -695,7 +695,48 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
     await open();
     await dialog.getByLabel("Name", { exact: true }).fill(name);
     await dialog.getByLabel("Colour band").selectOption(band);
-    if (evidence) await capture(page, info, "sorting-area-creation");
+    if (evidence) {
+      const contrast = await dialog.evaluate((element) => {
+        const light = (value: string) => {
+          const [r, g, b] = (value.match(/[\d.]+/g) ?? [])
+            .slice(0, 3)
+            .map((channel) => {
+              const unit = Number(channel) / 255;
+              return unit <= 0.03928
+                ? unit / 12.92
+                : ((unit + 0.055) / 1.055) ** 2.4;
+            });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (text: Element, surface: Element) => {
+          const [high, low] = [
+            light(getComputedStyle(text).color),
+            light(getComputedStyle(surface).backgroundColor),
+          ].sort((x, y) => y - x);
+          return (high + 0.05) / (low + 0.05);
+        };
+        const named = (name: string) =>
+          [...element.querySelectorAll("button")].find(
+            (control) => control.textContent === name,
+          )!;
+        return {
+          title: ratio(
+            element.querySelector("h2")!,
+            element.querySelector("header")!,
+          ),
+          submit: ratio(named("File selection"), named("File selection")),
+          cancel: ratio(named("Cancel"), named("Cancel")),
+          submitBackground: getComputedStyle(named("File selection"))
+            .backgroundColor,
+        };
+      });
+      expect(contrast.title).toBeGreaterThanOrEqual(4.5);
+      expect(contrast.submit).toBeGreaterThanOrEqual(4.5);
+      expect(contrast.cancel).toBeGreaterThanOrEqual(4.5);
+      // The browser's default blue is not a themed primary action.
+      expect(contrast.submitBackground).not.toBe("rgb(0, 122, 255)");
+      await capture(page, info, "sorting-area-creation");
+    }
     await submit.click();
     await expect(dialog).toBeHidden();
     await expect
@@ -843,4 +884,42 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBe(true);
+});
+
+test("Workshop turning keeps the title, timer and turn hint clear of the toolbar", async ({
+  page,
+}, info) => {
+  await start(page, false, true);
+  const toolbar = page.getByRole("region", { name: "Toolbar" });
+  const hint = page.locator("#turn-instructions");
+  await expect(hint).toHaveText(/Tap to turn a quarter/);
+  await expect(button(page, "Turn left")).toHaveAttribute(
+    "aria-describedby",
+    "turn-instructions",
+  );
+  expect((await hint.boundingBox())!.width).toBeLessThanOrEqual(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capture(page, info, "workshop-turning-header");
+  const title = toolbar.getByRole("heading", { name: "Dino Valley" });
+  expect(
+    await title.evaluate(
+      (heading) => heading.scrollWidth <= heading.clientWidth,
+    ),
+  ).toBe(true);
+  const timer = toolbar.locator(".table-timer");
+  await expect(timer).toBeVisible();
+  expect((await timer.boundingBox())!.height).toBeLessThanOrEqual(32);
+  const identity = (await toolbar.locator(".puzzle-identity").boundingBox())!;
+  for (const control of await toolbar
+    .locator(".puzzle-actions button:visible")
+    .all()) {
+    const box = (await control.boundingBox())!;
+    expect(
+      box.x >= identity.x + identity.width ||
+        box.y >= identity.y + identity.height ||
+        box.y + box.height <= identity.y,
+    ).toBe(true);
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
 });

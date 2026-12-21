@@ -409,7 +409,7 @@
 .table-more-close {
   justify-self: center;
 }
-.studio-picture-toggle #turn-instructions {
+.puzzle-actions #turn-instructions {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1744,7 +1744,9 @@
   color: white;
 }
 @container seeded-table (min-width: 34rem) {
-  .table:not([data-table-scaled]) .puzzle-header .table-progress {
+  .table:not([data-table-scaled])
+    .puzzle-header
+    :is(.table-progress, .table-timer) {
     white-space: nowrap;
   }
 }
@@ -1781,6 +1783,10 @@
   }
 }
 @container seeded-table (min-width: 50rem) {
+  /* Keep the title and progress readable; the toolbar wraps instead. */
+  .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
+    grid-template-columns: auto minmax(13rem, 1fr) auto auto;
+  }
   .workshop-table:not([data-table-scaled]) .puzzle-identity {
     flex-direction: column;
     align-items: flex-start;
@@ -1788,7 +1794,8 @@
   }
   .workshop-table:not([data-table-scaled]) .puzzle-title {
     display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 0 8px;
     align-items: baseline;
     max-inline-size: 100%;
   }
@@ -1798,6 +1805,7 @@
   }
   .workshop-table:not([data-table-scaled]) .puzzle-header h1 {
     font-size: 1.15rem;
+    max-inline-size: 100%;
   }
   .workshop-table:not([data-table-scaled]) .puzzle-header .table-progress {
     min-block-size: 26px;
@@ -1824,6 +1832,9 @@
     .table-progress {
     --progress-ring: 1rem;
     --progress-padding: 8px;
+    padding-inline-start: calc(
+      var(--progress-padding) * 2 - 4px + var(--progress-ring)
+    );
   }
 }
 @media (max-width: 600px) {

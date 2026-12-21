@@ -235,6 +235,9 @@ test("Workshop tray zoom and width use the Studio controls", async ({
       dialog.getByRole("button", { name, exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
   }
+  // The tray-width slider press scrolls the page; an empty tray is shorter and
+  // would clamp that scroll, so compare both states from the top of the page.
+  await page.evaluate(() => window.scrollTo(0, 0));
   const stripTop = (await filter.boundingBox())!.y;
   await dialog.getByRole("button", { name: "4 tabs", exact: true }).click();
   await dialog.getByRole("button", { name: "Done" }).click();
@@ -250,6 +253,43 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   ).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: "Done" }).click();
   await capture(page, info, "workshop-4000-tray-filter");
+});
+
+test("Workshop header keeps its height as elapsed time gains digits", async ({
+  page,
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await start(page, 4000);
+  const timer = page.locator(".table-timer");
+  const layout = () =>
+    page.evaluate(() => {
+      const heading = document.querySelector(".puzzle-header h1")!;
+      return {
+        header: document
+          .querySelector(".puzzle-header")!
+          .getBoundingClientRect().height,
+        tray: document
+          .querySelector(".studio-tray-card")!
+          .getBoundingClientRect().top,
+        timer: document.querySelector(".table-timer")!.getBoundingClientRect()
+          .height,
+        titleFits: heading.scrollWidth <= heading.clientWidth,
+      };
+    });
+  await expect(timer).toBeVisible();
+  const before = await layout();
+  expect(before.titleFits).toBe(true);
+  // Labels follow activeTimeLabel. A phone's one-line budget at 4000 pieces
+  // holds seconds and minutes; hours may wrap there.
+  const labels = ["59 s", "59 m"];
+  if (info.project.name !== "phone") labels.push("12 h 59 m");
+  for (const label of labels) {
+    await timer.evaluate((element, text) => {
+      element.lastElementChild!.textContent = text;
+    }, label);
+    expect({ label, ...(await layout()) }).toEqual({ label, ...before });
+  }
 });
 
 test("Workshop keeps history and Settings in the toolbar", async ({

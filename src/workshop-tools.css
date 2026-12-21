@@ -304,10 +304,6 @@
   width: min(28rem, calc(100% - 2rem));
   max-block-size: calc(100dvh - 2rem);
   padding: 0;
-  border: 1px solid #8994b7;
-  border-radius: 1rem;
-  background: #232a45;
-  color: #fffaf1;
   overflow: hidden;
 }
 
@@ -318,12 +314,8 @@
   min-block-size: 0;
 }
 
-#workshop-areas::backdrop {
-  background: #11172ac4;
-}
-
 #workshop-areas .sorting-area-fields {
-  padding-inline: 1rem;
+  padding-inline: 12px;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -334,7 +326,7 @@
 
 #workshop-areas .sorting-area-actions {
   flex: none;
-  padding: 0.6rem 1rem max(0.6rem, env(safe-area-inset-bottom));
+  padding: 12px 12px max(12px, env(safe-area-inset-bottom));
 }
 
 #workshop-areas .sorting-area-actions button {
@@ -348,6 +340,8 @@
 #workshop-areas fieldset {
   min-inline-size: 0;
   margin: 0.75rem 0 0;
+  border: 1px solid var(--table-line);
+  border-radius: 0.65rem;
 }
 
 #workshop-areas label {
@@ -364,6 +358,10 @@
   min-inline-size: 0;
   min-block-size: 44px;
   font: inherit;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--ink);
+  border-radius: 0.45rem;
 }
 
 @media (max-width: 600px) {
