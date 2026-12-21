@@ -565,7 +565,10 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
         "--sunburst-center",
         portrait ? "50% 32%" : "34% 50%",
       );
-      await expect(art).toHaveCSS("animation-name", "finish-picture");
+      await expect(result.locator(".preview")).toHaveCSS(
+        "animation-name",
+        "finish-picture",
+      );
       expect(
         await result.evaluate(
           (node) => getComputedStyle(node, "::before").animationName,
@@ -573,8 +576,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       ).toBe("finish-burst");
       if (info.project.name === "tablet") {
         for (const [time, name] of [
-          [110, "reveal-picture"],
-          [330, "reveal-sunburst"],
+          [65, "reveal-picture"],
+          [470, "reveal-sunburst"],
+          [780, "reveal-complete"],
         ] as const) {
           await result.evaluate((node, time) => {
             for (const motion of node.getAnimations({ subtree: true })) {
@@ -589,6 +593,26 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
               }
             }
           }, time);
+          const stage = await result.evaluate((node) => ({
+            cardScale: Number(
+              getComputedStyle(node.querySelector(".preview")!).scale,
+            ),
+            rayRadius: parseFloat(
+              getComputedStyle(node, "::before").clipPath.slice(
+                "circle(".length,
+              ),
+            ),
+          }));
+          if (name === "reveal-picture") {
+            expect(stage.cardScale).toBeLessThan(1);
+            expect(stage.rayRadius).toBe(0);
+          } else if (name === "reveal-sunburst") {
+            expect(stage.cardScale).toBe(1);
+            expect(stage.rayRadius).toBeGreaterThan(0);
+            expect(stage.rayRadius).toBeLessThan(70);
+          } else {
+            expect(stage.rayRadius).toBe(115);
+          }
           await page.screenshot({ path: info.outputPath(`${name}.png`) });
         }
         await result.evaluate((node) => {
@@ -1001,9 +1025,10 @@ test("Guest rewards and celebrations stay enabled with legacy preferences and re
   await solve(page);
   await expect(reward(page)).toContainText("New sticker");
   await expect(celebration(page)).toBeVisible();
-  await expect(
-    finish(page).getByRole("img", { name: "Dino Valley" }),
-  ).toHaveCSS("animation-name", "none");
+  await expect(finish(page).locator(".preview")).toHaveCSS(
+    "animation-name",
+    "none",
+  );
   expect(
     await finish(page).evaluate(
       (node) => getComputedStyle(node, "::before").animationName,

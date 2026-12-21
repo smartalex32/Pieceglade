@@ -309,7 +309,6 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  transform-origin: var(--sunburst-center);
   background: repeating-conic-gradient(
     from 9deg at var(--sunburst-center),
     #ffdfbe 0 12deg,
@@ -617,47 +616,60 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .just-finished .picture,
+  [data-appearance]:not([data-appearance="playful"]) .just-finished .picture,
   .just-finished .picture-medal {
     animation: reveal 300ms ease-out both;
   }
 
   [data-appearance="playful"]:not([data-table-reduced-motion])
     .just-finished
-    .picture {
-    animation: finish-picture 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    .preview {
+    animation: finish-picture 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
 
   [data-appearance="playful"]:not([data-table-reduced-motion])
     .just-finished::before {
-    animation: finish-burst 260ms cubic-bezier(0.23, 1, 0.32, 1) 200ms both;
+    animation: finish-burst 440ms linear 340ms both;
   }
 }
 
 @keyframes finish-picture {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    scale: 0.72;
+    rotate: -3deg;
   }
 
-  43% {
+  46% {
     opacity: 1;
-    transform: rotate(-1.4deg);
+    scale: 0.98;
+    rotate: 2deg;
   }
 
-  69% {
-    transform: rotate(1deg);
+  68% {
+    scale: 1.035;
+    rotate: -1.5deg;
+  }
+
+  84% {
+    scale: 0.99;
+    rotate: 0.7deg;
   }
 
   to {
-    transform: none;
+    opacity: 1;
+    scale: 1;
+    rotate: 0deg;
   }
 }
 
 @keyframes finish-burst {
   from {
-    opacity: 0;
-    transform: scale(0.94);
+    clip-path: circle(0% at var(--sunburst-center));
+  }
+
+  to {
+    clip-path: circle(115% at var(--sunburst-center));
   }
 }
 
