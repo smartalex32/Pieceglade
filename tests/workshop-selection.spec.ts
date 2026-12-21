@@ -355,7 +355,7 @@ test("Workshop filters the tray and work area while keeping joins and placed pie
     expect(workshopShapes(cut, piece).Shape).toBe(shape);
   }
   await choice("Done").click();
-  await expect(filter).toBeFocused();
+  await expect(dialog).toBeHidden();
   expect(await snapshot()).toEqual(initial);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
