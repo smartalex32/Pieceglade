@@ -304,6 +304,10 @@
   overscroll-behavior: contain;
 }
 
+#workshop-areas .sorting-area-fields :is(input, select) {
+  scroll-margin-block: 4px;
+}
+
 #workshop-areas .sorting-area-actions {
   flex: none;
   padding: 0.6rem 1rem max(0.6rem, env(safe-area-inset-bottom));
