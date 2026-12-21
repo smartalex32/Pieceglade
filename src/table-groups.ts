@@ -769,6 +769,31 @@ export function createTableGroups(
     return changeGroup(ops().setLocked(group, group.status !== "locked")!);
   }
 
+  function dropOnBoard(
+    piece: number,
+    target: number | GroupPoint,
+    dragged = false,
+  ) {
+    const fitted = place(piece, target, dragged);
+    if (fitted) return { attempt: fitted, finalized: true, connected: 0 };
+    if (!advanced || placed.has(piece)) return;
+    const positioned = dropOnWorkArea(
+      piece,
+      typeof target === "number" ? center(target) : target,
+    );
+    if (positioned) return { ...positioned, finalized: false };
+  }
+
+  function returnLooseToTray() {
+    return sendToTray(
+      new Set(
+        staged()
+          .filter((group) => group.members.length === 1)
+          .map((group) => group.members[0]),
+      ),
+    );
+  }
+
   const positions = (group: PieceGroup) => ops().memberPositions(group);
   const staged = () =>
     attempt.layout?.groups.filter((group) => group.status === "unplaced") ?? [];
@@ -795,6 +820,8 @@ export function createTableGroups(
     turning,
     turn,
     dropOnWorkArea,
+    dropOnBoard,
+    returnLooseToTray,
     relocate,
     place,
     lock,

@@ -13,10 +13,9 @@ import {
   type PlayOwner,
 } from "./play-rules";
 
-const boardInput =
-  ".play-area, .seeded-play-area, .group-tools button, .work-details";
+const boardInput = ".play-area, .seeded-play-area, .group-tools button";
 const navigationInput =
-  "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .board-fit, [data-history]";
+  "[data-studio-view], .staged-picker, .seeded-shelf-controls, .board-fit, [data-history]";
 const referenceInput = ".board-reference, .picture-peek";
 const visibleReference = ".board-reference:not([hidden])";
 const now = Date.now;

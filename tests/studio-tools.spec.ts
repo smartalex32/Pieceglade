@@ -238,21 +238,10 @@ test("a carry blocks zoom until edge scrolling starts", async ({ page }) => {
   await expect(board).toBeEnabled();
   const first = page.locator("[data-piece]").first();
   const piece = Number(await first.getAttribute("data-piece"));
-  const column = piece % grid.columns;
-  const row = Math.floor(piece / grid.columns);
-  async function aimAtPiece() {
-    for (const [key, steps] of [
-      ["ArrowRight", column],
-      ["ArrowDown", row],
-    ] as const) {
-      for (let step = 0; step < steps; step++) {
-        await board.press(key);
-        await expect(board).toBeEnabled();
-      }
-    }
-  }
-
-  async function dragFromPlacedPiece() {
+  const parkedCell = piece === 0 ? 1 : 0;
+  const column = parkedCell % grid.columns;
+  const row = Math.floor(parkedCell / grid.columns);
+  async function dragLoosePiece() {
     const points = await board.evaluate(
       (element, fraction) => {
         const before = element.getBoundingClientRect();
@@ -288,15 +277,15 @@ test("a carry blocks zoom until edge scrolling starts", async ({ page }) => {
 
   await first.press("Enter");
   await expect(board).toBeFocused();
-  await aimAtPiece();
+  if (parkedCell === 1) await board.press("ArrowRight");
   await board.press("Enter");
   const progress = page.getByRole("status", { name: "Puzzle progress" });
-  await expect(progress).toHaveText("1 of 70 pieces placed");
+  await expect(progress).toHaveText("0 of 70 pieces placed");
   const layer = page.locator(".board-layer");
   const matrix = () =>
     layer.evaluate((element) => getComputedStyle(element).transform);
   await expect(button(page, "Fit board")).toBeDisabled();
-  const center = await dragFromPlacedPiece();
+  const center = await dragLoosePiece();
   await expect(page.locator(".held-piece")).toBeVisible();
   const carrying = await matrix();
   await board.dispatchEvent("wheel", {
@@ -314,23 +303,16 @@ test("a carry blocks zoom until edge scrolling starts", async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(page.locator(".held-piece")).toHaveCount(0);
-  await expect(progress).toHaveText("1 of 70 pieces placed");
+  await expect(progress).toHaveText("0 of 70 pieces placed");
   // Escape saves the edge-scrolled view. The board stays enabled during that write.
   await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   await expect(board).toBeEnabled();
-  await board.press("Enter");
-  await expect(page.locator(".group-feedback")).toHaveText(
-    `Row ${Math.floor(piece / grid.columns) + 1}, column ${(piece % grid.columns) + 1} piece selected.`,
-  );
-  await board.press("w");
-  const work = button(page, "Work surface");
-  await expect(work).toBeEnabled();
-  await expect(work).toBeFocused();
-  await expect(work).toBeEnabled();
-  await work.press("Enter");
-  await expect(progress).toHaveText("0 of 70 pieces placed");
+  const returnLoose = button(page, "Return loose pieces to tray");
+  await expect(returnLoose).toBeEnabled();
+  await returnLoose.click();
+  await expect(returnLoose).toBeDisabled();
   await button(page, "Undo").click();
-  await expect(progress).toHaveText("1 of 70 pieces placed");
+  await expect(returnLoose).toBeEnabled();
 });
 
 test("two touch contacts zoom only the surface where they start", async ({

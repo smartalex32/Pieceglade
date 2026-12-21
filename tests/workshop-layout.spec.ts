@@ -179,29 +179,10 @@ for (const [mode, count] of [
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, info, `${mode.toLowerCase()}-${count}-shared-header`);
-    if (mode === "Playroom") {
-      await expect(button(page, "Work area")).toHaveCount(0);
-      await board(page).press("w");
-      await expect(button(page, "Work surface")).toBeHidden();
-      return;
-    }
-    const work = toolbar.getByRole("button", {
-      name: "Work area",
-      exact: true,
-    });
-    await expect(work.locator("svg")).toBeVisible();
-    await expect(work.locator("span")).toBeHidden();
-    await work.click();
-    await expect(work).toHaveAttribute("aria-expanded", "true");
-    await expect(button(page, "Work surface")).toBeVisible();
-    await capture(
-      page,
-      info,
-      `${mode.toLowerCase()}-${count}-shared-work-area`,
-    );
-    await work.click();
-    await expect(work).toHaveAttribute("aria-expanded", "false");
-    await expect(button(page, "Work surface")).toBeHidden();
+    await expect(button(page, "Work area")).toHaveCount(0);
+    const returnLoose = button(page, "Return loose pieces to tray");
+    if (mode === "Playroom") await expect(returnLoose).toHaveCount(0);
+    else await expect(returnLoose).toBeDisabled();
     if (mode === "Studio") {
       await toolbar.getByRole("button", { name: "Reference picture" }).click();
       await expect(page.locator("#board-reference")).toBeVisible();
@@ -319,9 +300,9 @@ test("Workshop keeps history and Settings in the toolbar", async ({
   await start(page);
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   await expect(toolbar.locator(".connected-count")).toHaveCount(0);
-  await expect(
-    toolbar.getByRole("button", { name: "Work area" }),
-  ).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "Work area" })).toHaveCount(
+    0,
+  );
   await expect(
     toolbar.getByRole("button", { name: "Filters" }).locator("svg"),
   ).toBeVisible();
@@ -348,16 +329,6 @@ test("Workshop keeps history and Settings in the toolbar", async ({
     0,
   );
   await capture(page, info, "workshop-toolbar");
-  const workArea = toolbar.getByRole("button", { name: "Work area" });
-  const workSurface = button(page, "Work surface");
-  await workArea.click();
-  await expect(workSurface).toBeVisible();
-  await expect(page.locator("#work-instructions")).toHaveClass(
-    /visually-hidden/,
-  );
-  await capture(page, info, "workshop-work-area");
-  await workArea.click();
-  await expect(workSurface).toBeHidden();
   const settings = button(page, "Settings");
   await expect(settings).toBeEnabled();
   await settings.press("Enter");
@@ -372,6 +343,49 @@ test("Workshop keeps history and Settings in the toolbar", async ({
   await expect(settings).toBeFocused();
   await idle(page);
 });
+
+for (const count of [35, 750]) {
+  test(`${count} pieces use the board for loose moves and return pieces to the tray`, async ({
+    page,
+  }, info) => {
+    if (info.project.name === "tablet")
+      await page.setViewportSize({ width: 1133, height: 654 });
+    await start(page, count);
+    const source = page.locator(".seeded-shelf [data-piece]").first();
+    const piece = Number(await source.getAttribute("data-piece"));
+    const returnLoose = button(page, "Return loose pieces to tray");
+    const puzzle = board(page);
+    const [columns, rows] = count === 35 ? [7, 5] : [30, 25];
+    const cell = (piece + Math.floor(count / 2)) % count;
+    const { width, height } = (await puzzle.boundingBox())!;
+    const position = {
+      x: (((cell % columns) + 0.5) * width) / columns,
+      y: ((Math.floor(cell / columns) + 0.5) * height) / rows,
+    };
+    await source.click();
+    await expect(source).toHaveAttribute("aria-pressed", "true");
+    await puzzle.click({ position });
+    await idle(page);
+    await expect(returnLoose).toBeEnabled();
+    await expect(page.locator(".table-progress")).toHaveText(
+      `0 of ${count} pieces placed`,
+    );
+    await expect(
+      page.getByLabel("Piece on board").locator(`option[value="${piece}"]`),
+    ).toHaveCount(1);
+    await capture(page, info, `board-${count}-loose-piece`);
+    await page.reload();
+    await button(page, "Continue Guest table").click();
+    await expect(returnLoose).toBeEnabled();
+    await returnLoose.click();
+    await expect(returnLoose).toBeDisabled();
+    await expect(
+      page.locator(`.seeded-shelf [data-piece="${piece}"]`),
+    ).toBeVisible();
+    await button(page, "Undo").click();
+    await expect(returnLoose).toBeEnabled();
+  });
+}
 
 test("Workshop starts with a faint ghost and wheel zoom stops at Fit", async ({
   page,
@@ -423,13 +437,6 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
   ).toBeLessThan(3);
   await capture(page, info, "workshop-4000-toolbar");
 
-  await toolbar.getByRole("button", { name: "Work area" }).click();
-  const work = button(page, "Work surface");
-  await expect(work).toBeVisible();
-  const workBox = (await work.boundingBox())!;
-  expect(workBox.height).toBeGreaterThan(460);
-  expect(workBox.y + workBox.height).toBeLessThanOrEqual(654);
-
   const fit = button(page, "Fit board");
   const minimap = page.locator(".board-minimap");
   await expect(fit).toBeHidden();
@@ -440,7 +447,7 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
   const fitBox = (await fit.boundingBox())!;
   expect(Math.abs(mapBox.x - fitBox.x)).toBeGreaterThan(100);
   expect(Math.abs(mapBox.y - fitBox.y)).toBeGreaterThan(100);
-  await capture(page, info, "workshop-4000-work-area-and-reset");
+  await capture(page, info, "workshop-4000-board-reset");
   await fit.click();
   await expect(fit).toBeHidden();
   await expect(minimap).toBeHidden();

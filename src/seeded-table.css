@@ -331,7 +331,7 @@
     gap: 8px;
   }
   /* Centre the board between two halves of the scatter (design p. 25). */
-  .seeded-playroom .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
+  .seeded-playroom .seeded-play-area {
     --scatter-reference-size: min(
       36rem,
       calc(
@@ -484,41 +484,12 @@
   display: grid;
   justify-items: center;
 }
-.seeded-surfaces:has(#group-work-area:not([hidden])) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 12px;
-}
-.seeded-surfaces .seeded-board-frame,
-#group-work-area {
+.seeded-surfaces .seeded-board-frame {
   width: 100%;
   min-width: 0;
 }
-.seeded-playroom
-  .seeded-surfaces:not(:has(#group-work-area:not([hidden])))
-  .seeded-board-frame {
+.seeded-playroom .seeded-surfaces .seeded-board-frame {
   width: var(--board-size);
-}
-.seeded-playroom .seeded-surfaces:has(#group-work-area:not([hidden])) {
-  width: min(100%, calc(var(--board-size) * 2 + 12px));
-  justify-self: center;
-}
-@media (orientation: landscape) and (min-width: 500px) {
-  .seeded-playroom .seeded-play-area:has(#group-work-area:not([hidden])) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-}
-@media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
-  .seeded-playroom .seeded-play-area:has(#group-work-area:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-  }
-}
-.work-details {
-  width: min(100%, 42rem);
-  margin-inline: auto;
-}
-.studio-work-cue {
-  display: none;
 }
 .staged-picker[hidden] {
   display: none;
@@ -526,27 +497,8 @@
 .staged-picker {
   margin-block-end: 0.75rem;
 }
-.seeded-board,
-.work-surface {
+.seeded-board {
   position: relative;
-}
-.work-surface {
-  display: block;
-  overflow: hidden;
-  appearance: none;
-  width: 100%;
-  padding: 0;
-  background: var(--table, #efe6d3);
-  border: 2px dashed var(--ink);
-  border-radius: 0.6rem;
-  touch-action: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-.work-surface canvas {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
 }
 .spatial-cursor {
   display: none;
@@ -554,23 +506,13 @@
   pointer-events: none;
   z-index: 1;
 }
-.seeded-board:focus-visible .board-cursor,
-.work-surface:focus-visible .work-cursor {
+.seeded-board:focus-visible .board-cursor {
   display: block;
 }
 .board-cursor {
   border: 2px solid #1e2440;
   box-shadow: inset 0 0 0 1px white;
 }
-.work-cursor {
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid #1e2440;
-  box-shadow: inset 0 0 0 1px white;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
 .seeded-table:has(.carrying) {
   touch-action: none;
 }
@@ -592,6 +534,7 @@
 }
 
 .board-layer {
+  position: relative;
   display: block;
 }
 :is(.studio-table, .advanced-table) .seeded-board {
@@ -647,6 +590,19 @@
   background: var(--tray-surface);
   border-radius: 1rem;
   padding: 0.75rem;
+}
+.return-loose {
+  min-block-size: 44px;
+  width: 100%;
+  font-size: 0.875em;
+}
+.return-loose[aria-disabled="true"] {
+  opacity: 0.65;
+}
+.loose-board-pieces {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .workshop-table .studio-tray-card .studio-controls {
   margin-block-end: 4px;
@@ -972,40 +928,7 @@
         /* Table padding, header, two grid gaps, board frame and lower controls. */
         width: min(100%, calc(var(--studio-board-height) * 4 / 3));
       }
-      .seeded-surfaces:has(#group-work-area:not([hidden])) {
-        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-      }
-      .work-surface canvas {
-        --tall-work-surface: 1;
-        block-size: calc(var(--studio-board-height) - 36px);
-      }
-      .studio-work-cue {
-        display: block;
-        margin: 6px 0 0;
-        text-align: center;
-        font-size: 0.875rem;
-        direction: ltr;
-      }
-      .work-details {
-        position: absolute;
-        inset: auto 0 8px;
-      }
-      #work-instructions {
-        margin: 0;
-      }
-      .clear-group-selection:not([hidden]) {
-        position: absolute;
-        inset: auto auto 8px 16px;
-      }
-      &[data-table-mirrored] .clear-group-selection:not([hidden]) {
-        inset: auto 16px 8px auto;
-      }
-      :is(
-        #work-instructions,
-        .staged-picker:not(:focus-within),
-        .staged-picker label,
-        .connected-count[data-empty]
-      ) {
+      :is(.staged-picker:not(:focus-within), .staged-picker label) {
         position: absolute;
         inline-size: 1px;
         block-size: 1px;
@@ -1308,7 +1231,7 @@
         );
         margin-block-start: -4px;
       }
-      .seeded-surfaces:not(:has(#group-work-area:not([hidden]))) {
+      .seeded-surfaces {
         min-block-size: var(--fitted-tray-height);
         align-items: center;
       }
@@ -1317,10 +1240,6 @@
           calc(100% - 10px),
           calc((var(--fitted-tray-height) - 10px) * 4 / 3)
         );
-      }
-      .work-surface canvas {
-        --tall-work-surface: 1;
-        block-size: calc(var(--fitted-tray-height) - 4px);
       }
       .seeded-shelf {
         grid-template-rows: minmax(0, 1fr);

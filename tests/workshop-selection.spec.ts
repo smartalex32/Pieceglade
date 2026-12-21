@@ -24,7 +24,7 @@ const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const matches = (page: Page) =>
   page.locator("#workshop-filters .workshop-match");
-const work = (page: Page) => button(page, "Work surface");
+const work = (page: Page) => page.locator(".loose-board-pieces");
 const tray = (page: Page) => page.locator(".seeded-shelf [data-piece]");
 const seed = 18467;
 const grid = findGrid("30x25")!;
@@ -236,7 +236,7 @@ test("Workshop shows the active filter count and keeps focus rings for keyboard 
   await expect(filter).toHaveCSS("outline-style", "solid");
 });
 
-test("Workshop filters the tray and work area while keeping joins and placed pieces intact", async ({
+test("Workshop filters the tray and loose board pieces while keeping joins and placed pieces intact", async ({
   page,
 }, info) => {
   if (info.project.name === "tablet")
@@ -253,14 +253,14 @@ test("Workshop filters the tray and work area while keeping joins and placed pie
   const paintedBoard = page
     .locator(".seeded-board .board-layer > canvas")
     .first();
-  const paintedWork = work(page).locator("canvas");
+  const paintedWork = work(page);
   const initialBoard = await paintedBoard.evaluate(
     (canvas: HTMLCanvasElement) => canvas.toDataURL(),
   );
   const initialWork = await paintedWork.evaluate((canvas: HTMLCanvasElement) =>
     canvas.toDataURL(),
   );
-  const staged = page.getByLabel("Piece in work area");
+  const staged = page.getByLabel("Piece on board");
   await expect(staged.locator('option[value="90"]')).toHaveCount(1);
   const filter = button(page, "Filters");
   await filter.click();
@@ -331,7 +331,7 @@ test("Workshop evidence distinguishes single pieces, joins and selection", async
   await capture(page, info, "workshop-zoomed-joined-and-loose", work(page));
   const board = button(page, "Puzzle board");
   await expect(button(page, "Unlock")).toHaveCount(0);
-  const staged = page.getByLabel("Piece in work area");
+  const staged = page.getByLabel("Piece on board");
   await staged.selectOption("0");
   await expect(staged.locator("option:checked")).toContainText("group of 3");
   await capture(page, info, "workshop-zoomed-selected-group", work(page));
@@ -355,7 +355,7 @@ test("Workshop Alt-drag extracts just the grabbed member", async ({
 }, info) => {
   test.skip(info.project.name !== "desktop", "Mouse modifier and drag");
   await start(page);
-  const canvas = work(page).locator("canvas");
+  const canvas = work(page);
   await canvas.scrollIntoViewIfNeeded();
   const box = (await canvas.boundingBox())!;
   const x = box.x + (600 * box.width) / 1200;
@@ -366,7 +366,7 @@ test("Workshop Alt-drag extracts just the grabbed member", async ({
   await page.mouse.move(x - 35, y + 45, { steps: 5 });
   await page.mouse.up();
   await page.keyboard.up("Alt");
-  await expect(page.locator(".group-feedback")).toHaveText(/piece taken out/);
+  await expect(page.locator(".group-feedback")).toHaveText(/piece taken out/i);
   const { current } = (await table(page)) as {
     current: { layout: AttemptLayout };
   };
