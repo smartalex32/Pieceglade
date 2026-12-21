@@ -69,10 +69,11 @@ export function studioView(
 ): StudioView {
   const number = (value: number | undefined, fallback: number) =>
     value !== undefined && Number.isFinite(value) ? value : fallback;
-  const boardZoom = number(saved?.boardZoom, 100);
+  const boardZoom = clamp(number(saved?.boardZoom, 100), minimumBoardZoom, 250);
+  // A centered board can shift by half the extra size added by zooming.
+  const panLimit = Math.max(0, (boardZoom - 100) / 200);
   const felt =
     saved?.felt && Object.hasOwn(felts, saved.felt) ? saved.felt : "Sand";
-  const belowFit = boardZoom < minimumBoardZoom && minimumBoardZoom === 100;
   return {
     filter: filters.find((value) => value === saved?.filter) ?? "All",
     felt,
@@ -92,11 +93,11 @@ export function studioView(
         : saved?.navigator && saved.navigator.x < 0.5
           ? "top-left"
           : "top-right"),
-    boardZoom: clamp(boardZoom, minimumBoardZoom, 250),
+    boardZoom,
     trayZoom: clamp(number(saved?.trayZoom, 100), 75, 250),
     trayWidth: clamp(number(saved?.trayWidth, 28), 24, 48),
-    x: belowFit ? 0 : clamp(number(saved?.x, 0), -8, 8),
-    y: belowFit ? 0 : clamp(number(saved?.y, 0), -8, 8),
+    x: clamp(number(saved?.x, 0), -panLimit, panLimit),
+    y: clamp(number(saved?.y, 0), -panLimit, panLimit),
     fit: saved?.fit === true,
     workOpen: typeof saved?.workOpen === "boolean" ? saved.workOpen : undefined,
     referenceOpen:

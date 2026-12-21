@@ -463,19 +463,77 @@ for (const count of [35, 750]) {
   });
 }
 
-test("Workshop starts with a faint ghost and wheel zoom stops at Fit", async ({
+test("Workshop starts with a faint ghost and keeps pans inside the board", async ({
   page,
 }, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
   await start(page);
+  const puzzle = board(page);
   const layer = page.locator(".board-layer");
   await expect(button(page, "Faint ghost")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+  const bounds = (await puzzle.boundingBox())!;
+  async function pan(direction: number) {
+    await expect(page.getByLabel("Piece on board")).toBeEnabled();
+    await puzzle.evaluate((node, direction) => {
+      const table = node.closest<HTMLElement>(".seeded-table")!;
+      const { left, top, width, height } = node.getBoundingClientRect();
+      const viewport = window.visualViewport!;
+      const x =
+        (Math.max(left, viewport.offsetLeft + 24) +
+          Math.min(left + width, viewport.offsetLeft + viewport.width - 24)) /
+        2;
+      const y =
+        (Math.max(top, viewport.offsetTop + 24) +
+          Math.min(top + height, viewport.offsetTop + viewport.height - 24)) /
+        2;
+      const capture = table.setPointerCapture;
+      table.setPointerCapture = () => {};
+      try {
+        for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+          const starting = type === "pointerdown";
+          (starting ? node : table).dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 20,
+              pointerType: "touch",
+              isPrimary: true,
+              clientX: x + (starting ? 0 : width * 0.48 * direction),
+              clientY: y + (starting ? 0 : height * 0.48 * direction),
+            }),
+          );
+        }
+      } finally {
+        table.setPointerCapture = capture;
+      }
+    }, direction);
+  }
+  await pan(1);
+  await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   const wheel = (deltaY: number) =>
-    board(page).dispatchEvent("wheel", { deltaY, clientX: 250, clientY: 250 });
-  await wheel(-240);
+    puzzle.dispatchEvent("wheel", { deltaY, clientX: 250, clientY: 250 });
+  await wheel(-70);
   await expect(layer).not.toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await pan(1);
+  const topLeft = (await layer.boundingBox())!;
+  expect(topLeft.x).toBeCloseTo(bounds.x, 0);
+  expect(topLeft.y).toBeCloseTo(bounds.y, 0);
+  await capture(page, info, "workshop-pan-top-left-edge");
+  await pan(-1);
+  const bottomRight = (await layer.boundingBox())!;
+  expect(bottomRight.x + bottomRight.width).toBeCloseTo(
+    bounds.x + bounds.width,
+    0,
+  );
+  expect(bottomRight.y + bottomRight.height).toBeCloseTo(
+    bounds.y + bounds.height,
+    0,
+  );
+  await capture(page, info, "workshop-pan-bottom-right-edge");
   await wheel(4000);
   await wheel(4000);
   await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");

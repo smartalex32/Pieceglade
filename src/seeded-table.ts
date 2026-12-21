@@ -362,13 +362,6 @@ export function seededTable(
       view.fit
         ? cameraRect(1, 0, 0)
         : cameraRect(view.boardZoom / 100, view.x, view.y);
-    const cameraOffset = (x: number, y: number, zoom: number) => {
-      const limit = Math.max(1, Math.abs(view.x), Math.abs(view.y));
-      return {
-        x: Math.min(limit, Math.max(-limit, x)),
-        y: Math.min(limit, Math.max(-limit, y)),
-      };
-    };
     function paintZoomPreview() {
       if (!boardMap) return;
       boardMap.hidden = view.fit || view.boardZoom <= 100;
@@ -1233,22 +1226,25 @@ export function seededTable(
       const box = board.getBoundingClientRect();
       const zoom = view.fit ? 100 : view.boardZoom;
       if (scale < 1 && zoomOutToFit(zoom * scale)) return;
-      const next = studioView({ boardZoom: zoom * scale }).boardZoom;
+      const next = studioView(
+        { boardZoom: zoom * scale },
+        minimumBoardZoom,
+      ).boardZoom;
+      if (next === 100 && zoom === 100) return;
       const ratio = next / zoom;
       const x = view.fit ? 0 : view.x;
       const y = view.fit ? 0 : view.y;
       adjustView({
         fit: false,
         boardZoom: next,
-        ...cameraOffset(
+        x:
           x * ratio +
-            (delta.x + (at.x - box.left - box.width / 2) * (1 - ratio)) /
-              box.width,
+          (delta.x + (at.x - box.left - box.width / 2) * (1 - ratio)) /
+            box.width,
+        y:
           y * ratio +
-            (delta.y + (at.y - box.top - box.height / 2) * (1 - ratio)) /
-              box.height,
-          next,
-        ),
+          (delta.y + (at.y - box.top - box.height / 2) * (1 - ratio)) /
+            box.height,
       });
     }
 
