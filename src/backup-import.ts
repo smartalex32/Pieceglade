@@ -195,6 +195,7 @@ const studioFields = {
   boardZoom: finite,
   trayZoom: finite,
   trayWidth: finite,
+  lowerDetail: boolean,
   x: finite,
   y: finite,
   fit: boolean,

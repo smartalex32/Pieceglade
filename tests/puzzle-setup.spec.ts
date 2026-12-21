@@ -2117,3 +2117,75 @@ test("Studio 108 Work area reflows outside compact tablet landscape", async ({
   await toggle.press("Enter");
   await expect(work).toBeHidden();
 });
+
+for (const mode of ["fast", "slow", "lower detail", "unavailable"] as const) {
+  test(`Workshop rendering advice permits play with a ${mode} result`, async ({
+    page,
+  }, info) => {
+    if (mode === "unavailable") {
+      await page.addInitScript(() => {
+        const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+        CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+          if (this.canvas.width === 140 && this.canvas.height === 140)
+            throw new Error("Test: benchmark readback unavailable");
+          return getImageData.apply(this, args);
+        };
+      });
+    } else {
+      await page.addInitScript(
+        (value) =>
+          localStorage.setItem("pieceglade:render-benchmark:v1", value),
+        mode === "fast" ? "fast" : "slow",
+      );
+    }
+    await openSetup(page, "Dino Valley");
+    await chooseSetupSize(page, 750);
+    const expected =
+      mode === "lower detail"
+        ? "Play with lower detail"
+        : mode === "slow"
+          ? "Start anyway"
+          : "Play";
+    if (mode === "lower detail" || mode === "slow") {
+      await expect(
+        page.getByText("This puzzle may feel slow on this device."),
+      ).toBeVisible();
+      if (mode === "lower detail")
+        await page.getByLabel("Use lower rendering detail").check();
+      await page.screenshot({
+        path: info.outputPath("workshop-device-advice.png"),
+        scale: "css",
+      });
+    }
+    await page
+      .getByRole("button", { name: `${expected} 750 pieces`, exact: true })
+      .click();
+    await expect(board(page)).toBeEnabled();
+    const backing = board(page).locator("canvas").first();
+    const size = mode === "lower detail" ? "600" : "1200";
+    await expect(backing).toHaveAttribute("width", size);
+    if (mode === "lower detail") {
+      const digest = await board(page).getAttribute("data-cut");
+      const piece = Number(
+        await page.locator("[data-piece]").first().getAttribute("data-piece"),
+      );
+      await placeSeeded(page, piece, 30, 25);
+      await expect(progress(page)).toHaveText("1 of 750 pieces placed");
+      await page.reload();
+      await page.getByRole("button", { name: "Continue Guest table" }).click();
+      await expect(board(page)).toHaveAttribute("data-cut", digest!);
+      await expect(backing).toHaveAttribute("width", size);
+      await expect(progress(page)).toHaveText("1 of 750 pieces placed");
+      await page.getByRole("button", { name: "Home", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Puzzle details", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "New shuffle", exact: true })
+        .click();
+      await expect(board(page)).toHaveAttribute("data-cut", digest!);
+      await expect(backing).toHaveAttribute("width", size);
+      await expect(progress(page)).toHaveText("0 of 750 pieces placed");
+    }
+  });
+}

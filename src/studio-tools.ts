@@ -44,6 +44,7 @@ export type StudioView = {
   filter: (typeof filters)[number];
   felt: keyof typeof felts;
   tableColor?: string;
+  lowerDetail?: boolean;
   previewCorner?: (typeof previewCorners)[number];
   boardZoom: number;
   trayZoom: number;
@@ -72,6 +73,7 @@ export function studioView(
     saved?.felt && Object.hasOwn(felts, saved.felt) ? saved.felt : "Sand";
   const belowFit = boardZoom < minimumBoardZoom && minimumBoardZoom === 100;
   return {
+    lowerDetail: saved?.lowerDetail === true ? true : undefined,
     filter: filters.find((value) => value === saved?.filter) ?? "All",
     felt,
     tableColor:

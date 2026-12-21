@@ -171,9 +171,11 @@ export function seededTable(
   let pieceHeight = Math.ceil(boardHeight / grid.rows) + 2 * padding;
   if (groups.turning)
     pieceWidth = pieceHeight = Math.max(pieceWidth, pieceHeight);
-  const trayBitmapScale = workshop
-    ? Math.max(1, Math.ceil(128 / pieceWidth))
-    : 1;
+  const boardBitmapScale = view.lowerDetail ? 0.5 : 1;
+  const trayBitmapScale =
+    workshop && !view.lowerDetail
+      ? Math.max(1, Math.ceil(128 / pieceWidth))
+      : 1;
   // Keep tray outlines one screen weight whatever the puzzle size (138 = the 35/48 piece width).
   const trayLineScale = hasPieceTray ? pieceWidth / 138 : 1;
   const columns = Math.max(2, Math.ceil(grid.count / 4));
@@ -305,7 +307,7 @@ export function seededTable(
       <div class="seeded-board-frame" role="region" aria-label="Board">
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
-          <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
+          <span class="board-layer"><canvas width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
         </button>
         ${fixedBoard || playroom ? "" : `<figure class="board-minimap" aria-label="Zoomed board location" hidden>${pictureImage(art, "picture", false, "")}<span aria-hidden="true"></span></figure>`}
         </div>
@@ -919,7 +921,10 @@ export function seededTable(
     const repaintBoard = () => {
       paintWorkshopBoard();
       const help = currentHelp();
-      if (ready)
+      if (ready) {
+        const context = canvas.getContext("2d")!;
+        context.save();
+        context.scale(boardBitmapScale, boardBitmapScale);
         paintBoard(
           canvas,
           cut,
@@ -934,6 +939,8 @@ export function seededTable(
             fillHint: playroom,
           },
         );
+        context.restore();
+      }
     };
 
     function paintHint() {

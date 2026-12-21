@@ -10,11 +10,15 @@ import {
 import { engineVersion } from "./puzzle";
 import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
 import { seededEngineVersion, type SeededCutInputs } from "./seeded-cut";
+import { studioView } from "./studio-tools";
 import { PlayRuleError } from "./table-save-errors";
 
 export const fixedCut = { engineVersion, grid: "2x2" } as const;
 
-export type AttemptCut = TableCut & Pick<TableAttempt, "layout" | "boardHelp">;
+export type AttemptCut = TableCut &
+  Pick<TableAttempt, "layout" | "boardHelp" | "studio"> & {
+    lowerDetail?: boolean;
+  };
 type RandomWords = (count: number) => Uint32Array;
 
 export function seededAttemptCut(
@@ -114,6 +118,8 @@ export function createAttempt({
     if (cut.layout?.turning || snap !== defaultSnap({ mode: defaults.mode }))
       attempt.layout = emptyLayout(cut.layout?.turning ?? false, snap);
   }
+  if (cut.lowerDetail || cut.studio?.lowerDetail)
+    attempt.studio = studioView({ lowerDetail: true });
   if (photoColours) attempt.photoColours = photoColours;
   attempt.boardHelp =
     cut.boardHelp ??

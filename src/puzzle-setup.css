@@ -163,8 +163,19 @@
   font-weight: 800;
   text-underline-offset: 2px;
 }
-.setup-soft-warning {
+.setup-soft-warning,
+.setup-performance p {
   margin: 0;
+}
+.setup-performance:not([hidden]) {
+  display: grid;
+  gap: 0.5rem;
+}
+.setup-performance label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
 }
 .setup-play {
   min-height: 4rem;
