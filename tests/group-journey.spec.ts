@@ -4,7 +4,7 @@ import {
   resetPinRecord,
   seedSaveRecord,
 } from "./save-fixtures";
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PlayActivity } from "../src/active-play";
 import type { Completion } from "../src/completions";
@@ -639,6 +639,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     if (appearance !== "Playful") {
       await openHomeSettings(page);
       await button(page, "Player preferences").click();
+      await expandPreferenceFields(page);
       await page
         .getByRole("dialog")
         .getByText(appearance, { exact: true })

@@ -165,9 +165,7 @@ async function start(page: Page, detail = false, turning = false) {
     await collapse.click();
     await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   }
-  await expect(
-    page.getByText(`${detail ? 6 : 2} connected off the board`),
-  ).toBeVisible();
+  await expect(page.getByText(`${detail ? 6 : 2} connected`)).toBeVisible();
   return createCut(grid, {
     engineVersion: seededEngineVersion,
     artworkVersion: current.artworkVersion,
@@ -302,7 +300,7 @@ test("Workshop filters and selections keep separate counts and whole joins", asy
   );
   await button(page, "Clear selection").click();
   await expect(selected(page)).toHaveText("0 selected");
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.getByText("2 connected")).toBeVisible();
   expect(
     ((await table(page)) as { current: { layout: unknown } }).current.layout,
   ).toEqual(initialLayout);
@@ -458,7 +456,7 @@ test("Workshop loops select a whole group and clear on empty felt", async ({
   if (hasTouch) await canvas.tap({ position });
   else await canvas.click({ position });
   await expect(selected(page)).toHaveText("0 selected");
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.getByText("2 connected")).toBeVisible();
 });
 
 test("Workshop evidence distinguishes single pieces, joins, selection and locks", async ({

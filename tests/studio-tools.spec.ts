@@ -93,6 +93,9 @@ test("Guest preferences open at the heading from a fitted Studio table", async (
   const opener = button(page, "Player preferences");
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
   const heading = dialog.getByRole("heading", { name: "Player preferences" });
+  const setup = dialog
+    .locator("summary")
+    .getByText("Puzzle setup", { exact: true });
   const tableMode = dialog.getByRole("combobox", { name: "Table mode" });
   if (hasTouch) await opener.tap();
   else await opener.click();
@@ -102,6 +105,10 @@ test("Guest preferences open at the heading from a fitted Studio table", async (
   await page.screenshot({ path: info.outputPath("studio-preferences.png") });
 
   await page.keyboard.press("Tab");
+  await expect(setup).toBeFocused();
+  await expect(tableMode).toBeHidden();
+  await setup.press("Enter");
+  await page.keyboard.press("Tab");
   await expect(tableMode).toBeFocused();
   await expect(tableMode).not.toHaveCSS("outline-style", "none");
   await page.keyboard.press("Escape");
@@ -109,6 +116,7 @@ test("Guest preferences open at the heading from a fitted Studio table", async (
   await expect(opener).toBeFocused();
 
   await opener.press("Enter");
+  await setup.click();
   if (hasTouch) await tableMode.tap();
   else await tableMode.click();
   await expect(tableMode).toBeFocused();

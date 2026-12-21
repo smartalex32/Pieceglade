@@ -1632,3 +1632,65 @@
     margin: 0;
   }
 }
+
+.workshop-title {
+  min-inline-size: 0;
+  text-align: center;
+}
+
+.workshop-title .connected-count {
+  margin: 0;
+  font-size: 0.875em;
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
+  @container seeded-table (min-width: 50rem) {
+    .workshop-table:not([data-table-scaled])
+      .table-header:has(.studio-picture-toggle) {
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      gap: 0.5rem;
+    }
+
+    .workshop-table:not([data-table-scaled]) .workshop-title {
+      text-align: start;
+    }
+
+    .workshop-table:not([data-table-scaled]) .workshop-title h1 {
+      font-size: 1.5rem;
+    }
+
+    .workshop-table .table-header .studio-picture-toggle {
+      grid-column: 4;
+      margin: 0;
+    }
+
+    .workshop-table .table-header .table-player {
+      min-width: 0;
+    }
+
+    .workshop-table .table-header .table-progress {
+      padding: 0.35em 0.6em;
+      border: 1px solid var(--table-line);
+      border-radius: 100vw;
+      white-space: nowrap;
+    }
+
+    .workshop-table .table-header .studio-icon-button {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      min-width: 44px;
+      height: 44px;
+      min-height: 44px;
+      padding: 0;
+    }
+
+    .workshop-table .table-header .studio-icon-button svg {
+      display: block;
+    }
+
+    .workshop-table .table-header .studio-icon-button span {
+      display: none;
+    }
+  }
+}

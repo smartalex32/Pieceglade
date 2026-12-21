@@ -1,4 +1,4 @@
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
@@ -843,6 +843,7 @@ test("Studio reference and Tools fit the table and preserve focus", async ({
 
   await moreToggle.press("Enter");
   await button("Player preferences").click();
+  await expandPreferenceFields(page);
   const settings = page.getByRole("dialog", { name: "Player preferences" });
   await settings
     .getByRole("checkbox", { name: "Mirror table controls" })
@@ -1017,6 +1018,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   await capture("landscape-retry-with-overlays");
   await control("Close reference picture").click();
   await control("Player preferences").click();
+  await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences
     .getByRole("checkbox", { name: "Mirror table controls" })
@@ -1531,6 +1533,7 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
   await page.getByRole("button", { name: "Close tools" }).click();
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences
     .getByRole("checkbox", { name: "Mirror table controls" })
@@ -1613,6 +1616,7 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
   await page.goto("/");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Studio");
   await preferences.getByRole("button", { name: "Save preferences" }).click();
@@ -1696,6 +1700,7 @@ test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Naviga
   await page.goto("/");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Workshop");
   await preferences.getByRole("button", { name: "Save preferences" }).click();
@@ -2229,6 +2234,7 @@ test("Studio 108 Work area reflows outside compact tablet landscape", async ({
     await startMini108(page, info);
     await page.getByRole("button", { name: "Tools", exact: true }).click();
     await page.getByRole("button", { name: "Player preferences" }).click();
+    await expandPreferenceFields(page);
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });

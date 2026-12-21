@@ -1,4 +1,4 @@
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import {
   chooseSetupSize,
@@ -14,6 +14,7 @@ async function preferences(page: Page, scene: "home" | "table" = "home") {
     .locator(scene === "home" ? ".home-settings" : ".table")
     .getByRole("button", { name: "Player preferences", exact: true })
     .click();
+  await expandPreferenceFields(page);
   return page.getByRole("dialog", { name: "Player preferences" });
 }
 

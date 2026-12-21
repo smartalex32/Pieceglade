@@ -49,10 +49,16 @@ export function preferencesFields(
 ) {
   const cap = permissions?.maxPieces;
   const timer = permissions?.allowTimer !== false;
+  const section = (title: string, fields: string) =>
+    creating
+      ? fields
+      : `<details class="preference-section"><summary>${title}</summary><div class="preference-fields">${fields}</div></details>`;
   return `
     ${
       named
-        ? `<div class="age-preferences">
+        ? section(
+            "Age suggestions",
+            `<div class="age-preferences">
       <fieldset><legend>How old? <span>Optional, only for suggestions</span></legend><div class="age-options">
         ${[...ageBands, "Skip"].map((age) => `<label><input type="radio" name="age" value="${age === "Skip" ? "" : age}" ${age === (player.age ?? "Skip") ? "checked" : ""} /><span>${age}</span></label>`).join("")}
       </div></fieldset>
@@ -61,10 +67,13 @@ export function preferencesFields(
         <button class="secondary" type="button">Use these suggestions</button>
       </div>
 
-    </div>`
+    </div>`,
+          )
         : ""
     }
-    <fieldset class="play-profile-options help-defaults" ${creating ? "hidden" : ""}>
+    ${section(
+      "Puzzle setup",
+      `<fieldset class="play-profile-options help-defaults" ${creating ? "hidden" : ""}>
       <legend>Starting help preferences</legend>
       <label>Table mode <select name="pinnedMode"><option value="">By puzzle size</option>${options(tableModes)}</select></label>
       <label>Snap <select name="snap"><option value="">Table default</option>${options(snapStrengths)}</select></label>
@@ -77,15 +86,21 @@ export function preferencesFields(
       ${cap !== undefined ? `<small id="piece-default-limit">New puzzles can use up to ${cap.toLocaleString("en-US")} pieces.</small>` : ""}
       <label><input type="checkbox" name="showTimer" ${timer ? "" : 'disabled aria-describedby="timer-limit"'}> Show timer</label>
       ${timer ? "" : '<small id="timer-limit">Timer display is off for this player.</small>'}
-    </fieldset>
-    <fieldset class="play-profile-options" ${creating ? "hidden" : ""}>
+    </fieldset>`,
+    )}
+    ${section(
+      "Privacy",
+      `<fieldset class="play-profile-options" ${creating ? "hidden" : ""}>
       <legend>Privacy</legend>
       <label><input type="checkbox" name="trackTime" aria-describedby="tracking-description" ${player.trackTime === false ? "" : "checked"}> Track active play time</label>
       <small id="tracking-description">Studying the reference counts. Breaks and background time are excluded. Turning tracking off keeps time already recorded.</small>
       <label><input type="checkbox" name="performanceAnalytics" aria-describedby="performance-description" ${player.performanceAnalytics === false ? "" : "checked"}> Performance analytics</label>
       <small id="performance-description">See your pace and compare your fully timed finishes with the same grid, turning and help tier. Calculated on this device.</small>
-    </fieldset>
-    <div class="look-preferences">
+    </fieldset>`,
+    )}
+    ${section(
+      "Look and feel",
+      `<div class="look-preferences">
       <fieldset><legend>Look and feel</legend><div class="appearance-options">
         ${Object.entries(appearances)
           .map(
@@ -106,8 +121,9 @@ export function preferencesFields(
         <label><input type="checkbox" name="rewards" /> <span class="reward-label">Show rewards</span></label>
         <label><input type="checkbox" name="celebrations" /> Show celebrations</label>
       </div>
-    </div>
-    ${accessibilityFields(player.accessibility)}`;
+    </div>`,
+    )}
+    ${section("Table accessibility", accessibilityFields(player.accessibility))}`;
 }
 
 export function bindPreferences(

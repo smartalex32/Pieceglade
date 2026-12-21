@@ -1,4 +1,4 @@
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import { placeSeeded, showMore } from "./seeded-helpers";
 
@@ -343,6 +343,7 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   await button(page, "Home").click();
   await openHomeSettings(page);
   await button(page, "Player preferences").click();
+  await expandPreferenceFields(page);
   await page.getByLabel("Table mode").selectOption("Playroom");
   await button(page, "Save preferences").click();
   await dinoSetup(page, "Fern Creek");

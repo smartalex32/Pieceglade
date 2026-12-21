@@ -178,8 +178,7 @@ import {
 } from "./history-controls";
 
 const app = document.querySelector<HTMLElement>("#app")!;
-const mark = `<svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="9" r="4.1" fill="#f47b3b" stroke="#1e2440" stroke-width="2.5"/><rect x="5" y="15" width="38" height="28" rx="8" fill="#1e2440"/><path fill="#6cbca5" d="M5 33q11-10 23-3 8 5 15 0v5a8 8 0 0 1-8 8H13a8 8 0 0 1-8-8Z"/><path fill="#157669" d="M5 38q11-8 23-3 8 4 15 1a8 8 0 0 1-8 7H13a8 8 0 0 1-8-5Z"/></svg>`;
-const brand = `<div class="brand">${mark}<span>Piece<span class="wordmark-end">glade</span></span></div>`;
+const brand = `<div class="brand"><img src="/icons/pieceglade-192.png" alt="" /><span>Piece<span class="wordmark-end">glade</span></span></div>`;
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
@@ -1991,8 +1990,9 @@ function welcome(
         ${settingUp ? "" : `<button class="secondary paused-toggle" type="button">${viewingPaused ? "Back to Home" : `Paused${paused.length ? ` (${paused.length})` : ""}`}</button>`}
         <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
           <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
-          <div class="home-panel">
-            <div class="welcome-actions">
+          <div class="home-panel settings-panel">
+            <h2>Settings</h2>
+            <div class="settings-list">
               ${preferencesButton()}
               ${permissionsButton(true)}
               <button type="button" class="secondary" data-open-storage aria-describedby="settings-grown-up-check">Storage and backup${settingsLock}</button>
@@ -2010,7 +2010,6 @@ function welcome(
             }
             ${tableSave.revision !== undefined && (tableSave.needsClear || (tableSave.currentAttempt && (!activePlayer || isFinished(tableSave.currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
             </div>
-            ${hero ? "<p>A piece you were moving when you left returns to the shelf.</p>" : ""}
           </div>
         </details>
       </div>
@@ -2686,7 +2685,7 @@ function renderTable(workshopTrayPage = 0) {
     const mode = boardMode(current);
     const title = `<h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>`;
     const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
-      ${mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : title}
+      ${mode === "Workshop" ? `<div class="workshop-title">${title}<p class="connected-count" role="status" title="Pieces joined away from the board"></p></div>` : mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : title}
       <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
       ${quotaStatus()}
     </header>`;

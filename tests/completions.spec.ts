@@ -1,4 +1,4 @@
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import {
   completionHistory,
@@ -42,6 +42,7 @@ async function editPreferences(
   edit: (dialog: ReturnType<Page["getByRole"]>) => Promise<void>,
 ) {
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
   await edit(dialog);
   await dialog.getByRole("button", { name: "Save preferences" }).click();
@@ -250,6 +251,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   ).toBeVisible();
   await expect(page.getByText(/0 of 60 found/)).toBeVisible();
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   const guestPreferences = page.getByRole("dialog", {
     name: "Player preferences",
   });
@@ -504,6 +506,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await page.goto("/");
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
+    await expandPreferenceFields(page);
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });

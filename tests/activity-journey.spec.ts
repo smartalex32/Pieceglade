@@ -1,4 +1,4 @@
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import type { PlayActivity } from "../src/active-play";
 
@@ -59,6 +59,7 @@ async function changePrivacy(
   project: string,
 ) {
   await prefs(page).press("Enter");
+  await expandPreferenceFields(page);
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
   for (const [label, checked] of [
     ["Track active play time", enabled],
@@ -90,6 +91,7 @@ test("saved active time matches an independently timed play and reference scenar
   await page.locator(".picture-peek").dispatchEvent("click");
   await page.clock.runFor(20_000);
   await prefs(page).press("Enter");
+  await expandPreferenceFields(page);
   const menu = page.getByRole("dialog", { name: "Player preferences" });
   await expect(menu).toBeVisible();
   await expect
@@ -294,6 +296,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   await expect(permissions).toBeHidden();
   await openHomeSettings(page);
   await prefs(page).press("Enter");
+  await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Show timer").press("Space");
   await preferences
@@ -334,6 +337,7 @@ test("Playroom saves revealed aids without treating settings as play", async ({
 }, { project }) => {
   await open(page);
   await prefs(page).press("Enter");
+  await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences
     .getByRole("checkbox", { name: "Show timer" })
@@ -449,6 +453,7 @@ test("Studio's seeded table times an open reference without raising assistance",
   await page.goto("/");
   await openHomeSettings(page);
   await prefs(page).press("Enter");
+  await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Studio");
   await preferences.getByLabel("Show timer").press("Space");
