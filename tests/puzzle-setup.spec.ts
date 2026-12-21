@@ -238,6 +238,9 @@ async function tableRecord(page: Page) {
 test("exact size picker fits each viewport and opens a 4,000-piece cut with a bounded tray", async ({
   page,
 }, info) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("pieceglade:render-benchmark:v1", "fast"),
+  );
   await openSetup(page);
   const dialog = page.getByRole("dialog");
   await page.evaluate(() => document.fonts.ready);
@@ -263,16 +266,16 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with a bo
   if (info.project.name === "desktop") {
     for (const grid of gridPresets) {
       await dialog.locator(`.setup-all [data-grid="${grid.id}"]`).click();
-      await expect(dialog.getByRole("status")).toContainText(
-        `${grid.columns} columns × ${grid.rows} rows`,
-      );
+      await expect(
+        dialog.locator(".setup-choices").getByRole("status"),
+      ).toContainText(`${grid.columns} columns × ${grid.rows} rows`);
     }
   } else {
     await dialog
       .getByRole("button", { name: "4,000 pieces, 80 columns by 50 rows" })
       .click();
   }
-  await expect(dialog.getByRole("status")).toHaveText(
+  await expect(dialog.locator(".setup-choices").getByRole("status")).toHaveText(
     /4,000 pieces · 80 columns × 50 rows · \d+ × \d+ px at preview fit/,
   );
   await page.screenshot({
@@ -2117,3 +2120,79 @@ test("Studio 108 Work area reflows outside compact tablet landscape", async ({
   await toggle.press("Enter");
   await expect(work).toBeHidden();
 });
+
+for (const mode of ["fast", "slow", "lower detail", "unavailable"] as const) {
+  test(`Workshop rendering advice permits play with a ${mode} result`, async ({
+    page,
+  }, info) => {
+    if (mode === "unavailable") {
+      await page.addInitScript(() => {
+        const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+        CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+          if (this.canvas.width === 140 && this.canvas.height === 140)
+            throw new Error("Test: benchmark readback unavailable");
+          return getImageData.apply(this, args);
+        };
+      });
+    } else {
+      await page.addInitScript(
+        (value) =>
+          localStorage.setItem("pieceglade:render-benchmark:v1", value),
+        mode === "fast" ? "fast" : "slow",
+      );
+    }
+    await openSetup(page, "Dino Valley");
+    await chooseSetupSize(page, 750);
+    const expected =
+      mode === "lower detail"
+        ? "Play with lower detail"
+        : mode === "slow"
+          ? "Start anyway"
+          : "Play";
+    if (mode === "lower detail" || mode === "slow") {
+      const advice = page.locator(".setup-performance");
+      const detail = advice.getByRole("switch", {
+        name: "Use lower rendering detail",
+      });
+      await expect(advice).toContainText(
+        "The puzzle and saving work the same.",
+      );
+      await expect(detail).toBeInViewport({ ratio: 1 });
+      if (mode === "lower detail") await detail.check();
+      await page.screenshot({
+        path: info.outputPath("workshop-device-advice.png"),
+        scale: "css",
+      });
+    }
+    await page
+      .getByRole("button", { name: `${expected} 750 pieces`, exact: true })
+      .click();
+    await expect(board(page)).toBeEnabled();
+    const backing = board(page).locator("canvas").first();
+    const size = mode === "lower detail" ? "600" : "1200";
+    await expect(backing).toHaveAttribute("width", size);
+    if (mode === "lower detail") {
+      const digest = await board(page).getAttribute("data-cut");
+      const piece = Number(
+        await page.locator("[data-piece]").first().getAttribute("data-piece"),
+      );
+      await placeSeeded(page, piece, 30, 25);
+      await expect(progress(page)).toHaveText("1 of 750 pieces placed");
+      await page.reload();
+      await page.getByRole("button", { name: "Continue Guest table" }).click();
+      await expect(board(page)).toHaveAttribute("data-cut", digest!);
+      await expect(backing).toHaveAttribute("width", size);
+      await expect(progress(page)).toHaveText("1 of 750 pieces placed");
+      await page.getByRole("button", { name: "Home", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Puzzle details", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "New shuffle", exact: true })
+        .click();
+      await expect(board(page)).toHaveAttribute("data-cut", digest!);
+      await expect(backing).toHaveAttribute("width", size);
+      await expect(progress(page)).toHaveText("0 of 750 pieces placed");
+    }
+  });
+}

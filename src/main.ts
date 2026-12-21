@@ -155,6 +155,11 @@ import {
 
 import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
+import {
+  benchmarkMinimumPieces,
+  confirmRenderDetail,
+  renderBenchmark,
+} from "./render-benchmark";
 import { seededEngineVersion } from "./seeded-cut";
 import { addToolbarIcons, seededTable } from "./seeded-table";
 import {
@@ -2422,6 +2427,29 @@ async function start(
 ) {
   if (tableSave.saving || tableSave.needsClear) return;
   const page = app.firstElementChild;
+  const grid = findGrid(cut.grid) ?? defaultGrid;
+  if (
+    grid.count >= benchmarkMinimumPieces &&
+    cut.lowerDetail === undefined &&
+    !("id" in cut) &&
+    (await renderBenchmark()) === "slow"
+  ) {
+    if (
+      page !== app.firstElementChild ||
+      tableSave.saving ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const lowerDetail = await confirmRenderDetail();
+    if (
+      lowerDetail === undefined ||
+      page !== app.firstElementChild ||
+      tableSave.saving
+    )
+      return;
+    cut = { ...cut, lowerDetail };
+  }
+  if (page !== app.firstElementChild || tableSave.saving) return;
   if (!(await holdPlayLock())) {
     showPictureError(
       "Pieceglade is preparing an update. Try again in a moment.",
@@ -2432,7 +2460,6 @@ async function start(
     if (!tableSave.saving) releaseIdlePlayLock();
     return;
   }
-  const grid = findGrid(cut.grid) ?? defaultGrid;
   const photo = photoPuzzle(art.id)?.photo;
   if (isPhotoId(art.id) && !photo) {
     releaseIdlePlayLock();

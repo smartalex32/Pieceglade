@@ -18,6 +18,12 @@ import {
   seededEngineVersion,
   type SeededCutInputs,
 } from "./seeded-cut";
+import {
+  benchmarkMinimumPieces,
+  renderAdvice,
+  renderDetailExplanation,
+  renderBenchmark,
+} from "./render-benchmark";
 import "./puzzle-setup.css";
 
 const quickLadder = ["2x2", "3x2", "4x3", "6x4", "8x6"];
@@ -97,7 +103,15 @@ export function chooseCut(
       <p class="setup-soft-warning" hidden>The photo may look soft at this size.</p>
       <p class="visually-hidden" role="status"></p>
     </div>
-    <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
+    <div class="setup-start">
+      <div class="setup-performance" hidden>
+        <strong class="setup-performance-title"><span aria-hidden="true">◴</span> ${renderAdvice}</strong>
+        <p>${renderDetailExplanation}</p>
+        <label class="setup-turning"><span>Use lower rendering detail</span><input type="checkbox" role="switch" name="lowerDetail"></label>
+      </div>
+      <p class="visually-hidden" role="status" data-render-status></p>
+      <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
+    </div>
   </section>`;
   document.body.append(dialog);
   dialog.showModal();
@@ -106,7 +120,7 @@ export function chooseCut(
     ".setup-preview canvas",
   )!;
   const image = dialog.querySelector<HTMLImageElement>(".setup-preview img")!;
-  const fit = dialog.querySelector('[role="status"]')!;
+  const fit = dialog.querySelector('.setup-choices > [role="status"]')!;
   const softWarning = dialog.querySelector<HTMLElement>(".setup-soft-warning")!;
   const play = dialog.querySelector<HTMLButtonElement>(".setup-play")!;
   const playSize = play.querySelector("small")!;
@@ -155,9 +169,44 @@ export function chooseCut(
     const details = `${countLabel(grid.count)} pieces · ${grid.columns} columns × ${grid.rows} rows · ${Math.round(width / grid.columns)} × ${Math.round((width * 0.75) / grid.rows)} px at preview fit · ${owner.preferences?.pinnedMode ?? grid.mode} · Turning ${turning.checked ? "on" : "off"}${soft ? " · The photo may look soft at this size." : ""}`;
     if (fit.textContent !== details) fit.textContent = details;
   }
+  const performanceNotice =
+    dialog.querySelector<HTMLElement>(".setup-performance")!;
+  const lowerDetail = dialog.querySelector<HTMLInputElement>(
+    '[name="lowerDetail"]',
+  )!;
+  const playText = play.querySelector("span")!;
+  const renderStatus = dialog.querySelector("[data-render-status]")!;
+  let benchmarkSlow = false;
+  let benchmarkStarted = false;
+  function updatePerformance() {
+    const large = grid.count >= benchmarkMinimumPieces;
+    const warn = large && benchmarkSlow;
+    if (performanceNotice.hidden === warn) {
+      performanceNotice.hidden = !warn;
+      renderStatus.textContent = warn ? renderAdvice : "";
+    }
+    const action = warn
+      ? lowerDetail.checked
+        ? "Play with lower detail"
+        : "Start anyway"
+      : "Play";
+    playText.textContent = action;
+    play.setAttribute(
+      "aria-label",
+      `${action} ${countLabel(grid.count)} pieces`,
+    );
+    if (!large || benchmarkStarted) return;
+    benchmarkStarted = true;
+    void renderBenchmark().then((advice) => {
+      if (!dialog.isConnected) return;
+      benchmarkSlow = advice === "slow";
+      if (benchmarkSlow) updatePerformance();
+    });
+  }
+  lowerDetail.addEventListener("change", updatePerformance);
   function update() {
     const label = `${countLabel(grid.count)} pieces`;
-    play.setAttribute("aria-label", `Play ${label}`);
+    updatePerformance();
     playSize.textContent = label;
     dialog
       .querySelectorAll<HTMLButtonElement>("[data-grid]")
@@ -187,7 +236,10 @@ export function chooseCut(
     .catch(() => {});
   update();
 
-  type Choice = SeededCutInputs & { layout?: AttemptLayout };
+  type Choice = SeededCutInputs & {
+    layout?: AttemptLayout;
+    lowerDetail?: boolean;
+  };
   return new Promise<Choice | undefined>((resolve) => {
     let choice: Choice | undefined;
     dialog.addEventListener(
@@ -211,6 +263,7 @@ export function chooseCut(
         if (!allowed.includes(grid)) return;
         choice = {
           ...inputs(),
+          lowerDetail: !performanceNotice.hidden && lowerDetail.checked,
           layout: emptyLayout(
             turning.checked,
             newPlayDefaults(owner, grid).choices.snap,

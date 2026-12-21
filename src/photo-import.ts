@@ -793,9 +793,11 @@ export function mountPhotoImport(
         ready.querySelector("img")!.src = url!;
         ready.querySelector(".photo-ready-size")!.textContent =
           `${photoPuzzle(photo.id)!.artwork.title} · ${countLabel(grid.count)} pieces`;
-        ready.querySelector<HTMLButtonElement>(".photo-play")!.onclick = (
-          event,
-        ) => play(photo.id, event.detail === 0, grid, output);
+        const playNow = ready.querySelector<HTMLButtonElement>(".photo-play")!;
+        playNow.onclick = (event) => {
+          playNow.focus({ preventScroll: true });
+          play(photo.id, event.detail === 0, grid, output);
+        };
         message("Photo puzzle saved.");
         ready.querySelector("h2")!.focus();
       } catch (error) {

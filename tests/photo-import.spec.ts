@@ -1399,3 +1399,49 @@ test("Photos accepts a compact JPEG from a 48-megapixel camera", async ({
     page.getByRole("heading", { name: "Your puzzle is ready" }),
   ).toBeVisible();
 });
+
+test("Play now offers rendering advice for a large photo puzzle", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("pieceglade:render-benchmark:v1", "slow"),
+  );
+  await page.goto("/");
+  await openCreate(page);
+  const picker = await openPicker(page, "Photos");
+  await picker.setFiles(await taggedPortrait(page));
+  await expect(
+    page.getByRole("heading", { name: "Crop your photo" }),
+  ).toBeVisible();
+  await button(page, "Preview crop").click();
+  await expect(
+    page.getByRole("img", { name: "Your cropped photo" }),
+  ).toBeVisible();
+  await page.getByLabel("All sizes").selectOption("30x25");
+  await button(page, "Make 750-piece puzzle").click();
+  await expect(
+    page.getByRole("heading", { name: "Your puzzle is ready" }),
+  ).toBeVisible();
+  await button(page, "Play now").click();
+  const advice = page.getByRole("dialog", {
+    name: "This puzzle may feel slow on this device.",
+  });
+  await expect(advice.getByRole("button", { name: "Back" })).toBeFocused();
+  await expect(
+    advice.getByRole("button", { name: "Start anyway" }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    advice.getByRole("button", { name: "Play with lower detail" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.screenshot({
+    path: info.outputPath("photo-rendering-advice.png"),
+    scale: "css",
+  });
+  await page.keyboard.press("Escape");
+  await expect(button(page, "Play now")).toBeFocused();
+  await button(page, "Play now").click();
+  await advice.getByRole("button", { name: "Play with lower detail" }).click();
+  const board = page.getByRole("button", { name: "Puzzle board" });
+  await expect(board).toBeEnabled();
+  await expect(board.locator("canvas").first()).toHaveAttribute("width", "600");
+});
