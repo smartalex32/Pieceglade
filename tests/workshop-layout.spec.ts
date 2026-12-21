@@ -377,13 +377,42 @@ for (const count of [35, 750]) {
     await page.reload();
     await button(page, "Continue Guest table").click();
     await expect(returnLoose).toBeEnabled();
-    await returnLoose.click();
+    const tray = page.locator(".studio-tray-card");
+    const viewportHeight = page.viewportSize()!.height;
+    const fraction = { x: position.x / width, y: position.y / height };
+    await puzzle.evaluate((element, fractionY) => {
+      const bounds = element.getBoundingClientRect();
+      const y = bounds.top + bounds.height * fractionY;
+      if (y < 24 || y > innerHeight - 24)
+        window.scrollBy({ top: y - innerHeight / 2, behavior: "instant" });
+    }, fraction.y);
+    const boardBounds = (await puzzle.boundingBox())!;
+    await page.mouse.move(
+      boardBounds.x + boardBounds.width * fraction.x,
+      boardBounds.y + boardBounds.height * fraction.y,
+    );
+    await page.mouse.down();
+    const trayBounds = (await tray.boundingBox())!;
+    const trayX = trayBounds.x + trayBounds.width / 2;
+    if (trayBounds.y + 20 >= viewportHeight) {
+      await page.mouse.move(trayX, viewportHeight - 8, { steps: 8 });
+      await expect
+        .poll(async () => (await tray.boundingBox())!.y)
+        .toBeLessThan(viewportHeight - 28);
+    }
+    const trayY = Math.max(28, (await tray.boundingBox())!.y + 16);
+    await page.mouse.move(trayX, trayY);
+    await expect(page.locator(".held-piece")).toBeVisible();
+    await page.mouse.up();
     await expect(returnLoose).toBeDisabled();
     await expect(
       page.locator(`.seeded-shelf [data-piece="${piece}"]`),
     ).toBeVisible();
+    await capture(page, info, `board-${count}-piece-returned`);
     await button(page, "Undo").click();
     await expect(returnLoose).toBeEnabled();
+    await returnLoose.click();
+    await expect(returnLoose).toBeDisabled();
   });
 }
 

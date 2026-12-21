@@ -843,17 +843,24 @@ export function seededTable(
         returnLoose.getAttribute("aria-disabled") === "true"
       )
         return;
-      const next = groups.returnLooseToTray();
+      returnPiecesToTray(
+        groups.returnLooseToTray(),
+        event.detail === 0,
+        "Loose pieces returned to the tray.",
+      );
+    });
+
+    function returnPiecesToTray(
+      next: SeededAttempt | undefined,
+      keyboard: boolean,
+      message: string,
+    ) {
       if (!next) return;
       workshopPage = 0;
       view.trayPage = 0;
       view.trayScroll = 0;
-      void apply(next, event.detail === 0, {
-        shelf: true,
-        clear: true,
-        message: "Loose pieces returned to the tray.",
-      });
-    });
+      void apply(next, keyboard, { shelf: true, clear: true, message });
+    }
     reportGroups();
 
     void image
@@ -1286,6 +1293,17 @@ export function seededTable(
             area: navigationArea,
             move: navigate,
             edge,
+            scrollWhileCarrying({ y }) {
+              if (
+                !y ||
+                shelf.getBoundingClientRect().top <
+                  board.getBoundingClientRect().bottom
+              )
+                return false;
+              const before = window.scrollY;
+              window.scrollBy({ top: -8 * y, behavior: "instant" });
+              return window.scrollY !== before;
+            },
             finish: saveView,
           },
       changed: () => refreshHistory(),
@@ -1377,7 +1395,21 @@ export function seededTable(
           select(selection === piece ? undefined : piece, false);
         }
       },
-      drop(piece, at, target, extract) {
+      drop(piece, at, target, releasedOver, extract) {
+        const group = groups.group(piece);
+        if (
+          !extract &&
+          shelf.contains(releasedOver) &&
+          group?.status === "unplaced" &&
+          group.members.length === 1
+        ) {
+          returnPiecesToTray(
+            groups.sendToTray(new Set([piece])),
+            false,
+            "Piece returned to the tray.",
+          );
+          return;
+        }
         if (!target) return;
         if (extract) {
           const onBoard = board.contains(target);
