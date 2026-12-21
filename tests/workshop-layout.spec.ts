@@ -57,6 +57,21 @@ for (const [mode, count] of [
   }, info) => {
     if (info.project.name === "tablet")
       await page.setViewportSize({ width: 1133, height: 654 });
+    if (mode !== "Playroom")
+      await page.addInitScript(() => {
+        const stroke = CanvasRenderingContext2D.prototype.stroke;
+        CanvasRenderingContext2D.prototype.stroke = function (
+          ...paths: [] | [Path2D]
+        ) {
+          if (this.canvas.parentElement?.hasAttribute("data-piece")) {
+            const { a, b } = this.getTransform();
+            this.canvas.dataset.outlineRatio = String(
+              (this.lineWidth * Math.hypot(a, b)) / this.canvas.width,
+            );
+          }
+          Reflect.apply(stroke, this, paths);
+        };
+      });
     await start(page, count);
     const toolbar = page.getByRole("region", { name: "Toolbar" });
     const identity = toolbar.locator(".puzzle-identity");
@@ -126,26 +141,11 @@ for (const [mode, count] of [
       await expect(pager).toContainText("2 of ");
       await pager.getByRole("button", { name: "Previous tray page" }).click();
       await expect(pager).toContainText("1 of ");
-      // Count the tray outline color; the shuffled artwork can also be dark.
-      const ink = await tray
-        .locator("canvas")
-        .first()
-        .evaluate((canvas: HTMLCanvasElement) => {
-          const { data } = canvas
-            .getContext("2d")!
-            .getImageData(0, 0, canvas.width, canvas.height);
-          let drawn = 0;
-          let outline = 0;
-          for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] < 200) continue;
-            drawn++;
-            if (data[i] === 40 && data[i + 1] === 48 && data[i + 2] === 72)
-              outline++;
-          }
-          return outline / drawn;
-        });
-      expect(ink).toBeGreaterThan(0.02);
-      expect(ink).toBeLessThan(0.25);
+      // Compare with the three-pixel outline of a 138-pixel Studio tile.
+      const tile = tray.locator("[data-piece] canvas").first();
+      await expect
+        .poll(async () => Number(await tile.getAttribute("data-outline-ratio")))
+        .toBeCloseTo(3 / 138, 5);
       if (info.project.name === "tablet") {
         const card = await tray
           .locator(".studio-tray-card")
