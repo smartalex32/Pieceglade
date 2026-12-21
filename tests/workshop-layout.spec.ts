@@ -65,7 +65,7 @@ for (const [mode, count] of [
     await expect(title).toBeVisible();
     await expect(progress).toHaveText(`0 of ${count} pieces placed`);
     await expect(progress).toHaveCSS("font-size", "14px");
-    await expect(progress).toHaveCSS("min-block-size", "32px");
+    await expect(progress).toHaveCSS("min-block-size", "42px");
     if (info.project.name === "tablet")
       await expect(title).toHaveCSS("font-size", "22.4px");
     expect(

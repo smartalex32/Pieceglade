@@ -946,10 +946,6 @@
   }
 }
 
-.studio-save-confirmation {
-  display: none;
-}
-
 .studio-table[data-table-mirrored]
   :is(.studio-tray-heading, .tray-pages)
   > span {
@@ -959,16 +955,6 @@
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
   @container seeded-table (min-width: 58rem) {
     .studio-table[data-table-mode]:not([data-table-scaled]) {
-      .studio-save-confirmation {
-        display: block;
-        position: absolute;
-        inset-block-start: 100%;
-        inset-inline: 0;
-        text-align: start;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
       .table-status .save-note[data-save-idle] {
         display: none;
       }
@@ -1597,19 +1583,14 @@
   text-align: start;
   grid-area: auto;
 }
-.puzzle-title :is(.connected-count, .studio-save-confirmation) {
-  margin: 0;
-  font-size: 0.875em;
-  line-height: 1.15;
-}
 .puzzle-header .table-progress {
   position: relative;
   width: max-content;
   max-inline-size: 100%;
-  min-block-size: 32px;
+  min-block-size: 42px;
   align-content: center;
   margin: 0;
-  padding: 4px 8px;
+  padding: 8px 8px;
   font-size: 0.875em;
   border: 1px solid var(--table-line);
   border-radius: 100vw;
@@ -1718,9 +1699,6 @@
   .puzzle-header
   :is(.puzzle-title, .puzzle-progress) {
   direction: ltr;
-}
-.studio-table[data-table-mode][data-table-mirrored] .studio-save-confirmation {
-  text-align: right;
 }
 @container seeded-table (min-width: 50rem) {
   .table .table-header.puzzle-header {

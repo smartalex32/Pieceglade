@@ -410,8 +410,6 @@ let studioSave:
 function clearStudioSave() {
   if (!studioSave) return;
   window.clearTimeout(studioSave.timeout);
-  const titleNote = app.querySelector(".studio-save-confirmation");
-  if (titleNote) titleNote.textContent = "";
   if (saveAnnouncements.textContent === studioSave.announced)
     saveAnnouncements.textContent = "";
   studioSave = undefined;
@@ -424,14 +422,9 @@ function syncStudioSave() {
     tableSave.notice
   )
     return;
-  const titleNote = app.querySelector(".studio-save-confirmation");
-  if (!titleNote || getComputedStyle(titleNote).display === "none") return;
-  const message = savedCopy();
-  if (titleNote.textContent !== message) titleNote.textContent = message;
-  if (!studioSave.announced) {
-    studioSave.announced = message;
-    saveAnnouncements.textContent = message;
-  }
+  if (studioSave.announced || !app.querySelector(".studio-fitted")) return;
+  studioSave.announced = savedCopy();
+  saveAnnouncements.textContent = studioSave.announced;
 }
 
 function announceSaveNotice() {
@@ -2672,7 +2665,6 @@ function renderTable() {
       <button type="button" class="secondary home">Home</button>
       <div class="puzzle-identity"><div class="puzzle-title">
         <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
-        ${mode === "Studio" ? '<p class="studio-save-confirmation" aria-hidden="true"></p>' : ""}
       </div><div class="puzzle-progress"><p class="table-progress">${status.textContent}</p></div></div>
       ${quotaStatus()}
     </header>`;
@@ -2694,7 +2686,6 @@ function renderTable() {
     app.querySelector(".home")!.addEventListener("click", leaveTable);
     activity.mount((100 * placed.size) / total);
     bindTableAccessibility(mode);
-    syncStudioSave();
     const { refreshHelp, refreshHistory } = table.bind(
       app,
       async (change, fromKeyboard, cell) => {
@@ -2735,6 +2726,7 @@ function renderTable() {
         },
       },
     );
+    syncStudioSave();
     refreshOpenHelp = refreshHelp;
     refreshTableHistory = refreshHistory;
     if (mode === "Playroom") bindCompactPlayroom(app.querySelector(".table")!);
