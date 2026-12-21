@@ -26,6 +26,11 @@ h1:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
+/* Safari can retain keyboard-style focus when a tap opens a modal. */
+:root[data-pointer-input]
+  :is(dialog button, dialog summary, .workshop-filter-toggle):focus-visible {
+  outline: none;
+}
 h1 {
   margin: 0;
   font-weight: 900;

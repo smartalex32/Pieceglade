@@ -14,8 +14,9 @@ function option(category: WorkshopCategory, index: number) {
   return `${glyph ? `<span class="workshop-glyph" aria-hidden="true">${glyph}</span>` : ""}${label}`;
 }
 
-export const workshopFilterButton = `<button type="button" class="secondary studio-icon-button workshop-filter-toggle" aria-label="Filters" title="Filters" aria-haspopup="dialog" aria-controls="workshop-filters">
+export const workshopFilterButton = `<button type="button" class="secondary studio-icon-button workshop-filter-toggle" aria-label="Filters" aria-description="No active filters" title="Filters" aria-haspopup="dialog" aria-controls="workshop-filters">
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>
+  <span class="workshop-filter-count" aria-hidden="true" hidden></span>
 </button>`;
 
 export const workshopTools = (
@@ -65,8 +66,8 @@ export const workshopTools = (
   </dialog>
   <dialog id="workshop-filters" aria-labelledby="workshop-filter-title">
     <header>
-      <h2 id="workshop-filter-title">Filter pieces</h2>
-      <form method="dialog"><button class="secondary" type="submit" autofocus>Done</button></form>
+      <h2 id="workshop-filter-title" tabindex="-1">Filter pieces</h2>
+      <form method="dialog"><button class="secondary" type="submit">Done</button></form>
     </header>
     <div class="workshop-options">
       ${workshopCategories
@@ -95,6 +96,11 @@ export function bindWorkshopTools(
   const opener = root.querySelector<HTMLButtonElement>(
     ".workshop-filter-toggle",
   )!;
+  const badge = opener.querySelector<HTMLElement>(".workshop-filter-count")!;
+  const title = dialog.querySelector<HTMLElement>("h2")!;
+  const done = dialog.querySelector<HTMLButtonElement>("form button")!;
+  const pointerInput = () =>
+    document.documentElement.hasAttribute("data-pointer-input");
   const clear = root.querySelector<HTMLButtonElement>("[data-workshop-clear]")!;
   const reset = dialog.querySelector<HTMLButtonElement>(
     "[data-workshop-reset]",
@@ -112,13 +118,17 @@ export function bindWorkshopTools(
     toggle.addEventListener("click", () =>
       toggle.setAttribute("aria-pressed", String(!pressed(toggle))),
     );
-  opener.addEventListener("click", () => {
+  opener.addEventListener("click", (event) => {
     if (!available()) return;
+    const keyboard = event.detail === 0;
+    done.autofocus = keyboard;
+    title.autofocus = !keyboard;
     opener.focus({ preventScroll: true });
     dialog.showModal();
   });
   dialog.addEventListener("close", () => {
-    if (document.activeElement === document.body)
+    if (pointerInput()) opener.blur();
+    else if (document.activeElement === document.body)
       opener.focus({ preventScroll: true });
   });
   clear.addEventListener("click", () => {
@@ -134,8 +144,7 @@ export function bindWorkshopTools(
     return true;
   }
   reset.addEventListener("click", () => {
-    if (resetFilters())
-      dialog.querySelector<HTMLButtonElement>("form button")!.focus();
+    if (resetFilters()) (pointerInput() ? title : done).focus();
   });
   for (const control of options)
     control.addEventListener("click", () => {
@@ -171,10 +180,13 @@ export function bindWorkshopTools(
       (total, key) => total + state.filters[key].size,
       0,
     );
-    opener.toggleAttribute("data-filtered", active > 0);
+    badge.hidden = active === 0;
+    badge.textContent = String(active);
     opener.setAttribute(
       "aria-description",
-      active ? `${active} active` : "No active filters",
+      active
+        ? `${active} active ${active === 1 ? "filter" : "filters"}`
+        : "No active filters",
     );
     reset.disabled = !active;
   }

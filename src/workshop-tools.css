@@ -32,10 +32,34 @@
 }
 
 .workshop-selection-tools button[aria-pressed="true"],
-.workshop-options button[aria-pressed="true"],
-.workshop-table .workshop-filter-toggle[data-filtered] {
+.workshop-options button[aria-pressed="true"] {
   background: var(--ink);
   color: var(--paper);
+}
+
+.workshop-filter-toggle {
+  position: relative;
+}
+
+.puzzle-header .workshop-filter-toggle .workshop-filter-count:not([hidden]) {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+  display: grid;
+  place-items: center;
+  min-inline-size: 1.35em;
+  min-block-size: 1.35em;
+  padding-inline: 0.2em;
+  border-radius: 1em;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+#workshop-filter-title:focus {
+  outline: none;
 }
 
 .workshop-selected,

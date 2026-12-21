@@ -177,6 +177,16 @@ import {
 } from "./history-controls";
 
 const app = document.querySelector<HTMLElement>("#app")!;
+document.addEventListener(
+  "pointerdown",
+  () => document.documentElement.setAttribute("data-pointer-input", ""),
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "keydown",
+  () => document.documentElement.removeAttribute("data-pointer-input"),
+  { capture: true },
+);
 const brand = `<div class="brand"><img src="/icons/pieceglade-192.png" alt="" /><span>Piece<span class="wordmark-end">glade</span></span></div>`;
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;

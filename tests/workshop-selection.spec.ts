@@ -200,6 +200,52 @@ async function openSelectionTools(page: Page) {
     await tools.locator("summary").click();
 }
 
+test("Workshop shows the active filter count and keeps focus rings for keyboard use", async ({
+  page,
+  hasTouch,
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await start(page);
+  const filter = button(page, "Filters");
+  const count = filter.locator(".workshop-filter-count");
+  const dialog = page.getByRole("dialog", { name: "Filter pieces" });
+  const title = dialog.getByRole("heading", { name: "Filter pieces" });
+  const done = button(dialog, "Done");
+  const activate = (control: Locator) =>
+    hasTouch ? control.tap() : control.click();
+
+  await expect(count).toBeHidden();
+  await activate(filter);
+  await expect(title).toBeFocused();
+  await expect(done).toHaveCSS("outline-style", "none");
+  await activate(button(dialog, "Corner"));
+  await activate(button(dialog, "4 tabs"));
+  await capture(page, info, "workshop-filter-touch");
+  await activate(done);
+  await expect(dialog).toBeHidden();
+  await expect(filter).not.toBeFocused();
+  await expect(filter).toHaveCSS("outline-style", "none");
+  await expect(count).toBeVisible();
+  await expect(count).toHaveText("2");
+  await expect(filter).toHaveAccessibleDescription("2 active filters");
+  await capture(page, info, "workshop-filter-count");
+
+  await activate(filter);
+  await activate(button(dialog, "Clear filters"));
+  await expect(title).toBeFocused();
+  await activate(done);
+  await expect(filter).not.toBeFocused();
+  await expect(count).toBeHidden();
+
+  await filter.press("Enter");
+  await expect(done).toBeFocused();
+  await expect(done).toHaveCSS("outline-style", "solid");
+  await done.press("Escape");
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveCSS("outline-style", "solid");
+});
+
 test("Workshop keyboard selection filters without moving focus or pieces", async ({
   page,
 }, info) => {
