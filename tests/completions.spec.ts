@@ -576,9 +576,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       ).toBe("finish-burst");
       if (info.project.name === "tablet") {
         for (const [time, name] of [
-          [65, "reveal-picture"],
-          [470, "reveal-sunburst"],
-          [780, "reveal-complete"],
+          [170, "reveal-picture"],
+          [670, "reveal-sunburst"],
+          [980, "reveal-complete"],
         ] as const) {
           await result.evaluate((node, time) => {
             for (const motion of node.getAnimations({ subtree: true })) {
@@ -597,6 +597,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
             cardScale: Number(
               getComputedStyle(node.querySelector(".preview")!).scale,
             ),
+            cardOpacity: Number(
+              getComputedStyle(node.querySelector(".preview")!).opacity,
+            ),
             rayRadius: parseFloat(
               getComputedStyle(node, "::before").clipPath.slice(
                 "circle(".length,
@@ -604,7 +607,8 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
             ),
           }));
           if (name === "reveal-picture") {
-            expect(stage.cardScale).toBeLessThan(1);
+            expect(stage.cardScale).toBeLessThan(0.92);
+            expect(stage.cardOpacity).toBeGreaterThanOrEqual(0.9);
             expect(stage.rayRadius).toBe(0);
           } else if (name === "reveal-sunburst") {
             expect(stage.cardScale).toBe(1);

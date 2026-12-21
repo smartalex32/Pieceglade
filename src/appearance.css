@@ -624,12 +624,12 @@
   [data-appearance="playful"]:not([data-table-reduced-motion])
     .just-finished
     .preview {
-    animation: finish-picture 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    animation: finish-picture 540ms cubic-bezier(0.45, 0, 0.55, 1) both;
   }
 
   [data-appearance="playful"]:not([data-table-reduced-motion])
     .just-finished::before {
-    animation: finish-burst 440ms linear 340ms both;
+    animation: finish-burst 440ms linear 540ms both;
   }
 }
 
@@ -640,18 +640,23 @@
     rotate: -3deg;
   }
 
-  46% {
+  20% {
     opacity: 1;
-    scale: 0.98;
+    scale: 0.78;
+    rotate: 1deg;
+  }
+
+  34% {
+    scale: 0.86;
     rotate: 2deg;
   }
 
-  68% {
-    scale: 1.035;
+  65% {
+    scale: 1.02;
     rotate: -1.5deg;
   }
 
-  84% {
+  82% {
     scale: 0.99;
     rotate: 0.7deg;
   }
