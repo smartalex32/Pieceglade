@@ -201,12 +201,6 @@ dialog.table-break {
   margin-block-start: 1rem;
 }
 .puzzle-settings .puzzle-setting-switch,
-.puzzle-look .preference-fields > fieldset:has(.appearance-options) {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
 .puzzle-settings .puzzle-colour {
   display: flex;
   align-items: center;
@@ -251,7 +245,6 @@ dialog.table-break {
   border: 0;
 }
 .puzzle-settings .puzzle-colour {
-  justify-content: space-between;
   flex-wrap: wrap;
   padding: 4px 0;
 }
@@ -292,7 +285,7 @@ dialog.table-break {
   padding: 4px;
   border: 1px solid var(--stroke, #ded6c6);
   border-radius: 14px;
-  background: var(--paper);
+  background: var(--stroke, #ded6c6);
 }
 .puzzle-settings .preview-corners > legend {
   position: static;
@@ -315,6 +308,28 @@ dialog.table-break {
   border-radius: 9px;
   background: var(--card, #fffdf8);
   text-align: center;
+}
+.preview-corner-marker {
+  position: relative;
+  justify-self: start;
+  inline-size: 26px;
+  block-size: 18px;
+  border: 1px solid #465773;
+  border-radius: 4px;
+  background: linear-gradient(153deg, #bfe3f2 56%, #639881 57%);
+}
+.preview-corners label:nth-child(even) .preview-corner-marker {
+  justify-self: end;
+}
+.preview-corners label:nth-child(n + 3) .preview-corner-marker {
+  grid-row: 2;
+}
+.preview-corners label:has(:checked) .preview-corner-marker::after {
+  content: "✓";
+  position: absolute;
+  inset: -3px 0 0;
+  color: #1e2440;
+  font-weight: 900;
 }
 .preview-corners input {
   position: absolute;
@@ -344,9 +359,6 @@ dialog.table-break {
   }
   .puzzle-look .preference-fields > fieldset:has(.appearance-options) {
     grid-column: 1 / -1;
-  }
-  .puzzle-look:has(.preview-corners) .puzzle-colour {
-    justify-content: start;
   }
 }
 

@@ -33,7 +33,7 @@ export function tableViewFields(preview: boolean) {
           ? `<fieldset class="preview-corners">
         <legend>Zoom preview position</legend>
         <div class="preview-quadrants">
-          ${previewCorners.map((corner, index) => `<label><input type="radio" name="previewCorner" value="${corner}"><span>${cornerNames[index]}</span></label>`).join("")}
+          ${previewCorners.map((corner, index) => `<label><input type="radio" name="previewCorner" value="${corner}"><span class="preview-corner-marker" aria-hidden="true"></span><span>${cornerNames[index]}</span></label>`).join("")}
         </div>
       </fieldset>`
           : ""
