@@ -79,6 +79,10 @@ export function addToolbarIcons(
     ],
     [picture, pictureIcon],
     [
+      tools.querySelector(".piece-hint"),
+      '<path d="M9 18h6m-5 3h4m-5-5c0-2-3-2.9-3-6a6 6 0 0 1 12 0c0 3.1-3 4-3 6zM12 1v1M3 4l1 1m16 0 1-1M1 10h2m18 0h2"/>',
+    ],
+    [
       tools.querySelector(".ghost-toggle"),
       '<path d="M4 20v-8a8 8 0 1 1 16 0v8l-4-3-4 3-4-3z"/><path d="M9 12h.01M15 12h.01"/>',
     ],

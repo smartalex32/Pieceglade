@@ -1483,11 +1483,11 @@
   .table-status:not(:has(.save-note[data-save-warning]:not([hidden]))) {
   display: contents;
 }
-.playroom-table .seeded-shelf [data-hint-target],
-.legacy-playroom .shelf [data-hint-target] {
-  outline: 3px solid var(--table-focus, #166c66);
-  outline-offset: -2px;
-  background-color: #ffecab;
+.playroom-table .seeded-shelf [data-hint-target] canvas,
+.legacy-playroom .shelf [data-hint-target] svg {
+  filter: drop-shadow(1px 0 #143e33) drop-shadow(-1px 0 #143e33)
+    drop-shadow(0 1px #143e33) drop-shadow(0 -1px #143e33)
+    drop-shadow(0 0 3px #ffc93c) drop-shadow(0 0 3px #ffc93c);
 }
 .playroom-paged .seeded-play-area {
   gap: 1rem;
