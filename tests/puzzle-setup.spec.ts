@@ -238,6 +238,9 @@ async function tableRecord(page: Page) {
 test("exact size picker fits each viewport and opens a 4,000-piece cut with a bounded tray", async ({
   page,
 }, info) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("pieceglade:render-benchmark:v1", "fast"),
+  );
   await openSetup(page);
   const dialog = page.getByRole("dialog");
   await page.evaluate(() => document.fonts.ready);
