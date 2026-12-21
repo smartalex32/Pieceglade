@@ -649,11 +649,8 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await page.evaluate(() =>
       document.documentElement.style.removeProperty("font-size"),
     );
-    await save.click();
-    const shareDialog = result.getByRole("dialog", { name: "Share picture" });
-    await expect(shareDialog).toBeVisible();
     if (nativeShare) {
-      await shareDialog.getByRole("button", { name: "Save to Photos" }).click();
+      await save.click();
       await expect(page.locator("html")).toHaveAttribute(
         "data-shared-picture",
         "image/png",
@@ -662,44 +659,19 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
         "data-shared-size",
         "1200x900",
       );
-      await shareDialog
-        .getByRole("button", { name: "Share", exact: true })
-        .click();
       await expect(page.locator("html")).toHaveAttribute(
         "data-share-count",
-        "2",
+        "1",
       );
-    } else {
-      await expect(
-        shareDialog.getByRole("link", { name: "Download picture" }),
-      ).toBeVisible();
-    }
-    if (appearance === "Playful") {
-      await page.screenshot({
-        path: info.outputPath("share-dialog.png"),
-        fullPage: true,
-      });
-      await page.evaluate(() => {
-        document.documentElement.style.fontSize = "200%";
-      });
-      await page.screenshot({
-        path: info.outputPath("share-dialog-200.png"),
-        fullPage: true,
-      });
-      await page.evaluate(() =>
-        document.documentElement.style.removeProperty("font-size"),
-      );
-    }
-    if (info.project.name === "desktop") {
+    } else if (info.project.name === "desktop") {
       const [download] = await Promise.all([
         page.waitForEvent("download"),
-        shareDialog.getByRole("link", { name: "Download picture" }).click(),
+        save.click(),
       ]);
       expect(download.suggestedFilename()).toMatch(/dino/i);
       expect(await download.failure()).toBeNull();
     }
-    await shareDialog.getByRole("button", { name: "Close" }).click();
-    await expect(save).toBeFocused();
+    await expect(result.getByRole("dialog")).toHaveCount(0);
     await browse.click();
     await expect(result).toBeHidden();
     await home(page).click();

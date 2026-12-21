@@ -3166,20 +3166,12 @@ function finish(
              ${exception ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : '<button class="secondary again" type="button">Again</button>'}`
         }
         ${favouriteButton(art.title, art.id, favourites.has(art.id))}
-        <button class="secondary finish-share-button" type="button" aria-label="Share picture" aria-haspopup="dialog">
+        <button class="secondary finish-share-button" type="button" aria-label="Share picture">
           <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>
         </button>
       </div>
-      <dialog class="finish-share" aria-labelledby="finish-share-title">
-        <h2 id="finish-share-title">Share picture</h2>
-        <p class="share-status" role="status"></p>
-        <div class="finish-share-actions">
-          <button type="button" class="secondary save-to-photos" hidden>Save to Photos</button>
-          <button type="button" class="secondary native-share" hidden>Share</button>
-          <a class="secondary download-finished-picture" href="${art.src}" download="${art.filename}" hidden>Download picture</a>
-          <form method="dialog"><button class="secondary">Close</button></form>
-        </div>
-      </dialog>
+      <a class="download-finished-picture" href="${art.src}" download="${art.filename}" hidden></a>
+      <p class="finish-share-status" role="status"></p>
       ${pending ? `<p>${tableSave.revision === undefined ? "This tab can’t save the final placement. Reload to open the latest saved board." : "Your final placement is only in this tab. Keep it open until the finish is saved."}</p>` : ""}
       ${saveStatus()}
     </div>
@@ -3250,14 +3242,10 @@ function finish(
 
 function bindFinishShare(art: Artwork) {
   const trigger = app.querySelector<HTMLButtonElement>(".finish-share-button")!;
-  const dialog = app.querySelector<HTMLDialogElement>(".finish-share")!;
-  const close = dialog.querySelector<HTMLButtonElement>("form button")!;
-  const save = dialog.querySelector<HTMLButtonElement>(".save-to-photos")!;
-  const share = dialog.querySelector<HTMLButtonElement>(".native-share")!;
-  const download = dialog.querySelector<HTMLAnchorElement>(
+  const download = app.querySelector<HTMLAnchorElement>(
     ".download-finished-picture",
   )!;
-  const message = dialog.querySelector(".share-status")!;
+  const message = app.querySelector(".finish-share-status")!;
   const image = app.querySelector<HTMLImageElement>(
     ".finish .preview .picture",
   )!;
@@ -3271,25 +3259,29 @@ function bindFinishShare(art: Artwork) {
         .join("\n")
     : undefined;
   let file: File | undefined;
-  let preparing = false;
   let sharing = false;
-  dialog.addEventListener("close", () =>
-    trigger.focus({ preventScroll: true }),
-  );
-
-  function fallback() {
-    download.hidden = false;
-    message.textContent =
-      "Download the picture to save it or share it from your device.";
-  }
 
   trigger.addEventListener("click", async () => {
-    dialog.showModal();
-    close.focus();
-    if (file || preparing) return;
-    if (!navigator.share || !navigator.canShare) return fallback();
-    preparing = true;
-    message.textContent = "Preparing picture…";
+    if (sharing) return;
+    if (!file) {
+      download.click();
+      return;
+    }
+    sharing = true;
+    message.textContent = "";
+    try {
+      await navigator.share({ files: [file], text: attribution });
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError"))
+        message.textContent = "Could not share the picture. Try again.";
+    } finally {
+      sharing = false;
+    }
+  });
+
+  if (!navigator.share || !navigator.canShare) return;
+  trigger.disabled = true;
+  void (async () => {
     try {
       await image.decode();
       const canvas = document.createElement("canvas");
@@ -3305,38 +3297,19 @@ function bindFinishShare(art: Artwork) {
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve),
       );
-      if (!blob) return fallback();
+      if (!blob) return;
       const picture = new File(
         [blob],
         art.filename.replace(/\.[^.]+$/, "") + ".png",
         { type: "image/png" },
       );
-      if (!navigator.canShare({ files: [picture] })) return fallback();
-      file = picture;
-      save.hidden = share.hidden = false;
-      message.textContent =
-        "To save to Photos, choose Save Image in the device menu.";
+      if (navigator.canShare({ files: [picture] })) file = picture;
     } catch {
-      fallback();
+      // The original picture remains available to download.
     } finally {
-      preparing = false;
+      trigger.disabled = false;
     }
-  });
-
-  for (const button of [save, share]) {
-    button.addEventListener("click", async () => {
-      if (!file || sharing) return;
-      sharing = true;
-      try {
-        await navigator.share({ files: [file], text: attribution });
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === "AbortError"))
-          fallback();
-      } finally {
-        sharing = false;
-      }
-    });
-  }
+  })();
 }
 
 function playerButton(setup = false) {

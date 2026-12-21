@@ -367,25 +367,7 @@
   padding-inline: 10px;
 }
 
-.finish-share-actions {
-  display: grid;
-  gap: 8px;
-}
-
-.finish-share-actions .secondary {
-  margin: 0;
-  width: 100%;
-}
-
-.finish-share .download-finished-picture {
-  display: inline-flex;
-  justify-content: center;
-  align-items: center;
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.finish-share :is(button, a)[hidden] {
+.finish .finish-share-status:empty {
   display: none;
 }
 
