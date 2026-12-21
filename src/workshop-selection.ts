@@ -6,7 +6,6 @@ import {
   pieceEdges,
   type SeededCut,
 } from "./seeded-cut";
-import type { TablePoint } from "./table-gesture";
 
 export const workshopOptions = {
   Colour: palette.map(({ label, glyph }) => ({ label, glyph })),
@@ -58,25 +57,11 @@ export function workshopColours(image: HTMLImageElement, cut: SeededCut) {
   return pieceColours(data, columns, count);
 }
 
-export function insideLoop({ x, y }: TablePoint, loop: readonly TablePoint[]) {
-  let inside = false;
-  for (let i = 0, previous = loop.length - 1; i < loop.length; previous = i++) {
-    const a = loop[i];
-    const b = loop[previous];
-    const spansY = a.y > y !== b.y > y;
-    if (spansY && x < a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y))
-      inside = !inside;
-  }
-  return inside;
-}
-
-export function workshopSelection(
+export function workshopFilters(
   count: number,
-  members: (piece: number) => readonly number[],
   status: (piece: number) => readonly number[],
   shape: (piece: number) => ReturnType<typeof workshopShapes>,
 ) {
-  const selected = new Set<number>();
   const filters = Object.fromEntries(
     workshopCategories.map((key) => [key, new Set<number>()]),
   ) as Record<WorkshopCategory, Set<number>>;
@@ -101,28 +86,5 @@ export function workshopSelection(
       }),
     );
   }
-  function choose(pieces: Iterable<number>, add: boolean) {
-    if (!add) selected.clear();
-    for (const piece of pieces) {
-      if (selected.has(piece)) continue;
-      for (const member of members(piece)) selected.add(member);
-    }
-  }
-  return {
-    filters,
-    selected,
-    matches: () => matches,
-    refresh,
-    choose,
-    toggle(piece: number, add: boolean) {
-      if (!add) choose([piece], false);
-      else if (selected.has(piece)) {
-        for (const member of members(piece)) selected.delete(member);
-      } else choose([piece], true);
-    },
-    reconcile() {
-      choose([...selected], false);
-      refresh();
-    },
-  };
+  return { filters, matches: () => matches, refresh };
 }

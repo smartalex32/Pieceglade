@@ -299,7 +299,7 @@ test("Workshop keeps history and Settings in the toolbar", async ({
     await page.setViewportSize({ width: 1133, height: 654 });
   await start(page);
   const toolbar = page.getByRole("region", { name: "Toolbar" });
-  await expect(toolbar.locator(".connected-count")).toHaveText("0 connected");
+  await expect(toolbar.locator(".connected-count")).toHaveCount(0);
   await expect(
     toolbar.getByRole("button", { name: "Work area" }),
   ).toBeVisible();
@@ -391,6 +391,38 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
   ).toBeVisible();
   await expect(
     toolbar.getByRole("button", { name: "Selection", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  const titleBox = (await toolbar.getByRole("heading").boundingBox())!;
+  const progressBox = (await progress.boundingBox())!;
+  const timerBox = (await toolbar.locator(".table-timer").boundingBox())!;
+  expect(titleBox.x + titleBox.width).toBeLessThan(progressBox.x);
+  expect(progressBox.x + progressBox.width).toBeLessThan(timerBox.x);
+  expect(
+    Math.abs(
+      titleBox.y + titleBox.height / 2 - (timerBox.y + timerBox.height / 2),
+    ),
+  ).toBeLessThan(3);
   await capture(page, info, "workshop-4000-toolbar");
+
+  await toolbar.getByRole("button", { name: "Work area" }).click();
+  const work = button(page, "Work surface");
+  await expect(work).toBeVisible();
+  const workBox = (await work.boundingBox())!;
+  expect(workBox.height).toBeGreaterThan(460);
+  expect(workBox.y + workBox.height).toBeLessThanOrEqual(654);
+
+  const fit = button(page, "Fit board");
+  const minimap = page.locator(".board-minimap");
+  await expect(fit).toBeHidden();
+  await board(page).press("+");
+  await expect(minimap).toBeVisible();
+  await expect(fit).toBeVisible();
+  const mapBox = (await minimap.boundingBox())!;
+  const fitBox = (await fit.boundingBox())!;
+  expect(Math.abs(mapBox.x - fitBox.x)).toBeGreaterThan(100);
+  expect(Math.abs(mapBox.y - fitBox.y)).toBeGreaterThan(100);
+  await capture(page, info, "workshop-4000-work-area-and-reset");
+  await fit.click();
+  await expect(fit).toBeHidden();
+  await expect(minimap).toBeHidden();
 });

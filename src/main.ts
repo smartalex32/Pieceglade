@@ -2672,7 +2672,7 @@ function renderTable() {
       <button type="button" class="secondary home">Home</button>
       <div class="puzzle-identity"><div class="puzzle-title">
         <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
-        ${mode === "Workshop" ? '<p class="connected-count" role="status" title="Pieces joined away from the board"></p>' : mode === "Studio" ? '<p class="studio-save-confirmation" aria-hidden="true"></p>' : ""}
+        ${mode === "Studio" ? '<p class="studio-save-confirmation" aria-hidden="true"></p>' : ""}
       </div><div class="puzzle-progress"><p class="table-progress">${status.textContent}</p></div></div>
       ${quotaStatus()}
     </header>`;

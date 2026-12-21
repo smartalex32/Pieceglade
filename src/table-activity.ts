@@ -16,7 +16,7 @@ import {
 const boardInput =
   ".play-area, .seeded-play-area, .group-tools button, .work-details";
 const navigationInput =
-  "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .workshop-tools, .workshop-selection-tools, [data-history]";
+  "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, #workshop-filters, .workshop-filter-toggle, .board-fit, [data-history]";
 const referenceInput = ".board-reference, .picture-peek";
 const visibleReference = ".board-reference:not([hidden])";
 const now = Date.now;

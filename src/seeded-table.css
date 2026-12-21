@@ -1310,6 +1310,10 @@
           calc((var(--fitted-tray-height) - 10px) * 4 / 3)
         );
       }
+      .work-surface canvas {
+        --tall-work-surface: 1;
+        block-size: calc(var(--fitted-tray-height) - 4px);
+      }
       .seeded-shelf {
         grid-template-rows: minmax(0, 1fr);
       }
@@ -1432,69 +1436,6 @@
 .piece-tray-table .studio-tray-card .tray-pages button:disabled {
   opacity: 0.65;
 }
-.workshop-table .table-header .table-more:not([hidden]) {
-  position: absolute;
-  inset-block-start: calc(100% + 8px);
-  inset-inline-end: 0;
-  z-index: 10;
-  inline-size: min(26rem, 100%);
-  max-block-size: min(56dvh, 33rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  gap: 8px;
-  padding: 0 12px 12px;
-  border: 1px solid var(--table-line);
-  border-radius: 16px;
-  color: var(--ink);
-  background: #fffaf1;
-  box-shadow: 0 8px 32px #40332255;
-}
-
-.workshop-table .table-more .studio-more-heading {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-block: 8px;
-  background: #fffaf1;
-  border-block-end: 1px solid var(--table-line);
-}
-
-.workshop-table .table-more .studio-more-heading h2 {
-  display: block;
-  margin: 0;
-  font-size: 1.25em;
-}
-
-.workshop-quick-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.workshop-table .table-more :is(button, summary) {
-  min-block-size: max(44px, var(--table-target, 44px));
-  padding: 0.35em 0.65em;
-  font-size: 1em;
-}
-
-@container seeded-table (min-width: 50rem) {
-  .workshop-table .table-header .table-more:not([hidden]) {
-    inline-size: min(26rem, calc(100vw - 4rem));
-  }
-}
-@media (pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
-  .workshop-table:not([data-table-scaled])
-    .table-header
-    .table-more:not([hidden]) {
-    max-block-size: min(36rem, calc(100dvh - 96px));
-  }
-}
-
 .workshop-table .save-note[data-save-idle] {
   display: none;
 }
@@ -1782,37 +1723,6 @@
     white-space: nowrap;
   }
 }
-@container seeded-table (min-width: 50rem) {
-  /* Keep the title and progress readable; the toolbar wraps instead. */
-  .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
-    grid-template-columns: auto minmax(13rem, 1fr) auto auto;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-identity {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-title {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 8px;
-    align-items: baseline;
-    max-inline-size: 100%;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-title .connected-count {
-    flex: none;
-    white-space: nowrap;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-header h1 {
-    font-size: 1.15rem;
-    max-inline-size: 100%;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-header .table-progress {
-    min-block-size: 26px;
-    padding-block: 4px;
-    font-size: 0.875em;
-  }
-}
 @container seeded-table (min-width: 50rem) and (max-width: 64rem) {
   .table:not([data-table-scaled]) .puzzle-identity {
     flex-direction: column;
@@ -1835,6 +1745,40 @@
     padding-inline-start: calc(
       var(--progress-padding) * 2 - 4px + var(--progress-ring)
     );
+  }
+}
+.workshop-table:not([data-table-scaled]) .puzzle-identity {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px 10px;
+}
+@container seeded-table (min-width: 50rem) {
+  .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
+    grid-template-columns: auto minmax(31rem, 1fr) auto auto;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-header .puzzle-toolbar,
+  .workshop-table:not([data-table-scaled]) .puzzle-header .history-controls {
+    gap: 4px;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-identity,
+  .workshop-table:not([data-table-scaled]) .puzzle-progress {
+    flex-wrap: nowrap;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-progress {
+    flex: none;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-header h1 {
+    font-size: 1.15rem;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-header .table-progress {
+    min-block-size: 32px;
+    padding-block: 4px;
+    font-size: 0.875em;
+  }
+}
+@container seeded-table (min-width: 50rem) and (max-width: 65rem) {
+  .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
+    --puzzle-target: 48px;
   }
 }
 @media (max-width: 600px) {
@@ -1866,6 +1810,36 @@
 
 .board-viewport {
   position: relative;
+}
+.board-fit:not([hidden]) {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+.board-fit > span {
+  display: none;
+}
+.board-fit > svg {
+  width: 20px;
+  height: 20px;
+}
+.board-fit[data-corner^="top"] {
+  bottom: 8px;
+}
+.board-fit[data-corner^="bottom"] {
+  top: 8px;
+}
+.board-fit[data-corner$="left"] {
+  right: 8px;
+}
+.board-fit[data-corner$="right"] {
+  left: 8px;
 }
 .board-minimap:not([hidden]) {
   position: absolute;
