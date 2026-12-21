@@ -21,7 +21,7 @@ import {
   units,
 } from "../src/seeded-cut";
 import { createGroupOperations } from "../src/piece-groups";
-import { hideMore, showMore } from "./seeded-helpers";
+import { hideMore, showMore, tapPuzzleAt } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 
 type Snapshot = {
@@ -136,11 +136,15 @@ async function startTurning(page: Page, studio = false) {
 
 async function at(target: ReturnType<typeof work>, x: number, y: number) {
   const canvas = target.locator("canvas");
-  const box = (await canvas.boundingBox())!;
-  const position = { x: (x * box.width) / 1200, y: (y * box.height) / 900 };
+  const fraction = { x: x / 1200, y: y / 900 };
   if (await target.evaluate(() => navigator.maxTouchPoints > 0))
-    await canvas.tap({ position });
-  else await canvas.click({ position });
+    await tapPuzzleAt(canvas, fraction);
+  else {
+    const box = (await canvas.boundingBox())!;
+    await canvas.click({
+      position: { x: box.width * fraction.x, y: box.height * fraction.y },
+    });
+  }
 }
 
 async function selectShelf(page: Page, piece: number) {

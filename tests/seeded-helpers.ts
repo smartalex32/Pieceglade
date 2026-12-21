@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Pick an exact size in the open setup, expanding More options when it is not a quick size. */
 export async function chooseSetupSize(page: Page, count: number) {
@@ -70,4 +70,46 @@ export async function hideMore(page: Page) {
       .click();
     await expect(selection).toHaveAttribute("aria-expanded", "false");
   }
+}
+
+/** Tap a puzzle target away from the viewport edges reserved for system gestures. */
+export async function tapPuzzleAt(
+  target: Locator,
+  fraction = { x: 0.5, y: 0.5 },
+) {
+  await target.scrollIntoViewIfNeeded();
+  const point = await target.evaluate((node, fraction) => {
+    const viewport = window.visualViewport!;
+    const pointOnTarget = () => {
+      const rect = node.getBoundingClientRect();
+      return {
+        x: rect.left + rect.width * fraction.x,
+        y: rect.top + rect.height * fraction.y,
+      };
+    };
+    const { y } = pointOnTarget();
+    if (
+      y < viewport.offsetTop + 25 ||
+      y > viewport.offsetTop + viewport.height - 25
+    )
+      window.scrollBy({
+        top: y - viewport.offsetTop - viewport.height / 2,
+        behavior: "instant",
+      });
+    const point = pointOnTarget();
+    return {
+      ...point,
+      reachable:
+        point.x >= viewport.offsetLeft + 24 &&
+        point.x <= viewport.offsetLeft + viewport.width - 24 &&
+        point.y >= viewport.offsetTop + 24 &&
+        point.y <= viewport.offsetTop + viewport.height - 24,
+      targetAtPoint: node.contains(document.elementFromPoint(point.x, point.y)),
+    };
+  }, fraction);
+  expect(point, "Puzzle point should accept touch input").toMatchObject({
+    reachable: true,
+    targetAtPoint: true,
+  });
+  await target.page().touchscreen.tap(point.x, point.y);
 }

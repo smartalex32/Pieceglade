@@ -11,6 +11,7 @@ import {
   placeSeeded,
   playSetup,
   showMore,
+  tapPuzzleAt,
 } from "./seeded-helpers";
 
 const progress = (page: Page) =>
@@ -1786,17 +1787,21 @@ test("Playroom pages, refills and finishes 24 pieces across orientation changes"
   async function placeFirstLoose() {
     const first = loose.first();
     const piece = Number(await first.getAttribute("data-piece"));
-    const { width, height } = (await board(page).boundingBox())!;
-    const position = {
-      x: (((piece % 6) + 0.5) * width) / 6,
-      y: ((Math.floor(piece / 6) + 0.5) * height) / 4,
+    const canvas = board(page).locator("canvas");
+    const fraction = {
+      x: ((piece % 6) + 0.5) / 6,
+      y: (Math.floor(piece / 6) + 0.5) / 4,
     };
     if (touch) {
-      await first.tap();
-      await board(page).tap({ position });
+      await tapPuzzleAt(first);
+      await expect(first).toHaveAttribute("aria-pressed", "true");
+      await tapPuzzleAt(canvas, fraction);
     } else {
       await first.click();
-      await board(page).click({ position });
+      const { width, height } = (await canvas.boundingBox())!;
+      await canvas.click({
+        position: { x: fraction.x * width, y: fraction.y * height },
+      });
     }
     await expect(page.locator(`[data-piece="${piece}"]`)).toHaveCount(0);
     return piece;
