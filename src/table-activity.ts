@@ -16,7 +16,7 @@ import {
 const boardInput =
   ".play-area, .seeded-play-area, .group-tools button, .work-details";
 const navigationInput =
-  "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .workshop-tools, .mix-up, [data-history], .playroom-listen";
+  "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .workshop-tools, [data-history], .playroom-listen";
 const referenceInput = ".board-reference, .picture-peek, .table-navigator";
 const visibleReference = [
   ".board-reference:not([hidden])",

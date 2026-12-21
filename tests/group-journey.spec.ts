@@ -881,10 +881,6 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await page.getByLabel("Outlines", { exact: true }).uncheck();
   await page.getByLabel("Reference picture available").uncheck();
   await expect(button(page, "Reference picture")).toBeHidden();
-  await button(page, "Mix up").click();
-  await expect
-    .poll(async () => (await readRecord<Record>(page, key)).current.order)
-    .not.toEqual(original.order);
 
   await page.reload();
   await button(page, "Continue puzzle").click();

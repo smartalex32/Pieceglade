@@ -41,6 +41,7 @@ test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
     0,
   );
   await expect(toolbar.locator(".table-progress")).toBeVisible();
+  await expect(button(page, "Mix up")).toHaveCount(0);
   if (info.project.name === "tablet")
     expect(
       await toolbar
@@ -75,6 +76,8 @@ test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
       morePanel.getByRole("button", { name: "Work area" }),
     ).toBeVisible();
     expect(await morePanel.evaluate((panel) => panel.scrollTop)).toBe(0);
+    if (info.project.name === "tablet")
+      await expect(scanLauncher).toBeInViewport();
     await capture(page, info, "workshop-more");
     await instructions.press("Enter");
     await expect(morePanel.locator("#board-instructions")).toBeVisible();

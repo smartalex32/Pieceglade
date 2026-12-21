@@ -84,7 +84,7 @@ export function bindPlayroomListen(table: HTMLElement, spokenLabels: boolean) {
     const selected = choices.value;
     const labels = new Set<string>();
     for (const control of table.querySelectorAll<HTMLButtonElement>(
-      ".home, .seeded-board, .work-toggle, .work-surface, .turn-left, .turn-right, .group-lock, .clear-group-selection, .mix-up, [data-piece], [data-slot]",
+      ".home, .seeded-board, .work-toggle, .work-surface, .turn-left, .turn-right, .group-lock, .clear-group-selection, [data-piece], [data-slot]",
     )) {
       if (control.getClientRects().length === 0) continue;
       const label =

@@ -716,7 +716,7 @@ test("Workshop Alt-drag extracts just the grabbed member", async ({
   await capture(page, info, "workshop-organise-after-alt-drag", work(page));
 });
 
-test("Workshop Mix up reveals shuffled pieces beyond pinned tray tiles", async ({
+test("Workshop tray paging reaches pieces beyond pinned tray tiles", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "Tray page regression");
@@ -735,8 +735,8 @@ test("Workshop Mix up reveals shuffled pieces beyond pinned tray tiles", async (
   const before = (await table(page)) as {
     current: { layout: AttemptLayout; order: number[] };
   };
-  await expect(button(page, "Mix up")).toBeEnabled();
-  await button(page, "Mix up").press("Enter");
+  await expect(button(page, "Mix up")).toHaveCount(0);
+  await button(page, "Next tray page").press("Enter");
   await expect(page.getByRole("group", { name: "Tray pages" })).toContainText(
     "2 of",
   );
@@ -746,7 +746,7 @@ test("Workshop Mix up reveals shuffled pieces beyond pinned tray tiles", async (
   expect(visible.some((piece) => pinned.includes(piece))).toBe(false);
   const after = (await table(page)) as typeof before;
   expect(after.current.layout).toEqual(before.current.layout);
-  expect(after.current.order).not.toEqual(before.current.order);
+  expect(after.current.order).toEqual(before.current.order);
 });
 
 test("Workshop sorting areas restore their ordered contents and undo a transfer after reopening", async ({

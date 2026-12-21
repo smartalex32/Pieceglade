@@ -449,16 +449,9 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
     await page.keyboard.press("Tab");
     await expect(piece).toBeFocused();
   }
-  await page.keyboard.press("Tab");
-  await expect(
-    page.getByRole("button", { name: "Mix up", exact: true }),
-  ).toBeFocused();
+  await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(board(page)).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
-  await expect(
-    page.getByRole("button", { name: "Mix up", exact: true }),
-  ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(tray.last()).toBeFocused();
   for (let index = 1; index < (await tray.count()); index++)
@@ -1191,10 +1184,8 @@ async function checkFittedTools(page: Page, touch: boolean) {
   const next = page.getByRole("button", { name: "Next tray page" });
   const paged = (await next.count()) > 0;
   if (paged) await expect(next).toBeInViewport();
-  const mix = page.getByRole("button", { name: "Mix up" });
   const studio = (await page.locator(".studio-table").count()) > 0;
-  if (studio && touch) await expect(mix).toBeHidden();
-  if (!studio) await expect(mix).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
   if (!touch) return;
   expect(
     await page.evaluate(
@@ -1208,7 +1199,7 @@ async function checkFittedTools(page: Page, touch: boolean) {
   await expect(tool).toBeHidden();
   // Play controls stay in view; settings wait behind More.
   await expect(page.getByRole("button", { name: "Undo" })).toBeInViewport();
-  if (!(await page.locator(".studio-low-count").count()))
+  if (studio && !(await page.locator(".studio-low-count").count()))
     await expect(
       page.getByRole("button", { name: "Work area" }),
     ).toBeInViewport();
@@ -1219,8 +1210,6 @@ async function checkFittedTools(page: Page, touch: boolean) {
   const panel = page.getByRole("region", {
     name: /^(More table tools|Table tools)$/,
   });
-  if (studio)
-    await expect(panel.getByRole("button", { name: "Mix up" })).toBeEnabled();
   if (studio) {
     const tray = page.getByRole("region", { name: "Loose pieces" });
     const before = await tray.boundingBox();
@@ -1652,7 +1641,7 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
     scale: "css",
   });
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Mix up" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
   const range = page.getByRole("slider", { name: "Tray width" });
   await range.press("End");
   await expect(range).toHaveValue("48");
@@ -1733,7 +1722,9 @@ test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Naviga
     const tray = (await page.locator(".seeded-shelf").boundingBox())!;
     expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(tray.x);
     expect(await fits()).toBe(true);
-    await expect(page.getByRole("button", { name: "Mix up" })).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: "Next tray page" }),
+    ).toBeInViewport();
   }
   await page.screenshot({
     path: info.outputPath("ipad-mini-workshop-108-navigator.png"),
@@ -1767,7 +1758,6 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
   const originalViewport = page.viewportSize()!;
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
   const loose = page.locator("[data-piece]:visible");
-  const mix = page.getByRole("button", { name: "Mix up" });
   const waiting = page.locator(".shelf-count");
 
   async function checkLayout(screenshot?: string) {
@@ -1791,7 +1781,6 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
           area.querySelector(selector)!.getBoundingClientRect();
         const board = rect(".seeded-board canvas");
         const shelf = rect(".seeded-shelf");
-        const mix = rect(".mix-up");
         const canvases = [
           ...area.querySelectorAll<HTMLCanvasElement>("[data-piece] canvas"),
         ].filter((canvas) => canvas.getBoundingClientRect().width);
@@ -1826,8 +1815,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
             return box.left >= board.right || box.right <= board.left;
           }),
           fitsWidth: document.documentElement.scrollWidth <= innerWidth,
-          fitsHeight:
-            Math.max(board.bottom, shelf.bottom, mix.bottom) <= innerHeight + 1,
+          fitsHeight: Math.max(board.bottom, shelf.bottom) <= innerHeight + 1,
           metrics: [
             innerWidth,
             innerHeight,
@@ -1836,7 +1824,6 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
             board.bottom,
             shelf.top,
             shelf.bottom,
-            mix.bottom,
           ],
           unreachable,
           fixed: document.documentElement.scrollHeight <= innerHeight + 1,
@@ -1854,8 +1841,8 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
       expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
     } else {
       // Eight 72px targets wrap to three rows in short portrait windows.
-      await mix.scrollIntoViewIfNeeded();
-      await expect(mix).toBeInViewport();
+      await loose.last().scrollIntoViewIfNeeded();
+      await expect(loose.last()).toBeInViewport();
     }
     expect(layout.unreachable).toEqual([]);
     // Normal play on iPad-sized windows never scrolls to the grown-up tools.
@@ -1893,7 +1880,7 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
 
   await expect(board(page)).toBeEnabled();
   await checkLayout("playroom-24.png");
-  const placed = await placeFirstLoose();
+  await placeFirstLoose();
   const before = (await tableRecord(page)).current;
   await page.setViewportSize({
     width: originalViewport.height,
@@ -1902,24 +1889,12 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
   await checkLayout("playroom-rotated.png");
   expect((await tableRecord(page)).current).toEqual(before);
 
-  await mix.press("Enter");
-  await expect(mix).toBeFocused();
-  await expect
-    .poll(async () => (await tableRecord(page)).current.order)
-    .not.toEqual(before.order);
-  const after = (await tableRecord(page)).current;
-  expect(after.order.indexOf(placed)).toBe(before.order.indexOf(placed));
-  expect(after).toEqual({
-    ...before,
-    activity: expect.objectContaining({ sessions: expect.any(Array) }),
-    order: after.order,
-    checksum: after.checksum,
-  });
+  await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
   await page.setViewportSize(originalViewport);
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(board(page)).toBeEnabled();
-  expect((await tableRecord(page)).current).toEqual(after);
+  expect((await tableRecord(page)).current).toEqual(before);
   await checkLayout();
 
   for (let index = 1; index < 24; index++) {
@@ -1944,7 +1919,10 @@ test("Playroom keeps the board, shelf and controls reachable at 200% text", asyn
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  await expect(page.getByRole("button", { name: "Mix up" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
+  await expect(
+    page.locator(".seeded-shelf [data-piece]").first(),
+  ).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(page.viewportSize()!.width);

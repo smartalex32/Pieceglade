@@ -127,7 +127,6 @@ export function bindCompactPlayroom(table: HTMLElement) {
   move(".snap-control", helpOptions);
   move(".effective-help", helpOptions);
   if (starter) {
-    move(".mix-up", header);
     move(".save-note", header);
     move(".starter-table-tools", panel);
   }

@@ -154,7 +154,6 @@ import {
 import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
-import { mixLooseOrder, mixUpButton, shelfCapacity } from "./loose-pieces";
 import { seededTable } from "./seeded-table";
 import {
   applyTableAccessibility,
@@ -2516,42 +2515,6 @@ function pieceImage(piece: number, id: string) {
   return `<svg aria-hidden="true" viewBox="${x - 75} ${y - 75} ${pieceWidth + 150} ${pieceHeight + 150}">${clippedPiece(piece, id)}</svg>`;
 }
 
-async function mixUp(event: MouseEvent) {
-  if (tableSave.saving || !tableSave.currentAttempt) return;
-  const unavailable = tableSave.currentAttempt.layout
-    ? new Set([
-        ...placed,
-        ...tableSave.currentAttempt.layout.groups.flatMap(
-          (group) => group.members,
-        ),
-      ])
-    : placed;
-  const order = mixLooseOrder(tableSave.currentAttempt.order, unavailable);
-  if (!order) return;
-  let workshopTrayPage = 0;
-  if (boardMode(tableSave.currentAttempt) === "Workshop") {
-    const pinned =
-      tableSave.currentAttempt.layout?.groups.filter(
-        (group) => group.status === "tray",
-      ).length ?? 0;
-    const before = tableSave.currentAttempt.order.filter(
-      (piece) => !unavailable.has(piece),
-    );
-    const firstChanged = order
-      .filter((piece) => !unavailable.has(piece))
-      .findIndex((piece, index) => piece !== before[index]);
-    if (firstChanged >= 0)
-      workshopTrayPage = Math.floor((pinned + firstChanged) / shelfCapacity);
-  }
-  // Save the permutation with the same attempt and placement snapshot.
-  const next = { ...tableSave.currentAttempt, order, sound: attemptSound() };
-  tableSave.keepMove(next, await persist(next));
-  selected = undefined;
-  renderTable(workshopTrayPage);
-  if (event.detail === 0)
-    app.querySelector<HTMLButtonElement>(".mix-up")!.focus();
-}
-
 function bindTableAccessibility(mode: GridPreset["mode"]) {
   const table = app.querySelector<HTMLElement>(".table")!;
   const settings = tableAccessibility();
@@ -2650,7 +2613,7 @@ async function playHistory(direction: HistoryDirection, id: string) {
   return tableSave.currentAttempt;
 }
 
-function renderTable(workshopTrayPage = 0) {
+function renderTable() {
   app.classList.remove("appearance-shell");
   clearGesture();
   refreshOpenHelp = undefined;
@@ -2700,7 +2663,6 @@ function renderTable(workshopTrayPage = 0) {
       saveStatus(true),
       owner,
       saveTimer,
-      workshopTrayPage,
       activity,
     );
     app.innerHTML = table.markup;
@@ -2741,7 +2703,6 @@ function renderTable(workshopTrayPage = 0) {
         }
         return true;
       },
-      mixUp,
       {
         available: canStepHistory,
         step: async (direction) => {
@@ -2773,7 +2734,7 @@ function renderTable(workshopTrayPage = 0) {
         ${tableSave.currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div class="starter-table-tools">${historyControls}${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
+    <div class="starter-table-tools">${historyControls}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
       ${liveHelpMarkup(artOf(tableSave.currentAttempt), current)}
       ${saveStatus(true)}
       ${pictureCredit(artOf(tableSave.currentAttempt))}
@@ -2782,9 +2743,6 @@ function renderTable(workshopTrayPage = 0) {
   bindPlayerButton();
   app.querySelector(".home")!.addEventListener("click", leaveTable);
   activity.mount();
-  app
-    .querySelector<HTMLButtonElement>(".mix-up")!
-    .addEventListener("click", mixUp);
   app.querySelector(".board")!.addEventListener("click", (event) => {
     if (selected === undefined || !(event instanceof MouseEvent)) return;
     if (event.detail === 0) {
@@ -2849,7 +2807,7 @@ function renderTable(workshopTrayPage = 0) {
           if (value !== null)
             selector = `[${attribute}="${value}"]:not(:disabled)`;
         }
-        for (const name of ["home", "mix-up", "player-switch"])
+        for (const name of ["home", "player-switch"])
           if (focused.classList.contains(name)) selector = `.${name}`;
       }
       const stepping = playHistory(direction, current.id);

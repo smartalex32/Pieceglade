@@ -31,7 +31,7 @@ import {
   pieceOutline,
   strokeWorkshopSelection,
 } from "./cut-canvas";
-import { mixUpButton, shelfCapacity } from "./loose-pieces";
+import { shelfCapacity } from "./loose-pieces";
 import { groupProgress } from "./piece-groups";
 import { findGrid } from "./puzzle-grids";
 import { gridLabel } from "./puzzle-setup";
@@ -112,7 +112,6 @@ export function seededTable(
   save: string,
   owner: () => PlayOwner,
   saveTimer: (visible: boolean) => Promise<void>,
-  initialWorkshopPage = 0,
   activity?: {
     reference: () => void;
     showAid: (help: LiveHelp) => void;
@@ -198,7 +197,7 @@ export function seededTable(
     const count = groups.group(piece)?.members.length ?? 0;
     return count > 1 ? count : undefined;
   };
-  let workshopPage = initialWorkshopPage;
+  let workshopPage = 0;
   const sorting = workshop
     ? workshopSelection(
         grid.count,
@@ -237,8 +236,6 @@ export function seededTable(
             isEdge(piece, grid.columns, grid.rows) ===
               (view.filter === "Edges")),
       );
-  const mixable = (pieces: number[]) =>
-    pieces.filter((piece) => !groups.group(piece)).length;
 
   function shelfMarkup() {
     const loose = trayPieces();
@@ -264,7 +261,6 @@ export function seededTable(
     </div></div>
     <div class="seeded-shelf-controls">
       ${studio ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
-      ${studio ? "" : mixUpButton(mixable(loose))}
       ${
         studio || (workshop && pages > 1)
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
@@ -325,7 +321,6 @@ export function seededTable(
     ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}${workshop ? "" : '<p class="connected-count" role="status"></p>'}${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio || workshop ? `<div class="studio-more-heading"><h2>${workshop ? "Table tools" : "More"}</h2>` : ""}<button type="button" class="secondary table-more-close">${workshop ? "Close tools" : "Close More"}</button>${studio || workshop ? "</div>" : ""}` : ""}
     ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
-      ${studio ? mixUpButton(mixable(trayPieces())) : ""}
       ${historyControls}
       <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
       ${workshop || toolsMore ? "" : turnButtons}
@@ -358,7 +353,6 @@ export function seededTable(
       keyboard: boolean,
       cell?: string,
     ) => Promise<boolean>,
-    mixUp: (event: MouseEvent) => void,
     history: {
       available: (direction: HistoryDirection) => boolean;
       step: (direction: HistoryDirection) => Promise<SeededAttempt | undefined>;
@@ -433,9 +427,6 @@ export function seededTable(
     const trayWidth =
       shelf.querySelector<HTMLInputElement>('[name="trayWidth"]');
     const trayGrip = shelf.querySelector<HTMLElement>(".studio-tray-grip");
-    const trayMix = studio
-      ? table.querySelector<HTMLButtonElement>(".mix-up")!
-      : undefined;
     const pageStatus = shelf.querySelector<HTMLElement>(
       ".studio-tray-page-status",
     );
@@ -715,7 +706,6 @@ export function seededTable(
         button.textContent = `${filter} · ${counts[filter]}`;
         button.setAttribute("aria-description", `${counts[filter]} pieces`);
       }
-      trayMix!.disabled = mixable(trayPieces()) < 2;
       const page = `Page ${shelfContent.querySelector(".tray-pages span")!.textContent}`;
       if (pageStatus!.textContent !== page) pageStatus!.textContent = page;
     }
@@ -725,9 +715,6 @@ export function seededTable(
       else adjustView({ trayWidth: trayWidth.valueAsNumber });
     });
     trayWidth?.addEventListener("change", saveView);
-    trayMix?.addEventListener("click", (event) => {
-      if (!gesture.active() && !pending) mixUp(event);
-    });
     const resizeDirection = () =>
       getComputedStyle(area).direction === "rtl" ? 1 : -1;
     trayGrip?.addEventListener("keydown", (event) => {
@@ -1566,10 +1553,6 @@ export function seededTable(
         return;
       }
       if (pending) return;
-      if (button.matches(".mix-up")) {
-        mixUp(event);
-        return;
-      }
       if (event.detail !== 0 || button.dataset.piece === undefined) return;
       const piece = Number(button.dataset.piece);
       if (workshop)

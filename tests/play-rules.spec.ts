@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { emptyLayout, layoutPayload } from "../src/attempt-layout";
-import { mixLooseOrder } from "../src/loose-pieces";
 import {
   checkNewAttempt,
   effectiveLiveHelp,
@@ -218,7 +217,7 @@ test("legacy layout snap supplies a live choice without changing the saved paylo
   ).toBe("Precise");
 });
 
-test("saved boards keep fixed rules and can mix up while fresh starts are checked again", () => {
+test("saved boards keep fixed rules while fresh starts are checked again", () => {
   const attempt = {
     id: "saved-board",
     grid: "8x6",
@@ -230,17 +229,6 @@ test("saved boards keep fixed rules and can mix up while fresh starts are checke
   expect(
     existingPlayExceptions(now, { grid: findGrid("8x6")!, turning: true }),
   ).toEqual(["piece-limit", "turning-forbidden"]);
-  const mixed = {
-    ...attempt,
-    order: mixLooseOrder(attempt.order, new Set([0])),
-  };
-  expect(mixed).toMatchObject({
-    id: "saved-board",
-    grid: "8x6",
-    turning: true,
-  });
-  expect(mixed.order?.[0]).toBe(0);
-  expect(mixed.order).not.toEqual(attempt.order);
   expect(checkNewAttempt(now, attempt)).toEqual({
     ok: false,
     reasons: ["piece-limit", "turning-forbidden"],

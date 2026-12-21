@@ -181,8 +181,8 @@ export function existingPlayExceptions(
 
 /**
  * Recheck inside the new-attempt transaction with current permissions. Replay
- * and a fresh shuffle create new IDs and use this check. Resume and Mix up
- * keep the same attempt. Mix up only changes the loose shelf order.
+ * and a fresh shuffle create new IDs and use this check. Resume keeps the same
+ * attempt.
  */
 export function checkNewAttempt(
   owner: PlayOwner,

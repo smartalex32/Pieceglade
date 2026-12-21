@@ -30,7 +30,6 @@
 .table[data-table-mode]
   :is(
     .home,
-    .mix-up,
     .scan-launcher,
     .table-control,
     .preferences-button,
@@ -307,10 +306,6 @@
       inset-inline-start: 0;
       width: var(--board-size);
       margin: 0;
-    }
-
-    .seeded-playroom[data-table-mode] .seeded-shelf-controls .mix-up {
-      padding-inline: 0.45em;
     }
   }
 }
