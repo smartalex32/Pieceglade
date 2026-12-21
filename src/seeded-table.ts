@@ -1392,7 +1392,7 @@ export function seededTable(
         proxy.width = source.width;
         proxy.height = source.height;
         proxy.getContext("2d")!.drawImage(source, 0, 0);
-        proxy.style.width = `${(canvas.getBoundingClientRect().width * source.width) / boardWidth}px`;
+        proxy.style.width = `${(canvas.getBoundingClientRect().width * pieceWidth) / boardWidth}px`;
         button.classList.add("carrying");
         return {
           canvas: proxy,

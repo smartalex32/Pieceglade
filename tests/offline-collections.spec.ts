@@ -135,7 +135,12 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
     page.getByRole("heading", { name: "Cosmic Cliffs" }),
   ).toBeVisible();
   await placeSeeded(page, 0);
-  await expect(page.getByText("Guest table saved.")).toBeVisible();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+  await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
+    "Guest table saved.",
+  );
   await page.reload();
   const resume = page.getByRole("button", { name: "Continue Guest table" });
   await resume.click();

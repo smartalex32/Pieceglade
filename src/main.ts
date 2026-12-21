@@ -665,12 +665,13 @@ function persist(
         controls.forEach((button) => {
           button.disabled = true;
         });
-        const saveNote =
+        const saveNote = app.querySelector(".save-note");
+        const pendingNote =
           openDialog?.querySelector(".dialog-pending") ??
-          app.querySelector(".save-note");
-        if (saveNote) {
-          saveNote.removeAttribute("data-save-idle");
-          saveNote.textContent = pendingMessage;
+          (saveNote?.closest('[data-table-mode="Playroom"]') ? null : saveNote);
+        if (pendingNote) {
+          pendingNote.removeAttribute("data-save-idle");
+          pendingNote.textContent = pendingMessage;
         }
         saveAnnouncements.textContent = pendingMessage;
       },
@@ -2635,8 +2636,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   });
 
   const cue = document.createElement("p");
-  cue.className =
-    mode === "Workshop" ? "placement-cue visually-hidden" : "placement-cue";
+  cue.className = "placement-cue visually-hidden";
   cue.setAttribute("role", "status");
   const status = table.querySelector(".table-status");
   if (status) status.prepend(cue);
@@ -2656,7 +2656,6 @@ function reportPlacement(saved: boolean, cell?: string) {
   const message = saved
     ? `${result || voice().placed + " "}${progress}.${remaining}`
     : `${result}${progress} in this tab.${remaining} Changes are unsaved.`;
-  cue.toggleAttribute("data-placement-saved", saved);
   cue.textContent = message;
   if (cell) status.textContent = message;
 }

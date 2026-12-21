@@ -458,10 +458,85 @@ for (const count of [35, 750]) {
       await expect(page.locator(".table-progress")).toHaveText(
         `1 of ${count} pieces placed`,
       );
+      await expect(page.locator(".placement-cue")).toHaveCSS(
+        "clip-path",
+        "inset(50%)",
+      );
       await capture(page, info, `board-${count}-forgiving-snap`);
     }
   });
 }
+
+test("a Workshop piece stays at board scale and snaps during a zoomed touch drag", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "Uses the fitted iPad layout");
+  await page.setViewportSize({ width: 1133, height: 654 });
+  await start(page);
+  const puzzle = board(page);
+  const canvas = page.locator(".board-layer canvas").first();
+  const source = page.locator(".seeded-shelf [data-piece]").first();
+  const piece = Number(await source.getAttribute("data-piece"));
+  const columns = 30;
+  const rows = 25;
+  const bounds = (await canvas.boundingBox())!;
+  const fraction = {
+    x: ((piece % columns) + 0.5) / columns,
+    y: (Math.floor(piece / columns) + 0.5) / rows,
+  };
+  await puzzle.dispatchEvent("wheel", {
+    deltaY: -70,
+    clientX: bounds.x + bounds.width * fraction.x,
+    clientY: bounds.y + bounds.height * fraction.y,
+  });
+  const zoomed = (await canvas.boundingBox())!;
+  expect(zoomed.width).toBeGreaterThan(bounds.width);
+
+  const trayBitmap = source.locator("canvas");
+  const bitmapWidth = Number(await trayBitmap.getAttribute("width"));
+  const logicalWidth = 62; // 40-unit cell with 11 units of padding on each side.
+  expect(bitmapWidth).toBeGreaterThan(logicalWidth);
+  const tray = (await source.boundingBox())!;
+  const target = {
+    x: zoomed.x + zoomed.width * fraction.x,
+    y: zoomed.y + zoomed.height * fraction.y + 24,
+  };
+  await source.evaluate((node) => {
+    node.closest<HTMLElement>(".seeded-table")!.setPointerCapture = () => {};
+  });
+  const pointer = { pointerId: 31, pointerType: "touch", isPrimary: true };
+  await source.dispatchEvent("pointerdown", {
+    ...pointer,
+    clientX: tray.x + tray.width / 2,
+    clientY: tray.y + tray.height / 2,
+    button: 0,
+    buttons: 1,
+  });
+  const table = page.locator(".seeded-table");
+  await table.dispatchEvent("pointermove", {
+    ...pointer,
+    clientX: target.x,
+    clientY: target.y,
+    buttons: 1,
+  });
+  const proxy = page.locator(".seeded-held-piece");
+  await expect(proxy).toBeVisible();
+  expect((await proxy.boundingBox())!.width).toBeCloseTo(
+    (zoomed.width * logicalWidth) / 1200,
+    1,
+  );
+  await capture(page, info, "workshop-zoomed-drag");
+  await table.dispatchEvent("pointerup", {
+    ...pointer,
+    clientX: target.x,
+    clientY: target.y,
+    button: 0,
+  });
+  await expect(page.locator(".table-progress")).toHaveText(
+    "1 of 750 pieces placed",
+  );
+  await capture(page, info, "workshop-zoomed-snap");
+});
 
 test("Workshop starts with a faint ghost and keeps pans inside the board", async ({
   page,
@@ -518,6 +593,12 @@ test("Workshop starts with a faint ghost and keeps pans inside the board", async
     puzzle.dispatchEvent("wheel", { deltaY, clientX: 250, clientY: 250 });
   await wheel(-70);
   await expect(layer).not.toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  const scrollPosition = await puzzle.evaluate((node) => {
+    node.scrollLeft = node.scrollWidth;
+    node.scrollTop = node.scrollHeight;
+    return [node.scrollLeft, node.scrollTop];
+  });
+  expect(scrollPosition).toEqual([0, 0]);
   await pan(1);
   const topLeft = (await layer.boundingBox())!;
   expect(topLeft.x).toBeCloseTo(bounds.x, 0);
