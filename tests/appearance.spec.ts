@@ -176,7 +176,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     fullPage: true,
   });
 
-  await nav(page).getByRole("button", { name: "Home" }).click();
+  await page.locator(".finish").getByRole("button", { name: "Home" }).click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await expandPreferenceFields(page);

@@ -14,6 +14,7 @@ import {
   chooseSetupSize,
   placeSeeded,
   playSetup,
+  reshuffleFinishedPicture,
   showMore,
 } from "./seeded-helpers";
 
@@ -22,7 +23,7 @@ const progress = (page: Page) =>
   page.getByRole("status", { name: "Puzzle progress" });
 const home = (page: Page) =>
   page
-    .getByRole("navigation")
+    .locator(".finish, .appearance-nav")
     .getByRole("button", { name: "Home", exact: true });
 const finish = (page: Page) => page.locator(".finish");
 const celebration = (page: Page) => page.locator(".finish.just-finished");
@@ -153,7 +154,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await expect(reward(page)).toContainText("New sticker");
   await expect(
     page.getByRole("status", { name: "New picture rewards" }),
-  ).toHaveText("Dino Valley. New sticker. Puzzle Collector I.");
+  ).toHaveText("Dino Valley. New sticker.");
   await expect(reward(page)).toContainText("Next: Bronze at 24 pieces");
   const initial = await read(page, "completions:table");
   const first = Object.values(initial.records)[0];
@@ -182,7 +183,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await expect(celebration(page)).toHaveCount(0);
   await expect(reward(page)).toContainText("Sticker earned");
   expect(await read(page, "completions:table")).toEqual(initial);
-  await finish(page).getByRole("button", { name: "Again" }).click();
+  await reshuffleFinishedPicture(page);
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   await page.getByRole("button", { name: "Top left piece" }).press("Enter");
   await page.getByRole("button", { name: "Bottom right space" }).press("Enter");
@@ -381,7 +382,7 @@ test("legacy active and archived finishes are undated and clear preserves the ac
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
-  await finish(page).getByRole("button", { name: "Again" }).click();
+  await reshuffleFinishedPicture(page);
   await solve(page);
   const active = (await read(page, "table")).current!;
   const archived = (await read(page, "attempts:table")).pairs[0].current;
@@ -543,19 +544,54 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
 
     const result = finish(page);
     const art = result.getByRole("img", { name: "Dino Valley" });
-    const browse = result.getByRole("button", { name: "New", exact: true });
-    const replay = result.getByRole("button", { name: "Again", exact: true });
+    const goHome = home(page);
     const favourite = result.getByRole("button", {
       name: "Favourite Dino Valley",
     });
     const save = result.getByRole("button", { name: "Share picture" });
     const actions = result.locator(".finish-actions");
-    await expect(actions.getByRole("button")).toHaveText([
-      "New",
-      "Again",
-      "",
-      "",
-    ]);
+    await expect(actions.getByRole("button")).toHaveText(["Home", "", ""]);
+    await expect(
+      page.getByRole("navigation", { name: "Main navigation" }),
+    ).toHaveCount(0);
+    const viewport = page.viewportSize()!;
+    const stage = (await result.boundingBox())!;
+    expect(stage.x).toBe(0);
+    expect(stage.width).toBe(viewport.width);
+    expect(stage.height).toBeGreaterThanOrEqual(viewport.height);
+    if (appearance === "Playful") {
+      await expect(art).toHaveCSS("animation-name", "finish-picture");
+      expect(
+        await result.evaluate(
+          (node) => getComputedStyle(node, "::before").animationName,
+        ),
+      ).toBe("finish-burst");
+      if (info.project.name === "tablet") {
+        for (const [time, name] of [
+          [110, "reveal-picture"],
+          [330, "reveal-sunburst"],
+        ] as const) {
+          await result.evaluate((node, time) => {
+            for (const motion of node.getAnimations({ subtree: true })) {
+              if (
+                motion instanceof CSSAnimation &&
+                ["finish-picture", "finish-burst"].includes(
+                  motion.animationName,
+                )
+              ) {
+                motion.pause();
+                motion.currentTime = time;
+              }
+            }
+          }, time);
+          await page.screenshot({ path: info.outputPath(`${name}.png`) });
+        }
+        await result.evaluate((node) => {
+          for (const motion of node.getAnimations({ subtree: true }))
+            if (motion.playState === "paused") motion.finish();
+        });
+      }
+    }
     await expect(actions.getByRole("link")).toHaveCount(0);
     await expect(
       result.getByRole("button", { name: /Switch player/ }),
@@ -578,9 +614,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       animations: "disabled",
     });
     await page.keyboard.press("Tab");
-    await browse.focus();
-    await expect(browse).toHaveCSS("outline-style", "none");
-    await expect(browse).toHaveCSS("background-color", "rgb(30, 36, 64)");
+    await goHome.focus();
+    await expect(goHome).toHaveCSS("outline-style", "none");
+    await expect(goHome).toHaveCSS("background-color", "rgb(30, 36, 64)");
     if (appearance === "Playful")
       await page.screenshot({
         path: info.outputPath("keyboard-focus.png"),
@@ -613,7 +649,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       content: document.documentElement.scrollWidth,
     }));
     expect(width.content).toBeLessThanOrEqual(width.viewport + 1);
-    for (const action of [browse, replay, favourite, save, home(page)]) {
+    for (const action of [goHome, favourite, save]) {
       await action.scrollIntoViewIfNeeded();
       await expect(action).toBeInViewport();
     }
@@ -692,22 +728,23 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       expect(await download.failure()).toBeNull();
     }
     await expect(result.getByRole("dialog")).toHaveCount(0);
-    await browse.click();
+    await goHome.click();
     await expect(result).toBeHidden();
-    await home(page).click();
     await openGuestBoard(page);
     await expect(result).toBeVisible();
     if (appearance === "Playful") {
-      await expect(result).toHaveCSS(
-        "background-image",
-        /repeating-conic-gradient/,
-      );
+      const burst = await result.evaluate((node) => {
+        const style = getComputedStyle(node, "::before");
+        return { image: style.backgroundImage, animation: style.animationName };
+      });
+      expect(burst.image).toMatch(/repeating-conic-gradient/);
+      expect(burst.animation).toBe("none");
       await page.screenshot({
         path: info.outputPath("resumed.png"),
         fullPage: true,
       });
     }
-    await replay.click();
+    await reshuffleFinishedPicture(page);
     await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   });
 }
@@ -962,6 +999,11 @@ test("Guest rewards and celebrations stay enabled with legacy preferences and re
   await expect(
     finish(page).getByRole("img", { name: "Dino Valley" }),
   ).toHaveCSS("animation-name", "none");
+  expect(
+    await finish(page).evaluate(
+      (node) => getComputedStyle(node, "::before").animationName,
+    ),
+  ).toBe("none");
   await expect(reward(page).locator(".picture-medal")).toHaveCSS(
     "animation-name",
     "none",
@@ -982,7 +1024,8 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
     (await read(page, "completions:table")).records,
   )[0];
 
-  await finish(page).getByRole("button", { name: "New", exact: true }).click();
+  await home(page).click();
+  await nav(page, "Pictures").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -1624,7 +1667,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   ).toHaveCount(0);
 });
 
-test("finish caps new results at three and opens the full achievement catalogue", async ({
+test("finish shows picture rewards and keeps achievements in the Sticker book", async ({
   page,
 }, info) => {
   await page.goto("/");
@@ -1685,17 +1728,19 @@ test("finish caps new results at three and opens the full achievement catalogue"
   ).find(({ attemptId }) => !attemptId.startsWith("prior-"));
   expect(actual?.activity?.highestHelp).toBe("Light");
   expect(actual?.activity?.aids).toEqual(["Outlines", "Faint ghost"]);
-  await expect(finish(page).locator("[data-new-reward]")).toHaveCount(3);
-  const more = page.getByRole("link", { name: "+1 more achievement" });
-  await expect(more).toBeVisible();
+  const result = finish(page);
+  const book = reward(page).getByRole("button", { name: "Sticker book" });
+  await expect(book).toBeVisible();
+  await expect(
+    result.getByText(/Lifetime Pieces|View achievements|more achievement/i),
+  ).toHaveCount(0);
+  await expect(result.locator("[data-new-reward]")).toHaveText(["New sticker"]);
   await page.screenshot({
-    path: info.outputPath("finish-achievements.png"),
+    path: info.outputPath("finish-sticker-book.png"),
     fullPage: true,
   });
-  await more.click();
-  await expect(
-    page.getByRole("heading", { name: "Achievements" }),
-  ).toBeFocused();
+  await book.click();
+  await page.getByRole("button", { name: "See all 12" }).click();
   await expect(page.locator(".achievement-family")).toHaveCount(12);
   const lifetime = page
     .locator(".achievement-family")

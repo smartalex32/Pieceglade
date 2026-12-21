@@ -21,7 +21,12 @@ import {
   units,
 } from "../src/seeded-cut";
 import { createGroupOperations } from "../src/piece-groups";
-import { hideMore, showMore, tapPuzzleAt } from "./seeded-helpers";
+import {
+  hideMore,
+  showMore,
+  tapPuzzleAt,
+  reshuffleFinishedPicture,
+} from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 
 type Snapshot = {
@@ -431,7 +436,7 @@ test("Playroom uses its mode snap and keeps turning rules through replay", async
     if (piece < 3)
       await expect(placed(page)).toHaveText(`${piece + 1} of 4 pieces placed`);
   }
-  await button(page, "Again").click();
+  await reshuffleFinishedPicture(page, "Fern Creek");
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
@@ -883,7 +888,7 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
   });
 }
 
-test("#20 a finished board opens under its original rules while Again obeys current limits", async ({
+test("#20 a finished board opens under its original rules while New shuffle obeys current limits", async ({
   page,
   context,
 }, info) => {
@@ -918,8 +923,8 @@ test("#20 a finished board opens under its original rules while Again obeys curr
   await combobox(permissions, "Maximum pieces").selectOption("4");
   await button(parent, "Save permissions").click();
   await expect(permissions).toBeHidden();
-  await button(page, "Again").click();
-  await expect(page.locator(".save-note")).toContainText(
+  await reshuffleFinishedPicture(page, "Fern Creek");
+  await expect(page.locator(".picture-feedback")).toContainText(
     "above the current piece limit",
   );
   expect((await readRecord<Record>(page, "table:mia")).current).toEqual(

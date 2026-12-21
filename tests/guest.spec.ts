@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { reshuffleFinishedPicture } from "./seeded-helpers";
 
 test("a guest solves a puzzle by drag and tap, then plays again", async ({
   page,
@@ -118,7 +119,7 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
   await expect(progress).toHaveText("4 of 4 pieces placed");
   await expect(page.getByRole("img", { name: "Dino Valley" })).toHaveCount(1);
   await page.screenshot({ path: info.outputPath("finish.png") });
-  await page.getByRole("button", { name: "Again" }).click();
+  await reshuffleFinishedPicture(page);
   await expect(progress).toHaveText("0 of 4 pieces placed");
   await expect(
     page.getByRole("group", { name: "Loose pieces" }).getByRole("button"),
