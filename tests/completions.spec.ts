@@ -568,6 +568,16 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     });
     expect(scale).toBe(2);
     await expect(result).toBeVisible();
+    if (
+      appearance === "Playful" &&
+      ["tablet", "desktop"].includes(info.project.name)
+    ) {
+      const [wideMascot, title] = await Promise.all([
+        mascot.boundingBox(),
+        heading.boundingBox(),
+      ]);
+      expect(wideMascot!.x + wideMascot!.width).toBeLessThan(title!.x);
+    }
     const width = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       content: document.documentElement.scrollWidth,

@@ -280,8 +280,8 @@
 }
 
 .finish-copy h1 {
-  flex: 1 1 5.5em;
-  min-inline-size: 0;
+  flex: 1 1 min-content;
+  overflow-wrap: break-word;
   text-wrap: balance;
 }
 
