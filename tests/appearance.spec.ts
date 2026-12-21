@@ -506,6 +506,12 @@ test("Home settings opens compact rows and preferences start collapsed", async (
     scale: "css",
   });
   await dialog.locator("summary").getByText("Look and feel").click();
+  await expect(dialog.locator(".appearance-choice")).toHaveText([
+    "Playful",
+    "Adventure",
+    "Classic",
+  ]);
+  await expect(dialog.locator(".appearance-swatch:visible")).toHaveCount(3);
   await page.screenshot({
     path: info.outputPath("preferences-look.png"),
     scale: "css",

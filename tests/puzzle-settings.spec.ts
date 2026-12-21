@@ -138,11 +138,25 @@ for (const pieces of [108, 750]) {
     await expect(bottomLeft).toBeChecked();
     await expect(topRight).not.toBeChecked();
     const color = settings.getByLabel("Table color");
+    const title = page.locator("#table-title");
     const swatch = settings.locator(".puzzle-colour-current");
-    await expect(color).toHaveCSS("background-image", /conic-gradient/);
     await expect(swatch).toHaveCSS("background-color", "rgb(239, 230, 211)");
+    await color.fill("#151620");
+    await expect(title).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(page.locator(".table-timer")).toHaveCSS(
+      "background-color",
+      "rgb(255, 250, 241)",
+    );
+    await settings.getByRole("button", { name: "Done" }).click();
+    await page.screenshot({
+      path: info.outputPath(`table-${pieces}-dark-color.png`),
+      scale: "css",
+    });
+    await button(page, "Settings").click();
+    await expect(color).toHaveCSS("background-image", /conic-gradient/);
     await color.scrollIntoViewIfNeeded();
     await color.fill("#acdff5");
+    await expect(title).toHaveCSS("color", "rgb(0, 0, 0)");
     await expect(color).toBeInViewport({ ratio: 1 });
     await expect(swatch).toHaveCSS("background-color", "rgb(172, 223, 245)");
     await expect(page.locator(".table")).toHaveCSS(
@@ -176,3 +190,56 @@ for (const pieces of [108, 750]) {
     });
   });
 }
+
+test("Playroom text follows a custom color and the high contrast setting", async ({
+  page,
+}, info) => {
+  await start(page, 24);
+  await button(page, "Settings").click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.locator(".puzzle-look summary").click();
+  const color = settings.getByLabel("Table color");
+  const table = page.locator(".table");
+  const title = page.locator("#table-title");
+  await color.fill("#000000");
+  await button(page, "Done").click();
+  await expect(table).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  await expect(title).toHaveCSS("color", "rgb(255, 255, 255)");
+  await page.screenshot({
+    path: info.outputPath("playroom-black-table.png"),
+    scale: "css",
+  });
+
+  await button(page, "Settings").click();
+  await page.screenshot({
+    path: info.outputPath("playroom-settings-on-black.png"),
+    scale: "css",
+  });
+  await settings
+    .locator("summary")
+    .getByText("Table accessibility", { exact: true })
+    .click();
+  const highContrast = settings.getByRole("switch", { name: "High contrast" });
+  await highContrast.check();
+  await expect(table).toHaveAttribute("data-table-contrast", "");
+  await button(page, "Done").click();
+  await expect(table).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(title).toHaveCSS("color", "rgb(20, 20, 20)");
+  await page.screenshot({
+    path: info.outputPath("playroom-high-contrast-override.png"),
+    scale: "css",
+  });
+
+  await button(page, "Settings").click();
+  await highContrast.uncheck();
+  await expect(table).not.toHaveAttribute("data-table-contrast", "");
+  await settings.locator(".puzzle-look summary").click();
+  await color.fill("#ffffff");
+  await button(page, "Done").click();
+  await expect(table).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(title).toHaveCSS("color", "rgb(0, 0, 0)");
+  await page.screenshot({
+    path: info.outputPath("playroom-white-table.png"),
+    scale: "css",
+  });
+});
