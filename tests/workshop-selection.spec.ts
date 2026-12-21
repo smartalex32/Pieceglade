@@ -493,6 +493,7 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   await openSelectionTools(page);
   const takeOut = button(page, "Take out");
   await expect(takeOut).toBeEnabled();
+  await capture(page, info, "workshop-selection-panel");
   await capture(
     page,
     info,

@@ -998,6 +998,13 @@
       #work-instructions {
         margin: 0;
       }
+      .clear-group-selection:not([hidden]) {
+        position: absolute;
+        inset: auto auto 8px 16px;
+      }
+      &[data-table-mirrored] .clear-group-selection:not([hidden]) {
+        inset: auto 16px 8px auto;
+      }
       :is(
         #work-instructions,
         .staged-picker:not(:focus-within),
@@ -1741,6 +1748,11 @@
     white-space: nowrap;
   }
 }
+.table[data-table-mirrored]
+  .puzzle-header
+  :is(.puzzle-title, .puzzle-progress) {
+  direction: ltr;
+}
 .studio-table[data-table-mode][data-table-mirrored] .studio-save-confirmation {
   text-align: right;
 }
@@ -1766,6 +1778,31 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+@container seeded-table (min-width: 50rem) {
+  .workshop-table:not([data-table-scaled]) .puzzle-identity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-title {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    max-inline-size: 100%;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-title .connected-count {
+    flex: none;
+    white-space: nowrap;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-header h1 {
+    font-size: 1.15rem;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-header .table-progress {
+    min-block-size: 26px;
+    padding-block: 4px;
+    font-size: 0.875em;
   }
 }
 @container seeded-table (min-width: 50rem) and (max-width: 64rem) {

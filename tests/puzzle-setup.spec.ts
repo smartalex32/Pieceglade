@@ -1005,6 +1005,8 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   await control("Redo").click();
   await confirm();
   await expect(titleNote).toHaveCSS("text-align", "right");
+  await expect(titleNote).toHaveCSS("direction", "ltr");
+  await expect(page.locator(".table-timer")).toHaveCSS("direction", "ltr");
   await capture("landscape-mirrored");
 
   await control("Home").click();
@@ -1258,6 +1260,8 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   await expect(picker).toBeFocused();
   await expect(picker).toBeInViewport({ ratio: 1 });
   await picker.selectOption({ index: 1 });
+  await expect(picker).toBeFocused();
+  await expect(picker).toBeInViewport({ ratio: 1 });
   expect((await picker.boundingBox())!.y).toBeGreaterThanOrEqual(
     open.surface!.y + open.surface!.height,
   );
