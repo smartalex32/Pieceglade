@@ -258,6 +258,9 @@ p {
   margin: 0;
   text-align: center;
 }
+.placement-cue {
+  margin: 0;
+}
 .visually-hidden {
   position: absolute;
   width: 1px;

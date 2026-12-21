@@ -65,7 +65,7 @@ test("Guest progress survives a browser process killed during a drag", async ({
       await reopened.goto(baseURL!);
       await expect(
         reopened.getByRole("status", { name: "Guest save status" }),
-      ).toContainText("Continue from your last saved move.");
+      ).not.toContainText("Continue from your last saved move.");
       await expect(
         reopened.getByRole("button", { name: "Use earlier Guest save" }),
       ).toBeVisible();

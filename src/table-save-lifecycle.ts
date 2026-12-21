@@ -170,7 +170,7 @@ export class TableSave {
     this.hasUnsavedChanges = false;
     this.resetQuotaRetry();
 
-    this.notice = loaded.attempt ? "Continue from your last saved move." : "";
+    this.notice = "";
     if (loaded.damaged) {
       this.notice =
         loaded.revision === undefined

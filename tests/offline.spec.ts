@@ -101,7 +101,12 @@ test("a cached first visit can start, close and resume a Guest table offline", a
   await offline.getByRole("button", { name: "Just play" }).click();
   await offline.getByRole("button", { name: "Top left piece" }).click();
   await offline.getByRole("button", { name: "Top left space" }).click();
-  await expect(offline.getByText("Guest table saved.")).toBeVisible();
+  await expect(
+    offline.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+  await expect(offline.locator(".save-note[data-save-idle]")).toHaveText(
+    "Guest table saved.",
+  );
   await offline.close();
 
   const reopened = await context.newPage();
