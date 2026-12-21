@@ -126,7 +126,7 @@ for (const [mode, count] of [
       await expect(pager).toContainText("2 of ");
       await pager.getByRole("button", { name: "Previous tray page" }).click();
       await expect(pager).toContainText("1 of ");
-      // Tray outlines keep one screen weight at every puzzle size.
+      // Count the tray outline color; the shuffled artwork can also be dark.
       const ink = await tray
         .locator("canvas")
         .first()
@@ -135,13 +135,14 @@ for (const [mode, count] of [
             .getContext("2d")!
             .getImageData(0, 0, canvas.width, canvas.height);
           let drawn = 0;
-          let dark = 0;
+          let outline = 0;
           for (let i = 0; i < data.length; i += 4) {
             if (data[i + 3] < 200) continue;
             drawn++;
-            if (data[i] < 80 && data[i + 1] < 90 && data[i + 2] < 110) dark++;
+            if (data[i] === 40 && data[i + 1] === 48 && data[i + 2] === 72)
+              outline++;
           }
-          return dark / drawn;
+          return outline / drawn;
         });
       expect(ink).toBeGreaterThan(0.02);
       expect(ink).toBeLessThan(0.25);
