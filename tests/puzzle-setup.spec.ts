@@ -398,7 +398,7 @@ test("tap and keyboard placement persist, finish and replay the same cut locally
   await expect(progress(page)).toHaveText("1 of 6 pieces placed");
   await expect(page.locator('[data-piece="0"]')).toHaveCount(0);
   for (let piece = 1; piece < 6; piece++) await placeSeeded(page, piece, 3, 2);
-  await expect(page.getByText("Fern Creek · all 6 pieces")).toBeVisible();
+  await expect(page.getByText("Fern Creek · 6 pieces")).toBeVisible();
   await page.getByRole("button", { name: "Again", exact: true }).click();
   await expect(board(page)).toHaveAttribute("data-cut", digest);
   await expect(progress(page)).toHaveText("0 of 6 pieces placed");
@@ -533,7 +533,7 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
         `${placed + 1} of 6 pieces placed`,
       );
   }
-  await expect(page.getByText("Fern Creek · all 6 pieces")).toBeVisible();
+  await expect(page.getByText("Fern Creek · 6 pieces")).toBeVisible();
   await page.screenshot({
     path: info.outputPath("keyboard-completion.png"),
     scale: "css",
@@ -1619,7 +1619,7 @@ test("Playroom pages, refills and finishes 24 pieces across orientation changes"
       await checkLayout();
     }
   }
-  await expect(page.getByText("Fern Creek · all 24 pieces")).toBeVisible();
+  await expect(page.getByText("Fern Creek · 24 pieces")).toBeVisible();
 });
 
 test("Playroom keeps the board, shelf and controls reachable at 200% text", async ({
