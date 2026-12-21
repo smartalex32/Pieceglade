@@ -61,8 +61,7 @@ async function expectNoSnapControl(page: Page) {
   await dialog.getByRole("button", { name: "Done" }).click();
 }
 const board = (page: Page) => button(page, "Puzzle board");
-const work = (page: Page) => button(page, "Work surface");
-const picker = (page: Page) => page.getByLabel("Piece in work area");
+const picker = (page: Page) => page.getByLabel("Piece on board");
 const placed = (page: Page) =>
   page.getByRole("status", { name: "Puzzle progress" });
 
@@ -127,8 +126,8 @@ async function startTurning(page: Page, studio = false) {
   await showMore(page);
 }
 
-async function at(target: ReturnType<typeof work>, x: number, y: number) {
-  const canvas = target.locator("canvas");
+async function at(target: ReturnType<typeof board>, x: number, y: number) {
+  const canvas = target.locator(".board-layer > canvas").first();
   const fraction = { x: x / 1200, y: y / 900 };
   if (await target.evaluate(() => navigator.maxTouchPoints > 0))
     await tapPuzzleAt(canvas, fraction);
@@ -158,260 +157,74 @@ async function turnShelfTo(page: Page, piece: number, rotation: number) {
   }
 }
 
-test("drag joins at the stationary transform and carries a whole group to its board cells", async ({
+test("pieces join on the board, move together, and finalize at their cells", async ({
   page,
 }, info) => {
-  // Keep the whole Studio tray and workspace in view for coordinate drags.
   if (info.project.name !== "desktop")
     await page.setViewportSize({ width: 820, height: 1180 });
   await startTurning(page, true);
 
   await turnShelfTo(page, 1, 0);
-  await button(page, "Work area").click();
-  await at(work(page), 750, 450);
-  await expect(picker(page).locator('option[value="1"]')).toHaveCount(1);
+  await at(board(page), 750, 450);
+  const staged = picker(page);
+  await expect(staged.locator('option[value="1"]')).toHaveCount(1);
   const stationary = (await current(page)).layout!.groups[0];
   await turnShelfTo(page, 0, 0);
-  await page.locator('[data-piece="0"]').press("Escape");
-  await page.evaluate(() => window.scrollTo(0, 0));
-
-  const workPoint = async (x: number, y: number) => {
-    const box = (await work(page).locator("canvas").boundingBox())!;
-    return {
-      x: box.x + (x * box.width) / 1200,
-      y: box.y + (y * box.height) / 900,
-    };
-  };
-  const boardPoint = async () => {
-    const box = (await board(page).locator("canvas").boundingBox())!;
-    return { x: box.x + box.width / 2, y: box.y + box.height / 4 };
-  };
-  const held = page.locator(".seeded-held-piece");
-  const grab = async (
-    from: { x: number; y: number },
-    to: { x: number; y: number },
-  ) => {
-    await page.mouse.move(from.x, from.y);
-    await page.mouse.down();
-    await page.mouse.move(to.x, to.y);
-    await expect(held).toBeVisible();
-  };
-
-  const shelfBox = (await page.locator('[data-piece="0"]').boundingBox())!;
-  await grab(
-    { x: shelfBox.x + shelfBox.width / 2, y: shelfBox.y + shelfBox.height / 2 },
-    await workPoint(363, 458),
-  );
-  await page.mouse.up();
-  await expect(page.locator(".connected-count")).toHaveText(
-    "2 connected off the board",
-  );
-  await expect(page.locator(".group-feedback")).toHaveText("");
-  const joined = (await current(page)).layout!.groups[0];
-  const saved = await current(page);
+  await at(board(page), 363, 458);
+  await expect(staged.locator('option[value="1"]')).toContainText("group of 2");
+  await expect(placed(page)).toHaveText("0 of 6 pieces placed");
+  const stored = await current(page);
+  const joined = stored.layout!.groups[0];
   const ops = createGroupOperations(
-    createCut(findGrid(saved.grid)!, saved),
+    createCut(findGrid(stored.grid)!, stored),
     true,
   );
   expect(joined.members).toEqual([0, 1]);
   expect(ops.memberPosition(joined, 1)).toEqual(stationary.position);
-  expect(joined.rotation).toBe(stationary.rotation);
 
-  const [x, y] = stationary.position.map((value) => value / units);
-  const anchor = await workPoint(x, y);
-  // Off-centre grabs retain their offset from the touched member.
-  await grab(
-    { x: anchor.x + 5, y: anchor.y },
-    { x: anchor.x + 25, y: anchor.y },
-  );
-  expect(
-    await held.evaluate((canvas: HTMLCanvasElement) => {
-      const ctx = canvas.getContext("2d")!;
-      const y = Math.floor(canvas.height / 2);
-      return [canvas.width / 4, (canvas.width * 3) / 4].every(
-        (x) => ctx.getImageData(Math.floor(x), y, 1, 1).data[3] > 0,
-      );
-    }),
-  ).toBe(true);
-  expect(
-    parseFloat(await held.evaluate((canvas) => canvas.style.left)),
-  ).toBeCloseTo(anchor.x + 20, 0);
-  await page.screenshot({
-    path: info.outputPath("connected-group-carry.png"),
-    scale: "css",
-  });
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
-  await expect(held).toHaveCount(0);
-  expect((await current(page)).layout!.groups).toEqual([joined]);
-
-  // A slow press and release selects the touched member rather than moving it.
-  const refreshed = await workPoint(x, y);
-  await page.mouse.click(refreshed.x, refreshed.y, { delay: 150 });
-  await expect(picker(page)).toHaveValue("1");
-  await work(page).press("e");
-  await expect(picker(page).locator('option[value="1"]')).toHaveText(/90°/);
-  const turned = (await current(page)).layout!.groups[0];
-  expect(ops.memberPosition(turned, 1)).toEqual(stationary.position);
-  await button(page, "Undo").press("Enter");
-  await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
-  await expect
-    .poll(async () => (await current(page)).layout!.groups)
-    .toEqual([joined]);
-  await expect(button(page, "Undo")).toBeFocused();
-  await button(page, "Redo").click();
-  await expect(picker(page).locator('option[value="1"]')).toHaveText(/90°/);
-  await expect
-    .poll(async () => (await current(page)).layout!.groups)
-    .toEqual([turned]);
-  await picker(page).selectOption("1");
-
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const cursor = await work(page)
-    .locator(".work-cursor")
-    .evaluate((marker) => ({
-      x: parseFloat((marker as HTMLElement).style.left),
-      y: parseFloat((marker as HTMLElement).style.top),
-    }));
-  await grab(await workPoint(cursor.x * 12, cursor.y * 9), await boardPoint());
-  await page.mouse.up();
-  expect((await current(page)).layout!.groups).toEqual([turned]);
-  await expect(placed(page)).toHaveText("0 of 6 pieces placed");
-
-  await picker(page).selectOption("1");
-  await work(page).press("Shift+E");
-  await expect(picker(page).locator('option[value="1"]')).toHaveText(/270°/);
-  expect(
-    ops.memberPosition((await current(page)).layout!.groups[0], 1),
-  ).toEqual(stationary.position);
-  await work(page).press("e");
-  await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
-  await expect
-    .poll(async () => (await current(page)).layout!.groups)
-    .toEqual([joined]);
-  await page.reload();
-  await button(page, "Continue Guest table").click();
-  await expect(board(page)).toBeEnabled();
-  await showMore(page);
-  await expect(picker(page).locator('option[value="1"]')).toHaveText(/0°/);
-  await expect
-    .poll(async () => (await current(page)).layout!.groups)
-    .toEqual([joined]);
-
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await grab(await workPoint(x, y), await workPoint(x, y + 100));
-  await page.mouse.up();
+  await staged.selectOption("1");
+  await at(board(page), 750, 550);
   await expect
     .poll(async () => (await current(page)).layout!.groups[0].position[1])
     .toBeGreaterThan(joined.position[1] + 90 * units);
   const moved = (await current(page)).layout!.groups[0];
   expect(moved.members).toEqual(joined.members);
-  const [movedX, movedY] = ops
-    .memberPosition(moved, 1)!
-    .map((value) => value / units);
 
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(board(page)).toBeEnabled();
-  await showMore(page);
-  await expect
-    .poll(async () => (await current(page)).layout!.groups)
-    .toEqual([moved]);
-  const checkpoint = await readRecord<Record>(page, "table");
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const start = await workPoint(movedX, movedY);
-  const end = await boardPoint();
-  if (info.project.name === "compact-touch") {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [start],
-    });
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: end.x, y: end.y + 24 }],
-    });
-    await expect(held).toBeVisible();
-    expect(
-      parseFloat(await held.evaluate((canvas) => canvas.style.top)),
-    ).toBeCloseTo(end.y, 0);
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-    await cdp.detach();
-  } else {
-    await grab(start, end);
-    await page.screenshot({
-      path: info.outputPath("connected-group-over-board.png"),
-      scale: "css",
-    });
-    await page.mouse.up();
-  }
-  await expect(placed(page)).toHaveText("2 of 6 pieces placed");
-  await expect.poll(async () => (await current(page)).placed).toEqual([0, 1]);
-  const { activity: dragActivity, ...byDrag } = await current(page);
-  expect(dragActivity?.highestHelp).toBeDefined();
-  await button(page, "Undo").press("Enter");
-  await expect(placed(page)).toHaveText("0 of 6 pieces placed");
-  await expect(page.locator(".connected-count")).toHaveText(
-    "2 connected off the board",
-  );
-  await expect
-    .poll(async () => (await current(page)).layout!.groups)
-    .toEqual([moved]);
-  await button(page, "Redo").press("Enter");
-  await expect(placed(page)).toHaveText("2 of 6 pieces placed");
-  await expect
-    .poll(async () => {
-      const { activity: _, ...boardState } = await current(page);
-      return boardState;
-    })
-    .toEqual(byDrag);
+  await expect(staged.locator('option[value="1"]')).toContainText("group of 2");
+  expect((await current(page)).layout!.groups).toEqual([moved]);
+
+  await board(page).scrollIntoViewIfNeeded();
+  const box = (await board(page).boundingBox())!;
+  const [x, y] = ops.memberPosition(moved, 1)!;
+  const start = {
+    x: box.x + ((x / units) * box.width) / 1200,
+    y: box.y + ((y / units) * box.height) / 900,
+  };
+  await page.mouse.move(start.x + 4, start.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 4, box.y + box.height / 4, {
+    steps: 5,
+  });
+  await expect(page.locator(".seeded-held-piece")).toBeVisible();
   await page.screenshot({
-    path: info.outputPath("connected-group-placed.png"),
+    path: info.outputPath("connected-group-carry.png"),
     scale: "css",
   });
-
-  await seedSaveRecord(page, "table", checkpoint);
-  await page.reload();
-  await button(page, "Continue Guest table").click();
-  await expect(board(page)).toBeEnabled();
-  await showMore(page);
-  await picker(page).selectOption("1");
-  await at(board(page), 600, 225);
+  await page.mouse.up();
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
-  await expect
-    .poll(async () => {
-      const { activity: _, ...boardState } = await current(page);
-      return boardState;
-    })
-    .toEqual(byDrag);
-
-  for (let piece = 2; piece < 6; piece++) {
-    await turnShelfTo(page, piece, 0);
-    await at(
-      board(page),
-      200 + (piece % 3) * 400,
-      225 + Math.floor(piece / 3) * 450,
-    );
-    await expect(placed(page)).toHaveText(`${piece + 1} of 6 pieces placed`);
-  }
-  await expect(page.locator(".finish")).toBeVisible();
-  const finishes = await readRecord<{ records: { [id: string]: Completion } }>(
-    page,
-    "completions:table",
-  );
-  expect(Object.values(finishes.records)).toEqual([
-    expect.objectContaining({
-      attemptId: byDrag.id,
-      pieces: 6,
-      rules: { turning: true },
-    }),
-  ]);
+  await expect(staged).toBeHidden();
+  await button(page, "Undo").click();
+  await expect(placed(page)).toHaveText("0 of 6 pieces placed");
+  await expect(staged.locator('option[value="1"]')).toContainText("group of 2");
+  expect((await current(page)).layout!.groups).toEqual([moved]);
+  await button(page, "Redo").click();
+  await expect(placed(page)).toHaveText("2 of 6 pieces placed");
 });
 
-test("turned neighbours join off-board, survive archive/resume and place intact", async ({
+test("turned neighbours join on the board, survive archive/resume and place intact", async ({
   page,
 }, info) => {
   if (info.project.name === "tablet")
@@ -428,43 +241,34 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
     .poll(async () => (await current(page)).layout?.snap)
     .toBe("Normal");
   await turnShelfTo(page, 0, 0);
-  await button(page, "Work area").click();
-  await at(work(page), 340, 450);
+  await at(board(page), 340, 450);
   await expect(picker(page)).toBeVisible();
   const stationary = (await current(page)).layout!.groups[0].position;
   await turnShelfTo(page, 1, 1);
-  await at(work(page), 740, 450);
+  await at(board(page), 740, 450);
   await expect(picker(page).locator("option")).toHaveCount(3);
-  await expect(page.locator(".connected-count")).toHaveText(
-    "0 connected off the board",
-  );
+  await expect(
+    picker(page).getByRole("option", { name: /group of/ }),
+  ).toHaveCount(0);
 
   await picker(page).selectOption("1");
-  await work(page).press("q");
+  await board(page).press("q");
   await expect(picker(page).locator('option[value="1"]')).toHaveText(/· 0°/);
   // A 125 px offset exceeds Normal snap for a 400 px cell.
-  await at(work(page), 740, 575);
+  await at(board(page), 740, 575);
   await expect(picker(page)).toHaveValue("");
-  await expect(page.locator(".connected-count")).toHaveText(
-    "0 connected off the board",
-  );
+  await expect(
+    picker(page).getByRole("option", { name: /group of/ }),
+  ).toHaveCount(0);
   await picker(page).selectOption("1");
-  await work(page).press("Shift+ArrowUp");
-  // Smaller arrow steps stay within the exact-coordinate cursor model.
-  await work(page).press("ArrowDown");
-  await work(page).press("ArrowDown");
-  await work(page).press("ArrowDown");
-  await work(page).press("ArrowDown");
-  await work(page).press("ArrowDown");
-  await work(page).press("ArrowDown");
-  await work(page).press("Enter");
-  await expect(page.locator(".connected-count")).toHaveText(
-    "2 connected off the board",
+  await at(board(page), 740, 450);
+  await expect(picker(page).locator('option[value="1"]')).toContainText(
+    "group of 2",
   );
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
 
   await picker(page).selectOption("1");
-  await work(page).press("e");
+  await board(page).press("e");
   await expect(picker(page).locator('option[value="0"]')).toHaveText(
     /90°.*group of 2/,
   );
@@ -476,7 +280,6 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
     stationary[0] + 400 * 1024,
     stationary[1] - 400 * 1024,
   ]);
-  await at(board(page), 600, 225);
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
 
   await button(page, "Home").click();
@@ -501,28 +304,21 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   expect((await current(page)).layout).toEqual(turned);
 
   await picker(page).selectOption("1");
-  await work(page).press("q");
+  await board(page).press("q");
   await expect(picker(page).locator('option[value="0"]')).toHaveText(
     /· 0°.*group of 2/,
   );
-  const workPosition = page.locator("#work-position");
-  await expect(workPosition).toHaveText("");
-  await work(page).press("Shift+ArrowDown");
-  await expect(workPosition).toHaveText(/Work area position/);
-  await work(page).press("Enter");
+  await at(board(page), 740, 570);
   await expect(picker(page)).toHaveValue("");
   const moved = (await current(page)).layout!.groups[0];
   expect(moved.members).toEqual([0, 1]);
   expect(moved.position[1]).toBeGreaterThan(connected.position[1]);
   await picker(page).selectOption("1");
-  await at(board(page), 200, 225);
-  await expect(placed(page)).toHaveText("0 of 6 pieces placed");
-  await board(page).press("ArrowRight");
-  await board(page).press("Enter");
+  await at(board(page), 600, 225);
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
-  await expect(page.locator(".connected-count")).toHaveText(
-    "0 connected off the board",
-  );
+  await expect(
+    picker(page).getByRole("option", { name: /group of/ }),
+  ).toHaveCount(0);
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
@@ -534,8 +330,8 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await page.reload();
   await button(page, "Continue Guest table").click();
   await showMore(page);
-  await expect(page.locator(".connected-count")).toHaveText(
-    "2 connected off the board",
+  await expect(picker(page).locator('option[value="1"]')).toContainText(
+    "group of 2",
   );
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
 });
@@ -683,7 +479,7 @@ test("Playroom uses its mode snap and keeps turning rules through replay", async
 });
 
 for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
-  test(`${appearance} setup, shelf, and work surface reflow from the existing table`, async ({
+  test(`${appearance} setup, shelf, and loose board pieces reflow from the existing table`, async ({
     page,
   }, info) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -736,13 +532,12 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
       scale: "css",
     });
     await turnShelfTo(page, 0, 0);
-    await button(page, "Work area").click();
-    await at(work(page), 340, 450);
+    await at(board(page), 340, 450);
     await expect(picker(page)).toBeVisible();
     await turnShelfTo(page, 1, 0);
-    await at(work(page), 740, 450);
-    await expect(page.locator(".connected-count")).toHaveText(
-      "2 connected off the board",
+    await at(board(page), 740, 450);
+    await expect(picker(page).locator('option[value="1"]')).toContainText(
+      "group of 2",
     );
     await picker(page).selectOption("1");
     await page.screenshot({

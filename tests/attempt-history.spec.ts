@@ -182,6 +182,48 @@ test("only Forgiving snap accepts the wider small-puzzle overlap", () => {
   assert.deepEqual(forgiving.place(0, target, true)?.placed, [0]);
 });
 
+for (const gridId of ["4x3", "7x5", "30x25", "80x50"]) {
+  test(`${gridId} board drags snap with 60% coverage`, () => {
+    const base = fresh(gridId, false);
+    const grid = findGrid(gridId)!;
+    const playroom = grid.mode === "Playroom";
+    const cut = createCut(grid, base);
+    const table = createTableGroups(
+      cut,
+      base,
+      () => (playroom ? "Gentle" : "Normal"),
+      !playroom,
+      playroom,
+      true,
+    );
+    const [x, y] = table.center(0);
+    const width = cut.x[1] - cut.x[0];
+    const height = cut.y[1] - cut.y[0];
+    const near = [
+      x + Math.round(width * 0.2),
+      y + Math.round(height * 0.24),
+    ] as const;
+    const miss = [x + Math.round(width * 0.41), y] as const;
+    assert.deepEqual(table.dropOnBoard(0, near, true)?.attempt.placed, [0]);
+    const loose = table.dropOnBoard(0, miss, true);
+    if (playroom) {
+      assert.equal(loose, undefined);
+    } else {
+      assert.equal(loose?.finalized, false);
+      const [nextX, nextY] = table.center(1);
+      const offset = (boardWidth * units) / 3;
+      table.update(table.dropOnBoard(0, [x + offset, y], true)!.attempt);
+      const joined = table.dropOnBoard(1, [nextX + offset, nextY], true)!;
+      assert.equal(joined.connected, 2);
+      table.update(joined.attempt);
+      assert.deepEqual(
+        table.dropOnBoard(0, near, true)?.attempt.placed,
+        [0, 1],
+      );
+    }
+  });
+}
+
 test("legacy placement survives materialization and old snap or order edits", () => {
   const base = fresh("7x5", false);
   delete base.layout;
@@ -437,6 +479,121 @@ test("large group moves omit members and a merge stores the smaller side despite
     `${count} pieces, ${bytes} history bytes vs ~${snapshotEstimate} snapshot bytes, ` +
       `200 records ${writeMs.toFixed(0)} ms, 200 undos ${(performance.now() - replayStart).toFixed(0)} ms`,
   );
+});
+
+for (const gridId of ["7x5", "30x25"]) {
+  test(`${gridId} board drops join, move, finalize, and return loose pieces in one undo step`, () => {
+    const base = fresh(gridId, false);
+    const grid = findGrid(gridId)!;
+    const cut = createCut(grid, base);
+    const table = createTableGroups(cut, base, undefined, true);
+    const [x, y] = table.center(0);
+    const [nextX, nextY] = table.center(1);
+    const offset = (boardWidth * units) / 3;
+    const staged = table.dropOnBoard(0, [x + offset, y], true)!;
+    assert.equal(staged.finalized, false);
+    assert.deepEqual(staged.attempt.placed, []);
+    table.update(staged.attempt);
+    const joined = table.dropOnBoard(1, [nextX + offset, nextY], true)!;
+    assert.equal(joined.connected, 2);
+    assert.deepEqual(joined.attempt.placed, []);
+    const resumed = createTableGroups(
+      cut,
+      structuredClone(joined.attempt),
+      undefined,
+      true,
+    );
+    assert.deepEqual(resumed.group(1)?.members, [0, 1]);
+    const moved = resumed.dropOnBoard(
+      1,
+      [nextX + offset, nextY + offset],
+      true,
+    )!;
+    resumed.update(moved.attempt);
+    assert.deepEqual(resumed.position(resumed.group(0)!, 0), [
+      x + offset,
+      y + offset,
+    ]);
+
+    const loose = resumed.dropOnBoard(2, [x, y + offset], true)!;
+    resumed.update(loose.attempt);
+    const placed = resumed.dropOnBoard(3, resumed.center(3), true)!;
+    assert.equal(placed.finalized, true);
+    resumed.update(placed.attempt);
+    assert.equal(resumed.dropOnBoard(3, [x, y + offset]), undefined);
+    const returned = resumed.returnLooseToTray()!;
+    const history = record(placed.attempt, returned);
+    resumed.update(returned);
+    assert.equal(resumed.onShelf(2), true);
+    assert.equal(resumed.onShelf(0), false);
+    assert.equal(resumed.onShelf(3), false);
+    assert.equal(resumed.returnLooseToTray(), undefined);
+    assert.deepEqual(resumed.group(1)?.members, [0, 1]);
+    assert.deepEqual(returned.placed, [3]);
+    assert.deepEqual(step(returned, history, "undo").attempt, placed.attempt);
+    const finalized = resumed.dropOnBoard(1, resumed.center(1), true)!;
+    assert.equal(finalized.finalized, true);
+    assert.deepEqual(finalized.attempt.placed, [3, 0, 1]);
+  });
+}
+
+test("old work area groups are recovered intact and visible groups can join", () => {
+  const base = fresh("30x25", false);
+  const cut = createCut(findGrid(base.grid)!, base);
+  const legacy = createTableGroups(cut, base, undefined, true);
+  const offset = 300 * units;
+  const [x, y] = legacy.center(0);
+  const [nextX, nextY] = legacy.center(1);
+  const offBoard = {
+    members: [30, 31],
+    position: [-300 * units, y] as const,
+    rotation: 0,
+    status: "unplaced",
+  } satisfies PieceGroup;
+  const attempt: SeededAttempt = {
+    ...base,
+    layout: {
+      ...base.layout!,
+      groups: [
+        {
+          members: [0],
+          position: [x + offset, y],
+          rotation: 0,
+          status: "unplaced",
+        },
+        offBoard,
+      ],
+      areas: [
+        {
+          name: "Sky",
+          band: "Blue",
+          bounds: { x: 0, y: 0, width: 600, height: 200 },
+          collapsed: true,
+          anchors: [0],
+        },
+      ],
+    },
+  };
+  const table = createTableGroups(cut, attempt, undefined, true, false, true);
+  assert.deepEqual(table.shelfOrder().slice(0, 1), [30]);
+  assert.deepEqual(table.group(31)?.members, offBoard.members);
+  assert.equal(table.onShelf(31), true);
+  assert.equal(table.areaOf(0), undefined);
+  assert.equal(table.group(0)?.status, "unplaced");
+  assert.equal(attempt.layout!.groups[1].status, "unplaced");
+  const joined = table.dropOnBoard(1, [nextX + offset, nextY], true)!;
+  assert.equal(joined.connected, 2);
+  assert.deepEqual(joined.attempt.layout?.areas, []);
+  assert.equal(joined.attempt.layout?.groups[1].status, "tray");
+});
+
+test("Playroom only keeps successful board snaps", () => {
+  const base = fresh("7x5", false);
+  const cut = createCut(findGrid(base.grid)!, base);
+  const table = createTableGroups(cut, base);
+  assert.equal(table.dropOnBoard(0, table.center(5), true), undefined);
+  assert.equal(table.onShelf(0), true);
+  assert.equal(table.dropOnBoard(0, table.center(0), true)?.finalized, true);
 });
 
 test("a table join, placement and lock each take one replay step, and a new move clears redo", () => {

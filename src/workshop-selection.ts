@@ -9,7 +9,7 @@ import {
 
 export const workshopOptions = {
   Shape: ["0 tabs", "1 tab", "2 opposite", "2 adjacent", "3 tabs", "4 tabs"],
-  Status: ["Loose", "In a group", "In an area"],
+  Status: ["Loose", "In a group"],
 };
 
 export const workshopCategories = ["Edge", "Shape", "Status"] as const;

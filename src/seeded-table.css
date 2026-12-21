@@ -331,7 +331,7 @@
     gap: 8px;
   }
   /* Centre the board between two halves of the scatter (design p. 25). */
-  .seeded-playroom .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
+  .seeded-playroom .seeded-play-area {
     --scatter-reference-size: min(
       36rem,
       calc(
@@ -484,69 +484,33 @@
   display: grid;
   justify-items: center;
 }
-.seeded-surfaces:has(#group-work-area:not([hidden])) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 12px;
-}
-.seeded-surfaces .seeded-board-frame,
-#group-work-area {
+.seeded-surfaces .seeded-board-frame {
   width: 100%;
   min-width: 0;
 }
-.seeded-playroom
-  .seeded-surfaces:not(:has(#group-work-area:not([hidden])))
-  .seeded-board-frame {
+.seeded-playroom .seeded-surfaces .seeded-board-frame {
   width: var(--board-size);
-}
-.seeded-playroom .seeded-surfaces:has(#group-work-area:not([hidden])) {
-  width: min(100%, calc(var(--board-size) * 2 + 12px));
-  justify-self: center;
-}
-@media (orientation: landscape) and (min-width: 500px) {
-  .seeded-playroom .seeded-play-area:has(#group-work-area:not([hidden])) {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-}
-@media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
-  .seeded-playroom .seeded-play-area:has(#group-work-area:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
-  }
-}
-.work-details {
-  width: min(100%, 42rem);
-  margin-inline: auto;
-}
-.studio-work-cue {
-  display: none;
 }
 .staged-picker[hidden] {
   display: none;
 }
-.staged-picker {
-  margin-block-end: 0.75rem;
-}
-.seeded-board,
-.work-surface {
-  position: relative;
-}
-.work-surface {
-  display: block;
+/* Keep loose pieces reachable by keyboard without taking up board space. */
+:is(.staged-picker:not(:focus-within), .staged-picker label) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
   overflow: hidden;
-  appearance: none;
-  width: 100%;
-  padding: 0;
-  background: var(--table, #efe6d3);
-  border: 2px dashed var(--ink);
-  border-radius: 0.6rem;
-  touch-action: none;
-  user-select: none;
-  -webkit-touch-callout: none;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
-.work-surface canvas {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
+.staged-picker:focus-within {
+  position: fixed;
+  z-index: 2;
+  inset: auto 1rem max(1rem, env(safe-area-inset-bottom));
+  justify-content: center;
+}
+.seeded-board {
+  position: relative;
 }
 .spatial-cursor {
   display: none;
@@ -554,23 +518,13 @@
   pointer-events: none;
   z-index: 1;
 }
-.seeded-board:focus-visible .board-cursor,
-.work-surface:focus-visible .work-cursor {
+.seeded-board:focus-visible .board-cursor {
   display: block;
 }
 .board-cursor {
   border: 2px solid #1e2440;
   box-shadow: inset 0 0 0 1px white;
 }
-.work-cursor {
-  width: 1rem;
-  height: 1rem;
-  border: 2px solid #1e2440;
-  box-shadow: inset 0 0 0 1px white;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
 .seeded-table:has(.carrying) {
   touch-action: none;
 }
@@ -592,6 +546,7 @@
 }
 
 .board-layer {
+  position: relative;
   display: block;
 }
 :is(.studio-table, .advanced-table) .seeded-board {
@@ -644,9 +599,71 @@
 }
 .studio-tray-card {
   --tray-surface: #fffaf1;
+  position: relative;
   background: var(--tray-surface);
   border-radius: 1rem;
   padding: 0.75rem;
+}
+.tray-return-hint,
+.tray-scroll-hint {
+  display: none;
+  pointer-events: none;
+  text-align: center;
+}
+[data-returning-piece] .tray-return-hint {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 16px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--tray-surface) 86%, transparent);
+  color: var(--ink);
+  font-weight: 700;
+}
+.tray-return-hint > span {
+  max-inline-size: 20ch;
+}
+@container seeded-table (max-width: 51.99rem) {
+  [data-returning-piece] .tray-return-hint {
+    align-items: start;
+    padding-block-start: 8px;
+  }
+  .tray-return-hint > span {
+    position: sticky;
+    inset-block-start: 8px;
+  }
+}
+.tray-scroll-hint {
+  padding: 0.4em 0.75em;
+  border-radius: 1rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 800;
+}
+[data-returning-piece][data-tray-out-of-view] .tray-scroll-hint {
+  display: block;
+  position: fixed;
+  inset-inline: 16px;
+  inset-block-end: max(32px, env(safe-area-inset-bottom));
+  margin: 0 auto;
+  max-width: max-content;
+  z-index: 3;
+}
+
+.return-loose {
+  min-block-size: 44px;
+  width: 100%;
+  font-size: 0.875em;
+}
+.return-loose[aria-disabled="true"] {
+  opacity: 0.65;
+}
+.loose-board-pieces {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .workshop-table .studio-tray-card .studio-controls {
   margin-block-end: 4px;
@@ -920,7 +937,7 @@
     gap: 0 1rem;
     min-block-size: 1.5em;
   }
-  /* The zoom row also holds Work area; table colour is behind More. */
+  /* The zoom row also holds the board controls; table colour is behind More. */
   .studio-table .board-viewport {
     width: min(
       100%,
@@ -971,57 +988,6 @@
       .board-viewport {
         /* Table padding, header, two grid gaps, board frame and lower controls. */
         width: min(100%, calc(var(--studio-board-height) * 4 / 3));
-      }
-      .seeded-surfaces:has(#group-work-area:not([hidden])) {
-        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-      }
-      .work-surface canvas {
-        --tall-work-surface: 1;
-        block-size: calc(var(--studio-board-height) - 36px);
-      }
-      .studio-work-cue {
-        display: block;
-        margin: 6px 0 0;
-        text-align: center;
-        font-size: 0.875rem;
-        direction: ltr;
-      }
-      .work-details {
-        position: absolute;
-        inset: auto 0 8px;
-      }
-      #work-instructions {
-        margin: 0;
-      }
-      .clear-group-selection:not([hidden]) {
-        position: absolute;
-        inset: auto auto 8px 16px;
-      }
-      &[data-table-mirrored] .clear-group-selection:not([hidden]) {
-        inset: auto 16px 8px auto;
-      }
-      :is(
-        #work-instructions,
-        .staged-picker:not(:focus-within),
-        .staged-picker label,
-        .connected-count[data-empty]
-      ) {
-        position: absolute;
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
-      .staged-picker:focus-within {
-        position: absolute;
-        z-index: 1;
-        inset: auto 0 0;
-        margin: 0;
-        direction: ltr;
-      }
-      .staged-picker select {
-        inline-size: 100%;
       }
       .table-status {
         inline-size: min(100%, 74rem);
@@ -1308,7 +1274,7 @@
         );
         margin-block-start: -4px;
       }
-      .seeded-surfaces:not(:has(#group-work-area:not([hidden]))) {
+      .seeded-surfaces {
         min-block-size: var(--fitted-tray-height);
         align-items: center;
       }
@@ -1318,21 +1284,11 @@
           calc((var(--fitted-tray-height) - 10px) * 4 / 3)
         );
       }
-      .work-surface canvas {
-        --tall-work-surface: 1;
-        block-size: calc(var(--fitted-tray-height) - 4px);
-      }
       .seeded-shelf {
         grid-template-rows: minmax(0, 1fr);
       }
       .studio-resize {
         display: none;
-      }
-      &:has(.staged-picker:not([hidden])) .seeded-play-area {
-        --fitted-tray-height: calc(
-          100svh - 156px - var(--quota-warning-space, 0px) -
-            var(--studio-header-extra, 0px)
-        );
       }
     }
   }
