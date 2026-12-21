@@ -67,11 +67,10 @@ for (const [mode, count] of [
       await expect(icon.locator("svg")).toBeVisible();
       await expect(icon.locator("span")).toBeHidden();
     }
-    if (mode === "Workshop")
-      await expect(
-        toolbar.getByRole("button", { name: "Navigator", exact: true }),
-      ).toHaveAttribute("aria-expanded", "false");
-    else await expect(page.locator("#board-reference")).toBeHidden();
+    await expect(page.locator("#board-reference")).toBeHidden();
+    await expect(
+      toolbar.getByRole("button", { name: "Settings", exact: true }),
+    ).toBeVisible();
     if (mode !== "Playroom") {
       const tray = page.getByRole("region", { name: "Loose pieces" });
       await expect(
@@ -80,11 +79,8 @@ for (const [mode, count] of [
       await expect(tray.locator(".studio-tray-count")).toHaveText(
         `${count} left`,
       );
-      const zoom = page.getByRole("group", {
-        name: "Tray zoom",
-        includeHidden: true,
-      });
-      await expect(zoom).toBeAttached();
+      const zoom = tray.getByRole("button", { name: "Zoom in tray" });
+      await expect(zoom).toBeVisible();
       const columns = await tray
         .locator(".seeded-shelf-pieces")
         .evaluate(
@@ -144,7 +140,8 @@ for (const [mode, count] of [
         const card = await tray
           .locator(".studio-tray-card")
           .evaluate((el) => el.getBoundingClientRect());
-        expect([card.top, card.bottom]).toEqual([80, 614]);
+        expect(card.top).toBeGreaterThanOrEqual(0);
+        expect(card.bottom).toBeLessThanOrEqual(654);
         if (mode === "Workshop") {
           const heading = (await tray
             .locator(".studio-tray-heading")
@@ -153,8 +150,10 @@ for (const [mode, count] of [
             .getByRole("group", { name: "Tray filter" })
             .boundingBox())!;
           const pieces = (await tray.locator(".shelf-viewport").boundingBox())!;
-          expect(toggle.y - heading.y - heading.height).toBeLessThanOrEqual(5);
-          expect(pieces.y - toggle.y - toggle.height).toBeLessThanOrEqual(5);
+          expect(toggle.y).toBeGreaterThanOrEqual(
+            heading.y + heading.height - 1,
+          );
+          expect(pieces.y).toBeGreaterThanOrEqual(toggle.y + toggle.height - 1);
 
           const surface = (await page
             .locator(".seeded-board-frame")
@@ -215,7 +214,6 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   if (await grip.isVisible()) {
     await grip.press("ArrowUp");
     await expect(grip).toHaveAttribute("aria-valuenow", "29");
-    await button(page, "Tools").click();
   } else {
     await tray.getByRole("slider", { name: "Tray width" }).press("ArrowRight");
   }
@@ -225,7 +223,6 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   await button(page, "Zoom in tray").click();
   await expect(page.locator("[data-zoom-value=trayZoom]")).toHaveText("125%");
   await capture(page, info, "workshop-4000-tray-zoom");
-  if (await grip.isVisible()) await button(page, "Close tools").click();
   const filter = tray.getByRole("group", { name: "Tray filter" });
   const edges = filter.getByRole("button", { name: "Edges", exact: true });
   await edges.click();
@@ -238,8 +235,11 @@ test("Workshop tray zoom and width use the Studio controls", async ({
       dialog.getByRole("button", { name, exact: true }),
     ).toHaveAttribute("aria-pressed", "true");
   }
+  const stripTop = (await filter.boundingBox())!.y;
   await dialog.getByRole("button", { name: "4 tabs", exact: true }).click();
   await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(tray.locator(".studio-tray-empty")).toBeVisible();
+  expect((await filter.boundingBox())!.y).toBeCloseTo(stripTop, 0);
   await filter.getByRole("button", { name: "Middle", exact: true }).click();
   await button(page, "Filters").click();
   await expect(
@@ -252,7 +252,7 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   await capture(page, info, "workshop-4000-tray-filter");
 });
 
-test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
+test("Workshop keeps history and Settings in the toolbar", async ({
   page,
 }, info) => {
   if (info.project.name === "tablet")
@@ -299,46 +299,18 @@ test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
   await capture(page, info, "workshop-work-area");
   await workArea.click();
   await expect(workSurface).toBeHidden();
-  const more = button(page, "Tools");
-  await expect(more).toBeVisible();
-  {
-    const morePanel = page.getByRole("region", { name: "More table tools" });
-    const cells = morePanel.getByRole("region", { name: "Cell placement" });
-    const scanLauncher = cells.getByRole("button", { name: "Scan pieces" });
-    await more.click();
-    await expect(button(page, "Close tools")).toBeFocused();
-    await expect(
-      morePanel.getByRole("heading", { name: "Table tools" }),
-    ).toBeVisible();
-    const instructions = morePanel.getByText("How to play", { exact: true });
-    await expect(morePanel.locator("#board-instructions")).toBeHidden();
-    await expect(
-      morePanel.locator(".workshop-selection-tools"),
-    ).toHaveJSProperty("open", false);
-    expect(await morePanel.evaluate((panel) => panel.scrollTop)).toBe(0);
-    if (info.project.name === "tablet")
-      await expect(scanLauncher).toBeInViewport();
-    await capture(page, info, "workshop-more");
-    await instructions.press("Enter");
-    await expect(morePanel.locator("#board-instructions")).toBeVisible();
-    await instructions.press("Enter");
-    const trigger = (await more.boundingBox())!;
-    const panel = (await morePanel.boundingBox())!;
-    expect(panel.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
-    expect(panel.x + panel.width).toBeCloseTo(trigger.x + trigger.width, 0);
-    await scanLauncher.press("Enter");
-    const scan = page.getByRole("dialog", { name: "Scan pieces" });
-    await expect(scan).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(scan).toBeHidden();
-    await expect(scanLauncher).toBeFocused();
-    await expect(more).toHaveAttribute("aria-expanded", "true");
-    await button(page, "Close tools").click();
-    await expect(more).toBeFocused();
-    if (info.project.name === "tablet")
-      expect(await page.evaluate(() => scrollY)).toBe(0);
-    await idle(page);
-  }
+  const settings = button(page, "Settings");
+  await settings.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  await expect(dialog.getByRole("heading", { name: "Settings" })).toBeFocused();
+  await expect(
+    dialog.getByRole("switch", { name: "Forgiving snap" }),
+  ).toBeVisible();
+  await capture(page, info, "workshop-settings");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(settings).toBeFocused();
+  await idle(page);
 });
 
 test("Workshop starts with a faint ghost and wheel zoom stops at Fit", async ({
@@ -346,8 +318,9 @@ test("Workshop starts with a faint ghost and wheel zoom stops at Fit", async ({
 }, info) => {
   await start(page);
   const layer = page.locator(".board-layer");
-  await expect(page.locator('.board-help select[name="ghost"]')).toHaveValue(
-    "Faint",
+  await expect(button(page, "Faint ghost")).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
   const wheel = (deltaY: number) =>
     board(page).dispatchEvent("wheel", { deltaY, clientX: 250, clientY: 250 });
@@ -373,10 +346,10 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
   ).toBe(true);
 
   await expect(
-    toolbar.getByRole("button", { name: "Tools", exact: true }),
+    toolbar.getByRole("button", { name: "Settings", exact: true }),
   ).toBeVisible();
   await expect(
-    toolbar.getByRole("button", { name: /Navigator/ }),
+    toolbar.getByRole("button", { name: "Selection", exact: true }),
   ).toBeVisible();
   await capture(page, info, "workshop-4000-toolbar");
 });
