@@ -198,7 +198,7 @@
 @media (min-width: 700px) and (min-height: 600px) {
   .seeded-playroom .seeded-play-area {
     --scatter-gaps: calc((var(--scatter-columns) - 1) * 12px);
-    --board-size: min(
+    --scatter-reference-size: min(
       36rem,
       calc(
         (100cqw - var(--scatter-gaps)) /
@@ -209,6 +209,7 @@
           (0.75 + 4 * var(--piece-height))
       )
     );
+    --board-size: var(--scatter-reference-size);
   }
   .seeded-playroom .seeded-shelf {
     padding: 0;
@@ -218,10 +219,16 @@
   .seeded-playroom .seeded-shelf-pieces {
     grid-template-columns: repeat(
       var(--scatter-columns),
-      minmax(72px, calc(var(--board-size) * var(--piece-width)))
+      minmax(
+        72px,
+        var(--scatter-piece-width, calc(var(--board-size) * var(--piece-width)))
+      )
     );
     grid-template-rows: none;
-    grid-auto-rows: minmax(72px, calc(var(--board-size) * var(--piece-height)));
+    grid-auto-rows: minmax(
+      72px,
+      var(--scatter-piece-height, calc(var(--board-size) * var(--piece-height)))
+    );
   }
   .seeded-playroom .seeded-shelf-pieces > * {
     padding: 0;
@@ -236,6 +243,10 @@
     display: none;
   }
   .seeded-playroom .seeded-shelf-pieces canvas {
+    width: min(
+      100%,
+      var(--scatter-piece-width, calc(var(--board-size) * var(--piece-width)))
+    );
     max-height: none;
     filter: drop-shadow(0 2px 2px #40332240);
   }
@@ -310,7 +321,7 @@
   }
   /* Centre the board between two halves of the scatter (design p. 25). */
   .seeded-playroom .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
-    --board-size: min(
+    --scatter-reference-size: min(
       36rem,
       calc(
         (min(100cqw, 74rem) - var(--side-columns) * 24px) /
@@ -321,6 +332,7 @@
           max(0.75, 4 * var(--piece-height))
       )
     );
+    --board-size: var(--scatter-reference-size);
     grid-template-columns: minmax(0, max-content);
     align-items: start;
     & > * {
@@ -335,12 +347,18 @@
       grid-template-columns:
         repeat(
           var(--side-columns),
-          calc(var(--board-size) * var(--piece-width))
+          var(
+            --scatter-piece-width,
+            calc(var(--board-size) * var(--piece-width))
+          )
         )
         var(--board-size)
         repeat(
           var(--side-columns),
-          calc(var(--board-size) * var(--piece-width))
+          var(
+            --scatter-piece-width,
+            calc(var(--board-size) * var(--piece-width))
+          )
         );
     }
     .seeded-shelf-pieces > * {

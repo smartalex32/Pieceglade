@@ -668,6 +668,88 @@ test("iPad mini landscape Playroom centres a fixed board and keeps secondary too
   await expect(undo).toBeHidden();
 });
 
+for (const [count, columns, rows, minLandscapeBoard, minPiece] of [
+  [4, 2, 2, 480, 250],
+  [6, 3, 2, 650, 120],
+  [12, 4, 3, 570, 95],
+]) {
+  test(`small Playroom gives ${count} pieces a larger iPad board`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "tablet", "iPad Playroom layout");
+    await page.setViewportSize({ width: 1133, height: 654 });
+    await openSetup(page, "Dino Valley");
+    await chooseSetupSize(page, count);
+    await playSetup(page);
+    await expect(board(page)).toBeEnabled();
+    const tiles = page.locator(".seeded-shelf [data-piece]");
+    const geometry = () =>
+      tiles.evaluateAll((buttons) => {
+        const bounds = document
+          .querySelector(".seeded-board")!
+          .getBoundingClientRect();
+        const pieces = buttons.map((button) =>
+          button.querySelector("canvas")!.getBoundingClientRect(),
+        );
+        return {
+          boardWidth: bounds.width,
+          centre: Math.abs(bounds.left + bounds.width / 2 - innerWidth / 2),
+          smallest: Math.min(...pieces.map((piece) => piece.width)),
+          allInView: pieces.every(
+            (piece) =>
+              piece.left >= 0 &&
+              piece.right <= innerWidth &&
+              piece.top >= 0 &&
+              piece.bottom <= innerHeight,
+          ),
+          noOverlap: pieces.every(
+            (piece) =>
+              piece.right <= bounds.left ||
+              piece.left >= bounds.right ||
+              piece.top >= bounds.bottom ||
+              piece.bottom <= bounds.top,
+          ),
+          fixed: document.documentElement.scrollHeight <= innerHeight + 1,
+        };
+      });
+    await expect(tiles).toHaveCount(count);
+    const landscape = await geometry();
+    expect(landscape.boardWidth).toBeGreaterThan(minLandscapeBoard);
+    expect(landscape.smallest).toBeGreaterThan(minPiece);
+    expect(landscape.centre).toBeLessThan(2);
+    expect(landscape).toMatchObject({
+      allInView: true,
+      noOverlap: true,
+      fixed: true,
+    });
+    await page.screenshot({
+      path: info.outputPath(`small-playroom-${count}-landscape.png`),
+      scale: "css",
+    });
+
+    const piece = Number(await tiles.first().getAttribute("data-piece"));
+    await placeSeeded(page, piece, columns, rows);
+    await expect(progress(page)).toHaveText(`1 of ${count} pieces placed`);
+    await expect(tiles).toHaveCount(count - 1);
+    expect((await geometry()).boardWidth).toBeCloseTo(landscape.boardWidth, 0);
+
+    await page.setViewportSize({ width: 810, height: 1080 });
+    await expect
+      .poll(async () => (await geometry()).boardWidth)
+      .toBeGreaterThan(490);
+    expect(await geometry()).toMatchObject({
+      allInView: true,
+      noOverlap: true,
+      fixed: true,
+    });
+    await expect(progress(page)).toHaveText(`1 of ${count} pieces placed`);
+    await page.screenshot({
+      path: info.outputPath(`small-playroom-${count}-portrait.png`),
+      scale: "css",
+    });
+  });
+}
+
 async function startDino108(page: Page, hasTouch = false) {
   await openSetup(page, "Dino Valley");
   await page.getByText("More options", { exact: true }).click();

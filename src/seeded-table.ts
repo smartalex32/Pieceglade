@@ -172,6 +172,7 @@ export function seededTable(
     minimumBoardZoom,
   );
   const scatter = playroom && grid.count <= 24;
+  const smallPlayroom = scatter && grid.count <= 12;
   const padding = Math.ceil(
     Math.min(boardWidth / grid.columns, boardHeight / grid.rows) * 0.24 + 2,
   );
@@ -184,7 +185,7 @@ export function seededTable(
   // Landscape Playroom splits scattered pieces either side of the board track.
   const slot = (index: number) => {
     if (!scatter) return "";
-    const column = index % columns;
+    const column = index % (smallPlayroom && grid.count === 12 ? 4 : columns);
     return ` data-scatter-column="${column < sideColumns ? column + 1 : column + 2}"`;
   };
   const position = (piece: number) =>
@@ -281,7 +282,7 @@ export function seededTable(
     : "";
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${scatter ? " seeded-playroom" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
     ${header}
-    <div class="seeded-play-area">
+    <div class="seeded-play-area"${smallPlayroom ? " data-small-playroom" : ""}>
       <section class="seeded-shelf" aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${
         studio
           ? `<div class="studio-tray-card">
@@ -363,6 +364,10 @@ export function seededTable(
     area.style.setProperty("--piece-height", String(pieceHeight / boardWidth));
     area.style.setProperty("--scatter-columns", String(columns));
     area.style.setProperty("--side-columns", String(sideColumns));
+    if (smallPlayroom) {
+      area.style.setProperty("--portrait-columns", String(grid.columns));
+      area.style.setProperty("--portrait-rows", String(grid.rows));
+    }
     area.style.setProperty(
       "--scatter-rows",
       String(Math.ceil(grid.count / columns)),

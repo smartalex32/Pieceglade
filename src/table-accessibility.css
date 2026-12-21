@@ -435,7 +435,7 @@
     inset-inline-start: 0;
   }
   .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
-    --board-size: min(
+    --scatter-reference-size: min(
       36rem,
       calc(
         (min(100cqw, 74rem) - var(--side-columns) * 24px) /
@@ -449,6 +449,7 @@
           max(0.75, var(--scatter-rows) * var(--piece-height))
       )
     );
+    --board-size: var(--scatter-reference-size);
   }
   .playroom-bar:not(:has(button)) {
     display: none;
@@ -656,4 +657,74 @@
 .scan-dialog:not([data-stage="actions"]) #cell-piece-details,
 .scan-dialog[data-stage="actions"] .cell-picture-description {
   display: none;
+}
+
+/* Keep each loose piece at its tray size and give spare tablet space to the board. */
+@media (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom[data-table-mode]:not([data-table-scaled])
+    [data-small-playroom]:not(:has(#group-work-area:not([hidden]))) {
+    --scatter-piece-width: calc(
+      var(--scatter-reference-size) * var(--piece-width)
+    );
+    --scatter-piece-height: calc(
+      var(--scatter-reference-size) * var(--piece-height)
+    );
+  }
+}
+
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom[data-table-mode]:not([data-table-scaled])
+    [data-small-playroom]:not(:has(#group-work-area:not([hidden]))) {
+    --board-size: max(
+      var(--scatter-reference-size),
+      min(
+        calc(
+          min(100cqw, 74rem) - 2 * var(--side-columns) *
+            (var(--scatter-piece-width) + 12px) - 12px
+        ),
+        calc(
+          (
+              100svh - var(--small-board-chrome, 250px) -
+                var(--quota-warning-space, 0px)
+            ) *
+            4 / 3
+        )
+      )
+    );
+
+    .seeded-shelf {
+      align-self: center;
+    }
+  }
+
+  .playroom-compact[data-table-mode] {
+    --small-board-chrome: 142px;
+  }
+}
+
+@media (orientation: portrait) and (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom[data-table-mode]:not([data-table-scaled])
+    [data-small-playroom]:not(:has(#group-work-area:not([hidden]))) {
+    --board-size: max(
+      var(--scatter-reference-size),
+      min(
+        calc(100cqw - 12px),
+        calc(
+          (
+              100svh - 320px - var(--quota-warning-space, 0px) -
+                var(--portrait-rows) * max(72px, var(--scatter-piece-height)) -
+                (var(--portrait-rows) - 1) * 12px
+            ) *
+            4 / 3
+        )
+      )
+    );
+
+    .seeded-shelf-pieces {
+      grid-template-columns: repeat(
+        var(--portrait-columns),
+        minmax(72px, var(--scatter-piece-width))
+      );
+    }
+  }
 }
