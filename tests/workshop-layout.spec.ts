@@ -300,6 +300,7 @@ test("Workshop keeps history and Settings in the toolbar", async ({
   await workArea.click();
   await expect(workSurface).toBeHidden();
   const settings = button(page, "Settings");
+  await expect(settings).toBeEnabled();
   await settings.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await expect(dialog.getByRole("heading", { name: "Settings" })).toBeFocused();
