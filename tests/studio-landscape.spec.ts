@@ -327,9 +327,11 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   await chooseSize(page, 150);
   await button(page, "Play 150 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
-  await expect(button(page, "More")).toBeVisible();
-  await expect(button(page, "Navigator")).toBeVisible();
-  await expect(page.locator(".board-viewport #board-reference")).toBeHidden();
+  await expect(button(page, "Tools")).toBeVisible();
+  await expect(button(page, "Navigator")).toBeHidden();
+  await expect(page.locator(".studio-tray-card #board-reference")).toBeHidden();
+  await expect(page.getByRole("group", { name: "Tray filter" })).toBeVisible();
+  await expect(page.locator(".studio-tray-count")).toHaveText("150 left");
   await page.screenshot({
     path: info.outputPath("150-studio.png"),
     scale: "css",

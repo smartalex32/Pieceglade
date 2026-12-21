@@ -33,10 +33,15 @@ async function capture(page: Page, info: TestInfo, name: string) {
 
 for (const [mode, count] of [
   ["Playroom", 20],
+  ["Studio", 35],
   ["Studio", 48],
+  ["Studio", 108],
+  ["Studio", 150],
+  ["Studio", 500],
   ["Workshop", 750],
+  ["Workshop", 4000],
 ] as const) {
-  test(`${mode} shares the puzzle header and starts without a preview`, async ({
+  test(`${mode} ${count} shares the puzzle header and starts without a preview`, async ({
     page,
   }, info) => {
     if (info.project.name === "tablet")
@@ -62,7 +67,25 @@ for (const [mode, count] of [
         toolbar.getByRole("button", { name: "Navigator", exact: true }),
       ).toHaveAttribute("aria-expanded", "false");
     else await expect(page.locator("#board-reference")).toBeHidden();
-    await capture(page, info, `${mode.toLowerCase()}-shared-header`);
+    if (mode !== "Playroom") {
+      const tray = page.getByRole("region", { name: "Loose pieces" });
+      await expect(
+        tray.locator(".studio-tray-card .studio-tray-heading"),
+      ).toContainText("Pieces");
+      await expect(tray.locator(".studio-tray-count")).toHaveText(
+        `${count} left`,
+      );
+      const pager = tray.getByRole("group", { name: "Tray pages" });
+      await expect(
+        pager.getByRole("button", { name: "Next tray page" }),
+      ).toHaveText("→");
+      await pager.getByRole("button", { name: "Next tray page" }).click();
+      await expect(pager).toContainText("2 of ");
+      await pager.getByRole("button", { name: "Previous tray page" }).click();
+      await expect(pager).toContainText("1 of ");
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await capture(page, info, `${mode.toLowerCase()}-${count}-shared-header`);
     const work = toolbar.getByRole("button", {
       name: "Work area",
       exact: true,
@@ -70,14 +93,18 @@ for (const [mode, count] of [
     await work.click();
     await expect(work).toHaveAttribute("aria-expanded", "true");
     await expect(button(page, "Work surface")).toBeVisible();
-    await capture(page, info, `${mode.toLowerCase()}-shared-work-area`);
+    await capture(
+      page,
+      info,
+      `${mode.toLowerCase()}-${count}-shared-work-area`,
+    );
     await work.click();
     await expect(work).toHaveAttribute("aria-expanded", "false");
     await expect(button(page, "Work surface")).toBeHidden();
     if (mode === "Studio") {
       await toolbar.getByRole("button", { name: "Reference picture" }).click();
       await expect(page.locator("#board-reference")).toBeVisible();
-      await capture(page, info, "studio-shared-preview-open");
+      await capture(page, info, `studio-${count}-shared-preview-open`);
     }
   });
 }

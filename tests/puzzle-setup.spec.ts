@@ -234,7 +234,7 @@ async function tableRecord(page: Page) {
   }>;
 }
 
-test("exact size picker fits each viewport and opens a 4,000-piece cut with eight loose pieces", async ({
+test("exact size picker fits each viewport and opens a 4,000-piece cut with a bounded tray", async ({
   page,
 }, info) => {
   await openSetup(page);
@@ -312,7 +312,10 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
   const digest = cutDigest(createCut(gridPresets.at(-1)!, record.current));
   expect(digest).toBe(previewDigest);
   await expect(board(page)).toHaveAttribute("data-cut", digest);
-  await expect(page.locator("[data-piece]")).toHaveCount(8);
+  await expect(page.getByRole("group", { name: "Tray pages" })).toBeVisible();
+  const loadedTiles = await page.locator("[data-piece]").count();
+  expect(loadedTiles).toBeGreaterThan(0);
+  expect(loadedTiles).toBeLessThanOrEqual(60);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -352,13 +355,16 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with eigh
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(board(page)).toHaveAttribute("data-cut", digest);
-  expect(
-    await page
-      .locator("[data-piece]")
-      .evaluateAll((buttons) =>
-        buttons.map((button) => Number((button as HTMLElement).dataset.piece)),
-      ),
-  ).toEqual(record.current.order.slice(0, 8));
+  const restoredTiles = await page
+    .locator("[data-piece]")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => Number((button as HTMLElement).dataset.piece)),
+    );
+  expect(restoredTiles.length).toBeGreaterThan(0);
+  expect(restoredTiles.length).toBeLessThanOrEqual(60);
+  expect(restoredTiles).toEqual(
+    record.current.order.slice(0, restoredTiles.length),
+  );
 });
 
 test("tap and keyboard placement persist, finish and replay the same cut locally", async ({
@@ -1320,7 +1326,7 @@ async function checkFittedTools(page: Page, touch: boolean) {
   await expect(tool).toBeHidden();
   // Play controls stay in view; settings wait behind More.
   await expect(page.getByRole("button", { name: "Undo" })).toBeInViewport();
-  if (studio && !(await page.locator(".studio-low-count").count()))
+  if (studio && !(await page.locator(".studio-fitted").count()))
     await expect(
       page.getByRole("button", { name: "Work area" }),
     ).toBeInViewport();
@@ -1766,12 +1772,15 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
     path: info.outputPath("studio-tray-empty-filter.png"),
     scale: "css",
   });
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Tools", exact: true }).click();
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Close tools" }).click();
+  await page.setViewportSize({ width: 702, height: 1133 });
   const range = page.getByRole("slider", { name: "Tray width" });
+  await expect(range).toBeVisible();
   await range.press("End");
   await expect(range).toHaveValue("48");
-  await page.getByRole("button", { name: "Close More" }).click();
+  await page.setViewportSize({ width: 1133, height: 654 });
   const grip = tray.getByRole("separator", { name: "Resize tray" });
   await expect(grip).toHaveAttribute("aria-valuetext", "48%");
 

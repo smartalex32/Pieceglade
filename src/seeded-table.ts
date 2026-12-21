@@ -151,11 +151,11 @@ export function seededTable(
   const fixedCamera = fixedBoard
     ? { boardZoom: 100, x: 0, y: 0, fit: false }
     : {};
-  const lowCountStudio = studio && grid.count >= 35 && grid.count <= 108;
+  const hasPieceTray = studio || workshop;
   const touch = matchMedia("(pointer: coarse)").matches;
   // A low-count Studio board opened in portrait can enter the fitted layout on rotation.
   const portraitStudio =
-    lowCountStudio &&
+    studio &&
     touch &&
     matchMedia(
       "(orientation: portrait) and (min-width: 600px) and (min-height: 700px)",
@@ -193,6 +193,9 @@ export function seededTable(
   let pieceHeight = Math.ceil(boardHeight / grid.rows) + 2 * padding;
   if (groups.turning)
     pieceWidth = pieceHeight = Math.max(pieceWidth, pieceHeight);
+  const trayBitmapScale = workshop
+    ? Math.max(1, Math.ceil(128 / pieceWidth))
+    : 1;
   const columns = Math.max(2, Math.ceil(grid.count / 4));
   const sideColumns = Math.ceil(columns / 2);
   // Landscape Playroom splits scattered pieces either side of the board track.
@@ -206,7 +209,7 @@ export function seededTable(
   const orientation = (piece: number) =>
     groups.turning ? ` · ${groups.rotation(piece) * 90}°` : "";
 
-  let capacity = studio ? 18 : pagedPlayroom ? 12 : shelfCapacity;
+  let capacity = hasPieceTray ? 18 : pagedPlayroom ? 12 : shelfCapacity;
   const trayGroupCount = (piece: number) => {
     const count = groups.group(piece)?.members.length ?? 0;
     return count > 1 ? count : undefined;
@@ -265,25 +268,30 @@ export function seededTable(
     const shelf = loose.slice(page * capacity, (page + 1) * capacity);
     const waiting = loose.length - shelf.length;
     const shelfMembers = new Set(shelf);
-    return `<div class="shelf-viewport">${studio && !loose.length ? '<p class="studio-tray-empty">No pieces match this filter.</p>' : ""}<div class="seeded-shelf-pieces">
+    const emptyMessage = workshop
+      ? Object.values(sorting!.filters).some((values) => values.size)
+        ? "No tray pieces match these filters."
+        : "No pieces in the tray."
+      : "No pieces match this filter.";
+    return `<div class="shelf-viewport">${hasPieceTray && !loose.length ? `<p class="studio-tray-empty" role="status">${emptyMessage}</p>` : ""}<div class="seeded-shelf-pieces">
       ${(scatter ? attempt.order : shelf)
         .map((piece, index) =>
           groups.onShelf(piece) &&
           (groups.group(piece)?.members[0] ?? piece) === piece
-            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}"${slot(index)} type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth}" height="${pieceHeight}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
+            ? `<button class="${shelfMembers.has(piece) ? "" : "scatter-only"}"${slot(index)} type="button" data-piece="${piece}" aria-label="${position(piece)} piece${orientation(piece)}${trayGroupCount(piece) ? ` · group of ${trayGroupCount(piece)}` : ""}" aria-pressed="false"><canvas width="${pieceWidth * trayBitmapScale}" height="${pieceHeight * trayBitmapScale}" aria-hidden="true"></canvas>${trayGroupCount(piece) ? `<span class="workshop-tray-group-count" aria-hidden="true">${trayGroupCount(piece)}</span>` : ""}</button>`
             : `<span class="scatter-only"${slot(index)} aria-hidden="true"></span>`,
         )
         .join("")}
-      ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(studio || pagedPlayroom ? 0 : shelfCapacity - shelf.length)}
+      ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(hasPieceTray || pagedPlayroom ? 0 : shelfCapacity - shelf.length)}
     </div></div>
     <div class="seeded-shelf-controls">
-      ${studio || pagedPlayroom ? "" : `<p role="status" class="shelf-count">${workshop && !loose.length && Object.values(sorting!.filters).some((values) => values.size) ? "No tray pieces match these filters." : waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
+      ${hasPieceTray || pagedPlayroom ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
       ${
-        studio || pagedPlayroom || (workshop && pages > 1)
+        hasPieceTray || pagedPlayroom
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
-        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>${studio || pagedPlayroom ? "←" : "‹"}</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>←</button>
         <span>${pages ? page + 1 : 0} of ${pages}</span>
-        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>${studio || pagedPlayroom ? "→" : "›"}</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>→</button>
       </div>`
           : ""
       }
@@ -296,18 +304,22 @@ export function seededTable(
         <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
         <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
     : "";
-  const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${playroom ? " playroom-table" : ""}${scatter ? " seeded-playroom" : ""}${pagedPlayroom ? " playroom-paged" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
+  const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${playroom ? " playroom-table" : ""}${scatter ? " seeded-playroom" : ""}${pagedPlayroom ? " playroom-paged" : ""}${hasPieceTray ? " piece-tray-table" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
     ${header}
     <div class="seeded-play-area"${smallPlayroom ? " data-small-playroom" : ""}>
       <section class="seeded-shelf" aria-label="Loose pieces">${pagedPlayroom ? '<h2 class="playroom-tray-title">Pieces</h2>' : ""}${playroom || toolsMore ? "" : scanLauncher}${
-        studio
+        hasPieceTray
           ? `<div class="studio-tray-card">
-        ${studioChoices("tray")}
+        ${studioChoices("tray", studio)}
         <div class="shelf-content">${shelfMarkup()}</div>
-        <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
+        ${studio ? '<span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>' : ""}
       </div>
-      ${studioTrayFilters()}
-      <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
+      ${
+        studio
+          ? `${studioTrayFilters()}
+      <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>`
+          : ""
+      }
       <p class="visually-hidden studio-tray-page-status" role="status" aria-label="Tray page"></p>`
           : `<div class="shelf-content">${shelfMarkup()}</div>`
       }</section>
@@ -531,7 +543,7 @@ export function seededTable(
       const zoom = view.fit ? 1 : view.boardZoom / 100;
       layer.style.transform = `translate(${view.fit ? 0 : view.x * 100}%, ${view.fit ? 0 : view.y * 100}%) scale(${zoom})`;
       area.style.setProperty("--tray-width", `${view.trayWidth}%`);
-      if (lowCountStudio)
+      if (studio)
         table.style.setProperty(
           "--tray-fraction",
           String(view.trayWidth / 100),
@@ -607,10 +619,12 @@ export function seededTable(
     let trayAnchor: number | undefined;
     function fitTray(keepPiece = true) {
       const viewport = trayViewport();
-      const fitted = trayGrip?.offsetWidth;
       const layout = getComputedStyle(
         viewport.querySelector(".seeded-shelf-pieces")!,
       );
+      const fitted =
+        trayGrip?.offsetWidth ||
+        layout.getPropertyValue("--fit-workshop-tray") === "1";
       const base =
         Number.parseFloat(layout.getPropertyValue("--studio-tile")) || 56;
       const tile = Math.max(base, (base * view.trayZoom) / 100);
@@ -619,7 +633,7 @@ export function seededTable(
       const next = fitted
         ? tracks(viewport.clientWidth, Number.parseFloat(layout.columnGap)) *
           tracks(
-            simpleStudio
+            simpleStudio || workshop
               ? viewport.getBoundingClientRect().height
               : viewport.clientHeight,
             Number.parseFloat(layout.rowGap),
@@ -630,7 +644,11 @@ export function seededTable(
         const first = shelfContent.querySelector<HTMLElement>("[data-piece]");
         trayAnchor ??= first ? Number(first.dataset.piece) : undefined;
         const index = trayPieces().indexOf(trayAnchor ?? -1);
-        if (index >= 0) view.trayPage = Math.floor(index / next);
+        if (index >= 0) {
+          const page = Math.floor(index / next);
+          if (workshop) workshopPage = page;
+          else view.trayPage = page;
+        }
       }
       capacity = next;
       if (simpleStudio) view.trayScroll = 0;
@@ -708,24 +726,26 @@ export function seededTable(
     function reportTray() {
       if (!trayCount) return;
       const loose = attempt.order.filter(groups.onShelf);
-      trayCount.textContent = `${loose.length} left`;
-      const edges = loose.filter((piece) =>
-        isEdge(piece, grid.columns, grid.rows),
-      ).length;
-      const counts = {
-        All: loose.length,
-        Edges: edges,
-        Middle: loose.length - edges,
-      };
-      for (const button of filterButtons) {
-        const filter = button.dataset.filter as StudioView["filter"];
-        button.textContent = `${filter} · ${counts[filter]}`;
-        button.setAttribute("aria-description", `${counts[filter]} pieces`);
+      trayCount.textContent = `${workshop ? trayPieces().length : loose.length} left`;
+      if (studio) {
+        const edges = loose.filter((piece) =>
+          isEdge(piece, grid.columns, grid.rows),
+        ).length;
+        const counts = {
+          All: loose.length,
+          Edges: edges,
+          Middle: loose.length - edges,
+        };
+        for (const button of filterButtons) {
+          const filter = button.dataset.filter as StudioView["filter"];
+          button.textContent = `${filter} · ${counts[filter]}`;
+          button.setAttribute("aria-description", `${counts[filter]} pieces`);
+        }
       }
       const page = `Page ${shelfContent.querySelector(".tray-pages span")!.textContent}`;
       if (pageStatus!.textContent !== page) pageStatus!.textContent = page;
     }
-    if (studio) reportTray();
+    if (hasPieceTray) reportTray();
     trayWidth?.addEventListener("input", () => {
       if (gesture.active()) paintView();
       else adjustView({ trayWidth: trayWidth.valueAsNumber });
@@ -1030,7 +1050,14 @@ export function seededTable(
           );
           continue;
         }
-        paintPiece(tile, cut, image, piece, groups.rotation(piece));
+        paintPiece(
+          tile,
+          cut,
+          image,
+          piece,
+          groups.rotation(piece),
+          trayBitmapScale,
+        );
       }
     }
 
@@ -1223,6 +1250,16 @@ export function seededTable(
     areaDestination?.addEventListener("change", () => {
       areaFields.disabled = areaFields.hidden = areaDestination.value !== "";
       areaStatus.textContent = "";
+    });
+    areaDialog?.addEventListener("focusin", ({ target }) => {
+      if (
+        target instanceof HTMLElement &&
+        target.closest(".sorting-area-fields")
+      )
+        requestAnimationFrame(() => {
+          if (document.activeElement === target)
+            target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        });
     });
     areaDialog
       ?.querySelector("[data-area-height]")
@@ -1517,6 +1554,7 @@ export function seededTable(
               image,
               selection,
               groups.rotation(selection),
+              trayBitmapScale,
             );
           }
         }
@@ -1594,7 +1632,7 @@ export function seededTable(
         refreshShelf(false);
         if (workshop) syncWorkshop();
         else select(undefined, false);
-        if (studio || pagedPlayroom || event.detail === 0)
+        if (hasPieceTray || pagedPlayroom || event.detail === 0)
           (
             shelf.querySelector<HTMLButtonElement>(
               `button[aria-label="${name}"]:enabled`,
@@ -1898,7 +1936,7 @@ export function seededTable(
       if (board.contains(target)) return "board";
       if (sharedWorkspace() && surface.contains(target)) return "work";
       if (
-        studio &&
+        hasPieceTray &&
         shelfContent.contains(target) &&
         target.closest(".shelf-viewport")
       )
@@ -1927,9 +1965,8 @@ export function seededTable(
         return;
       }
       if (surface === "tray") {
-        if (Math.abs(scale - 1) > 0.015)
-          adjustView({ trayZoom: view.trayZoom * scale });
-        else trayViewport().scrollTop -= delta.y;
+        if (Math.abs(scale - 1) <= 0.015) trayViewport().scrollTop -= delta.y;
+        else if (studio) adjustView({ trayZoom: view.trayZoom * scale });
         return;
       }
       if (fixedBoard) return;
@@ -2510,25 +2547,22 @@ export function seededTable(
         const rules = help.querySelector(".table-rule-summary")!;
         const playHelp = document.createElement("details");
         const extraTools = document.createElement("section");
-        if (lowCountStudio) {
-          accessSection.innerHTML = '<h3 class="studio-more-label">Access</h3>';
-          extraTools.className = "studio-controls studio-extra-tools";
-          extraTools.innerHTML = '<h3 class="studio-more-label">View</h3>';
-          playHelp.innerHTML = "<summary>How to play</summary>";
-          if (!fixedBoard) {
-            zoomBoard = document.createElement("button");
-            zoomBoard.type = "button";
-            zoomBoard.className = "secondary studio-start-zoom";
-            zoomBoard.textContent = "Zoom board";
-            zoomBoard.hidden = true;
-            zoomBoard.setAttribute("data-studio-view", "");
-            zoomBoard.setAttribute("data-zoom", "boardZoom");
-            zoomBoard.setAttribute("data-step", "25");
-            tools.insertBefore(zoomBoard, chip);
-          }
+        accessSection.innerHTML = '<h3 class="studio-more-label">Access</h3>';
+        extraTools.className = "studio-controls studio-extra-tools";
+        extraTools.innerHTML = '<h3 class="studio-more-label">View</h3>';
+        playHelp.innerHTML = "<summary>How to play</summary>";
+        if (!fixedBoard) {
+          zoomBoard = document.createElement("button");
+          zoomBoard.type = "button";
+          zoomBoard.className = "secondary studio-start-zoom";
+          zoomBoard.textContent = "Zoom board";
+          zoomBoard.hidden = true;
+          zoomBoard.setAttribute("data-studio-view", "");
+          zoomBoard.setAttribute("data-zoom", "boardZoom");
+          zoomBoard.setAttribute("data-step", "25");
+          tools.insertBefore(zoomBoard, chip);
         }
 
-        let studioCompact = false;
         function layoutStudio() {
           const compact =
             getComputedStyle(home).getPropertyValue("--studio-compact") === "1";
@@ -2536,8 +2570,7 @@ export function seededTable(
             moreToggle!.hidden = closeMore!.hidden = !compact;
             more!.hidden = compact && !moreOpen;
           }
-          if (compact === studioCompact) return;
-          studioCompact = compact;
+          if (compact === simpleStudio) return;
           const resize = trayWidth!.closest(".studio-resize")!;
           const focused = document.activeElement as HTMLElement | null;
           const movingFocus =
@@ -2557,62 +2590,58 @@ export function seededTable(
             tools.append(more!);
             status.prepend(controls);
             panel.append(details);
-            if (!lowCountStudio)
-              more!.querySelector(".studio-more-pieces")!.append(resize);
           } else {
             frame.querySelector(".board-viewport")!.after(controls);
             status.after(details, more!);
             shelf.append(resize);
           }
-          if (lowCountStudio) {
-            simpleStudio = compact;
-            table.classList.toggle("studio-low-count", compact);
-            moreToggle!.textContent = compact ? "Tools" : "More";
-            more!.setAttribute(
-              "aria-label",
-              compact ? "Table tools" : "More table tools",
-            );
-            moreHeading.textContent = compact ? "Table tools" : "More";
-            closeMore!.textContent = compact ? "Close tools" : "Close More";
-            if (compact) {
-              traySettings.after(filters, reference);
-              pieces
-                .querySelector(".group-tools")!
-                .append(
-                  ...tools.querySelectorAll(
-                    ".turn-left, .turn-right, #turn-instructions",
-                  ),
-                );
-              extraTools.append(chip, trayZoom);
-              more!.querySelector(".table-tools")!.prepend(player);
-              accessSection.append(access);
-              playHelp.append(instructions, rules);
-              pieces.after(accessSection, extraTools, playHelp);
-              feltSection.before(help);
-            } else {
-              trayCard.after(filters);
-              frame.querySelector(".board-viewport")!.append(reference);
-              traySettings.append(trayZoom);
-              tools.insertBefore(chip, moreToggle);
-              moreToggle!.before(
-                ...pieces.querySelectorAll(
+          simpleStudio = compact;
+          table.classList.toggle("studio-fitted", compact);
+          moreToggle!.textContent = compact ? "Tools" : "More";
+          more!.setAttribute(
+            "aria-label",
+            compact ? "Table tools" : "More table tools",
+          );
+          moreHeading.textContent = compact ? "Table tools" : "More";
+          closeMore!.textContent = compact ? "Close tools" : "Close More";
+          if (compact) {
+            traySettings.after(filters, reference);
+            pieces
+              .querySelector(".group-tools")!
+              .append(
+                ...tools.querySelectorAll(
                   ".turn-left, .turn-right, #turn-instructions",
                 ),
               );
-              header.querySelector(".table-player")!.prepend(player);
-              pieces.append(access);
-              help
-                .querySelector(".studio-more-label")!
-                .after(instructions, rules);
-              more!.append(help);
-              accessSection.remove();
-              extraTools.remove();
-              playHelp.remove();
-            }
-            paintView();
-            paintNavigator();
+            extraTools.append(chip, trayZoom);
+            more!.querySelector(".table-tools")!.prepend(player);
+            accessSection.append(access);
+            playHelp.append(instructions, rules);
+            pieces.after(accessSection, extraTools, playHelp);
+            feltSection.before(help);
+          } else {
+            trayCard.after(filters);
+            frame.querySelector(".board-viewport")!.append(reference);
+            traySettings.append(trayZoom);
+            tools.insertBefore(chip, moreToggle);
+            moreToggle!.before(
+              ...pieces.querySelectorAll(
+                ".turn-left, .turn-right, #turn-instructions",
+              ),
+            );
+            header.querySelector(".table-player")!.prepend(player);
+            pieces.append(access);
+            help
+              .querySelector(".studio-more-label")!
+              .after(instructions, rules);
+            more!.append(help);
+            accessSection.remove();
+            extraTools.remove();
+            playHelp.remove();
           }
-          if (compact && lowCountStudio && focused && resize.contains(focused))
+          paintView();
+          paintNavigator();
+          if (compact && focused && resize.contains(focused))
             trayGrip?.focus({ preventScroll: true });
           else if (movingFocus && focused.getClientRects().length)
             focused.focus({ preventScroll: true });
@@ -2627,7 +2656,7 @@ export function seededTable(
           }
           layoutStudio();
           fitTray();
-          if (studioCompact) {
+          if (simpleStudio) {
             area.style.setProperty(
               "--studio-header-extra",
               `${Math.max(0, header.offsetHeight - 56)}px`,
@@ -2999,6 +3028,13 @@ export function seededTable(
       } else return;
       event.preventDefault();
     });
+    if (workshop) {
+      const trayObserver = new ResizeObserver(() => {
+        if (table.isConnected) fitTray();
+        else trayObserver.disconnect();
+      });
+      trayObserver.observe(shelfContent);
+    }
     reportBoard();
     return { refreshHelp, refreshHistory };
   }

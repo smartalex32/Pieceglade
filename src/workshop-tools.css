@@ -178,12 +178,6 @@
   pointer-events: none;
 }
 
-.workshop-table .seeded-shelf-pieces {
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-  grid-template-rows: none;
-  grid-auto-rows: minmax(44px, auto);
-}
-
 @media (max-width: 600px) {
   #workshop-areas {
     inset: auto 0 0;

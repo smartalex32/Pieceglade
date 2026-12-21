@@ -272,18 +272,22 @@ export function paintPiece(
   image: HTMLImageElement,
   piece: number,
   rotation = 0,
+  scale = 1,
 ) {
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.scale(scale, scale);
   paintPieceAt(
     ctx,
     cut,
     image,
     piece,
-    canvas.width / 2,
-    canvas.height / 2,
+    canvas.width / (2 * scale),
+    canvas.height / (2 * scale),
     rotation,
   );
+  ctx.restore();
 }
 
 export function paintPieceAt(
