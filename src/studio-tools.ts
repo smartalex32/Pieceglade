@@ -24,15 +24,17 @@ const cornerNames = [
 ] as const;
 
 export function tableViewFields(preview: boolean) {
-  return `<details class="preference-section puzzle-look">
+  return `<details class="preference-section puzzle-look" name="puzzle-settings-sections">
     <summary>Look and feel</summary>
     <div class="preference-fields">
       <label class="puzzle-colour">Table color <input type="color" name="tableColor" value="#efe6d3"></label>
       ${
         preview
           ? `<fieldset class="preview-corners">
-        <legend>Zoom preview</legend>
-        ${previewCorners.map((corner, index) => `<label><input type="radio" name="previewCorner" value="${corner}"><span>${cornerNames[index]}</span></label>`).join("")}
+        <legend>Zoom preview position</legend>
+        <div class="preview-quadrants">
+          ${previewCorners.map((corner, index) => `<label><input type="radio" name="previewCorner" value="${corner}"><span class="preview-corner-marker" aria-hidden="true"></span><span>${cornerNames[index]}</span></label>`).join("")}
+        </div>
       </fieldset>`
           : ""
       }

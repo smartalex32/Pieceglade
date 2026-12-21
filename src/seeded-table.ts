@@ -1461,12 +1461,8 @@ export function seededTable(
       async (choices) => {
         if (pending)
           throw new Error("Wait for the current move to save, then try again.");
-        const next =
-          choices.snap === boardChoices(attempt).snap
-            ? attempt
-            : groups.setSnap(choices.snap);
         await apply(
-          { ...next, boardHelp: boardHelpSnapshot(next, choices) },
+          { ...attempt, boardHelp: boardHelpSnapshot(attempt, choices) },
           true,
         );
       },

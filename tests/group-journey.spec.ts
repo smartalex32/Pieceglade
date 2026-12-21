@@ -53,19 +53,11 @@ async function openPuzzleSettings(page: Page) {
   return page.getByRole("dialog", { name: "Settings" });
 }
 
-async function expectSnap(page: Page, forgiving: boolean) {
+async function expectNoSnapControl(page: Page) {
   const dialog = await openPuzzleSettings(page);
   await expect(
     dialog.getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeChecked({ checked: forgiving });
-  await dialog.getByRole("button", { name: "Done" }).click();
-}
-
-async function changeSnap(page: Page, forgiving: boolean) {
-  const dialog = await openPuzzleSettings(page);
-  await dialog
-    .getByRole("switch", { name: "Forgiving snap" })
-    .setChecked(forgiving);
+  ).toHaveCount(0);
   await dialog.getByRole("button", { name: "Done" }).click();
 }
 const board = (page: Page) => button(page, "Puzzle board");
@@ -111,6 +103,7 @@ async function resumeAsStudio(page: Page) {
   const current = {
     ...record.current,
     boardHelp: { ...record.current.boardHelp!, mode: "Studio" as const },
+    layout: { ...record.current.layout!, snap: "Normal" as const },
   };
   current.checksum = checksum(current);
   await seedSaveRecord(page, "table", { ...record, current });
@@ -170,7 +163,7 @@ test("pieces join on the board, move together, and finalize at their cells", asy
   if (info.project.name !== "desktop")
     await page.setViewportSize({ width: 820, height: 1180 });
   await startTurning(page, true);
-  await changeSnap(page, false);
+
   await turnShelfTo(page, 1, 0);
   await at(board(page), 750, 450);
   const staged = picker(page);
@@ -243,7 +236,7 @@ test("turned neighbours join on the board, survive archive/resume and place inta
       new RegExp(`· ${openingRotation(original.seed, piece) * 90}°$`),
     );
   }
-  await changeSnap(page, false);
+
   await expect
     .poll(async () => (await current(page)).layout?.snap)
     .toBe("Normal");
@@ -304,7 +297,7 @@ test("turned neighbours join on the board, survive archive/resume and place inta
   await page.getByRole("button", { name: /Resume attempt/ }).click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
-  await expectSnap(page, false);
+  await expectNoSnapControl(page);
   await expect(picker(page).locator('option[value="1"]')).toHaveText(
     /90°.*group of 2/,
   );
@@ -402,7 +395,7 @@ test("turn buttons commit one quarter or half turn and cancel a moving hold", as
   await expect(piece).toHaveAccessibleName(/90°$/);
 });
 
-test("profile setup overrides and live snap changes survive replay; Just play stays fixed", async ({
+test("Playroom uses its mode snap and keeps turning rules through replay", async ({
   page,
 }) => {
   await page.goto("/");
@@ -425,15 +418,8 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
-  await expectSnap(page, false);
+  await expectNoSnapControl(page);
 
-  await changeSnap(page, true);
-  await expect
-    .poll(
-      async () =>
-        (await readRecord<Record>(page, "table:mia")).current.layout?.snap,
-    )
-    .toBe("Gentle");
   for (const [piece, x, y] of [
     [0, 300, 225],
     [1, 900, 225],
@@ -449,7 +435,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
-  await expectSnap(page, true);
+  await expectNoSnapControl(page);
 
   // A fresh attempt can restore the profile's default-on rule.
   await button(page, "Home").click();
@@ -459,13 +445,11 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await button(page, "Play 4 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
-  await changeSnap(page, false);
+
   const key = "table:mia";
-  await expect
-    .poll(
-      async () => (await readRecord<Record>(page, key)).current.layout?.snap,
-    )
-    .toBe("Normal");
+  expect((await readRecord<Record>(page, key)).current.layout?.snap).toBe(
+    "Gentle",
+  );
   await seedSaveRecord(page, "players", {
     ...roster,
     profiles: [
@@ -477,7 +461,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toBeVisible();
-  await expectSnap(page, false);
+  await expectNoSnapControl(page);
 
   // With the profile active but no current attempt, the home starter still uses v1.
   await seedSaveRecord(page, "players", {
@@ -582,7 +566,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
   });
 }
 
-test("Studio and Workshop keep live snap and placed pieces across reload", async ({
+test("Studio and Workshop keep normal snap and placed pieces across reload", async ({
   page,
 }, info) => {
   test.slow();
@@ -600,7 +584,7 @@ test("Studio and Workshop keep live snap and placed pieces across reload", async
     await button(page, `Play ${count} pieces`).click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
-    await expectSnap(page, false);
+    await expectNoSnapControl(page);
     const first = page.locator("[data-piece]").first();
     const piece = Number(await first.getAttribute("data-piece"));
     async function aimAtPiece() {
@@ -616,15 +600,13 @@ test("Studio and Workshop keep live snap and placed pieces across reload", async
     await expect(placed(page)).toHaveText(`1 of ${count} pieces placed`);
     await expect(button(page, "Lock placed group")).toHaveCount(0);
     expect((await current(page)).layout?.groups[0].status).toBe("placed");
-    await changeSnap(page, true);
-    await expect
-      .poll(async () => (await current(page)).layout?.snap)
-      .toBe("Gentle");
+
+    expect((await current(page)).layout?.snap).toBe("Normal");
     await page.reload();
     await button(page, "Continue Guest table").click();
     await expect(board(page)).toBeEnabled();
     await expect(placed(page)).toHaveText(`1 of ${count} pieces placed`);
-    await expectSnap(page, true);
+    await expectNoSnapControl(page);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
@@ -702,7 +684,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await combobox(permissions, "Maximum pieces").selectOption("4");
   await permissions.getByLabel("Allow turning on new puzzles").uncheck();
   await permissions.getByLabel("Allow timer display").uncheck();
-  await combobox(permissions, "Minimum snap").selectOption("Gentle");
+  await expect(combobox(permissions, "Minimum snap")).toHaveCount(0);
   await permissions.getByLabel("Keep at least a Faint ghost").check();
   await combobox(permissions, "Hints").selectOption("required");
   await button(parent, "Save permissions").click();
@@ -725,7 +707,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   ).toBeDisabled();
   await expect(
     settings.getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await settings.getByRole("button", { name: "Done" }).click();
   await expect(button(page, "Reference picture")).toBeVisible();
 
@@ -772,12 +754,12 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(button(page, "6 pieces, 3 columns by 2 rows")).toBeEnabled();
   await button(page, "6 pieces, 3 columns by 2 rows").click();
   await button(page, "Play 6 pieces").click();
-  await expectSnap(page, true);
+  await expectNoSnapControl(page);
   await expect(button(page, "Hint")).toBeEnabled();
   expect((await readRecord<Record>(page, "table")).current.grid).toBe("3x2");
 });
 
-test("#20 keeps an explicit snap when the pinned mode and grid mode differ", async ({
+test("#20 uses the pinned mode snap when the grid belongs to another mode", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "Persists within a named profile");
@@ -802,22 +784,25 @@ test("#20 keeps an explicit snap when the pinned mode and grid mode differ", asy
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Reference picture")).toBeVisible();
-  await expectSnap(page, true);
+  await expectNoSnapControl(page);
   const saved = (await readRecord<Record>(page, "table:mia")).current;
-  expect(saved.layout?.snap).toBe("Gentle");
+  expect(saved.boardHelp?.mode).toBe("Studio");
 
   await page.reload();
   await button(page, "Continue puzzle").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
-  await expectSnap(page, true);
+  await expectNoSnapControl(page);
   await selectShelf(page, 0);
   await at(board(page), 200, 225);
   await expect(placed(page)).toHaveText("1 of 6 pieces placed");
-  await changeSnap(page, false);
+  expect(
+    (await readRecord<Record>(page, "table:mia")).current.layout?.snap,
+  ).toBe("Normal");
+
   await button(page, "Undo").click();
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
-  await expectSnap(page, false);
+  await expectNoSnapControl(page);
 });
 
 test("#20 rejects stale setup rules and a stale permissions PIN revision", async ({
@@ -891,7 +876,7 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
-    await expectSnap(page, true);
+    await expectNoSnapControl(page);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));

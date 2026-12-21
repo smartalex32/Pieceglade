@@ -336,7 +336,7 @@ test("Workshop keeps history and Settings in the toolbar", async ({
   await expect(dialog.getByRole("heading", { name: "Settings" })).toBeFocused();
   await expect(
     dialog.getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await capture(page, info, "workshop-settings");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

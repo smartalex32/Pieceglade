@@ -72,7 +72,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   const settings = page.getByRole("dialog", { name: "Settings" });
   await expect(
     settings.getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     settings.getByRole("button", { name: "Player preferences" }),
   ).toHaveCount(0);

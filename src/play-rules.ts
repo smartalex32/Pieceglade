@@ -103,10 +103,7 @@ export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
   const defaults = tableHelp(mode);
   const help = owner.preferences?.help;
   const choices: LiveHelp = {
-    snap:
-      help?.snap === "Gentle" || (!help?.snap && defaults.snap === "Gentle")
-        ? "Gentle"
-        : "Normal",
+    snap: defaults.snap,
     ghost: mode !== "Playroom" && help?.ghost === "Off" ? "Off" : "Faint",
     outlines: mode === "Playroom" || (help?.outlines ?? defaults.outlines),
     hints: mode === "Playroom",
@@ -120,39 +117,17 @@ export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
   };
 }
 
-// Ordered by how much assistance each existing engine strength provides.
-const snapByAssistance: Record<SnapStrength, number> = {
-  Precise: 0,
-  Normal: 1,
-  Gentle: 2,
-};
-
-/**
- * Resolve current help against current permissions. Pass the saved attempt mode
- * (or its grid mode for old saves) and optionally its legacy layout.snap.
- * Use the effective snap for gameplay and persist the player's underlying
- * choice. Any write to layout.snap goes through the snapshot writer because
- * it participates in the checksum.
- */
+// Snap follows the saved table mode. Historical snap fields remain readable.
 export function effectiveLiveHelp(
   owner: PlayOwner,
   mode: TableMode,
   choices?: Partial<LiveHelp>,
-  legacyLayoutSnap?: SnapStrength,
 ): LiveHelp {
   const defaults = tableHelp(mode);
   const rules = permissionsFor(owner);
-  const snap =
-    (choices?.snap ?? legacyLayoutSnap ?? defaults.snap) === "Gentle"
-      ? "Gentle"
-      : "Normal";
   const ghost = choices?.ghost ?? defaults.ghost;
-  const minimumSnap = rules.minimumSnap;
   return {
-    snap:
-      minimumSnap && snapByAssistance[snap] < snapByAssistance[minimumSnap]
-        ? minimumSnap
-        : snap,
+    snap: defaults.snap,
     ghost:
       mode !== "Playroom" && !rules.requireGhost && ghost === "Off"
         ? "Off"

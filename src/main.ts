@@ -2506,14 +2506,14 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   const dialog = table.querySelector<HTMLDialogElement>(".puzzle-settings")!;
   const appearance = dialog.querySelector(".puzzle-look .preference-fields")!;
   appearance.insertAdjacentHTML(
-    "afterbegin",
+    "beforeend",
     appearanceChoices(look().appearance),
   );
   dialog
     .querySelector(".puzzle-settings-message")!
     .insertAdjacentHTML(
       "beforebegin",
-      `<details class="preference-section"><summary>Table accessibility</summary><form class="preference-fields puzzle-access-settings">${accessibilityFields(playerAccessibility())}</form></details>`,
+      `<details class="preference-section" name="puzzle-settings-sections"><summary>Table accessibility</summary><form class="preference-fields puzzle-access-settings">${accessibilityFields(playerAccessibility())}</form></details>`,
     );
   dialog
     .querySelector(".puzzle-access-settings")!

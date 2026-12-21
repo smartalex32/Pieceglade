@@ -1495,7 +1495,6 @@ test("finish caps new results at three and opens the full achievement catalogue"
   await editPreferences(page, async (dialog) => {
     await dialog.getByLabel("Table mode").selectOption("Studio");
     await dialog.getByRole("switch", { name: "High contrast" }).check();
-    await dialog.getByRole("switch", { name: "Forgiving snap" }).uncheck();
   });
   await page.getByRole("button", { name: "Just play" }).click();
   const sizes = [
