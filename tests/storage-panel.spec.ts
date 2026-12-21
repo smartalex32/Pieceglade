@@ -178,7 +178,10 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
   const finishes = async () =>
     decodeCompletions(await getRecord(page, "completions:table"));
   const nav = page.getByRole("navigation");
-  await nav.getByRole("button", { name: "Home", exact: true }).click();
+  await page
+    .locator(".finish")
+    .getByRole("button", { name: "Home", exact: true })
+    .click();
   const panel = await storagePanel(page, "Storage and backup");
   const inventoryImage = info.outputPath("storage-inventory.png");
   await page.screenshot({ path: inventoryImage });
