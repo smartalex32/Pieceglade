@@ -1018,7 +1018,7 @@ test.describe("collection loading", () => {
       });
       if (info.project.name === "tablet")
         await page.setViewportSize({ width: 1133, height: 654 });
-      await page.goto("/");
+      await page.goto("/", { waitUntil: "domcontentloaded" });
       if (appearance !== "Playful") {
         await openHomeSettings(page);
         await page.getByRole("button", { name: "Player preferences" }).click();
