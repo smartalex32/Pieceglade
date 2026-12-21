@@ -591,6 +591,41 @@
   border-radius: 1rem;
   padding: 0.75rem;
 }
+.tray-return-hint,
+.tray-scroll-hint {
+  display: none;
+  pointer-events: none;
+  padding: 0.4em 0.75em;
+  border-radius: 1rem;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 800;
+  text-align: center;
+}
+[data-returning-piece] .studio-tray-card {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+[data-returning-piece] .tray-return-hint {
+  display: block;
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 16px);
+}
+[data-returning-piece][data-tray-out-of-view] .tray-scroll-hint {
+  display: block;
+  position: fixed;
+  inset-inline: 16px;
+  inset-block-end: max(32px, env(safe-area-inset-bottom));
+  margin: 0 auto;
+  max-width: max-content;
+  z-index: 3;
+}
+
 .return-loose {
   min-block-size: 44px;
   width: 100%;
@@ -876,7 +911,7 @@
     gap: 0 1rem;
     min-block-size: 1.5em;
   }
-  /* The zoom row also holds Work area; table colour is behind More. */
+  /* The zoom row also holds the board controls; table colour is behind More. */
   .studio-table .board-viewport {
     width: min(
       100%,

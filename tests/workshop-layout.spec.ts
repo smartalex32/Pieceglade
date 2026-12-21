@@ -404,6 +404,8 @@ for (const count of [35, 750]) {
     const trayX = trayBounds.x + trayBounds.width / 2;
     if (trayBounds.y + 20 >= viewportHeight) {
       await page.mouse.move(trayX, viewportHeight - 8, { steps: 8 });
+      await expect(page.locator(".tray-scroll-hint")).toBeVisible();
+      await capture(page, info, `board-${count}-tray-scroll-hint`);
       await expect
         .poll(async () => (await tray.boundingBox())!.y)
         .toBeLessThan(viewportHeight - 28);
@@ -411,7 +413,11 @@ for (const count of [35, 750]) {
     const trayY = Math.max(28, (await tray.boundingBox())!.y + 16);
     await page.mouse.move(trayX, trayY);
     await expect(page.locator(".held-piece")).toBeVisible();
+    const dropHint = tray.getByText("Drop to return", { exact: true });
+    await expect(dropHint).toBeVisible();
+    await capture(page, info, `board-${count}-tray-drop-target`);
     await page.mouse.up();
+    await expect(dropHint).toBeHidden();
     await expect(returnLoose).toBeDisabled();
     await expect(
       page.locator(`.seeded-shelf [data-piece="${piece}"]`),
