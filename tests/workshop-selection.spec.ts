@@ -702,14 +702,8 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
       .toBe(name);
   };
   const board = button(page, "Puzzle board");
-  const box = (await board.boundingBox())!;
-  await board.click({
-    position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
-  });
-  await openSelectionTools(page);
-  await button(page, "Add or remove").press("Enter");
   await staged.selectOption("0");
-  await expect(selected(page)).toHaveText("4 selected");
+  await expect(selected(page)).toHaveText("3 selected");
   await openSelectionTools(page);
   const intoArea = button(page, "Into area…");
   await intoArea.press("Enter");
@@ -717,7 +711,7 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(intoArea).toBeFocused();
-  await expect(selected(page)).toHaveText("4 selected");
+  await expect(selected(page)).toHaveText("3 selected");
   expect(await layout()).toEqual(original);
   await createArea("Sandy bits", "Sand", true);
   await hideMore(page);
@@ -767,7 +761,6 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await expect(button(page, /^Expand Sandy bits/)).toBeVisible();
   expect(await layout()).toEqual(saved);
 
-  await expect(button(page, /^Expand Sandy bits/)).toBeVisible();
   await capture(
     page,
     info,

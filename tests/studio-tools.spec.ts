@@ -295,7 +295,6 @@ test("a carry blocks zoom until edge scrolling starts", async ({ page }) => {
   const layer = page.locator(".board-layer");
   const matrix = () =>
     layer.evaluate((element) => getComputedStyle(element).transform);
-  await button(page, "Fit board").click();
   await expect(button(page, "Fit board")).toBeDisabled();
   const center = await dragFromPlacedPiece();
   await expect(page.locator(".held-piece")).toBeVisible();

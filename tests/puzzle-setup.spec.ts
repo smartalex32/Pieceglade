@@ -479,7 +479,9 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   );
   await expect(page.locator(".board-hint")).toHaveClass(/visually-hidden/);
   await page.keyboard.press("g");
-  await expect(page.locator(".effective-help")).toContainText("Faint ghost");
+  await expect(
+    page.getByRole("button", { name: "Faint ghost", exact: true }),
+  ).toHaveCount(0);
 
   let row = 0;
   let col = 0;

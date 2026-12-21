@@ -183,7 +183,7 @@ dialog.table-break {
   background: var(--paper);
   color: var(--ink);
 }
-.puzzle-settings > h2:focus {
+.table .puzzle-settings > h2:focus {
   outline: none;
 }
 .puzzle-settings > form {
