@@ -709,7 +709,8 @@ export function createTableGroups(
     const onBoard = typeof target === "number";
     const tolerance = snap();
     const forgivingDrop =
-      dragged && tolerance === "Gentle" && cut.grid.count <= 48;
+      dragged &&
+      (boardSurface || (tolerance === "Gentle" && cut.grid.count <= 48));
     if (onBoard && target !== piece) return;
     // An old tap-to-place attempt stays on its positional save path.
     if (!advanced && !attempt.layout && onBoard) {
@@ -733,7 +734,7 @@ export function createTableGroups(
           moved,
           piece,
           tolerance,
-          forgivingDrop && moved.members.length === 1,
+          forgivingDrop && (boardSurface || moved.members.length === 1),
         );
       if (fitted) return changeGroup(fitted);
       return;

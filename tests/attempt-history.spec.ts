@@ -182,6 +182,48 @@ test("only Forgiving snap accepts the wider small-puzzle overlap", () => {
   assert.deepEqual(forgiving.place(0, target, true)?.placed, [0]);
 });
 
+for (const gridId of ["4x3", "7x5", "30x25", "80x50"]) {
+  test(`${gridId} board drags snap with 60% coverage`, () => {
+    const base = fresh(gridId, false);
+    const grid = findGrid(gridId)!;
+    const playroom = grid.mode === "Playroom";
+    const cut = createCut(grid, base);
+    const table = createTableGroups(
+      cut,
+      base,
+      () => (playroom ? "Gentle" : "Normal"),
+      !playroom,
+      playroom,
+      true,
+    );
+    const [x, y] = table.center(0);
+    const width = cut.x[1] - cut.x[0];
+    const height = cut.y[1] - cut.y[0];
+    const near = [
+      x + Math.round(width * 0.2),
+      y + Math.round(height * 0.24),
+    ] as const;
+    const miss = [x + Math.round(width * 0.41), y] as const;
+    assert.deepEqual(table.dropOnBoard(0, near, true)?.attempt.placed, [0]);
+    const loose = table.dropOnBoard(0, miss, true);
+    if (playroom) {
+      assert.equal(loose, undefined);
+    } else {
+      assert.equal(loose?.finalized, false);
+      const [nextX, nextY] = table.center(1);
+      const offset = (boardWidth * units) / 3;
+      table.update(table.dropOnBoard(0, [x + offset, y], true)!.attempt);
+      const joined = table.dropOnBoard(1, [nextX + offset, nextY], true)!;
+      assert.equal(joined.connected, 2);
+      table.update(joined.attempt);
+      assert.deepEqual(
+        table.dropOnBoard(0, near, true)?.attempt.placed,
+        [0, 1],
+      );
+    }
+  });
+}
+
 test("legacy placement survives materialization and old snap or order edits", () => {
   const base = fresh("7x5", false);
   delete base.layout;

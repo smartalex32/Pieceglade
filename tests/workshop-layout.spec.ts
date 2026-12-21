@@ -445,6 +445,21 @@ for (const count of [35, 750]) {
     await expect(returnLoose).toBeEnabled();
     await returnLoose.click();
     await expect(returnLoose).toBeDisabled();
+    if (info.project.name === "desktop" || info.project.name === "tablet") {
+      const { width, height } = (await puzzle.boundingBox())!;
+      await page
+        .locator(`.seeded-shelf [data-piece="${piece}"]`)
+        .dragTo(puzzle, {
+          targetPosition: {
+            x: (((piece % columns) + 0.86) * width) / columns,
+            y: ((Math.floor(piece / columns) + 0.5) * height) / rows,
+          },
+        });
+      await expect(page.locator(".table-progress")).toHaveText(
+        `1 of ${count} pieces placed`,
+      );
+      await capture(page, info, `board-${count}-forgiving-snap`);
+    }
   });
 }
 
