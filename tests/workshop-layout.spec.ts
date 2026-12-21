@@ -379,10 +379,24 @@ for (const count of [35, 750]) {
     await expect(page.locator(".table-progress")).toHaveText(
       `0 of ${count} pieces placed`,
     );
+    const keyboardPicker = page.getByLabel("Piece on board");
     await expect(
-      page.getByLabel("Piece on board").locator(`option[value="${piece}"]`),
+      keyboardPicker.locator(`option[value="${piece}"]`),
     ).toHaveCount(1);
+    await expect(keyboardPicker.locator("..")).toHaveCSS(
+      "clip-path",
+      "inset(50%)",
+    );
+    await expect
+      .poll(async () => (await puzzle.boundingBox())?.height)
+      .toBeCloseTo(height, 0);
     await capture(page, info, `board-${count}-loose-piece`);
+    if (info.project.name === "desktop") {
+      await keyboardPicker.focus();
+      await expect(keyboardPicker).toBeInViewport();
+      await expect(keyboardPicker.locator("..")).toHaveCSS("clip-path", "none");
+      await capture(page, info, `board-${count}-keyboard-picker`);
+    }
     await page.reload();
     await button(page, "Continue Guest table").click();
     await expect(returnLoose).toBeEnabled();

@@ -494,8 +494,20 @@
 .staged-picker[hidden] {
   display: none;
 }
-.staged-picker {
-  margin-block-end: 0.75rem;
+/* Keep loose pieces reachable by keyboard without taking up board space. */
+:is(.staged-picker:not(:focus-within), .staged-picker label) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.staged-picker:focus-within {
+  position: fixed;
+  z-index: 2;
+  inset: auto 1rem max(1rem, env(safe-area-inset-bottom));
+  justify-content: center;
 }
 .seeded-board {
   position: relative;
@@ -977,24 +989,6 @@
         /* Table padding, header, two grid gaps, board frame and lower controls. */
         width: min(100%, calc(var(--studio-board-height) * 4 / 3));
       }
-      :is(.staged-picker:not(:focus-within), .staged-picker label) {
-        position: absolute;
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
-      .staged-picker:focus-within {
-        position: absolute;
-        z-index: 1;
-        inset: auto 0 0;
-        margin: 0;
-        direction: ltr;
-      }
-      .staged-picker select {
-        inline-size: 100%;
-      }
       .table-status {
         inline-size: min(100%, 74rem);
         margin-inline: auto;
@@ -1295,12 +1289,6 @@
       }
       .studio-resize {
         display: none;
-      }
-      &:has(.staged-picker:not([hidden])) .seeded-play-area {
-        --fitted-tray-height: calc(
-          100svh - 156px - var(--quota-warning-space, 0px) -
-            var(--studio-header-extra, 0px)
-        );
       }
     }
   }
