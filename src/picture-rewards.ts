@@ -75,8 +75,8 @@ export function finishReward(
     ${appearance === "classic" ? "" : medal(art, reward)}
     <div><strong${newSticker ? " data-new-reward" : ""}>${newSticker ? `New ${label}` : `${label[0].toUpperCase()}${label.slice(1)} earned`}</strong>
     ${ringLabel ? `<span${newRing ? " data-new-reward" : ""}>${ringLabel}</span>` : ""}
-    <span>${ringProgress(reward)}</span>
-    <button type="button" class="secondary view-picture-rewards">${appearance === "playful" ? "Sticker book" : appearance === "adventure" ? "View badges" : "View picture rewards"}</button></div>
+    <span>${ringProgress(reward)}</span></div>
+    <button type="button" class="secondary view-picture-rewards">${appearance === "playful" ? "Sticker book" : appearance === "adventure" ? "View badges" : "View picture rewards"}</button>
   </div>`;
 }
 

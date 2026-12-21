@@ -1,3 +1,4 @@
+import celebrationNubbin from "./nubbin-celebration.svg?url";
 import {
   attemptStartError,
   createAttempt,
@@ -155,7 +156,7 @@ import {
 } from "./puzzle";
 
 import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
-import { chooseCut, gridLabel } from "./puzzle-setup";
+import { chooseCut } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
 import { addToolbarIcons, seededTable } from "./seeded-table";
 import {
@@ -443,10 +444,6 @@ app.before(
   rewardAnnouncements,
   favouriteMessage,
 );
-
-function progressDots() {
-  return `<div class="dots" aria-hidden="true">${pieces.map((_, index) => `<span class="${index < placed.size ? "filled" : ""}"></span>`).join("")}</div>`;
-}
 
 function clearGesture() {
   gesture?.proxy?.remove();
@@ -3133,20 +3130,17 @@ function finish(
       ? finishIndex + 1
       : undefined;
   const celebrating = newFinish && !pending && style.celebrations;
-  const browse = classic
-    ? "Browse library"
-    : look().appearance === "playful"
-      ? "Another picture"
-      : "Explore pictures";
   status.textContent = `${placed.size} of ${grid.count} pieces placed`;
   shell(
     `<section class="finish ${celebrating ? "just-finished" : ""}">
     <div class="preview">${pictureImage(art, "picture")}${pictureCredit(art)}</div>
     <div class="finish-copy">
-      ${style.nubbin ? nubbin : ""}
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
-      <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
-      <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
+      <div class="finish-title">
+        ${style.nubbin ? `<img class="nubbin" src="${celebrationNubbin}" alt="Nubbin" width="64" height="64">` : ""}
+        <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
+      </div>
+      <p>${classic ? "" : `${art.title} · `}${grid.count.toLocaleString()} pieces</p>
       ${exception ? `<p class="rule-exception">${exception}</p>` : ""}
       ${
         !pending && savedFinish
@@ -3159,7 +3153,6 @@ function finish(
             )
           : ""
       }
-      ${classic || current.engineVersion === seededEngineVersion ? "" : `<div class="finish-progress">${progressDots()}</div>`}
       ${reward ? finishReward(art, reward, look().appearance, style.reward, newFinish) : ""}
       ${newAchievements}
       <div class="finish-actions">
@@ -3168,20 +3161,23 @@ function finish(
             ? tableSave.revision === undefined
               ? ""
               : '<button class="primary retry-finish" type="button">Retry saving finish</button>'
-            : `<button class="primary finish-browse" type="button">${browse}</button>
-             ${exception ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : `<button class="secondary again" type="button">${style.replay}</button>`}`
+            : `<button class="secondary finish-browse" type="button">New</button>
+             ${exception ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : '<button class="secondary again" type="button">Again</button>'}`
         }
-
-        ${favouriteButton(art.title, art.id, favourites.has(art.id), true)}
-        <a class="save-picture" href="${art.src}" download="${art.filename}">${classic ? "Save image" : "Save as a picture"}</a>
+        ${favouriteButton(art.title, art.id, favourites.has(art.id))}
+        <button class="secondary finish-share-button" type="button" aria-label="Share picture">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4 4 4-4 4 4M7 10H5v11h14V10h-2"/></svg>
+        </button>
       </div>
-      ${playerButton()}
+      <a class="download-finished-picture" href="${art.src}" download="${art.filename}" hidden></a>
+      <p class="finish-share-status" role="status"></p>
       ${pending ? `<p>${tableSave.revision === undefined ? "This tab can’t save the final placement. Reload to open the latest saved board." : "Your final placement is only in this tab. Keep it open until the finish is saved."}</p>` : ""}
       ${saveStatus()}
     </div>
   </section>`,
     null,
   );
+  bindFinishShare(art);
   const earned = Array.from(app.querySelectorAll("[data-new-reward]"), (node) =>
     node.textContent?.trim(),
   );
@@ -3239,9 +3235,84 @@ function finish(
     );
     if (!saved) app.querySelector<HTMLButtonElement>(".retry-finish")?.focus();
   });
-  bindPlayerButton();
   void refreshFavourites();
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
+}
+
+function bindFinishShare(art: Artwork) {
+  const trigger = app.querySelector<HTMLButtonElement>(".finish-share-button")!;
+  const download = app.querySelector<HTMLAnchorElement>(
+    ".download-finished-picture",
+  )!;
+  const message = app.querySelector(".finish-share-status")!;
+  const image = app.querySelector<HTMLImageElement>(
+    ".finish .preview .picture",
+  )!;
+  const credit = app.querySelector(".finish .image-credit");
+  const attribution = credit
+    ? [
+        credit.textContent?.trim(),
+        ...Array.from(credit.querySelectorAll("a"), (link) => link.href),
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : undefined;
+  let file: File | undefined;
+  let sharing = false;
+
+  trigger.addEventListener("click", async () => {
+    if (sharing) return;
+    if (!file) {
+      message.textContent = "";
+      download.click();
+      return;
+    }
+    sharing = true;
+    message.textContent = "";
+    try {
+      await navigator.share({ files: [file], text: attribution });
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        file = undefined;
+        message.textContent =
+          "Could not share. Tap again to download the picture.";
+      }
+    } finally {
+      sharing = false;
+    }
+  });
+
+  if (!navigator.share || !navigator.canShare) return;
+  trigger.disabled = true;
+  void (async () => {
+    try {
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(
+        1,
+        1600 / Math.max(image.naturalWidth, image.naturalHeight),
+      );
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      canvas
+        .getContext("2d")!
+        .drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve),
+      );
+      if (!blob) return;
+      const picture = new File(
+        [blob],
+        art.filename.replace(/\.[^.]+$/, "") + ".png",
+        { type: "image/png" },
+      );
+      if (navigator.canShare({ files: [picture] })) file = picture;
+    } catch {
+      // The original picture remains available to download.
+    } finally {
+      trigger.disabled = false;
+    }
+  })();
 }
 
 function playerButton(setup = false) {

@@ -194,7 +194,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     page.getByRole("heading", { name: "Dino Valley" }),
   ).toBeVisible();
   await expect(
-    page.locator(".finish-copy").getByText("4 pieces · 2 × 2", { exact: true }),
+    page.locator(".finish-copy").getByText("4 pieces", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".reward-stamp")).toContainText(
     "New picture award",
@@ -205,7 +205,7 @@ test("age suggestions and appearance are editable without replacing a player’s
       month: "short",
     }),
   );
-  await expect(page.getByRole("link", { name: "Save image" })).toHaveAttribute(
+  await expect(page.locator(".download-finished-picture")).toHaveAttribute(
     "download",
     "dino-valley.svg",
   );

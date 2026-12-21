@@ -172,7 +172,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   });
   await favourite.click();
   await expect(favourite).toHaveAttribute("aria-pressed", "true");
-  const save = finish(page).getByRole("link", { name: "Save as a picture" });
+  const save = finish(page).locator(".download-finished-picture");
   await expect(save).toHaveAttribute("download", /dino/i);
 
   await home(page).click();
@@ -501,6 +501,33 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
   test(`${appearance} finish keeps artwork and actions reachable through 200% text`, async ({
     page,
   }, info) => {
+    if (info.project.name === "tablet")
+      await page.setViewportSize({ width: 1133, height: 654 });
+    const nativeShare =
+      appearance === "Playful" && info.project.name === "tablet";
+    await page.addInitScript((enabled) => {
+      Object.defineProperty(navigator, "canShare", {
+        value: enabled ? () => true : undefined,
+      });
+      Object.defineProperty(navigator, "share", {
+        value: enabled
+          ? async ({ files }: ShareData) => {
+              if (document.documentElement.dataset.rejectShare)
+                throw new DOMException("Share failed", "NotAllowedError");
+              const file = files?.[0];
+              if (file) {
+                const picture = await createImageBitmap(file);
+                document.documentElement.dataset.sharedSize = `${picture.width}x${picture.height}`;
+                picture.close();
+              }
+              document.documentElement.dataset.sharedPicture = file?.type;
+              document.documentElement.dataset.shareCount = String(
+                Number(document.documentElement.dataset.shareCount ?? 0) + 1,
+              );
+            }
+          : undefined,
+      });
+    }, nativeShare);
     await page.goto("/");
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
@@ -516,16 +543,33 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
 
     const result = finish(page);
     const art = result.getByRole("img", { name: "Dino Valley" });
-    const browse = result.getByRole("button", {
-      name: /Another picture|Explore pictures|Browse library/,
-    });
-    const replay = result.getByRole("button", { name: /Again|Replay/i });
+    const browse = result.getByRole("button", { name: "New", exact: true });
+    const replay = result.getByRole("button", { name: "Again", exact: true });
     const favourite = result.getByRole("button", {
       name: "Favourite Dino Valley",
     });
-    const save = result.getByRole("link", {
-      name: /Save image|Save as a picture/,
-    });
+    const save = result.getByRole("button", { name: "Share picture" });
+    const actions = result.locator(".finish-actions");
+    await expect(actions.getByRole("button")).toHaveText([
+      "New",
+      "Again",
+      "",
+      "",
+    ]);
+    await expect(actions.getByRole("link")).toHaveCount(0);
+    await expect(
+      result.getByRole("button", { name: /Switch player/ }),
+    ).toHaveCount(0);
+    await expect(result.locator(".save-note")).toBeHidden();
+    const mascot = result.getByRole("img", { name: "Nubbin" });
+    const heading = result.getByRole("heading", { level: 1 });
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveCSS("outline-style", "none");
+    const [mascotBox, headingBox] = await Promise.all([
+      mascot.boundingBox(),
+      heading.boundingBox(),
+    ]);
+    expect(mascotBox!.x + mascotBox!.width).toBeLessThan(headingBox!.x);
     await expect(art).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.screenshot({
@@ -533,6 +577,19 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       fullPage: true,
       animations: "disabled",
     });
+    await page.keyboard.press("Tab");
+    await browse.focus();
+    await expect(browse).toHaveCSS("outline-style", "none");
+    await expect(browse).toHaveCSS("background-color", "rgb(30, 36, 64)");
+    if (appearance === "Playful")
+      await page.screenshot({
+        path: info.outputPath("keyboard-focus.png"),
+        fullPage: true,
+        animations: "disabled",
+      });
+    await save.focus();
+    await expect(save).toHaveCSS("outline-style", "none");
+    await expect(save).toHaveCSS("background-color", "rgb(30, 36, 64)");
     const scale = await page.evaluate(() => {
       const root = document.documentElement;
       const regular = parseFloat(getComputedStyle(root).fontSize);
@@ -541,6 +598,16 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     });
     expect(scale).toBe(2);
     await expect(result).toBeVisible();
+    if (
+      appearance === "Playful" &&
+      ["tablet", "desktop"].includes(info.project.name)
+    ) {
+      const [wideMascot, title] = await Promise.all([
+        mascot.boundingBox(),
+        heading.boundingBox(),
+      ]);
+      expect(wideMascot!.x + wideMascot!.width).toBeLessThan(title!.x);
+    }
     const width = await page.evaluate(() => ({
       viewport: document.documentElement.clientWidth,
       content: document.documentElement.scrollWidth,
@@ -555,9 +622,68 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       fullPage: true,
       animations: "disabled",
     });
+    if (appearance === "Classic" && info.project.name === "phone") {
+      const title = "AfternoonBikeRideAcrossTheIsland";
+      const previous = await heading.innerText();
+      await heading.evaluate(
+        (element, value) => (element.textContent = value),
+        title,
+      );
+      expect(
+        await heading.evaluate(
+          (element) =>
+            element.scrollWidth <= element.clientWidth + 1 &&
+            element.getBoundingClientRect().right <=
+              element.parentElement!.getBoundingClientRect().right + 1,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: info.outputPath("long-title-200.png"),
+        fullPage: true,
+      });
+      await heading.evaluate(
+        (element, value) => (element.textContent = value),
+        previous,
+      );
+    }
     await favourite.click();
     await expect(favourite).toHaveAttribute("aria-pressed", "true");
-    if (info.project.name === "desktop") {
+    await page.evaluate(() =>
+      document.documentElement.style.removeProperty("font-size"),
+    );
+    if (nativeShare) {
+      await save.click();
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-shared-picture",
+        "image/png",
+      );
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-shared-size",
+        "1200x900",
+      );
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-share-count",
+        "1",
+      );
+      await page.evaluate(() => {
+        document.documentElement.dataset.rejectShare = "true";
+      });
+      await save.click();
+      const shareStatus = result.locator(".finish-share-status");
+      await expect(shareStatus).toHaveText(
+        "Could not share. Tap again to download the picture.",
+      );
+      await page.screenshot({
+        path: info.outputPath("share-failed.png"),
+        fullPage: true,
+      });
+      const [fallback] = await Promise.all([
+        page.waitForEvent("download"),
+        save.click(),
+      ]);
+      expect(fallback.suggestedFilename()).toMatch(/dino/i);
+      await expect(shareStatus).toBeEmpty();
+    } else if (info.project.name === "desktop") {
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         save.click(),
@@ -565,11 +691,22 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       expect(download.suggestedFilename()).toMatch(/dino/i);
       expect(await download.failure()).toBeNull();
     }
+    await expect(result.getByRole("dialog")).toHaveCount(0);
     await browse.click();
     await expect(result).toBeHidden();
     await home(page).click();
     await openGuestBoard(page);
     await expect(result).toBeVisible();
+    if (appearance === "Playful") {
+      await expect(result).toHaveCSS(
+        "background-image",
+        /repeating-conic-gradient/,
+      );
+      await page.screenshot({
+        path: info.outputPath("resumed.png"),
+        fullPage: true,
+      });
+    }
     await replay.click();
     await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   });
@@ -845,7 +982,7 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
     (await read(page, "completions:table")).records,
   )[0];
 
-  await finish(page).getByRole("button", { name: "Another picture" }).click();
+  await finish(page).getByRole("button", { name: "New", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
