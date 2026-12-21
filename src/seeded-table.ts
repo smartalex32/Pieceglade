@@ -2272,6 +2272,7 @@ export function seededTable(
       },
       tap(target, at, piece, additive, extract) {
         if (!ready || pending) return;
+        if (!workshop && piece !== undefined) feedback.textContent = "";
         if (navigator?.map.contains(target)) navigator.tap(at);
         else if (navigator?.handle.contains(target)) navigator.nextCorner();
         else if (extract && piece !== undefined) takeOut(piece);
@@ -2306,7 +2307,7 @@ export function seededTable(
         } else if (surface.contains(target)) {
           if (selection !== undefined) placeOnWork(selection, at);
           else if (piece !== undefined) {
-            select(piece);
+            select(piece, false);
             work.aim(piece);
           }
         } else if (board.contains(target)) {
@@ -2316,7 +2317,7 @@ export function seededTable(
           ) {
             cursor = piece;
             reportBoard();
-            select(selection === piece ? undefined : piece);
+            select(selection === piece ? undefined : piece, false);
             return;
           }
           if (!playroom && !fixedBoard && selection === undefined) {
@@ -2334,7 +2335,7 @@ export function seededTable(
           }
           placeOnBoard(selection, at);
         } else if (piece !== undefined) {
-          select(selection === piece ? undefined : piece);
+          select(selection === piece ? undefined : piece, false);
         } else if (
           selection !== undefined &&
           boardPlaced.has(selection) &&
