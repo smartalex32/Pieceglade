@@ -21,7 +21,7 @@ import {
   units,
 } from "../src/seeded-cut";
 import { createGroupOperations } from "../src/piece-groups";
-import { showMore } from "./seeded-helpers";
+import { hideMore, showMore } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 
 type Snapshot = {
@@ -528,6 +528,7 @@ test("turn buttons commit one quarter or half turn and cancel a moving hold", as
   browserName,
 }) => {
   await startTurning(page);
+  await hideMore(page);
   await turnShelfTo(page, 0, 0);
   const piece = page.locator('[data-piece="0"]');
   const right = button(page, "Turn right");

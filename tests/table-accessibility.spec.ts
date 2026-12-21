@@ -397,12 +397,14 @@ test("system reduced motion is authoritative and Listen has its own stationary h
   await listen.press("Space");
   await expect(page.locator("html")).toHaveAttribute("data-spoke", "local");
 
+  await hideMore(page);
   const piece = page.locator("[data-piece]").first();
   await piece.hover();
   await page.mouse.down();
   await expect(piece).toHaveClass(/carrying/);
   await expect(message).toHaveText("Home");
   await page.mouse.up();
+  await showMore(page);
 
   await (
     await preferences(page, "table")
