@@ -34,7 +34,7 @@ async function start(page: Page, placePiece = false) {
   await button(page, "70 pieces, 10 columns by 7 rows").click();
   await button(page, "Play 70 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
-  await button(page, "Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
   await idle(page);
   if (placePiece) {
     const board = button(page, "Puzzle board");

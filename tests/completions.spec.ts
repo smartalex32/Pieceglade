@@ -1521,6 +1521,7 @@ test("finish caps new results at three and opens the full achievement catalogue"
   await page.goto("/");
   await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
+    await dialog.getByLabel("Table mode").selectOption("Studio");
     await dialog.getByRole("checkbox", { name: "High contrast" }).check();
     for (const name of ["Ghost", "Outlines", "Hints"])
       await dialog
@@ -1572,6 +1573,7 @@ test("finish caps new results at three and opens the full achievement catalogue"
   const boardImage = page.locator(".board-image");
   await expect(boardImage).toHaveAttribute("data-ghost", "Off");
   await expect(boardImage).toHaveAttribute("data-outlines", "false");
+  await expect(page.locator(".board-reference")).toBeHidden();
   await page.locator(".picture-peek").dispatchEvent("click");
   await expect(page.locator(".board-reference")).toBeVisible();
   await page.locator(".picture-peek").dispatchEvent("click");

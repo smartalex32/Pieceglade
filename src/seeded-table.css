@@ -933,15 +933,7 @@
   }
 }
 
-.studio-title {
-  display: contents;
-}
-
 .studio-save-confirmation {
-  display: none;
-}
-
-.studio-icon-button svg {
   display: none;
 }
 
@@ -954,80 +946,21 @@
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
   @container seeded-table (min-width: 58rem) {
     .studio-table[data-table-mode]:not([data-table-scaled]) {
-      .table-header {
-        grid-template-columns: auto minmax(0, 1fr) max-content auto;
-      }
-      .studio-title {
-        display: block;
-        position: relative;
-        min-inline-size: 0;
-      }
       .studio-save-confirmation {
         display: block;
         position: absolute;
         inset-block-start: 100%;
         inset-inline: 0;
-        margin: 0;
-        font-size: 0.875em;
-        line-height: 1.15;
         text-align: start;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      &[data-table-mirrored] .studio-title > * {
-        direction: ltr;
-        text-align: right;
-      }
       .table-status .save-note[data-save-idle] {
         display: none;
       }
-      .table-header h1 {
-        justify-self: start;
-        font-size: 1.5rem;
-        text-align: start;
-      }
-      .table-player {
-        grid-template-columns: 13ch minmax(56px, max-content);
-      }
-      .table-player .current-player {
-        max-inline-size: 10ch;
-      }
       .table-header .home {
         --studio-compact: 1;
-      }
-      .table-header .studio-icon-button {
-        display: grid;
-        place-items: center;
-        inline-size: 56px;
-        block-size: 56px;
-        padding: 0;
-      }
-      &:not([data-table-contrast])
-        .table-header
-        .picture-peek[aria-expanded="true"] {
-        background: var(--ink);
-        color: white;
-      }
-      .table-header .studio-icon-button svg {
-        display: block;
-      }
-      .table-header .studio-icon-button span,
-      .table-header .studio-icon-button[hidden] {
-        display: none;
-      }
-      .table-header :is(.studio-picture-toggle, .history-controls) {
-        margin: 0;
-        flex-wrap: nowrap;
-        gap: 8px;
-      }
-      .table-header .studio-picture-toggle > button,
-      .tray-pages button {
-        min-inline-size: 56px;
-        min-block-size: 56px;
-        padding-block: 0;
-        padding-inline: 0.65em;
-        direction: ltr;
       }
       .seeded-play-area {
         /* Reserve the fitted board height plus its 12px frame on each edge. */
@@ -1334,82 +1267,24 @@
   }
 }
 
-.studio-compact-subtitle {
-  display: none;
-}
-
 .studio-table.studio-low-count[data-table-mode] {
   padding-block: 12px;
   gap: 8px;
-  .table-header {
-    grid-template-columns:
-      auto minmax(5rem, max-content) minmax(max-content, 1fr)
-      auto;
-  }
   .studio-resize,
   .table-status .studio-controls[hidden] {
     display: none;
   }
-  .studio-title :is(h1, .studio-compact-subtitle) {
-    direction: ltr;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .studio-compact-subtitle {
-    display: block;
-    margin: 0;
-    font-size: 0.875rem;
-    line-height: 1.15;
-  }
-  .studio-save-confirmation {
-    position: static;
-  }
-  .studio-title:has(.studio-save-confirmation:not(:empty))
-    .studio-compact-subtitle {
-    display: none;
-  }
-  .table-player {
-    grid-column: 3;
-    grid-row: 1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-self: start;
-  }
-  .table-header .studio-picture-toggle {
-    grid-column: 4;
-    grid-row: 1;
-  }
-  .table-progress {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    border: 1px solid var(--table-line);
-    border-radius: 100vw;
-    background: #fffaf1;
-    color: #272d48;
-    white-space: nowrap;
-  }
-  .table-progress::before {
-    content: "";
-    inline-size: 1.5rem;
-    block-size: 1.5rem;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle, #fffaf1 45%, transparent 47%),
-      conic-gradient(#147268 var(--placed-progress, 0%), #ded2b6 0);
-  }
   .seeded-play-area {
     --studio-board-height: calc(
-      100svh - 144px - var(--quota-warning-space, 0px)
+      100svh - 144px - var(--quota-warning-space, 0px) -
+        var(--studio-header-extra, 0px)
     );
     align-items: center;
   }
   &:has(.studio-start-zoom[hidden]) .seeded-play-area {
     --studio-board-height: calc(
-      100svh - 192px - var(--quota-warning-space, 0px)
+      100svh - 192px - var(--quota-warning-space, 0px) -
+        var(--studio-header-extra, 0px)
     );
   }
   .seeded-shelf {
@@ -1492,140 +1367,6 @@
   }
 }
 
-.workshop-table .table-header {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  width: min(100%, 74rem);
-  gap: 8px;
-}
-
-.workshop-title {
-  direction: ltr;
-  min-inline-size: 0;
-  text-align: left;
-}
-
-.workshop-table[data-table-mirrored] .workshop-title {
-  text-align: right;
-}
-
-.workshop-table[data-table-mode]:not([data-table-scaled]) .table-header h1 {
-  font-size: 1.5rem;
-}
-
-.workshop-table .table-header h1 {
-  text-align: inherit;
-}
-
-.workshop-table .workshop-title :is(h1, .connected-count) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workshop-title .connected-count {
-  margin: 0;
-  font-size: 0.875em;
-  line-height: 1.15;
-}
-
-.workshop-table .table-header .table-player {
-  grid-column: 3;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-self: start;
-  min-width: 0;
-}
-
-:is(.workshop-table, .playroom-table, .legacy-playroom)
-  .table-header
-  .table-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  direction: ltr;
-  padding: 8px 12px;
-  border: 1px solid var(--table-line);
-  border-radius: 100vw;
-}
-
-:is(.workshop-table, .playroom-table, .legacy-playroom):not(
-    [data-table-contrast]
-  )
-  .table-progress {
-  background: #fffaf1;
-  color: #272d48;
-}
-
-:is(.workshop-table, .playroom-table, .legacy-playroom):not(
-    [data-table-contrast]
-  )
-  .table-progress::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 12px;
-  inset-block-start: 50%;
-  translate: 0 -50%;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, #fffaf1 45%, transparent 47%),
-    conic-gradient(#147268 var(--placed-progress, 0%), #ded2b6 0);
-}
-
-:is(.workshop-table, .playroom-table, .legacy-playroom):not(
-    [data-table-contrast]
-  )
-  .table-progress {
-  position: relative;
-  min-block-size: 42px;
-  padding-inline-start: calc(20px + 1.5rem);
-}
-
-.workshop-table .table-header .studio-picture-toggle {
-  grid-column: 1 / -1;
-  position: relative;
-  justify-content: end;
-  margin: 0;
-  gap: 8px;
-}
-
-.workshop-table .table-header .history-controls {
-  gap: 8px;
-  margin: 0;
-}
-
-.workshop-table .table-header .studio-picture-toggle > button {
-  min-block-size: max(44px, var(--table-target, 44px));
-  padding: 0.35em 0.65em;
-  font-size: 1em;
-}
-
-.workshop-table .table-header .studio-icon-button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  min-width: 44px;
-  min-height: max(44px, var(--table-target));
-  padding: 0;
-}
-
-.workshop-table .table-header .studio-icon-button svg {
-  display: block;
-}
-
-.workshop-table .table-header .studio-icon-button span {
-  display: none;
-}
-
-.workshop-table:not([data-table-contrast])
-  .navigator-chip[aria-expanded="true"] {
-  color: white;
-  background: var(--ink);
-}
-
 .workshop-table .table-header .table-more:not([hidden]) {
   position: absolute;
   inset-block-start: calc(100% + 8px);
@@ -1677,46 +1418,10 @@
 }
 
 @container seeded-table (min-width: 50rem) {
-  .workshop-table:not([data-table-scaled]) .table-header {
-    grid-template-columns: auto minmax(5rem, max-content) minmax(0, 1fr) auto;
-    gap: 12px;
-  }
-
-  .workshop-table:not([data-table-scaled])
-    .table-header
-    .studio-picture-toggle {
-    grid-column: 4;
-    grid-row: 1;
-  }
-
-  .workshop-table:not([data-table-scaled])
-    .table-header
-    :is(.studio-icon-button, .table-more-toggle) {
-    min-width: 56px;
-    min-height: 56px;
-  }
-
-  .workshop-table:not([data-table-scaled]) .table-header .table-more-toggle {
-    min-width: 72px;
-  }
-
-  .workshop-table:not([data-table-scaled]) .table-header .table-progress {
-    min-inline-size: max-content;
-    white-space: nowrap;
-  }
-
   .workshop-table .table-header .table-more:not([hidden]) {
     inline-size: min(26rem, calc(100vw - 4rem));
   }
 }
-
-@media (max-width: 420px) {
-  .workshop-table .table-header .table-player {
-    grid-column: 2 / -1;
-    grid-row: 2;
-  }
-}
-
 @media (pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
   .workshop-table:not([data-table-scaled])
     .table-header
@@ -1736,50 +1441,6 @@
 
 .legacy-playroom {
   container: seeded-table / inline-size;
-}
-:is(.playroom-table, .legacy-playroom) .table-header {
-  width: min(100%, 74rem);
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 8px;
-}
-:is(.playroom-table, .legacy-playroom) .table-header h1 {
-  text-align: start;
-}
-:is(.playroom-table, .legacy-playroom) .table-player {
-  justify-self: start;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-:is(.playroom-table, .legacy-playroom) .table-header .studio-icon-button {
-  display: grid;
-  place-items: center;
-  min-inline-size: var(--table-target, 44px);
-  min-block-size: var(--table-target, 44px);
-  padding: 0;
-}
-:is(.playroom-table, .legacy-playroom) .table-header .studio-icon-button svg {
-  display: block;
-}
-:is(.playroom-table, .legacy-playroom) .table-header .studio-icon-button span {
-  display: none;
-}
-.playroom-toolbar,
-.playroom-toolbar .history-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-}
-.playroom-toolbar {
-  grid-column: 1 / -1;
-  justify-content: end;
-}
-.playroom-toolbar > button {
-  padding-block: 0.35em;
-  min-block-size: var(--table-target, 44px);
 }
 .playroom-table .table-more:not([hidden]) {
   position: fixed;
@@ -1880,27 +1541,179 @@
   flex-wrap: nowrap;
   white-space: nowrap;
 }
-@container seeded-table (min-width: 48rem) {
-  :is(.playroom-table, .legacy-playroom) .table-header {
-    grid-template-columns: auto minmax(5rem, max-content) minmax(0, 1fr) auto;
-    gap: 12px;
+
+.table .table-header.puzzle-header {
+  width: min(100%, 74rem);
+  grid-template-areas:
+    "home identity player"
+    "tools tools tools";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.puzzle-header > .home {
+  grid-area: home;
+}
+.puzzle-identity {
+  grid-area: identity;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-inline-size: 0;
+}
+.puzzle-header .puzzle-title {
+  position: relative;
+  min-inline-size: 0;
+}
+.table .puzzle-header h1 {
+  text-align: start;
+  grid-area: auto;
+}
+.puzzle-title :is(.connected-count, .studio-save-confirmation) {
+  margin: 0;
+  font-size: 0.875em;
+  line-height: 1.15;
+}
+.puzzle-header .table-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--table-line);
+  border-radius: 100vw;
+  max-inline-size: 100%;
+  min-block-size: 42px;
+  line-height: 1.2;
+  direction: ltr;
+}
+.table:not([data-table-contrast]) .puzzle-header .table-progress {
+  background: #fffaf1;
+  color: #272d48;
+}
+.table:not([data-table-contrast]) .puzzle-header .table-progress::before {
+  content: "";
+  flex: 0 0 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fffaf1 45%, transparent 47%),
+    conic-gradient(#147268 var(--placed-progress, 0%), #ded2b6 0);
+}
+.puzzle-header > .table-player {
+  grid-area: player;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.puzzle-header > .table-player:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.puzzle-header .puzzle-toolbar {
+  grid-area: tools;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.puzzle-toolbar .history-controls {
+  gap: 8px;
+  margin: 0;
+}
+.table[data-table-mode]
+  .table-header.puzzle-header
+  :is(.studio-icon-button, .puzzle-toolbar > button) {
+  min-inline-size: var(--puzzle-target, var(--table-target, 44px));
+  min-block-size: var(--puzzle-target, var(--table-target, 44px));
+  font-size: 1em;
+  padding-block: 0.35em;
+}
+.table[data-table-mode]
+  .table-header.puzzle-header
+  .studio-icon-button:not([hidden]) {
+  display: grid;
+  place-items: center;
+  inline-size: var(--puzzle-target, var(--table-target, 44px));
+  block-size: var(--puzzle-target, var(--table-target, 44px));
+  padding: 0;
+}
+.puzzle-header .studio-icon-button svg {
+  display: block;
+}
+.puzzle-header .studio-icon-button span {
+  display: none;
+}
+.table:not([data-table-contrast])
+  .puzzle-header
+  :is(.work-toggle, .navigator-chip, .picture-peek)[aria-expanded="true"] {
+  background: var(--ink);
+  color: white;
+}
+@container seeded-table (min-width: 34rem) {
+  .table:not([data-table-scaled]) .puzzle-header .table-progress {
+    white-space: nowrap;
   }
-  :is(.playroom-table, .legacy-playroom) .table-header .playroom-toolbar {
-    grid-column: 4;
-    grid-row: 1;
+}
+.studio-table[data-table-mode][data-table-mirrored] .studio-save-confirmation {
+  text-align: right;
+}
+@container seeded-table (min-width: 50rem) {
+  .table .table-header.puzzle-header {
+    grid-template-areas: "home identity player tools";
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 8px;
   }
-  :is(.playroom-table, .legacy-playroom):not([data-table-scaled])
-    .table-header
-    :is(.studio-icon-button, .playroom-toolbar > button) {
-    min-inline-size: 56px;
-    min-block-size: 56px;
+  .table:not([data-table-scaled]) .puzzle-header {
+    --puzzle-target: 56px;
+  }
+  .table:not([data-table-scaled]) .puzzle-header h1 {
+    font-size: 1.5rem;
+  }
+  .table:not([data-table-scaled]) .puzzle-header h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@container seeded-table (min-width: 50rem) and (max-width: 64rem) {
+  .table:not([data-table-scaled]) .puzzle-identity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .table:not([data-table-scaled]) .puzzle-header h1 {
+    font-size: 1.15rem;
+  }
+  .table:not([data-table-scaled]) .puzzle-header .table-progress {
+    min-block-size: 26px;
+    padding: 4px 8px;
+    font-size: 0.875em;
+  }
+  .table:not([data-table-contrast], [data-table-scaled])
+    .puzzle-header
+    .table-progress::before {
+    flex-basis: 1rem;
+    block-size: 1rem;
   }
 }
 @media (max-width: 600px) {
-  :is(.playroom-table, .legacy-playroom) .table-player {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    justify-self: start;
-    flex-wrap: wrap;
+  .table:not([data-table-scaled]) .puzzle-header {
+    --puzzle-target: 56px;
+  }
+  .puzzle-header .puzzle-identity {
+    column-gap: 6px;
+  }
+  .puzzle-header .table-progress {
+    font-size: 0.875em;
+    padding: 6px 8px;
+  }
+  .table:not([data-table-contrast]) .puzzle-header .table-progress::before {
+    flex-basis: 1rem;
+    block-size: 1rem;
   }
 }

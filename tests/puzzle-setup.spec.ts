@@ -693,9 +693,10 @@ test("iPad mini landscape Playroom fits its shared toolbar and large tray contro
   await more.click();
   const helpers = page.getByRole("region", { name: "Helpers" });
   await expect(helpers).toBeVisible();
-  await expect(
-    helpers.getByRole("button", { name: "Work area" }),
-  ).toBeVisible();
+  await expect(helper("Work area").locator("svg")).toBeVisible();
+  await expect(helpers.getByRole("button", { name: "Work area" })).toHaveCount(
+    0,
+  );
   await expect(page.locator("select[name=ghost]")).toHaveCount(0);
   await helpers.getByRole("button", { name: "Close Helpers" }).click();
   await expect(more).toBeFocused();
@@ -858,6 +859,8 @@ test("Studio reference and Tools fit the table and preserve focus", async ({
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
 
+  await expect(reference).toBeHidden();
+  await pictureToggle.click();
   await expect(reference.locator("img")).toBeVisible();
   if (info.project.name !== "tablet") {
     await expect(reference).toHaveCSS("position", "relative");
@@ -1022,7 +1025,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   };
 
   await confirm();
-  await control("Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
   await page.evaluate(() => document.fonts.ready);
   const initial = await boxes();
   await capture("landscape-success");
@@ -1198,7 +1201,7 @@ test("Studio board zoom stops at the current viewport Fit", async ({
     await expect(layer).toHaveCSS("transform", fit);
     await expect(board(page)).toBeEnabled();
   };
-  await control("Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
   await showMore(page);
   await control("Zoom out tray").click();
   await hideMore(page);
@@ -1370,11 +1373,9 @@ async function checkFittedTools(page: Page, touch: boolean) {
 async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   const status = page.locator(".table-status");
   const toggle = page.getByRole("button", { name: "Work area" });
-  const tools = page.getByRole("button", { name: "Tools", exact: true });
   const toggleWork = async () => {
-    await showMore(page);
     await toggle.click();
-    await expect(tools).toBeFocused();
+    await expect(toggle).toBeFocused();
   };
   const work = page.getByRole("button", { name: "Work surface" });
   const tray = page.getByRole("region", { name: "Loose pieces" });
@@ -1593,7 +1594,15 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
   for (const [region, names] of [
     [
       toolbar,
-      ["Home", "Undo", "Redo", "Zoom board", "Tools", "Reference picture"],
+      [
+        "Home",
+        "Undo",
+        "Redo",
+        "Zoom board",
+        "Tools",
+        "Reference picture",
+        "Work area",
+      ],
     ],
   ] as const) {
     for (const name of names) {
@@ -1605,6 +1614,8 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
     }
   }
   const reference = toolbar.getByRole("button", { name: "Reference picture" });
+  await expect(reference).toHaveAttribute("aria-expanded", "false");
+  await reference.click();
   await page.getByRole("button", { name: "Close reference picture" }).click();
   await expect(reference).toBeFocused();
   await expect(reference).toHaveAttribute("aria-expanded", "false");
@@ -1688,10 +1699,7 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  await expect(reference).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Reference picture", exact: true }),
-  ).toBeVisible();
+  await expect(reference).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));

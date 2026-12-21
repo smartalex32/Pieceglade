@@ -97,6 +97,8 @@ test("saved active time matches an independently timed play and reference scenar
   expect(await activity(page)).toBeUndefined();
   const piece = page.locator(".seeded-shelf [data-piece]").first();
   const reference = page.locator(".board-reference");
+  await expect(reference).toBeHidden();
+  await page.locator(".picture-peek").dispatchEvent("click");
   await expect(reference).toBeVisible();
   await reference.dispatchEvent("wheel");
   await page.clock.runFor(20_000);
@@ -461,7 +463,7 @@ test("Studio's seeded table times an open reference without raising assistance",
   await expect(page.locator(".seeded-board")).toBeEnabled();
   await pauseActivityClock(page);
   const reference = page.locator(".board-reference");
-  await expect(reference).toBeVisible();
+  await expect(reference).toBeHidden();
   if (project.name === "tablet") {
     const more = page.getByRole("button", { name: "More", exact: true });
     await more.press("Enter");
@@ -474,6 +476,8 @@ test("Studio's seeded table times an open reference without raising assistance",
     await page.getByRole("button", { name: "Close More" }).press("Enter");
     await expect(more).toHaveAttribute("aria-expanded", "false");
   }
+  await page.locator(".picture-peek").dispatchEvent("click");
+  await expect(reference).toBeVisible();
   const layer = page.locator(".board-layer");
   const fit = "matrix(1, 0, 0, 1, 0, 0)";
   await expect(layer).toHaveCSS("transform", fit);

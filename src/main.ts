@@ -2645,14 +2645,17 @@ function renderTable() {
   const grid = findGrid(current.grid)!;
   const total = grid.count;
   status.textContent = `${placed.size} of ${total} pieces placed`;
-  if (current.engineVersion === seededEngineVersion) {
-    const mode = boardMode(current);
-    const title = `<h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>`;
-    const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
-      ${mode === "Workshop" ? `<div class="workshop-title">${title}<p class="connected-count" role="status" title="Pieces joined away from the board"></p></div>` : mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : `<div class="playroom-title">${title}</div>`}
-      <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
+  const mode = boardMode(current);
+  const header = `<header class="table-header puzzle-header" role="region" aria-label="Toolbar">
+      <button type="button" class="secondary home">Home</button>
+      <div class="puzzle-identity"><div class="puzzle-title">
+        <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
+        ${mode === "Workshop" ? '<p class="connected-count" role="status" title="Pieces joined away from the board"></p>' : mode === "Studio" ? '<p class="studio-save-confirmation" aria-hidden="true"></p>' : ""}
+      </div><p class="table-progress" style="--placed-progress:${(100 * placed.size) / total}%">${status.textContent}</p></div>
+      <div class="table-player">${playerButton()}</div>
       ${quotaStatus()}
     </header>`;
+  if (current.engineVersion === seededEngineVersion) {
     const art = artOf(current);
     const table = seededTable(
       current,
@@ -2718,11 +2721,7 @@ function renderTable() {
     return;
   }
   app.innerHTML = `<section class="table legacy-playroom">
-    <header class="table-header"><button type="button" class="secondary home">Home</button>
-      <h1 id="table-title" tabindex="-1">${artOf(tableSave.currentAttempt).title}</h1>
-      <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
-      ${quotaStatus()}
-    </header>
+    ${header}
     <div class="play-area">
       <div class="board" role="group" aria-label="Puzzle board">
         <svg class="board-image" aria-hidden="true" viewBox="0 0 ${boardWidth} ${boardHeight}">
@@ -2808,7 +2807,7 @@ function renderTable() {
   bindTableAccessibility(boardMode(current));
   const legacyHeader = app.querySelector(".table-header")!;
   const legacyTools = document.createElement("div");
-  legacyTools.className = "playroom-toolbar";
+  legacyTools.className = "playroom-toolbar puzzle-toolbar";
   legacyTools.append(
     app.querySelector(".history-controls")!,
     app.querySelector(".piece-hint")!,

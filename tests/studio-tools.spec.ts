@@ -132,7 +132,7 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 768, height: 1024 });
   await startStudio(page);
-  await expect(page.locator("#board-reference")).toBeVisible();
+  await expect(page.locator("#board-reference")).toBeHidden();
   const zoom = page.locator("[data-zoom-value=boardZoom]");
   const tray = page.locator("[data-zoom-value=trayZoom]");
   const width = page.getByRole("slider", { name: "Tray width" });
@@ -258,7 +258,6 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
 }) => {
   await startStudio(page);
   const board = button(page, "Puzzle board");
-  await button(page, "Close reference picture").click();
   await expect(page.locator("#board-reference")).toBeHidden();
   await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   await expect(board).toBeEnabled();
@@ -493,6 +492,8 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
       animations: "disabled",
     });
   const board = button(page, "Puzzle board");
+  await expect(page.locator("#board-reference")).toBeHidden();
+  await button(page, "Reference picture").click();
   await expect(page.locator("#board-reference")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await capture("studio-default.png");
@@ -557,7 +558,7 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
   test.skip(info.project.name !== "desktop", "Physical mouse input path");
   await startStudio(page);
   const board = button(page, "Puzzle board");
-  await button(page, "Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
   await expect(board).toBeEnabled();
   await board.focus();
   const camera = () =>
@@ -623,7 +624,7 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
 }, info) => {
   test.skip(info.project.name !== "desktop", "Physical mouse input path");
   await startStudio(page);
-  await button(page, "Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
   const board = button(page, "Puzzle board");
   const tray = page.locator(".seeded-shelf [data-piece]");
   const piece = Number(await tray.first().getAttribute("data-piece"));

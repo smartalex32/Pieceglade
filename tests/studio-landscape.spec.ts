@@ -123,7 +123,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await expectNoScroll(page);
   await shots("24-short-landscape.png");
   await helpers.click();
-  for (const name of ["Work area", "Scan pieces", "Table sound", "Listen"])
+  for (const name of ["Scan pieces", "Table sound", "Listen"])
     await expect(
       panel.getByRole("button", { name, exact: true }),
     ).toBeInViewport({
@@ -143,7 +143,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await shots("24-phone.png");
 });
 
-test("ages 6–7 start at 48 pieces with the reference in the Studio tray", async ({
+test("ages 6–7 start at 48 pieces with the reference closed in Studio", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet");
@@ -168,6 +168,8 @@ test("ages 6–7 start at 48 pieces with the reference in the Studio tray", asyn
   const shots = (name: string) =>
     page.screenshot({ path: info.outputPath(name), scale: "css" });
   await expect(board).toBeEnabled();
+  await expect(reference).toBeHidden();
+  await button(page, "Reference picture").click();
   await expect(reference).toBeVisible();
   await expect(tray.getByRole("group", { name: "Tray filter" })).toBeVisible();
   await expect(button(page, "Navigator")).toBeHidden();
@@ -304,7 +306,7 @@ test("108-piece Studio reflows after rotation and preserves the tray controls", 
   await page.setViewportSize({ width: 702, height: 1133 });
   await expect(button(page, "Tools")).toBeHidden();
   await expectPortraitFlow();
-  await expect(page.locator(".board-viewport #board-reference")).toBeVisible();
+  await expect(page.locator(".board-viewport #board-reference")).toBeHidden();
   await page.screenshot({
     path: info.outputPath("108-portrait.png"),
     fullPage: true,
@@ -327,7 +329,7 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(button(page, "More")).toBeVisible();
   await expect(button(page, "Navigator")).toBeVisible();
-  await expect(page.locator(".board-viewport #board-reference")).toBeVisible();
+  await expect(page.locator(".board-viewport #board-reference")).toBeHidden();
   await page.screenshot({
     path: info.outputPath("150-studio.png"),
     scale: "css",

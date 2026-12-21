@@ -229,11 +229,13 @@
 }
 
 @media (max-width: 699px) {
-  .table[data-table-mode]:not(.seeded-table) .table-header {
+  .table[data-table-mode]:not(.seeded-table) .table-header:not(.puzzle-header) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .table[data-table-mode]:not(.seeded-table) .table-header h1 {
+  .table[data-table-mode]:not(.seeded-table)
+    .table-header:not(.puzzle-header)
+    h1 {
     grid-column: 1 / -1;
     grid-row: 2;
   }

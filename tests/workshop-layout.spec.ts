@@ -14,11 +14,13 @@ async function start(page: Page, count = 750) {
     .getByRole("button", { name: /^Dinosaurs/ })
     .click();
   await button(page, "Play Dino Valley").click();
-  await page.getByText("More options", { exact: true }).click();
   const size = count.toLocaleString("en-US");
-  await page
-    .getByRole("button", { name: new RegExp(`^${size} pieces,`) })
-    .click();
+  const option = page.getByRole("button", {
+    name: new RegExp(`^${size} pieces,`),
+  });
+  if (!(await option.isVisible()))
+    await page.getByText("More options", { exact: true }).click();
+  await option.click();
   await button(page, `Play ${size} pieces`).click();
   await expect(board(page)).toBeEnabled();
 }
@@ -27,6 +29,55 @@ async function capture(page: Page, info: TestInfo, name: string) {
   const path = info.outputPath(`${name}.png`);
   await page.screenshot({ path, scale: "css" });
   await info.attach(name, { path, contentType: "image/png" });
+}
+
+for (const [mode, count] of [
+  ["Playroom", 20],
+  ["Studio", 48],
+  ["Workshop", 750],
+] as const) {
+  test(`${mode} shares the puzzle header and starts without a preview`, async ({
+    page,
+  }, info) => {
+    if (info.project.name === "tablet")
+      await page.setViewportSize({ width: 1133, height: 654 });
+    await start(page, count);
+    const toolbar = page.getByRole("region", { name: "Toolbar" });
+    const identity = toolbar.locator(".puzzle-identity");
+    await expect(
+      identity.getByRole("heading", { name: "Dino Valley" }),
+    ).toBeVisible();
+    await expect(identity.locator(".table-progress")).toHaveText(
+      `0 of ${count} pieces placed`,
+    );
+    for (const name of ["Home", "Undo", "Redo", "Work area"]) {
+      const icon = toolbar.getByRole("button", { name, exact: true });
+      await expect(icon.locator("svg")).toBeVisible();
+      await expect(icon.locator("span")).toBeHidden();
+    }
+    if (mode === "Workshop")
+      await expect(
+        toolbar.getByRole("button", { name: "Navigator", exact: true }),
+      ).toHaveAttribute("aria-expanded", "false");
+    else await expect(page.locator("#board-reference")).toBeHidden();
+    await capture(page, info, `${mode.toLowerCase()}-shared-header`);
+    const work = toolbar.getByRole("button", {
+      name: "Work area",
+      exact: true,
+    });
+    await work.click();
+    await expect(work).toHaveAttribute("aria-expanded", "true");
+    await expect(button(page, "Work surface")).toBeVisible();
+    await capture(page, info, `${mode.toLowerCase()}-shared-work-area`);
+    await work.click();
+    await expect(work).toHaveAttribute("aria-expanded", "false");
+    await expect(button(page, "Work surface")).toBeHidden();
+    if (mode === "Studio") {
+      await toolbar.getByRole("button", { name: "Reference picture" }).click();
+      await expect(page.locator("#board-reference")).toBeVisible();
+      await capture(page, info, "studio-shared-preview-open");
+    }
+  });
 }
 
 test("Workshop keeps history, Navigator and Tools in the toolbar", async ({

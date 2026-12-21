@@ -216,7 +216,7 @@ export function bindLiveHelp(
   const effectiveText = panel.querySelector(".effective-help")!;
   const summary = panel.querySelector("summary")!;
   let pending = false;
-  let open = referenceView?.open ?? boardMode(attempt()) === "Studio";
+  let open = referenceView?.open ?? false;
   const effective = () =>
     effectiveLiveHelp(owner(), boardMode(attempt()), boardChoices(attempt()));
 

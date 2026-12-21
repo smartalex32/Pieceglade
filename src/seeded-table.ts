@@ -101,6 +101,10 @@ export function addToolbarIcons(
       '<path d="m15 6 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3"/>',
     ],
     [picture, pictureIcon],
+    [
+      tools.querySelector(".work-toggle"),
+      '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h3v3H8zM13 12h3v3h-3z"/>',
+    ],
   ] as const;
   for (const [button, path] of icons) {
     if (!button) continue;
@@ -143,8 +147,6 @@ export function seededTable(
     : {};
   const lowCountStudio = studio && grid.count >= 35 && grid.count <= 108;
   const touch = matchMedia("(pointer: coarse)").matches;
-  const navigatorOpen =
-    mode === "Workshop" && !touch && !matchMedia("(max-width: 600px)").matches;
   // A low-count Studio board opened in portrait can enter the fitted layout on rotation.
   const portraitStudio =
     lowCountStudio &&
@@ -305,7 +307,7 @@ export function seededTable(
       }</section>
       <div class="seeded-surfaces">
       <div class="seeded-board-frame" role="region" aria-label="Board">
-        ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}${workshop ? workshopFilterButton : ""}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}</div>`}
+        ${playroom ? "" : `<div class="studio-picture-toggle puzzle-toolbar">${navigatorChip}${workshop ? workshopFilterButton : ""}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}</div>`}
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
@@ -326,7 +328,7 @@ export function seededTable(
       </div>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
-    ${playroom ? `<div class="playroom-toolbar">${turnButtons}${moreButton}</div>` : ""}
+    ${playroom ? `<div class="playroom-toolbar puzzle-toolbar">${turnButtons}${moreButton}</div>` : ""}
     ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}${workshop ? "" : '<p class="connected-count" role="status"></p>'}${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio || workshop ? `<div class="studio-more-heading"><h2>${workshop ? "Table tools" : "More"}</h2>` : ""}<button type="button" class="secondary table-more-close">${workshop ? "Close tools" : "Close More"}</button>${studio || workshop ? "</div>" : ""}` : ""}
     ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
@@ -381,6 +383,7 @@ export function seededTable(
       String(Math.ceil(grid.count / columns)),
     );
     const table = root.querySelector<HTMLElement>(".seeded-table")!;
+    const header = table.querySelector<HTMLElement>(".puzzle-header")!;
     const moreToggle =
       root.querySelector<HTMLButtonElement>(".table-more-toggle");
     const more = root.querySelector<HTMLElement>("#table-more");
@@ -457,7 +460,7 @@ export function seededTable(
       view.fit
         ? cameraRect(1, 0, 0)
         : cameraRect(view.boardZoom / 100, view.x, view.y);
-    const savedNavigator = () => navigatorState(view.navigator, navigatorOpen);
+    const savedNavigator = () => navigatorState(view.navigator);
     const navigatorSettings = () => {
       const settings = savedNavigator();
       // A saved open card would cover the tray on touch until it is opened on purpose.
@@ -699,12 +702,6 @@ export function seededTable(
     function reportTray() {
       if (!trayCount) return;
       const loose = attempt.order.filter(groups.onShelf);
-      root
-        .querySelector<HTMLElement>(".table-progress")
-        ?.style.setProperty(
-          "--placed-progress",
-          `${(100 * attempt.placed.length) / grid.count}%`,
-        );
       trayCount.textContent = `${loose.length} left`;
       const edges = loose.filter((piece) =>
         isEdge(piece, grid.columns, grid.rows),
@@ -1357,13 +1354,12 @@ export function seededTable(
       const progress = `${count} connected${workshop ? "" : " off the board"}`;
       if (connected.textContent !== progress) connected.textContent = progress;
       if (studio) connected.toggleAttribute("data-empty", count === 0);
-      if (workshop || playroom)
-        root
-          .querySelector<HTMLElement>(".table-progress")!
-          .style.setProperty(
-            "--placed-progress",
-            `${(100 * boardPlaced.size) / grid.count}%`,
-          );
+      root
+        .querySelector<HTMLElement>(".table-progress")!
+        .style.setProperty(
+          "--placed-progress",
+          `${(100 * boardPlaced.size) / grid.count}%`,
+        );
       picker.replaceChildren(new Option("Choose a piece", ""));
       for (const group of attempt.layout?.groups ?? []) {
         if (
@@ -1396,11 +1392,9 @@ export function seededTable(
     toggle.addEventListener("click", (event) => {
       if (gesture.active()) return;
       reveal(panel.hidden === true);
-      if ((simpleStudio || workshop) && moreOpen) setMore(false);
+      if ((simpleStudio || workshop) && moreOpen) setMore(false, false);
       if (!panel.hidden && event.detail === 0) surface.focus();
-      else if (toggle.closest(".table-status")) {
-        toggle.focus({ preventScroll: true });
-      }
+      else toggle.focus({ preventScroll: true });
       if (!playroom) {
         adjustView({ workOpen: !panel.hidden });
         saveView();
@@ -2410,8 +2404,8 @@ export function seededTable(
         : undefined,
     );
     if (playroom) {
-      const header = table.querySelector(".table-header")!;
       const tools = table.querySelector(".playroom-toolbar")!;
+      moreToggle!.before(toggle);
       tools.prepend(
         table.querySelector(".history-controls")!,
         table.querySelector(".piece-hint")!,
@@ -2426,7 +2420,10 @@ export function seededTable(
       picture.setAttribute("data-studio-view", "");
       const tools = root.querySelector(".studio-picture-toggle")!;
       tools.prepend(root.querySelector(".history-controls")!);
-      tools.append(picture);
+      if (moreToggle) moreToggle.before(picture, toggle);
+      else tools.append(picture, toggle);
+      addToolbarIcons(header.querySelector(".home")!, tools, picture);
+      header.append(tools);
       const close = document.createElement("button");
       close.type = "button";
       close.className = "studio-picture-close";
@@ -2446,8 +2443,7 @@ export function seededTable(
       const tools = root.querySelector<HTMLElement>(".studio-picture-toggle")!;
       tools.prepend(root.querySelector(".history-controls")!);
       more!.append(root.querySelector(".workshop-selection-tools")!);
-      const workToggle = root.querySelector(".work-toggle")!;
-      moreToggle!.before(workToggle);
+      moreToggle!.before(toggle);
       const quickTools = document.createElement("div");
       quickTools.className = "workshop-quick-tools";
       quickTools.append(root.querySelector(".table-player .player-switch")!);
@@ -2465,7 +2461,6 @@ export function seededTable(
       // The staged-piece picker belongs to play, not to More.
       more!.before(root.querySelector(".work-details")!);
       if (workshop) {
-        const header = table.querySelector(".table-header")!;
         const tools = moreToggle!.parentElement!;
         addToolbarIcons(
           header.querySelector(".home")!,
@@ -2476,7 +2471,7 @@ export function seededTable(
         moreToggle!.after(more!);
       }
       if (studio) {
-        // Work area joins the zoom row; the table colour is a setting behind More.
+        // The table colour remains a setting behind More.
         const controls = root.querySelector(
           ".seeded-board-frame .studio-controls",
         )!;
@@ -2486,18 +2481,13 @@ export function seededTable(
           '<h3 class="studio-more-label">Table colour</h3>';
         feltSection.append(felts);
         more!.querySelector(".studio-more-heading")!.after(feltSection);
-        controls.append(root.querySelector(".work-toggle")!);
 
-        const header = table.querySelector<HTMLElement>(".table-header")!;
         const tools = table.querySelector<HTMLElement>(
           ".studio-picture-toggle",
         )!;
-        const frame = tools.parentElement!;
+        const frame = table.querySelector(".seeded-board-frame")!;
         const status = table.querySelector(".table-status")!;
         const home = header.querySelector<HTMLButtonElement>(".home")!;
-        const picture =
-          tools.querySelector<HTMLButtonElement>(".picture-peek")!;
-        addToolbarIcons(home, tools, picture);
         const reference = frame.querySelector("#board-reference")!;
         const trayCard = shelf.querySelector(".studio-tray-card")!;
         const filters = shelf.querySelector(".studio-filters")!.parentElement!;
@@ -2519,10 +2509,6 @@ export function seededTable(
           extraTools.className = "studio-controls studio-extra-tools";
           extraTools.innerHTML = '<h3 class="studio-more-label">View</h3>';
           playHelp.innerHTML = "<summary>How to play</summary>";
-          const subtitle = document.createElement("p");
-          subtitle.className = "studio-compact-subtitle";
-          subtitle.textContent = `Studio · ${grid.count} pieces`;
-          header.querySelector(".studio-title")!.append(subtitle);
           if (!fixedBoard) {
             zoomBoard = document.createElement("button");
             zoomBoard.type = "button";
@@ -2536,6 +2522,7 @@ export function seededTable(
           }
         }
 
+        let studioCompact = false;
         function layoutStudio() {
           const compact =
             getComputedStyle(home).getPropertyValue("--studio-compact") === "1";
@@ -2543,7 +2530,8 @@ export function seededTable(
             moreToggle!.hidden = closeMore!.hidden = !compact;
             more!.hidden = compact && !moreOpen;
           }
-          if (compact === header.contains(tools)) return;
+          if (compact === studioCompact) return;
+          studioCompact = compact;
           const resize = trayWidth!.closest(".studio-resize")!;
           const focused = document.activeElement as HTMLElement | null;
           const movingFocus =
@@ -2560,16 +2548,12 @@ export function seededTable(
               trayZoom,
             ].some((node) => node.contains(focused));
           if (compact) {
-            tools.insertBefore(picture, moreToggle);
-            header.insertBefore(tools, header.querySelector(".table-player"));
             tools.append(more!);
             status.prepend(controls);
             panel.append(details);
             if (!lowCountStudio)
               more!.querySelector(".studio-more-pieces")!.append(resize);
           } else {
-            tools.append(picture);
-            frame.prepend(tools);
             frame.querySelector(".board-viewport")!.after(controls);
             status.after(details, more!);
             shelf.append(resize);
@@ -2585,12 +2569,10 @@ export function seededTable(
             moreHeading.textContent = compact ? "Table tools" : "More";
             closeMore!.textContent = compact ? "Close tools" : "Close More";
             if (compact) {
-              header.querySelector(".table-player")!.after(tools);
               traySettings.after(filters, reference);
               pieces
                 .querySelector(".group-tools")!
                 .append(
-                  toggle,
                   ...tools.querySelectorAll(
                     ".turn-left, .turn-right, #turn-instructions",
                   ),
@@ -2605,7 +2587,6 @@ export function seededTable(
               trayCard.after(filters);
               frame.querySelector(".board-viewport")!.append(reference);
               traySettings.append(trayZoom);
-              controls.append(toggle);
               tools.insertBefore(chip, moreToggle);
               moreToggle!.before(
                 ...pieces.querySelectorAll(
@@ -2640,7 +2621,11 @@ export function seededTable(
           }
           layoutStudio();
           fitTray();
-          if (header.contains(tools)) {
+          if (studioCompact) {
+            area.style.setProperty(
+              "--studio-header-extra",
+              `${Math.max(0, header.offsetHeight - 56)}px`,
+            );
             const top =
               moreToggle!.getBoundingClientRect().bottom + window.scrollY;
             more!.style.setProperty("--studio-more-top", `${top}px`);
