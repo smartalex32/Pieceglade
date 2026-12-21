@@ -557,6 +557,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
         fullPage: true,
         animations: "disabled",
       });
+    await save.focus();
+    await expect(save).toHaveCSS("outline-style", "none");
+    await expect(save).toHaveCSS("background-color", "rgb(30, 36, 64)");
     const scale = await page.evaluate(() => {
       const root = document.documentElement;
       const regular = parseFloat(getComputedStyle(root).fontSize);
