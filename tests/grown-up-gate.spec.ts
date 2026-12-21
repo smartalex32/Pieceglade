@@ -263,7 +263,7 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
     expect(url.origin).toBe(new URL(baseURL!).origin);
     expect(url.search).toBe("");
     expect(url.pathname).toMatch(
-      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$|pictures\/[\w-]+-thumb\.webp$)/,
+      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-(?:wave-(?:16|32|180|192|512)|\d+)\.png$|assets\/[\w.-]+$|pictures\/[\w-]+-thumb\.webp$)/,
     );
     expect(request.method).toBe("GET");
     expect(request.body).toBeNull();
