@@ -1403,8 +1403,17 @@
     .workshop-table:not([data-table-scaled]) .seeded-play-area {
       grid-template-columns: minmax(0, 1fr) minmax(0, 28%);
     }
+    /* Studio's 8px toolbar gap, not the table's 12px; the container itself can't be restyled from here. */
+    .workshop-table:not([data-table-scaled]) .seeded-play-area {
+      margin-block-start: -4px;
+    }
+    /* Same top and bottom as the Studio tray; the staged-piece picker needs its row back. */
     .workshop-table:not([data-table-scaled]) .studio-tray-card {
-      block-size: calc(100svh - 160px - var(--quota-warning-space, 0px));
+      block-size: calc(100svh - 120px - var(--quota-warning-space, 0px));
+    }
+    .workshop-table:not([data-table-scaled]):has(.staged-picker:not([hidden]))
+      .studio-tray-card {
+      block-size: calc(100svh - 156px - var(--quota-warning-space, 0px));
     }
     .workshop-table:not([data-table-scaled])
       .studio-tray-card

@@ -163,9 +163,10 @@ function strokePieceOutline(
   ctx: CanvasRenderingContext2D,
   path: Path2D,
   selected: boolean,
+  lineScale: number,
 ) {
   const access = paintingAccess(ctx.canvas);
-  ctx.lineWidth = access.thickOutlines ? 7 : selected ? 5 : 3;
+  ctx.lineWidth = (access.thickOutlines ? 7 : selected ? 5 : 3) * lineScale;
   ctx.strokeStyle = access.highContrast
     ? "#141414"
     : selected
@@ -173,7 +174,7 @@ function strokePieceOutline(
       : "#283048";
   ctx.stroke(path);
   if (access.highContrast) {
-    ctx.lineWidth = access.thickOutlines ? 3 : 1;
+    ctx.lineWidth = (access.thickOutlines ? 3 : 1) * lineScale;
     ctx.strokeStyle = "#fff";
     ctx.stroke(path);
   }
@@ -273,6 +274,7 @@ export function paintPiece(
   piece: number,
   rotation = 0,
   scale = 1,
+  lineScale = 1,
 ) {
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -286,6 +288,11 @@ export function paintPiece(
     canvas.width / (2 * scale),
     canvas.height / (2 * scale),
     rotation,
+    false,
+    undefined,
+    undefined,
+    false,
+    lineScale,
   );
   ctx.restore();
 }
@@ -302,6 +309,7 @@ export function paintPieceAt(
   path = pieceOutline(cut, piece),
   outline = path,
   workshopSelected = false,
+  lineScale = 1,
 ) {
   const { left, top, right, bottom } = pieceBounds(cut, piece);
   ctx.save();
@@ -312,7 +320,7 @@ export function paintPieceAt(
     -Math.floor((top + bottom) / 2) / units,
   );
   fillPiece(ctx, image, path);
-  strokePieceOutline(ctx, outline, selected);
+  strokePieceOutline(ctx, outline, selected, lineScale);
   if (workshopSelected) strokeWorkshopSelection(ctx, outline);
   ctx.restore();
 }

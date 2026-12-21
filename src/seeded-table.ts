@@ -196,6 +196,8 @@ export function seededTable(
   const trayBitmapScale = workshop
     ? Math.max(1, Math.ceil(128 / pieceWidth))
     : 1;
+  // Keep tray outlines one screen weight whatever the puzzle size (138 = the 35/48 piece width).
+  const trayLineScale = hasPieceTray ? pieceWidth / 138 : 1;
   const columns = Math.max(2, Math.ceil(grid.count / 4));
   const sideColumns = Math.ceil(columns / 2);
   // Landscape Playroom splits scattered pieces either side of the board track.
@@ -1057,6 +1059,7 @@ export function seededTable(
           piece,
           groups.rotation(piece),
           trayBitmapScale,
+          trayLineScale,
         );
       }
     }
@@ -1555,6 +1558,7 @@ export function seededTable(
               selection,
               groups.rotation(selection),
               trayBitmapScale,
+              trayLineScale,
             );
           }
         }
