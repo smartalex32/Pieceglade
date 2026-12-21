@@ -1004,8 +1004,11 @@
       padding-block-end: 8px;
       margin-block-end: 8px;
     }
-    .advanced-table [data-workshop-clear]:disabled {
-      display: none;
+    .advanced-table .workshop-selection-actions {
+      display: contents;
+    }
+    .advanced-table .workshop-filter-bar button {
+      padding-inline: 0.45em;
     }
     .advanced-table .seeded-play-area > .workshop-tools {
       grid-column: 2;
@@ -1016,55 +1019,6 @@
       overflow-y: auto;
       overscroll-behavior: contain;
     }
-  }
-  .advanced-table .studio-picture-toggle {
-    position: relative;
-    justify-content: start;
-    gap: 6px;
-    margin-block-end: 8px;
-  }
-  .advanced-table .studio-picture-toggle > .table-more-toggle {
-    margin-inline-start: auto;
-  }
-  .advanced-table .studio-picture-toggle > button,
-  .advanced-table .studio-picture-toggle .history-controls button,
-  .advanced-table .table-more :is(button, select, summary) {
-    min-block-size: max(44px, var(--table-target, 44px));
-    padding: 0.35em 0.65em;
-    font-size: 1em;
-  }
-  .advanced-table .table-more:not([hidden]) {
-    position: absolute;
-    z-index: 10;
-    inset-block-start: calc(100% + 8px);
-    inset-inline-end: 0;
-    inline-size: min(26rem, 100%);
-    max-block-size: calc(100svh - 168px - var(--quota-warning-space, 0px));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    gap: 8px;
-    padding: 0 12px 12px;
-    border: 1px solid var(--table-line);
-    border-radius: 16px;
-    background: #fffaf1;
-    box-shadow: 0 8px 32px #40332255;
-  }
-  .advanced-table .table-more .studio-more-heading {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-block: 8px;
-    background: #fffaf1;
-    border-block-end: 1px solid var(--table-line);
-  }
-  .advanced-table .studio-more-heading h2 {
-    display: block;
-    margin: 0;
-    font-size: 1.25em;
   }
   .advanced-table .table-more :is(.cell-placement-region, .board-help) {
     margin-block: 0;
@@ -1633,64 +1587,216 @@
   }
 }
 
+.workshop-table .table-header {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: min(100%, 74rem);
+  gap: 8px;
+}
+
 .workshop-title {
+  direction: ltr;
   min-inline-size: 0;
-  text-align: center;
+  text-align: left;
+}
+
+.workshop-table[data-table-mirrored] .workshop-title {
+  text-align: right;
+}
+
+.workshop-table[data-table-mode]:not([data-table-scaled]) .table-header h1 {
+  font-size: 1.5rem;
+}
+
+.workshop-table .table-header h1 {
+  text-align: inherit;
+}
+
+.workshop-table .workshop-title :is(h1, .connected-count) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .workshop-title .connected-count {
   margin: 0;
   font-size: 0.875em;
+  line-height: 1.15;
 }
 
-@media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
-  @container seeded-table (min-width: 50rem) {
-    .workshop-table:not([data-table-scaled])
-      .table-header:has(.studio-picture-toggle) {
-      grid-template-columns: auto minmax(0, 1fr) auto auto;
-      gap: 0.5rem;
-    }
+.workshop-table .table-header .table-player {
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-self: start;
+  min-width: 0;
+}
 
-    .workshop-table:not([data-table-scaled]) .workshop-title {
-      text-align: start;
-    }
+.workshop-table .table-header .table-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  direction: ltr;
+  padding: 8px 12px;
+  border: 1px solid var(--table-line);
+  border-radius: 100vw;
+}
 
-    .workshop-table:not([data-table-scaled]) .workshop-title h1 {
-      font-size: 1.5rem;
-    }
+.workshop-table:not([data-table-contrast]) .table-progress {
+  background: #fffaf1;
+  color: #272d48;
+}
 
-    .workshop-table .table-header .studio-picture-toggle {
-      grid-column: 4;
-      margin: 0;
-    }
+.workshop-table:not([data-table-contrast]) .table-progress::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 12px;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fffaf1 45%, transparent 47%),
+    conic-gradient(#147268 var(--placed-progress, 0%), #ded2b6 0);
+}
 
-    .workshop-table .table-header .table-player {
-      min-width: 0;
-    }
+.workshop-table:not([data-table-contrast]) .table-progress {
+  position: relative;
+  min-block-size: 42px;
+  padding-inline-start: calc(20px + 1.5rem);
+}
 
-    .workshop-table .table-header .table-progress {
-      padding: 0.35em 0.6em;
-      border: 1px solid var(--table-line);
-      border-radius: 100vw;
-      white-space: nowrap;
-    }
+.workshop-table .table-header .studio-picture-toggle {
+  grid-column: 1 / -1;
+  position: relative;
+  justify-content: end;
+  margin: 0;
+  gap: 8px;
+}
 
-    .workshop-table .table-header .studio-icon-button {
-      display: grid;
-      place-items: center;
-      width: 44px;
-      min-width: 44px;
-      height: 44px;
-      min-height: 44px;
-      padding: 0;
-    }
+.workshop-table .table-header .history-controls {
+  gap: 8px;
+  margin: 0;
+}
 
-    .workshop-table .table-header .studio-icon-button svg {
-      display: block;
-    }
+.workshop-table .table-header .studio-picture-toggle > button {
+  min-block-size: max(44px, var(--table-target, 44px));
+  padding: 0.35em 0.65em;
+  font-size: 1em;
+}
 
-    .workshop-table .table-header .studio-icon-button span {
-      display: none;
-    }
+.workshop-table .table-header .studio-icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  min-height: max(44px, var(--table-target));
+  padding: 0;
+}
+
+.workshop-table .table-header .studio-icon-button svg {
+  display: block;
+}
+
+.workshop-table .table-header .studio-icon-button span {
+  display: none;
+}
+
+.workshop-table:not([data-table-contrast])
+  .navigator-chip[aria-expanded="true"] {
+  color: white;
+  background: var(--ink);
+}
+
+.workshop-table .table-header .table-more:not([hidden]) {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 10;
+  inline-size: min(26rem, 100%);
+  max-block-size: min(56dvh, 33rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 8px;
+  padding: 0 12px 12px;
+  border: 1px solid var(--table-line);
+  border-radius: 16px;
+  color: var(--ink);
+  background: #fffaf1;
+  box-shadow: 0 8px 32px #40332255;
+}
+
+.workshop-table .table-more .studio-more-heading {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 8px;
+  background: #fffaf1;
+  border-block-end: 1px solid var(--table-line);
+}
+
+.workshop-table .table-more .studio-more-heading h2 {
+  display: block;
+  margin: 0;
+  font-size: 1.25em;
+}
+
+.workshop-quick-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workshop-table .table-more :is(button, summary) {
+  min-block-size: max(44px, var(--table-target, 44px));
+  padding: 0.35em 0.65em;
+  font-size: 1em;
+}
+
+@container seeded-table (min-width: 50rem) {
+  .workshop-table:not([data-table-scaled]) .table-header {
+    grid-template-columns: auto minmax(5rem, max-content) minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+
+  .workshop-table:not([data-table-scaled])
+    .table-header
+    .studio-picture-toggle {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
+  .workshop-table:not([data-table-scaled])
+    .table-header
+    :is(.studio-icon-button, .table-more-toggle) {
+    min-width: 56px;
+    min-height: 56px;
+  }
+
+  .workshop-table:not([data-table-scaled]) .table-header .table-more-toggle {
+    min-width: 72px;
+  }
+
+  .workshop-table:not([data-table-scaled]) .table-header .table-progress {
+    min-inline-size: max-content;
+    white-space: nowrap;
+  }
+
+  .workshop-table .table-header .table-more:not([hidden]) {
+    inline-size: min(26rem, calc(100vw - 4rem));
+  }
+}
+
+@media (max-width: 420px) {
+  .workshop-table .table-header .table-player {
+    grid-column: 2 / -1;
+    grid-row: 2;
   }
 }

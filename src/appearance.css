@@ -995,3 +995,12 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+body:has(.appearance-dialog[open]) .settings-panel {
+  visibility: hidden;
+}
+
+.appearance-dialog .appearance-toggles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+}

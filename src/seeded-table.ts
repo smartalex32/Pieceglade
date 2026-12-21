@@ -151,6 +151,7 @@ export function seededTable(
     ).matches;
   // Studio and Workshop fit touch tablets in landscape with their settings behind the same More.
   const toolsMore =
+    workshop ||
     fitted ||
     portraitStudio ||
     (!playroom &&
@@ -158,7 +159,6 @@ export function seededTable(
       matchMedia(
         "(orientation: landscape) and (min-width: 700px) and (min-height: 600px)",
       ).matches);
-  const compactWorkshop = workshop && toolsMore;
   let moreOpen = toolsMore && moreFor === initial.id;
   const groups = createTableGroups(
     cut,
@@ -277,7 +277,7 @@ export function seededTable(
     </div>`;
   }
 
-  const moreButton = `<button type="button" class="secondary table-more-toggle" aria-expanded="${moreOpen}" aria-controls="table-more">More</button>`;
+  const moreButton = `<button type="button" class="secondary table-more-toggle" aria-expanded="${moreOpen}" aria-controls="table-more">${workshop ? "Tools" : "More"}</button>`;
   const turnButtons = groups.turning
     ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
         <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
@@ -322,7 +322,7 @@ export function seededTable(
       </div>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
-    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}${workshop ? "" : '<p class="connected-count" role="status"></p>'}${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio || compactWorkshop ? '<div class="studio-more-heading"><h2>More</h2>' : ""}<button type="button" class="secondary table-more-close">Close More</button>${studio || compactWorkshop ? "</div>" : ""}` : ""}
+    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}${workshop ? "" : '<p class="connected-count" role="status"></p>'}${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio || workshop ? `<div class="studio-more-heading"><h2>${workshop ? "Table tools" : "More"}</h2>` : ""}<button type="button" class="secondary table-more-close">${workshop ? "Close tools" : "Close More"}</button>${studio || workshop ? "</div>" : ""}` : ""}
     ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${studio ? mixUpButton(mixable(trayPieces())) : ""}
@@ -389,10 +389,10 @@ export function seededTable(
         open &&
         (table.classList.contains("playroom-compact") ||
           (more!.parentElement === moreToggle!.parentElement &&
-            (studio || compactWorkshop)))
+            (studio || workshop)))
       ) {
-        more!.scrollTop = 0;
         closeMore!.focus({ preventScroll: true });
+        more!.scrollTop = 0;
       } else if (open && !fixed) {
         more!.scrollIntoView({ block: "nearest" });
       } else if (!open) {
@@ -1327,6 +1327,13 @@ export function seededTable(
       const progress = `${count} connected${workshop ? "" : " off the board"}`;
       if (connected.textContent !== progress) connected.textContent = progress;
       if (studio) connected.toggleAttribute("data-empty", count === 0);
+      if (workshop)
+        root
+          .querySelector<HTMLElement>(".table-progress")!
+          .style.setProperty(
+            "--placed-progress",
+            `${(100 * boardPlaced.size) / grid.count}%`,
+          );
       picker.replaceChildren(new Option("Choose a piece", ""));
       for (const group of attempt.layout?.groups ?? []) {
         if (groups.areaOf(group.members[0])?.collapsed) continue;
@@ -1355,7 +1362,7 @@ export function seededTable(
     toggle.addEventListener("click", (event) => {
       if (gesture.active()) return;
       reveal(panel.hidden === true);
-      if (simpleStudio && moreOpen) setMore(false);
+      if ((simpleStudio || workshop) && moreOpen) setMore(false);
       if (!panel.hidden && event.detail === 0) surface.focus();
       else if (toggle.closest(".table-status")) {
         toggle.focus({ preventScroll: true });
@@ -2379,27 +2386,37 @@ export function seededTable(
       reference.append(close);
       root.querySelector(".board-viewport")!.append(reference);
     }
-    if (compactWorkshop) {
+    if (workshop) {
       const tools = root.querySelector<HTMLElement>(".studio-picture-toggle")!;
       tools.prepend(root.querySelector(".history-controls")!);
       shelf.after(root.querySelector(".workshop-tools")!);
-      tools.append(root.querySelector(".work-toggle")!, moreToggle!);
+      const quickTools = document.createElement("div");
+      quickTools.className = "workshop-quick-tools";
+      quickTools.append(
+        root.querySelector(".table-player .player-switch")!,
+        root.querySelector(".work-toggle")!,
+      );
+      more!.querySelector(".studio-more-heading")!.after(quickTools);
 
       const instructions = more!.querySelector("#board-instructions")!;
       const help = instructions.parentElement!;
       const howTo = document.createElement("details");
       howTo.innerHTML = "<summary>How to play</summary>";
       howTo.append(instructions, help.querySelector(".table-rule-summary")!);
-      more!.querySelector(".studio-more-heading")!.after(help);
+      quickTools.after(help);
       more!.append(howTo);
     }
     if (toolsMore) {
       // The staged-piece picker belongs to play, not to More.
       more!.before(root.querySelector(".work-details")!);
-      if (compactWorkshop) {
+      if (workshop) {
         const header = table.querySelector(".table-header")!;
         const tools = moreToggle!.parentElement!;
-        addToolbarIcons(header.querySelector(".home")!, tools);
+        addToolbarIcons(
+          header.querySelector(".home")!,
+          tools,
+          tools.querySelector(".navigator-chip")!,
+        );
         header.append(tools);
         moreToggle!.after(more!);
       }
@@ -2594,7 +2611,7 @@ export function seededTable(
         update(next) {
           if (next.open) {
             navigatorShown = true;
-            if (simpleStudio && moreOpen) setMore(false);
+            if ((simpleStudio || workshop) && moreOpen) setMore(false);
           }
           if (next.mode === "Workspace" && panel.hidden) reveal(true);
           adjustView({

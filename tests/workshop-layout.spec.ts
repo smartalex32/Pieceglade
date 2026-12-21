@@ -6,7 +6,7 @@ const idle = (page: Page) =>
   expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
 const board = (page: Page) => button(page, "Puzzle board");
 
-async function start(page: Page) {
+async function start(page: Page, count = 750) {
   await page.goto("/");
   await button(page, "See all 12 collections").click();
   await page
@@ -15,8 +15,11 @@ async function start(page: Page) {
     .click();
   await button(page, "Play Dino Valley").click();
   await page.getByText("More options", { exact: true }).click();
-  await button(page, "750 pieces, 30 columns by 25 rows").click();
-  await button(page, "Play 750 pieces").click();
+  const size = count.toLocaleString("en-US");
+  await page
+    .getByRole("button", { name: new RegExp(`^${size} pieces,`) })
+    .click();
+  await button(page, `Play ${size} pieces`).click();
   await expect(board(page)).toBeEnabled();
 }
 
@@ -26,14 +29,24 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await info.attach(name, { path, contentType: "image/png" });
 }
 
-test("Workshop keeps history and More in the landscape toolbar", async ({
+test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "tablet", "Fitted iPad layout");
-  await page.setViewportSize({ width: 1133, height: 654 });
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
   await start(page);
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   await expect(toolbar.locator(".connected-count")).toHaveText("0 connected");
+  await expect(toolbar.getByRole("button", { name: "Work area" })).toHaveCount(
+    0,
+  );
+  await expect(toolbar.locator(".table-progress")).toBeVisible();
+  if (info.project.name === "tablet")
+    expect(
+      await toolbar
+        .locator(".table-progress")
+        .evaluate((pill) => pill.scrollWidth <= pill.clientWidth),
+    ).toBe(true);
   await expect(page.locator(".table-status .connected-count")).toHaveCount(0);
   await expect(
     toolbar.getByRole("button", { name: "Undo" }).locator("svg"),
@@ -45,18 +58,24 @@ test("Workshop keeps history and More in the landscape toolbar", async ({
     0,
   );
   await capture(page, info, "workshop-toolbar");
-  const more = button(page, "More");
-  if (await more.isVisible()) {
+  const more = button(page, "Tools");
+  await expect(more).toBeVisible();
+  {
     const morePanel = page.getByRole("region", { name: "More table tools" });
     const cells = morePanel.getByRole("region", { name: "Cell placement" });
     const scanLauncher = cells.getByRole("button", { name: "Scan pieces" });
     await more.click();
-    await expect(button(page, "Close More")).toBeFocused();
+    await expect(button(page, "Close tools")).toBeFocused();
     await expect(
-      morePanel.getByRole("heading", { name: "More" }),
+      morePanel.getByRole("heading", { name: "Table tools" }),
     ).toBeVisible();
     const instructions = morePanel.getByText("How to play", { exact: true });
     await expect(morePanel.locator("#board-instructions")).toBeHidden();
+    await expect(
+      morePanel.getByRole("button", { name: "Work area" }),
+    ).toBeVisible();
+    expect(await morePanel.evaluate((panel) => panel.scrollTop)).toBe(0);
+    await capture(page, info, "workshop-more");
     await instructions.press("Enter");
     await expect(morePanel.locator("#board-instructions")).toBeVisible();
     await instructions.press("Enter");
@@ -71,10 +90,10 @@ test("Workshop keeps history and More in the landscape toolbar", async ({
     await expect(scan).toBeHidden();
     await expect(scanLauncher).toBeFocused();
     await expect(more).toHaveAttribute("aria-expanded", "true");
-    await capture(page, info, "workshop-more");
-    await button(page, "Close More").click();
+    await button(page, "Close tools").click();
     await expect(more).toBeFocused();
-    expect(await page.evaluate(() => scrollY)).toBe(0);
+    if (info.project.name === "tablet")
+      expect(await page.evaluate(() => scrollY)).toBe(0);
     await idle(page);
   }
 });
@@ -95,4 +114,26 @@ test("Workshop starts with a faint ghost and wheel zoom stops at Fit", async ({
   await wheel(4000);
   await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   await capture(page, info, "workshop-faint-fit");
+});
+
+test("4,000-piece Workshop keeps its tools available in a fitted iPad view", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "Fitted iPad layout");
+  await page.setViewportSize({ width: 1133, height: 654 });
+  await start(page, 4000);
+  const toolbar = page.getByRole("region", { name: "Toolbar" });
+  const progress = toolbar.locator(".table-progress");
+  await expect(progress).toContainText("4000");
+  expect(
+    await progress.evaluate((pill) => pill.scrollWidth <= pill.clientWidth),
+  ).toBe(true);
+
+  await expect(
+    toolbar.getByRole("button", { name: "Tools", exact: true }),
+  ).toBeVisible();
+  await expect(
+    toolbar.getByRole("button", { name: /Navigator/ }),
+  ).toBeVisible();
+  await capture(page, info, "workshop-4000-toolbar");
 });

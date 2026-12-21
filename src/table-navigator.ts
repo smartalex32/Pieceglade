@@ -115,13 +115,18 @@ export function bindNavigator(
       tray && tray.left > panel.offsetWidth + 24
         ? tray.left - 12
         : document.documentElement.clientWidth;
+    const bottom = window.innerHeight - panel.offsetHeight - 12;
+    const toolbar = table.classList.contains("workshop-table")
+      ? table.querySelector(".table-header")?.getBoundingClientRect()
+      : undefined;
+    const top = Math.max(12, Math.min(bottom, (toolbar?.bottom ?? 4) + 8));
     const travel = {
       x: Math.max(1, right - panel.offsetWidth - 24),
-      y: Math.max(1, window.innerHeight - panel.offsetHeight - 24),
+      y: Math.max(1, bottom - top),
     };
     const { x, y } = actions.state();
     panel.style.left = `${12 + x * travel.x}px`;
-    panel.style.top = `${12 + y * travel.y}px`;
+    panel.style.top = `${top + y * travel.y}px`;
     positionTimer();
     return travel;
   }
