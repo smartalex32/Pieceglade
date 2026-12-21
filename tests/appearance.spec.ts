@@ -53,13 +53,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   );
   await expect(
     newPlayer.getByRole("checkbox", { name: "Show Nubbin" }),
-  ).toBeChecked();
-  await newPlayer
-    .getByRole("combobox", { name: "Snap" })
-    .selectOption("Precise");
-  await newPlayer.getByRole("combobox", { name: "Ghost" }).selectOption("Off");
-  await newPlayer.getByRole("checkbox", { name: "Show Nubbin" }).uncheck();
-  await newPlayer.getByRole("checkbox", { name: "Show stickers" }).uncheck();
+  ).toHaveCount(0);
   await newPlayer.getByRole("heading").scrollIntoViewIfNeeded();
   await page.screenshot({
     path: info.outputPath("new-player.png"),
@@ -77,7 +71,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   });
   await nav(page).getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
-  await expect(page.getByRole("img", { name: "Nubbin" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
   await place(page, "Top left", 1);
   await expect(page.getByText("Nice fit!")).toBeVisible();
   await page.getByRole("button", { name: "Home", exact: true }).click();
@@ -96,8 +90,8 @@ test("age suggestions and appearance are editable without replacing a player’s
     preferences(page).getByRole("radio", { name: /^Playful/ }),
   ).toBeChecked();
   await expect(
-    preferences(page).getByRole("combobox", { name: "Snap" }),
-  ).toHaveValue("Precise");
+    preferences(page).getByRole("switch", { name: "Forgiving snap" }),
+  ).not.toBeChecked();
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
@@ -129,14 +123,11 @@ test("age suggestions and appearance are editable without replacing a player’s
     preferences(page).getByRole("radio", { name: "8–12" }),
   ).toBeChecked();
   await expect(
-    preferences(page).getByRole("combobox", { name: "Snap" }),
-  ).toHaveValue("Precise");
-  await expect(
-    preferences(page).getByRole("combobox", { name: "Ghost" }),
-  ).toHaveValue("Off");
+    preferences(page).getByRole("switch", { name: "Forgiving snap" }),
+  ).not.toBeChecked();
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show rewards" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await preferences(page).getByRole("button", { name: "Cancel" }).click();
 
   await nav(page).getByRole("button", { name: "Create" }).click();
@@ -190,10 +181,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   await chooseAppearance(page, "Adventure");
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show badges" }),
-  ).not.toBeChecked();
-  await preferences(page)
-    .getByRole("checkbox", { name: "Show badges" })
-    .check();
+  ).toHaveCount(0);
   await savePreferences(page);
   await nav(page).getByRole("button", { name: "Badges" }).click();
   const dinoReward = page.getByRole("button", {
@@ -253,21 +241,21 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await expandPreferenceFields(page);
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show Nubbin" }),
-  ).toBeChecked();
+  ).toHaveCount(0);
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show stickers" }),
-  ).toBeChecked();
+  ).toHaveCount(0);
   await chooseAppearance(page, "Classic");
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show Nubbin" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show rewards" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await chooseAppearance(page, "Adventure");
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show badges" }),
-  ).toBeChecked();
+  ).toHaveCount(0);
   await savePreferences(page);
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await context.setOffline(true);
@@ -366,7 +354,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   });
 });
 
-test("saving a look from a stale tab preserves another tab's help and reward edits", async ({
+test("saving a look from a stale tab preserves another tab's age and snap edits", async ({
   page,
   context,
 }) => {
@@ -394,10 +382,7 @@ test("saving a look from a stale tab preserves another tab's help and reward edi
   await expandPreferenceFields(page);
   await preferences(page).getByText("8–12", { exact: true }).click();
   await preferences(page)
-    .getByRole("combobox", { name: "Snap" })
-    .selectOption("Precise");
-  await preferences(page)
-    .getByRole("checkbox", { name: "Show stickers" })
+    .getByRole("switch", { name: "Forgiving snap" })
     .uncheck();
   await savePreferences(page);
 
@@ -414,11 +399,11 @@ test("saving a look from a stale tab preserves another tab's help and reward edi
     preferences(other).getByRole("radio", { name: "8–12" }),
   ).toBeChecked();
   await expect(
-    preferences(other).getByRole("combobox", { name: "Snap" }),
-  ).toHaveValue("Precise");
+    preferences(other).getByRole("switch", { name: "Forgiving snap" }),
+  ).not.toBeChecked();
   await expect(
     preferences(other).getByRole("checkbox", { name: "Show badges" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
 });
 
 test("the new player form fits a narrow screen at 200 percent text", async ({
@@ -442,7 +427,7 @@ test("the new player form fits a narrow screen at 200 percent text", async ({
     clientWidth,
   }));
   expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth + 1);
-  await expect(form.getByRole("combobox", { name: "Snap" })).toBeVisible();
+  await expect(form.getByRole("radio", { name: /^Playful/ })).toBeVisible();
   await expect(
     form.getByRole("button", { name: "Create player" }),
   ).toBeVisible();
@@ -520,7 +505,6 @@ test("Home settings opens compact rows and preferences start collapsed", async (
     scale: "css",
   });
   await dialog.locator("summary").getByText("Look and feel").click();
-  await dialog.getByRole("checkbox", { name: "Show Nubbin" }).uncheck();
   await page.screenshot({
     path: info.outputPath("preferences-look.png"),
     scale: "css",
@@ -536,5 +520,5 @@ test("Home settings opens compact rows and preferences start collapsed", async (
   await dialog.locator("summary").getByText("Look and feel").click();
   await expect(
     dialog.getByRole("checkbox", { name: "Show Nubbin" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
 });

@@ -1,5 +1,6 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
+import { placeSeeded } from "./seeded-helpers";
 import type { PlayActivity } from "../src/active-play";
 
 const date = new Date("2026-12-20T12:00:00Z");
@@ -7,8 +8,7 @@ const play = (page: Page) =>
   page.getByRole("button", { name: "Just play", exact: true });
 const prefs = (page: Page) =>
   page.getByRole("button", { name: "Player preferences" });
-const time = (page: Page) =>
-  page.locator(".table-timer:visible, .navigator-timer:visible");
+const time = (page: Page) => page.locator(".table-timer:visible");
 const placement = (page: Page, position: string) =>
   page.getByRole("button", { name: `${position} piece`, exact: true });
 const home = (page: Page) =>
@@ -107,15 +107,16 @@ test("saved active time matches an independently timed play and reference scenar
   await expect(reference).toBeVisible();
   await reference.dispatchEvent("wheel");
   await page.clock.runFor(20_000);
-  await page.locator(".preferences-button").dispatchEvent("click");
-  await expandPreferenceFields(page);
-  const menu = page.getByRole("dialog", { name: "Player preferences" });
+  await page
+    .getByRole("button", { name: "Settings", exact: true })
+    .press("Enter");
+  const menu = page.getByRole("dialog", { name: "Settings" });
   await expect(menu).toBeVisible();
   await expect
     .poll(async () => (await activity(page))?.highestHelp)
     .toBe("Unassisted");
   await page.clock.runFor(90_000);
-  await menu.getByRole("button", { name: "Cancel" }).press("Enter");
+  await menu.getByRole("button", { name: "Done" }).press("Enter");
   await expect(menu).toBeHidden();
   await page.clock.runFor(10_000);
   await page.locator(".board-reference").dispatchEvent("wheel");
@@ -179,7 +180,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
   page,
 }, { project }) => {
   await open(page);
-  await expect(time(page)).toBeHidden();
+  await expect(time(page)).toBeVisible();
   await placement(page, "Top left").press("Enter");
   await page.clock.runFor(10_000);
   await changePrivacy(page, false, true, project.name);
@@ -315,7 +316,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   await prefs(page).press("Enter");
   await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
-  await preferences.getByLabel("Show timer").press("Space");
+  await expect(preferences.getByLabel("Show timer")).toBeChecked();
   await preferences
     .getByRole("button", { name: "Save preferences" })
     .press("Enter");
@@ -354,17 +355,6 @@ test("Playroom keeps its faint ghost and does not treat settings as play", async
 }, { project }) => {
   await open(page);
   await home(page).press("Enter");
-  await openHomeSettings(page);
-  await prefs(page).press("Enter");
-  await expandPreferenceFields(page);
-  const preferences = page.getByRole("dialog", { name: "Player preferences" });
-  await preferences
-    .getByRole("checkbox", { name: "Show timer" })
-    .press("Space");
-  await preferences
-    .getByRole("button", { name: "Save preferences" })
-    .press("Enter");
-  await expect(preferences).toBeHidden();
   if (project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 702 });
   await page
@@ -375,48 +365,24 @@ test("Playroom keeps its faint ghost and does not treat settings as play", async
     .press("Enter");
   await page.getByRole("button", { name: "Play 6 pieces" }).press("Enter");
   await expect(page.locator(".seeded-board")).toBeEnabled();
-  const more = page.getByRole("button", { name: "Accessible play" });
-  const closeMore = page.getByRole("button", { name: "Close accessible play" });
   await expect(prefs(page)).toHaveCount(0);
-  await expect(page.locator(".effective-help")).toContainText("Faint ghost");
+  await expect(page.getByRole("button", { name: "Faint ghost" })).toHaveCount(
+    0,
+  );
   await expect(time(page)).toHaveText("Active time: 0 s");
+  await page
+    .getByRole("button", { name: "Settings", exact: true })
+    .press("Enter");
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(settings).toBeVisible();
   await page.clock.runFor(16_000);
   expect(await activity(page)).toBeUndefined();
-
-  await home(page).press("Enter");
+  await settings.getByRole("button", { name: "Done" }).press("Enter");
   const resume = page.getByRole("button", { name: "Continue Guest table" });
-  await expect(resume).toBeVisible();
-  await resume.press("Enter");
-  await expect(
-    page.getByRole("button", { name: "Peek", exact: true }),
-  ).toHaveCount(0);
-  await page.locator(".seeded-board").press("g");
-  await expect(page.locator(".effective-help")).toContainText("Faint ghost");
-  expect(await activity(page)).toBeUndefined();
-
-  await more.press("Enter");
-  await page
-    .getByText("Explore and place by cell", { exact: true })
-    .press("Enter");
-  const form = page.getByRole("form", { name: "Place by cell" });
-  await form
-    .getByRole("combobox", { name: "Piece", exact: true })
-    .selectOption("0");
-  await form
-    .getByRole("combobox", { name: "Row", exact: true })
-    .selectOption("1");
-  await form
-    .getByRole("combobox", { name: "Column", exact: true })
-    .selectOption("1");
-  await form.getByRole("button", { name: "Place at this cell" }).press("Enter");
-  await expect(form.locator(".cell-outcome")).toContainText(
-    "Placed at row 1, column 1. 1 of 6 pieces placed.",
-  );
+  await placeSeeded(page, 0, 3, 2);
   await page.clock.runFor(7_000);
-  await expect(more).toHaveAttribute("aria-expanded", "true");
   await expect(time(page)).toHaveText("Active time: 7 s");
-  await capture(page, project.name, "playroom-more-cell-timer");
-  await closeMore.press("Enter");
+  await capture(page, project.name, "playroom-timer");
   await home(page).press("Enter");
   await expect(resume).toBeVisible();
   expect(
@@ -434,7 +400,6 @@ test("Studio's seeded table times an open reference without raising assistance",
   await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByLabel("Table mode").selectOption("Studio");
-  await preferences.getByLabel("Show timer").press("Space");
   await preferences
     .getByRole("button", { name: "Save preferences" })
     .press("Enter");
@@ -453,16 +418,18 @@ test("Studio's seeded table times an open reference without raising assistance",
   const reference = page.locator(".board-reference");
   await expect(reference).toBeHidden();
   if (project.name === "tablet") {
-    const more = page.getByRole("button", { name: "More", exact: true });
-    await more.press("Enter");
-    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await page
+      .getByRole("button", { name: "Settings", exact: true })
+      .press("Enter");
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await expect(settings).toBeVisible();
     await page.clock.runFor(16_000);
     await expect(time(page)).toHaveText("Active time: 0 s");
     expect(await activity(page)).toBeUndefined();
     await expect(time(page)).toBeInViewport();
     await capture(page, project.name, "studio-more-timer");
-    await page.getByRole("button", { name: "Close More" }).press("Enter");
-    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await settings.getByRole("button", { name: "Done" }).press("Enter");
+    await expect(settings).toBeHidden();
   }
   await page.locator(".picture-peek").dispatchEvent("click");
   await expect(reference).toBeVisible();
@@ -473,11 +440,14 @@ test("Studio's seeded table times an open reference without raising assistance",
   await page.clock.runFor(5_000);
   if (project.name === "tablet") {
     await page
-      .getByRole("button", { name: "More", exact: true })
+      .getByRole("button", { name: "Settings", exact: true })
       .press("Enter");
     await page.clock.runFor(20_000);
     await expect(time(page)).toHaveText("Active time: 5 s");
-    await page.getByRole("button", { name: "Close More" }).press("Enter");
+    await page
+      .getByRole("dialog", { name: "Settings" })
+      .getByRole("button", { name: "Done" })
+      .press("Enter");
     await reference.dispatchEvent("wheel");
   }
   await page.clock.runFor(90_000);
@@ -502,9 +472,7 @@ test("Studio's seeded table times an open reference without raising assistance",
   }
   await capture(page, project.name, "studio-reference-timer");
 
-  await page
-    .getByRole("button", { name: "Close reference picture" })
-    .press("Enter");
+  await page.getByRole("button", { name: "Reference picture" }).press("Enter");
   await expect(reference).toBeHidden();
   await page.clock.runFor(65_000);
   await home(page).click();
@@ -519,67 +487,4 @@ test("Studio's seeded table times an open reference without raising assistance",
     .press("Enter");
   await expect(layer).toHaveCSS("transform", fit);
   await expect(reference).toBeHidden();
-
-  await page.locator(".navigator-chip").press("Enter");
-  const navigator = page.locator(".table-navigator");
-  await expect(navigator).toBeVisible();
-  await page.clock.runFor(100_000);
-  await expect(time(page)).toHaveText(/4 m/);
-  await expect
-    .poll(async () =>
-      time(page).evaluate((timer) => {
-        const box = timer.getBoundingClientRect();
-        const visible = document.elementFromPoint(
-          box.left + box.width / 2,
-          box.top + box.height / 2,
-        );
-        return timer.contains(visible);
-      }),
-    )
-    .toBe(true);
-  if (project.name === "tablet") {
-    const tray = page.locator(".seeded-shelf [data-piece]").first();
-    await expect
-      .poll(async () =>
-        tray.evaluate((piece) => {
-          const box = piece.getBoundingClientRect();
-          return piece.contains(
-            document.elementFromPoint(
-              box.left + box.width / 2,
-              box.top + box.height / 2,
-            ),
-          );
-        }),
-      )
-      .toBe(true);
-  }
-  if (project.name === "compact-touch") {
-    await expect
-      .poll(async () =>
-        navigator.evaluate((panel) => {
-          const map = panel
-            .querySelector(".navigator-map")!
-            .getBoundingClientRect();
-          const drawer = panel.getBoundingClientRect();
-          return (
-            Math.min(map.bottom, drawer.bottom) - Math.max(map.top, drawer.top)
-          );
-        }),
-      )
-      .toBeGreaterThan(24);
-  }
-  await capture(page, project.name, "studio-navigator-timer");
-  await navigator
-    .getByRole("button", { name: "Progress", exact: true })
-    .press("Enter");
-  await page.clock.runFor(65_000);
-  await home(page).click();
-  await expect(
-    page.getByRole("button", { name: "Continue Guest table" }),
-  ).toBeVisible();
-  const withNavigator = (await activity(page))!;
-  expect(withNavigator.highestHelp).toBe("Unassisted");
-  expect(withNavigator.sessions.map(({ activeMs }) => activeMs)).toEqual([
-    160_000, 160_000,
-  ]);
 });

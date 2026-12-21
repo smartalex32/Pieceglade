@@ -6,6 +6,7 @@ import {
   decodeCompletions,
   type Completion,
 } from "../src/completions";
+import { seedSaveRecord } from "./save-fixtures";
 import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
 import { seededEngineVersion } from "../src/seeded-cut";
@@ -232,9 +233,6 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   );
   await dinoDetail(page).getByRole("button", { name: "Close" }).click();
   await chip(page, /^Space/).click();
-  await editPreferences(page, async (dialog) => {
-    await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
-  });
   await expect(
     page.getByRole("heading", { name: "Space", exact: true }),
   ).toBeVisible();
@@ -257,7 +255,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   });
   await expect(
     guestPreferences.getByRole("checkbox", { name: "Show celebrations" }),
-  ).toBeChecked();
+  ).toHaveCount(0);
   await guestPreferences.getByRole("button", { name: "Cancel" }).click();
 
   const { id } = (await read(page, "players")).profiles[0];
@@ -796,10 +794,6 @@ test("reward books show the highest ring and its first qualifying finish across 
     await dialog.getByText("Classic", { exact: true }).click();
   });
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
-  await expect(dinoCard(page)).toHaveCount(0);
-  await editPreferences(page, async (dialog) => {
-    await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
-  });
   await expect(dinoCard(page)).toContainText(
     `Glade ring · ${firstGlade.toLocaleDateString()}`,
   );
@@ -811,43 +805,22 @@ test("reward books show the highest ring and its first qualifying finish across 
   expect((await read(page, "completions:table")).records).toEqual(records);
 });
 
-test("rewards and celebrations are independent and persist for Guest", async ({
+test("Guest rewards and celebrations stay enabled with legacy preferences and respect reduced motion", async ({
   page,
 }) => {
   await page.goto("/");
-  await openHomeSettings(page);
-  await editPreferences(page, async (dialog) => {
-    await dialog.getByRole("checkbox", { name: "Show stickers" }).uncheck();
-  });
-  await page.getByRole("button", { name: "Just play" }).click();
-  await solve(page);
-  await expect(reward(page)).toHaveCount(0);
-  await expect(celebration(page)).toBeVisible();
-
-  await home(page).click();
-  await openHomeSettings(page);
-  await editPreferences(page, async (dialog) => {
-    await dialog.getByRole("checkbox", { name: "Show stickers" }).check();
-    await dialog.getByRole("checkbox", { name: "Show celebrations" }).uncheck();
+  await expect(page.getByRole("button", { name: "Just play" })).toBeEnabled();
+  await seedSaveRecord(page, "players", {
+    schema: 1,
+    active: null,
+    profiles: [],
+    guestLook: { appearance: "playful", rewards: false, celebrations: false },
   });
   await page.reload();
-  await openGuestBoard(page);
-  await expect(reward(page)).toContainText("Sticker earned");
-  await expect(celebration(page)).toHaveCount(0);
-  await finish(page).getByRole("button", { name: "Again" }).click();
-  await solve(page);
-  await expect(reward(page)).toContainText("Sticker earned");
-  await expect(celebration(page)).toHaveCount(0);
-
-  await home(page).click();
-  await openHomeSettings(page);
-  await editPreferences(page, async (dialog) => {
-    await dialog.getByRole("checkbox", { name: "Show celebrations" }).check();
-  });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openGuestBoard(page);
-  await finish(page).getByRole("button", { name: "Again" }).click();
+  await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
+  await expect(reward(page)).toContainText("Sticker earned");
   await expect(celebration(page)).toBeVisible();
   await expect(
     finish(page).getByRole("img", { name: "Dino Valley" }),
@@ -1094,7 +1067,6 @@ test("Classic records and pace use this player's saved finishes and follow analy
   await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
-    await dialog.getByRole("checkbox", { name: "Show rewards" }).check();
   });
   await page.getByRole("button", { name: "Just play" }).click();
   await solve(page);
@@ -1522,14 +1494,8 @@ test("finish caps new results at three and opens the full achievement catalogue"
   await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
     await dialog.getByLabel("Table mode").selectOption("Studio");
-    await dialog.getByRole("checkbox", { name: "High contrast" }).check();
-    for (const name of ["Ghost", "Outlines", "Hints"])
-      await dialog
-        .getByRole("combobox", { name, exact: true })
-        .selectOption("Off");
-    await dialog
-      .getByRole("combobox", { name: "Snap", exact: true })
-      .selectOption("Normal");
+    await dialog.getByRole("switch", { name: "High contrast" }).check();
+    await dialog.getByRole("switch", { name: "Forgiving snap" }).uncheck();
   });
   await page.getByRole("button", { name: "Just play" }).click();
   const sizes = [
@@ -1571,8 +1537,8 @@ test("finish caps new results at three and opens the full achievement catalogue"
   );
   await replaceHistory(page, { schema: 1, records });
   const boardImage = page.locator(".board-image");
-  await expect(boardImage).toHaveAttribute("data-ghost", "Off");
-  await expect(boardImage).toHaveAttribute("data-outlines", "false");
+  await expect(boardImage).toHaveAttribute("data-ghost", "Faint");
+  await expect(boardImage).toHaveAttribute("data-outlines", "true");
   await expect(page.locator(".board-reference")).toBeHidden();
   await page.locator(".picture-peek").dispatchEvent("click");
   await expect(page.locator(".board-reference")).toBeVisible();
@@ -1581,8 +1547,8 @@ test("finish caps new results at three and opens the full achievement catalogue"
   const actual = Object.values(
     (await read(page, "completions:table")).records,
   ).find(({ attemptId }) => !attemptId.startsWith("prior-"));
-  expect(actual?.activity?.highestHelp).toBe("Unassisted");
-  expect(actual?.activity?.aids ?? []).toEqual([]);
+  expect(actual?.activity?.highestHelp).toBe("Light");
+  expect(actual?.activity?.aids).toEqual(["Outlines", "Faint ghost"]);
   await expect(finish(page).locator("[data-new-reward]")).toHaveCount(3);
   const more = page.getByRole("link", { name: "+1 more achievement" });
   await expect(more).toBeVisible();
