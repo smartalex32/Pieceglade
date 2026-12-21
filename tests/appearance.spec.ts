@@ -72,23 +72,28 @@ test("age suggestions and appearance are editable without replacing a player’s
   await nav(page).getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
   await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
-  const saveNote = page.locator(".save-note");
+  const saveNote = page.locator('[data-table-mode="Playroom"] .save-note');
   await expect(saveNote).toHaveAttribute("data-save-idle", "");
-  await saveNote.evaluate((note) => {
+  await expect(saveNote).toBeHidden();
+  const app = page.locator("#app");
+  await app.evaluate((root) => {
     new MutationObserver((records) => {
-      if (records.some((record) => record.oldValue === ""))
-        note.dataset.showedSaveMessage = "true";
-    }).observe(note, {
-      attributes: true,
-      attributeFilter: ["data-save-idle"],
-      attributeOldValue: true,
-    });
+      if (
+        records.some(
+          (record) =>
+            record.target instanceof HTMLElement &&
+            record.target.matches(".save-note") &&
+            Array.from(record.addedNodes).some((node) =>
+              node.textContent?.startsWith("Saving "),
+            ),
+        )
+      )
+        root.dataset.showedSaveMessage = "true";
+    }).observe(root, { subtree: true, childList: true });
   });
   await place(page, "Top left", 1);
-  await expect(saveNote).not.toHaveAttribute(
-    "data-showed-save-message",
-    "true",
-  );
+  expect(await app.getAttribute("data-showed-save-message")).toBeNull();
+  await expect(saveNote).toBeHidden();
   const placement = page.locator(".placement-cue");
   await expect(placement).toHaveText("Nice fit! 1 of 4 pieces placed.");
   await expect(placement).toHaveCSS("position", "absolute");
@@ -104,7 +109,10 @@ test("age suggestions and appearance are editable without replacing a player’s
   await expect(
     page.getByText("Continue from your last saved move."),
   ).toHaveCount(0);
-  await page.screenshot({ path: info.outputPath("home-with-saved-table.png") });
+  await page.screenshot({
+    path: info.outputPath("home-with-saved-table.png"),
+    fullPage: true,
+  });
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await expandPreferenceFields(page);

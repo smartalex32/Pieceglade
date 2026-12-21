@@ -668,12 +668,13 @@ function persist(
         controls.forEach((button) => {
           button.disabled = true;
         });
-        const saveNote =
+        const saveNote = app.querySelector(".save-note");
+        const pendingNote =
           openDialog?.querySelector(".dialog-pending") ??
-          app.querySelector('.save-note:not([data-table-mode="playroom"] *)');
-        if (saveNote) {
-          saveNote.removeAttribute("data-save-idle");
-          saveNote.textContent = pendingMessage;
+          (saveNote?.closest('[data-table-mode="Playroom"]') ? null : saveNote);
+        if (pendingNote) {
+          pendingNote.removeAttribute("data-save-idle");
+          pendingNote.textContent = pendingMessage;
         }
         saveAnnouncements.textContent = pendingMessage;
       },
