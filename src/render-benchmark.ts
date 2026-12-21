@@ -5,6 +5,8 @@ import { createCut, seededEngineVersion } from "./seeded-cut";
 
 export const benchmarkMinimumPieces = 750;
 export const renderAdvice = "This puzzle may feel slow on this device.";
+export const renderDetailExplanation =
+  "Lower detail can make the board and tray less sharp. The puzzle and saving work the same.";
 const storageKey = "pieceglade:render-benchmark:v1";
 type Benchmark = "fast" | "slow" | "unavailable";
 let result: Promise<Benchmark> | undefined;
@@ -79,15 +81,15 @@ export function renderBenchmark() {
 export function confirmRenderDetail() {
   const opener = document.activeElement;
   const dialog = document.createElement("dialog");
-  dialog.className = "player-dialog";
+  dialog.className = "player-dialog render-advice-dialog";
   dialog.setAttribute("aria-labelledby", "render-advice-title");
   dialog.innerHTML = `
-    <h2 id="render-advice-title">Rendering detail</h2>
-    <p>${renderAdvice}</p>
-    <form method="dialog">
+    <h2 id="render-advice-title">${renderAdvice}</h2>
+    <p>${renderDetailExplanation}</p>
+    <form method="dialog" class="player-actions">
       <button class="secondary" value="cancel" autofocus>Back</button>
-      <button class="secondary" value="full">Start anyway</button>
-      <button class="primary" value="lower">Play with lower detail</button>
+      <button class="secondary" value="lower">Play with lower detail</button>
+      <button class="primary" value="full">Start anyway</button>
     </form>`;
   return new Promise<boolean | undefined>((resolve) => {
     dialog.addEventListener(

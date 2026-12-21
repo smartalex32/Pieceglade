@@ -21,6 +21,7 @@ import {
 import {
   benchmarkMinimumPieces,
   renderAdvice,
+  renderDetailExplanation,
   renderBenchmark,
 } from "./render-benchmark";
 import "./puzzle-setup.css";
@@ -99,14 +100,18 @@ export function chooseCut(
           .join("")}
         <label class="setup-turning"><span><strong>Turn pieces</strong> <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></span><input type="checkbox" name="turning" ${newPlayDefaults(owner, grid).turning ? "checked" : ""} ${allowTurning ? "" : "disabled"} /></label>
       </div>
-      <div class="setup-performance" hidden>
-        <p role="status">${renderAdvice}</p>
-        <label><input type="checkbox" name="lowerDetail"> Use lower rendering detail</label>
-      </div>
       <p class="setup-soft-warning" hidden>The photo may look soft at this size.</p>
       <p class="visually-hidden" role="status"></p>
     </div>
-    <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
+    <div class="setup-start">
+      <div class="setup-performance" hidden>
+        <strong class="setup-performance-title"><span aria-hidden="true">◴</span> ${renderAdvice}</strong>
+        <p>${renderDetailExplanation}</p>
+        <label class="setup-turning"><span>Use lower rendering detail</span><input type="checkbox" role="switch" name="lowerDetail"></label>
+      </div>
+      <p class="visually-hidden" role="status" data-render-status></p>
+      <button type="button" class="primary setup-play"><span>Play</span><small></small></button>
+    </div>
   </section>`;
   document.body.append(dialog);
   dialog.showModal();
@@ -170,12 +175,16 @@ export function chooseCut(
     '[name="lowerDetail"]',
   )!;
   const playText = play.querySelector("span")!;
+  const renderStatus = dialog.querySelector("[data-render-status]")!;
   let benchmarkSlow = false;
   let benchmarkStarted = false;
   function updatePerformance() {
     const large = grid.count >= benchmarkMinimumPieces;
     const warn = large && benchmarkSlow;
-    performanceNotice.hidden = !warn;
+    if (performanceNotice.hidden === warn) {
+      performanceNotice.hidden = !warn;
+      renderStatus.textContent = warn ? renderAdvice : "";
+    }
     const action = warn
       ? lowerDetail.checked
         ? "Play with lower detail"

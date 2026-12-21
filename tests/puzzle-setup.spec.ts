@@ -2147,11 +2147,15 @@ for (const mode of ["fast", "slow", "lower detail", "unavailable"] as const) {
           ? "Start anyway"
           : "Play";
     if (mode === "lower detail" || mode === "slow") {
-      await expect(
-        page.getByText("This puzzle may feel slow on this device."),
-      ).toBeVisible();
-      if (mode === "lower detail")
-        await page.getByLabel("Use lower rendering detail").check();
+      const advice = page.locator(".setup-performance");
+      const detail = advice.getByRole("switch", {
+        name: "Use lower rendering detail",
+      });
+      await expect(advice).toContainText(
+        "The puzzle and saving work the same.",
+      );
+      await expect(detail).toBeInViewport({ ratio: 1 });
+      if (mode === "lower detail") await detail.check();
       await page.screenshot({
         path: info.outputPath("workshop-device-advice.png"),
         scale: "css",
