@@ -39,6 +39,11 @@ for (const [mode, count] of [
   ["Studio", 150],
   ["Studio", 500],
   ["Workshop", 750],
+  ["Workshop", 1000],
+  ["Workshop", 1200],
+  ["Workshop", 1500],
+  ["Workshop", 2000],
+  ["Workshop", 3000],
   ["Workshop", 4000],
 ] as const) {
   test(`${mode} ${count} shares the puzzle header and starts without a preview`, async ({
@@ -75,6 +80,39 @@ for (const [mode, count] of [
       await expect(tray.locator(".studio-tray-count")).toHaveText(
         `${count} left`,
       );
+      const zoom = page.getByRole("group", {
+        name: "Tray zoom",
+        includeHidden: true,
+      });
+      await expect(zoom).toBeAttached();
+      const columns = await tray
+        .locator(".seeded-shelf-pieces")
+        .evaluate(
+          (element) =>
+            getComputedStyle(element).gridTemplateColumns.split(" ").length,
+        );
+      expect(columns).toBe(info.project.name === "tablet" ? 4 : 3);
+      if (mode === "Workshop") {
+        await expect(
+          tray.getByRole("group", { name: "Tray filter" }),
+        ).toBeVisible();
+        await expect(
+          tray.getByRole("button", { name: "All", exact: true }),
+        ).toHaveAttribute("aria-pressed", "true");
+        await expect(
+          toolbar.getByRole("button", { name: "Filters", exact: true }),
+        ).toBeVisible();
+        const grip = tray.getByRole("separator", { name: "Resize tray" });
+        if (info.project.name === "tablet") {
+          await expect(grip).toBeVisible();
+          await expect(grip).toHaveAttribute("aria-valuenow", "28");
+        } else {
+          await expect(
+            tray.getByRole("slider", { name: "Tray width" }),
+          ).toBeVisible();
+          await expect(zoom).toBeVisible();
+        }
+      }
       const pager = tray.getByRole("group", { name: "Tray pages" });
       await expect(
         pager.getByRole("button", { name: "Next tray page" }),
@@ -141,6 +179,56 @@ for (const [mode, count] of [
     }
   });
 }
+
+test("Workshop tray zoom and width use the Studio controls", async ({
+  page,
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await start(page, 4000);
+  const tray = page.getByRole("region", { name: "Loose pieces" });
+  const card = tray.locator(".studio-tray-card");
+  const initialWidth = (await card.boundingBox())!.width;
+  const grip = tray.getByRole("separator", { name: "Resize tray" });
+  if (await grip.isVisible()) {
+    await grip.press("ArrowUp");
+    await expect(grip).toHaveAttribute("aria-valuenow", "29");
+    await button(page, "Tools").click();
+  } else {
+    await tray.getByRole("slider", { name: "Tray width" }).press("ArrowRight");
+  }
+  await expect
+    .poll(async () => (await card.boundingBox())!.width)
+    .toBeGreaterThan(initialWidth);
+  await button(page, "Zoom in tray").click();
+  await expect(page.locator("[data-zoom-value=trayZoom]")).toHaveText("125%");
+  await capture(page, info, "workshop-4000-tray-zoom");
+  if (await grip.isVisible()) await button(page, "Close tools").click();
+  const filter = tray.getByRole("group", { name: "Tray filter" });
+  const edges = filter.getByRole("button", { name: "Edges", exact: true });
+  await edges.click();
+  await expect(edges).toHaveAttribute("aria-pressed", "true");
+  await expect(tray.locator(".studio-tray-count")).toHaveText("256 left");
+  await button(page, "Filters").click();
+  const dialog = page.getByRole("dialog", { name: "Filter pieces" });
+  for (const name of ["Corner", "Edge"]) {
+    await expect(
+      dialog.getByRole("button", { name, exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+  }
+  await dialog.getByRole("button", { name: "4 tabs", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await filter.getByRole("button", { name: "Middle", exact: true }).click();
+  await button(page, "Filters").click();
+  await expect(
+    dialog.getByRole("button", { name: "4 tabs", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    dialog.getByRole("button", { name: "Middle", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await capture(page, info, "workshop-4000-tray-filter");
+});
 
 test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
   page,

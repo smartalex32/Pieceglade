@@ -184,6 +184,17 @@ export function bindWorkshopTools(
     paint,
     selectMatches,
     resetFilters,
+    setEdgeFilter(filter: "All" | "Edges" | "Middle") {
+      if (!available()) return;
+      const types = state.filters.Edge;
+      types.clear();
+      if (filter === "Edges") {
+        types.add(0);
+        types.add(1);
+      } else if (filter === "Middle") types.add(2);
+      state.refresh();
+      changed(true);
+    },
     adding: () => pressed(add),
     looping: () => pressed(loop),
   };

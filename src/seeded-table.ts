@@ -317,16 +317,12 @@ export function seededTable(
       <section class="seeded-shelf" aria-label="Loose pieces">${pagedPlayroom ? '<h2 class="playroom-tray-title">Pieces</h2>' : ""}${playroom || toolsMore ? "" : scanLauncher}${
         hasPieceTray
           ? `<div class="studio-tray-card">
-        ${studioChoices("tray", studio)}
+        ${studioChoices("tray")}
         <div class="shelf-content">${shelfMarkup()}</div>
-        ${studio ? '<span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>' : ""}
+        <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
       </div>
-      ${
-        studio
-          ? `${studioTrayFilters()}
-      <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>`
-          : ""
-      }
+      ${studioTrayFilters()}
+      <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
       <p class="visually-hidden studio-tray-page-status" role="status" aria-label="Tray page"></p>`
           : `<div class="shelf-content">${shelfMarkup()}</div>`
       }</section>
@@ -574,18 +570,19 @@ export function seededTable(
           "aria-pressed",
           String(button.dataset.feltChoice === view.felt),
         );
-      for (const button of filterButtons)
-        button.setAttribute(
-          "aria-pressed",
-          String(button.dataset.filter === view.filter),
-        );
+      if (studio)
+        for (const button of filterButtons)
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.filter === view.filter),
+          );
     }
 
     function adjustView(next: Partial<StudioView>) {
       view = studioView({ ...view, ...next, ...fixedCamera }, minimumBoardZoom);
       paintView();
       if (
-        studio &&
+        hasPieceTray &&
         (next.trayZoom !== undefined || next.trayWidth !== undefined)
       )
         fitTray();
@@ -610,9 +607,7 @@ export function seededTable(
       const layout = getComputedStyle(
         viewport.querySelector(".seeded-shelf-pieces")!,
       );
-      const fitted =
-        trayGrip?.offsetWidth ||
-        layout.getPropertyValue("--fit-workshop-tray") === "1";
+      const fitted = Boolean(trayGrip?.offsetWidth);
       const base =
         Number.parseFloat(layout.getPropertyValue("--studio-tile")) || 56;
       const tile = Math.max(base, (base * view.trayZoom) / 100);
@@ -639,7 +634,7 @@ export function seededTable(
         }
       }
       capacity = next;
-      if (simpleStudio) view.trayScroll = 0;
+      if (fitted) view.trayScroll = 0;
       refreshShelf(true, true);
     }
 
@@ -651,7 +646,7 @@ export function seededTable(
           : undefined;
       shelfContent.innerHTML = shelfMarkup();
       placeScatter();
-      if (studio) trayViewport().scrollTop = view.trayScroll;
+      if (hasPieceTray) trayViewport().scrollTop = view.trayScroll;
       paintShelf();
       reportTray();
       if ((studio || workshop) && focused) {
@@ -666,10 +661,16 @@ export function seededTable(
               shelfContent.querySelector<HTMLButtonElement>(
                 "[data-tray-page]:enabled",
               ));
+        const firstPiece = shelf.querySelector<HTMLButtonElement>(
+          "[data-piece]:enabled",
+        );
+        const trayZoom = shelf.querySelector<HTMLButtonElement>(
+          '[data-zoom="trayZoom"]',
+        );
         (
           target ??
-          shelf.querySelector<HTMLButtonElement>('[data-zoom="trayZoom"]') ??
-          shelf.querySelector<HTMLButtonElement>("[data-piece]:enabled") ??
+          (workshop ? firstPiece : trayZoom) ??
+          firstPiece ??
           table.querySelector<HTMLButtonElement>("[data-workshop-filters]")
         )?.focus({ preventScroll: true });
       }
@@ -696,7 +697,7 @@ export function seededTable(
       return true;
     }
     if (!playroom) paintView();
-    if (studio) {
+    if (hasPieceTray) {
       trayViewport().scrollTop = view.trayScroll;
       shelfContent.addEventListener(
         "scroll",
@@ -715,7 +716,7 @@ export function seededTable(
       if (!trayCount) return;
       const loose = attempt.order.filter(groups.onShelf);
       trayCount.textContent = `${workshop ? trayPieces().length : loose.length} left`;
-      if (studio) {
+      if (hasPieceTray) {
         const edges = loose.filter((piece) =>
           isEdge(piece, grid.columns, grid.rows),
         ).length;
@@ -724,8 +725,19 @@ export function seededTable(
           Edges: edges,
           Middle: loose.length - edges,
         };
+        const edgeFilter = sorting?.filters.Edge;
+        const active = edgeFilter
+          ? edgeFilter.size === 0 || edgeFilter.size === 3
+            ? "All"
+            : edgeFilter.size === 2 && edgeFilter.has(0) && edgeFilter.has(1)
+              ? "Edges"
+              : edgeFilter.size === 1 && edgeFilter.has(2)
+                ? "Middle"
+                : undefined
+          : view.filter;
         for (const button of filterButtons) {
           const filter = button.dataset.filter as StudioView["filter"];
+          button.setAttribute("aria-pressed", String(filter === active));
           button.textContent = `${filter} · ${counts[filter]}`;
           button.setAttribute("aria-description", `${counts[filter]} pieces`);
         }
@@ -762,8 +774,13 @@ export function seededTable(
       );
       if (!button || gesture.active()) return;
       if (button.dataset.filter) {
+        const filter = button.dataset.filter as StudioView["filter"];
+        if (workshopUI) {
+          workshopUI.setEdgeFilter(filter);
+          return;
+        }
         adjustView({
-          filter: button.dataset.filter as StudioView["filter"],
+          filter,
           trayPage: 0,
           trayScroll: 0,
         });
@@ -851,6 +868,7 @@ export function seededTable(
               false,
             );
             workshopPage = 0;
+            view.trayScroll = 0;
             refreshShelf();
             reportGroups();
           }
@@ -1594,8 +1612,10 @@ export function seededTable(
       if (!button) return;
       if (button.dataset.trayPage !== undefined) {
         const name = button.getAttribute("aria-label")!;
-        if (workshop) workshopPage = Number(button.dataset.trayPage);
-        else if (pagedPlayroom) {
+        if (workshop) {
+          workshopPage = Number(button.dataset.trayPage);
+          view.trayScroll = 0;
+        } else if (pagedPlayroom) {
           view.trayPage = Number(button.dataset.trayPage);
           hintPiece = undefined;
           root.querySelector(".board-hint")!.textContent = "";
@@ -1908,7 +1928,7 @@ export function seededTable(
     function navigationArea(target: Element): NavigationArea | undefined {
       if (navigator?.map.contains(target)) return "navigator";
       if (navigator?.handle.contains(target)) return "navigator-move";
-      if (studio && target.closest(".studio-tray-grip")) return "resize";
+      if (hasPieceTray && target.closest(".studio-tray-grip")) return "resize";
       if (board.contains(target)) return "board";
       if (sharedWorkspace() && surface.contains(target)) return "work";
       if (
@@ -1942,7 +1962,7 @@ export function seededTable(
       }
       if (surface === "tray") {
         if (Math.abs(scale - 1) <= 0.015) trayViewport().scrollTop -= delta.y;
-        else if (studio) adjustView({ trayZoom: view.trayZoom * scale });
+        else if (hasPieceTray) adjustView({ trayZoom: view.trayZoom * scale });
         return;
       }
       if (fixedBoard) return;
@@ -1983,7 +2003,9 @@ export function seededTable(
           const target = event.target as Element;
           const area =
             navigationArea(target) ??
-            (studio && shelf.contains(target) && target.closest(".studio-zoom")
+            (hasPieceTray &&
+            shelf.contains(target) &&
+            target.closest(".studio-zoom")
               ? "tray"
               : undefined);
           if (
@@ -2950,7 +2972,7 @@ export function seededTable(
         saveView();
       } else if (!playroom && ["+", "=", "-", "0"].includes(key)) {
         const focused = event.target as Element;
-        const area = studio && shelf.contains(focused) ? "tray" : "board";
+        const area = hasPieceTray && shelf.contains(focused) ? "tray" : "board";
         if (key === "0") {
           if (area === "board") resetBoardView();
           else adjustView({ trayZoom: 100 });
@@ -2990,8 +3012,34 @@ export function seededTable(
       event.preventDefault();
     });
     if (workshop) {
+      const trayZoom = shelf.querySelector(".studio-zoom")!;
+      const traySettings = trayZoom.parentElement!;
+      const card = traySettings.parentElement!;
+      const filters = shelf.querySelector(".studio-filters")!.parentElement!;
+      const quickTools = more!.querySelector(".workshop-quick-tools")!;
+      function layoutWorkshopTray() {
+        const compact = Boolean(trayGrip!.offsetWidth);
+        const zoomParent = compact ? quickTools : traySettings;
+        if (
+          trayZoom.parentElement !== zoomParent ||
+          (filters.parentElement === card) !== compact
+        ) {
+          const focused = document.activeElement;
+          zoomParent.append(trayZoom);
+          (compact ? traySettings : card).after(filters);
+          if (
+            focused instanceof HTMLElement &&
+            (trayZoom.contains(focused) || filters.contains(focused))
+          )
+            (focused.getClientRects().length ? focused : moreToggle)?.focus({
+              preventScroll: true,
+            });
+        }
+        fitTray();
+      }
+      layoutWorkshopTray();
       const trayObserver = new ResizeObserver(() => {
-        if (table.isConnected) fitTray();
+        if (table.isConnected) layoutWorkshopTray();
         else trayObserver.disconnect();
       });
       trayObserver.observe(shelfContent);
