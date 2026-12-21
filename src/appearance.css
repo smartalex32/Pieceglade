@@ -275,10 +275,13 @@
 .finish-title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 .finish-copy h1 {
+  flex: 1 1 5.5em;
+  min-inline-size: 0;
   text-wrap: balance;
 }
 
@@ -367,6 +370,7 @@
 }
 
 .reward-stamp > div {
+  flex: 1 1 8.25rem;
   min-inline-size: 0;
   font-size: 0.9rem;
 }
@@ -394,6 +398,7 @@
 }
 
 [data-appearance="classic"] .reward-stamp {
+  inline-size: auto;
   border: 0;
   border-block-start: 1px solid #9c907c;
   border-radius: 0;
