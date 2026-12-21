@@ -38,6 +38,11 @@
   background: #f9f4e7;
   touch-action: manipulation;
 }
+.seeded-board,
+.board .space,
+.studio-tray-grip {
+  -webkit-tap-highlight-color: transparent;
+}
 .seeded-board canvas {
   display: block;
   width: 100%;
@@ -638,7 +643,8 @@
   background: transparent;
 }
 .studio-tray-card {
-  background: #fffaf1;
+  --tray-surface: #fffaf1;
+  background: var(--tray-surface);
   border-radius: 1rem;
   padding: 0.75rem;
 }
@@ -887,6 +893,9 @@
 }
 .studio-tray-grip {
   display: none;
+}
+:root[data-pointer-input] .table .studio-tray-grip:focus-visible {
+  outline: none;
 }
 .studio-picture-toggle {
   justify-content: space-between;
@@ -1269,7 +1278,7 @@
         display: grid;
         position: absolute;
         z-index: 3;
-        inset-inline-start: -34px;
+        inset-inline-start: -36px;
         inset-block-start: 50%;
         translate: 0 -50%;
         inline-size: 44px;
@@ -1286,20 +1295,19 @@
         grid-area: 1 / 1;
       }
       .studio-tray-grip::before {
-        inline-size: 28px;
+        inline-size: 21px;
         block-size: 42px;
-        border: 1px solid var(--table-line);
-        border-inline-end: 0;
+        margin-inline-end: 7px;
         border-start-start-radius: 12px;
         border-end-start-radius: 12px;
-        background: #fffaf1;
+        background: var(--tray-surface);
       }
       .studio-tray-grip::after {
-        inline-size: 12px;
+        inline-size: 7px;
         block-size: 21px;
-        margin-inline-end: 11px;
-        background: radial-gradient(circle, var(--ink) 1.2px, transparent 1.6px)
-          0 0 / 6px 7px;
+        margin-inline-end: 14px;
+        background: radial-gradient(circle, var(--teal) 1.5px, transparent 2px)
+          0 0 / 100% 7px repeat-y;
       }
       .studio-tray-grip:focus-visible {
         outline: 3px solid var(--ink);

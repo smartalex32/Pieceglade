@@ -218,6 +218,13 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   const initialWidth = (await card.boundingBox())!.width;
   const grip = tray.getByRole("separator", { name: "Resize tray" });
   if (await grip.isVisible()) {
+    for (const surface of [grip, board(page)])
+      await expect(surface).toHaveCSS(
+        "-webkit-tap-highlight-color",
+        "rgba(0, 0, 0, 0)",
+      );
+    await grip.tap();
+    await expect(grip).toHaveAttribute("aria-valuenow", "28");
     await grip.press("ArrowUp");
     await expect(grip).toHaveAttribute("aria-valuenow", "29");
   } else {
