@@ -87,7 +87,10 @@ for (const pieces of [108, 750]) {
     const snap = settings.getByRole("switch", { name: "Forgiving snap" });
     await snap.check();
     await expect(snap).toBeChecked();
-    await settings.getByText("Look and feel", { exact: true }).click();
+    await settings
+      .locator("summary")
+      .filter({ hasText: /^Look and feel$/ })
+      .click();
     await settings.getByText("Bottom left", { exact: true }).click();
     await expect(
       settings.getByRole("radio", { name: "Bottom left" }),

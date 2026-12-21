@@ -22,7 +22,6 @@ export const workshopFilterButton = `<button type="button" class="secondary stud
 export const workshopTools = (
   turnButtons: string,
 ) => `<div class="workshop-tools" aria-label="Workshop selection and filters" role="group">
-  <p class="group-feedback visually-hidden" role="status"></p>
   <details class="workshop-selection-tools">
     <summary>Selection tools</summary>
   <div class="workshop-selection-bar">
