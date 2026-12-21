@@ -551,7 +551,7 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
     .toBeLessThan(beforeWheelOut.scale);
 });
 
-test("Space-drag pans from an unlocked piece with focus on the page", async ({
+test("Space-drag pans from a finalized piece with focus on the page", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "Physical mouse input path");
@@ -613,14 +613,12 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
     scale: "css",
   });
 
-  // A fresh drag on the same piece can lift it after Space has been released.
+  // A regular drag cannot lift a finalized piece.
   const moved = await cellCenter();
   await page.mouse.move(moved.x, moved.y);
   await page.mouse.down();
   await page.mouse.move(moved.x + dx / 2, moved.y);
-  await expect(page.locator(".held-piece")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
   await expect(page.locator(".held-piece")).toHaveCount(0);
+  await page.mouse.up();
   await expect(progress).toHaveText("1 of 70 pieces placed");
 });
