@@ -29,9 +29,33 @@ test("Playroom jumps to the hinted piece and keeps a simple toolbar", async ({
   const hint = button(page, "Hint");
   await expect(hint.locator("svg")).toBeVisible();
   await expect(hint.getByText("Hint")).toBeHidden();
+  const board = page.locator(".seeded-board .board-layer > canvas").first();
+  const cellColors = () =>
+    board.evaluate((node: HTMLCanvasElement) => {
+      const ctx = node.getContext("2d")!;
+      return Array.from({ length: 24 }, (_, index) => {
+        const x = (((index % 6) + 0.5) * node.width) / 6;
+        const y = ((Math.floor(index / 6) + 0.5) * node.height) / 4;
+        return [...ctx.getImageData(x, y, 1, 1).data].join(",");
+      });
+    });
+  const beforeHint = await cellColors();
   await hint.click();
   await expect(tray).toContainText("1 of");
-  await expect(page.locator("[data-hint-target]")).toBeVisible();
+  const hintedPiece = page.locator("[data-hint-target]");
+  await expect(hintedPiece).toHaveCount(1);
+  await expect(hintedPiece.locator("canvas")).toHaveCSS(
+    "filter",
+    /drop-shadow/,
+  );
+  await expect(hintedPiece).toHaveCSS("outline-style", "none");
+  const target = Number(await hintedPiece.getAttribute("data-piece"));
+  const afterHint = await cellColors();
+  expect(
+    afterHint.flatMap((color, index) =>
+      color === beforeHint[index] ? [] : [index],
+    ),
+  ).toEqual([target]);
   await expect(page.locator(".table-progress + .table-timer")).toBeVisible();
   await page.screenshot({
     path: info.outputPath("playroom-hint.png"),
