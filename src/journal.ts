@@ -162,8 +162,8 @@ export function mountJournal(
   root.innerHTML = `
     <nav class="journal-tabs" aria-label="Journal sections">${tabs.map((tab) => `<button type="button" data-tab="${tab}">${tab}</button>`).join("")}</nav>
     <div class="journal-content"></div>
-    <dialog class="journal-detail" aria-labelledby="journal-detail-title"></dialog>
-    <dialog class="journal-viewer" aria-label="Completed artwork"></dialog>
+    <dialog data-dismiss-outside class="journal-detail" aria-labelledby="journal-detail-title"></dialog>
+    <dialog data-dismiss-outside class="journal-viewer" aria-label="Completed artwork"></dialog>
   `;
   const content = root.querySelector<HTMLElement>(".journal-content")!;
   const detail = root.querySelector<HTMLDialogElement>(".journal-detail")!;

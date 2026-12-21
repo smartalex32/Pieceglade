@@ -117,6 +117,8 @@ test("searches local metadata, combines filters, and recovers from no matches", 
     "aria-pressed",
     "true",
   );
+  await expect(toggleFilters(page)).toHaveAttribute("aria-expanded", "false");
+  await toggleFilters(page).click();
   await filter(page).check();
   await expect(titles).toHaveText(["Venetian Palace"]);
   await expect(
@@ -165,6 +167,8 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   await page.getByRole("button", { name: "Clear search and filters" }).click();
   await expect(query(page)).toHaveValue("");
   await expect(query(page)).toBeFocused();
+  await expect(toggleFilters(page)).toHaveAttribute("aria-expanded", "false");
+  await toggleFilters(page).click();
   await expect(filter(page)).not.toBeChecked();
   await expect(
     page.getByRole("navigation", { name: "Collections" }),

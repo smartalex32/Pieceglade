@@ -336,6 +336,7 @@ test("closing the size picker reconciles a collection removed in another tab", a
     page.getByRole("button", { name: "Continue Dino Valley" }),
   ).toBeVisible();
 
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).uncheck();
   await page
     .getByRole("navigation", { name: "Collections" })
@@ -472,6 +473,7 @@ test("gates Offline collections with the reading check and configured Parent PIN
   await expect(gate.getByRole("status")).toHaveText("Parent PIN saved.");
   await gate.getByRole("button", { name: "Lock and go back" }).click();
   await picker.getByRole("button", { name: "Close" }).click();
+  await openHomeSettings(page);
   await offlineEntry(page).focus();
 
   await expect(

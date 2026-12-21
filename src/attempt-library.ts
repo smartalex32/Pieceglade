@@ -101,7 +101,7 @@ export function attemptHistory(
   rows: SavedAttempt[],
   exception: (attempt: TableAttempt) => string = () => "",
 ) {
-  return `<dialog class="attempt-history" aria-labelledby="attempt-history-title">
+  return `<dialog data-dismiss-outside class="attempt-history" aria-labelledby="attempt-history-title">
     <div class="attempt-history-layout">
       <div class="attempt-history-art">
         <form method="dialog"><button type="submit" class="secondary">Back</button></form>

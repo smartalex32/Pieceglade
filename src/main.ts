@@ -186,6 +186,67 @@ document.addEventListener(
   () => document.documentElement.removeAttribute("data-pointer-input"),
   { capture: true },
 );
+function backdropDialog({ target, clientX, clientY }: MouseEvent) {
+  if (
+    !(target instanceof HTMLDialogElement) ||
+    !target.matches("[data-dismiss-outside]:modal")
+  )
+    return;
+  const { left, top, right, bottom } = target.getBoundingClientRect();
+  if (clientX < left || clientX > right || clientY < top || clientY > bottom)
+    return target;
+}
+
+let pressedBackdrop: HTMLDialogElement | undefined;
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (event.isPrimary) pressedBackdrop = backdropDialog(event);
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "pointercancel",
+  () => {
+    pressedBackdrop = undefined;
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "click",
+  (event) => {
+    const startedOn = pressedBackdrop;
+    pressedBackdrop = undefined;
+    if (event.detail === 0 || !(event.target instanceof Element)) return;
+
+    if (document.querySelector("dialog:modal")) {
+      const dialog = backdropDialog(event);
+      if (
+        dialog &&
+        dialog === startedOn &&
+        dialog.dispatchEvent(new Event("cancel", { cancelable: true }))
+      )
+        dialog.close();
+      return;
+    }
+
+    for (const menu of app.querySelectorAll<HTMLDetailsElement>(
+      ".home-disclosure[open]",
+    ))
+      if (!menu.contains(event.target)) menu.open = false;
+
+    if (
+      filtersOpen &&
+      app.querySelector(".library") &&
+      !event.target.closest(
+        ".library-filters, [data-toggle-filters], .library-active-filters",
+      )
+    )
+      toggleLibraryFilters(false);
+  },
+  { capture: true },
+);
+
 const brand = `<div class="brand"><img src="/icons/pieceglade-192.png" alt="" /><span>Piece<span class="wordmark-end">glade</span></span></div>`;
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
@@ -1321,6 +1382,14 @@ function renderLibraryResults() {
   watchThumbnails(html, feedback, filtering || libraryView === "favourites");
 }
 
+function toggleLibraryFilters(open: boolean) {
+  filtersOpen = open;
+  app
+    .querySelector("[data-toggle-filters]")!
+    .setAttribute("aria-expanded", String(open));
+  app.querySelector<HTMLElement>(".library-filters")!.hidden = !open;
+}
+
 function bindLibrary() {
   const section = app.querySelector<HTMLElement>(".library")!;
   const search = section.querySelector<HTMLInputElement>(
@@ -1331,19 +1400,12 @@ function bindLibrary() {
   const disclosure = section.querySelector<HTMLButtonElement>(
     "[data-toggle-filters]",
   )!;
-  const panel = section.querySelector<HTMLElement>(".library-filters")!;
   const active = section.querySelector<HTMLElement>(".library-active-filters")!;
   const controls = [
     ...section.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
       "[data-library-filter]",
     ),
   ];
-
-  function toggleFilters(open: boolean) {
-    filtersOpen = open;
-    disclosure.setAttribute("aria-expanded", String(open));
-    panel.hidden = !open;
-  }
 
   function syncControls() {
     active.replaceChildren();
@@ -1442,7 +1504,7 @@ function bindLibrary() {
     if (event.key === "Escape" && (filtersOpen || filters.query)) {
       event.preventDefault();
       if (filtersOpen) {
-        toggleFilters(false);
+        toggleLibraryFilters(false);
         disclosure.focus();
       } else {
         search.focus({ preventScroll: true });
@@ -1464,7 +1526,7 @@ function bindLibrary() {
       search.focus({ preventScroll: true });
       applyFilters({ ...filters, query: "" });
     } else if (button === disclosure) {
-      toggleFilters(!filtersOpen);
+      toggleLibraryFilters(!filtersOpen);
     } else if (
       button.dataset.removeFilter ||
       button.hasAttribute("data-clear-options")
