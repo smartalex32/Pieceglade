@@ -44,6 +44,7 @@ export function createTableGroups(
   effectiveSnap?: () => SnapStrength,
   advanced = false,
   returnStagedToTray = false,
+  removeLocks = false,
 ) {
   let attempt = initial;
   const turning = attempt.layout?.turning ?? false;
@@ -56,6 +57,19 @@ export function createTableGroups(
 
   function update(next: SeededAttempt) {
     // Older Playroom saves may have pieces on the former work surface.
+    if (
+      removeLocks &&
+      next.layout?.groups.some((group) => group.status === "locked")
+    )
+      next = {
+        ...next,
+        layout: {
+          ...next.layout,
+          groups: next.layout.groups.map((group) =>
+            group.status === "locked" ? { ...group, status: "placed" } : group,
+          ),
+        },
+      };
     const layout = next.layout;
     if (
       returnStagedToTray &&
@@ -546,7 +560,14 @@ export function createTableGroups(
     );
     const target = point && areaAt(point);
     if (!next || !target || target === area) return next;
-    const transferred = createTableGroups(cut, next, effectiveSnap, advanced);
+    const transferred = createTableGroups(
+      cut,
+      next,
+      effectiveSnap,
+      advanced,
+      returnStagedToTray,
+      removeLocks,
+    );
     const destination = transferred.areas()[areas().indexOf(target)];
     return transferred.fileSelection(
       new Set([piece]),
@@ -712,6 +733,7 @@ export function createTableGroups(
     if (
       !next ||
       !advanced ||
+      removeLocks ||
       !next.layout ||
       frame.every((id) => placed.has(id))
     )

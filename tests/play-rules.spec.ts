@@ -104,7 +104,7 @@ test("three table defaults work without saved preferences or permissions", () =>
       snap: "Normal",
       ghost: "Faint",
       outlines: true,
-      hints: true,
+      hints: false,
       peek: true,
     },
   });
@@ -115,7 +115,7 @@ test("three table defaults work without saved preferences or permissions", () =>
       snap: "Normal",
       ghost: "Faint",
       outlines: false,
-      hints: true,
+      hints: false,
       peek: true,
     },
   });
@@ -135,10 +135,10 @@ test("Guest can save defaults and a table pin while Just play still starts at fo
     mode: "Studio",
     turning: true,
     choices: {
-      snap: "Precise",
-      ghost: "Clear",
+      snap: "Normal",
+      ghost: "Faint",
       outlines: true,
-      hints: true,
+      hints: false,
       peek: true,
     },
   });
@@ -170,23 +170,23 @@ test("mandatory aids apply live and reveal the original choices when lifted", ()
     snap: "Normal",
     ghost: "Faint",
     outlines: false,
-    hints: true,
+    hints: false,
     peek: true,
   });
   expect(
     effectiveLiveHelp(restricted, "Studio", { snap: "Gentle", ghost: "Clear" }),
   ).toEqual({
     snap: "Gentle",
-    ghost: "Clear",
+    ghost: "Faint",
     outlines: true,
-    hints: true,
+    hints: false,
     peek: true,
   });
   expect(effectiveLiveHelp(named({ hints: "off" }), "Playroom").hints).toBe(
     false,
   );
   expect(effectiveLiveHelp(named(), "Studio", choices)).toEqual({
-    snap: "Precise",
+    snap: "Normal",
     ghost: "Off",
     outlines: false,
     hints: false,
@@ -206,15 +206,15 @@ test("legacy layout snap supplies a live choice without changing the saved paylo
   };
   expect(effectiveLiveHelp(owner, "Workshop", undefined, layout.snap)).toEqual({
     snap: "Normal",
-    ghost: "Off",
+    ghost: "Faint",
     outlines: false,
-    hints: true,
+    hints: false,
     peek: true,
   });
   expect(layoutPayload(layout)).toEqual([1, true, "Precise", [], []]);
   expect(
     effectiveLiveHelp(named(), "Workshop", undefined, layout.snap).snap,
-  ).toBe("Precise");
+  ).toBe("Normal");
 });
 
 test("saved boards keep fixed rules while fresh starts are checked again", () => {
@@ -251,8 +251,8 @@ test("saved boards keep fixed rules while fresh starts are checked again", () =>
 });
 
 test("timer permission and player visibility are independent of turning and each other", () => {
-  expect(timerVisible(guest)).toBe(false);
-  expect(timerVisible(named({ allowTimer: true }))).toBe(false);
+  expect(timerVisible(guest)).toBe(true);
+  expect(timerVisible(named({ allowTimer: true }))).toBe(true);
   expect(
     timerVisible({ kind: "guest", preferences: { showTimer: true } }),
   ).toBe(true);

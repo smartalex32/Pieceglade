@@ -54,9 +54,9 @@ export function resolveLook(look: Look) {
   const style = appearances[look.appearance];
   return {
     ...style,
-    nubbin: look.nubbin ?? style.nubbin,
-    rewards: look.rewards ?? style.rewards,
-    celebrations: look.celebrations ?? style.celebrations,
+    nubbin: true,
+    rewards: true,
+    celebrations: true,
   };
 }
 

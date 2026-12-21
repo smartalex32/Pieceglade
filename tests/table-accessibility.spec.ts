@@ -42,6 +42,18 @@ async function seeded(page: Page, size = 4, title = "Fern Creek") {
   ).toBeEnabled();
 }
 
+async function leaveForPreferences(page: Page) {
+  await page
+    .locator(".table")
+    .getByRole("button", { name: "Home", exact: true })
+    .click();
+  return preferences(page);
+}
+
+async function resumeGuest(page: Page) {
+  await page.getByRole("button", { name: "Continue Guest table" }).click();
+}
+
 const sound = (page: Page) => page.getByRole("button", { name: "Table sound" });
 const cue = (page: Page) => page.locator(".placement-cue");
 
@@ -290,6 +302,7 @@ test("sound follows the attempt and always has a visible placement cue", async (
   await seeded(page, 6);
   await showMore(page);
   await expect(sound(page)).toHaveAttribute("aria-pressed", "true");
+  await hideMore(page);
   await placeSeeded(page, 0, 3, 2);
   await expect(cue(page)).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute(
@@ -297,11 +310,13 @@ test("sound follows the attempt and always has a visible placement cue", async (
     "1",
   );
   await (
-    await preferences(page, "table")
+    await leaveForPreferences(page)
   )
     .getByRole("checkbox", { name: "Play sounds on new tables" })
     .uncheck();
   await savePreferences(page);
+  await resumeGuest(page);
+  await showMore(page);
   await expect(sound(page)).toHaveAttribute("aria-pressed", "true");
   await sound(page).click();
   await expect(sound(page)).toBeEnabled();
@@ -312,17 +327,20 @@ test("sound follows the attempt and always has a visible placement cue", async (
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await showMore(page);
   await expect(sound(page)).toHaveAttribute("aria-pressed", "false");
+  await hideMore(page);
   await placeSeeded(page, 1, 3, 2);
   await expect(cue(page)).toHaveText("Nice fit! 2 of 6 pieces placed.");
   await expect(page.locator("html")).not.toHaveAttribute(
     "data-placement-tones",
   );
   await (
-    await preferences(page, "table")
+    await leaveForPreferences(page)
   )
     .getByRole("checkbox", { name: "Play sounds on new tables" })
     .check();
   await savePreferences(page);
+  await resumeGuest(page);
+  await showMore(page);
   await expect(sound(page)).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await seeded(page, 4, "Cosmic Cliffs");
@@ -404,25 +422,25 @@ test("system reduced motion is authoritative and Listen has its own stationary h
   await expect(piece).toHaveClass(/carrying/);
   await expect(message).toHaveText("Home");
   await page.mouse.up();
-  await showMore(page);
-
   await (
-    await preferences(page, "table")
+    await leaveForPreferences(page)
   )
     .getByRole("checkbox", { name: "Reduce motion" })
     .check();
   await savePreferences(page);
+  await resumeGuest(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await expect(page.locator(".table")).toHaveAttribute(
     "data-table-reduced-motion",
     "",
   );
   await (
-    await preferences(page, "table")
+    await leaveForPreferences(page)
   )
     .getByRole("checkbox", { name: "Reduce motion" })
     .uncheck();
   await savePreferences(page);
+  await resumeGuest(page);
   await expect(page.locator(".table")).not.toHaveAttribute(
     "data-table-reduced-motion",
   );
@@ -438,12 +456,12 @@ test("legacy controls mirror without flipping board spaces", async ({
 }, info) => {
   test.skip(info.project.name !== "desktop", "Legacy SVG layout and placement");
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
-  const dialog = await preferences(page, "table");
+  const dialog = await preferences(page);
   await dialog.getByRole("checkbox", { name: "Mirror table controls" }).check();
   await dialog.getByRole("checkbox", { name: "Thick outlines" }).check();
   await dialog.getByRole("checkbox", { name: "High contrast" }).check();
   await savePreferences(page);
+  await page.getByRole("button", { name: "Just play" }).click();
   const left = page.getByRole("button", { name: "Top left space" });
   const right = page.getByRole("button", { name: "Top right space" });
   expect((await left.boundingBox())!.x).toBeLessThan(

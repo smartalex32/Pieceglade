@@ -39,7 +39,6 @@ export const workshopTools = (
     <button type="button" data-workshop-action="area" aria-haspopup="dialog">Into area…</button>
     <button type="button" data-workshop-action="tray">To tray</button>
     <button type="button" data-workshop-action="spread">Spread out</button>
-    <button type="button" data-workshop-action="lock">Lock</button>
     ${turnButtons}
     <span id="workshop-extract-instructions" class="visually-hidden">Choose one unlocked group and select the member to take out.</span>
   </div>

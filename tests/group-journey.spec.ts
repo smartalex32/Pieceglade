@@ -926,8 +926,12 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
 
   await page.getByText("Help settings", { exact: true }).click();
   await expect(page.getByLabel("Show timer")).toBeDisabled();
-  await combobox(page, "Ghost").selectOption("Clear");
-  await expect(page.locator(".effective-help")).toContainText("Clear ghost");
+  await expect(combobox(page, "Ghost").getByRole("option")).toHaveText([
+    "Off",
+    "Faint",
+  ]);
+  await combobox(page, "Ghost").selectOption("Faint");
+  await expect(page.locator(".effective-help")).toContainText("Faint ghost");
   await page.getByLabel("Outlines", { exact: true }).uncheck();
   await page.getByLabel("Reference picture available").uncheck();
   await expect(button(page, "Reference picture")).toBeHidden();
@@ -938,7 +942,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(button(page, "Turn right")).toBeVisible();
   await expect(button(page, "Reference picture")).toBeHidden();
   await expect(page.locator(".effective-help")).toContainText(
-    "Gentle snap · Clear ghost · hints on",
+    "Gentle snap · Faint ghost · hints on",
   );
   expect((await readRecord<Record>(page, key)).current.id).toBe(original.id);
 

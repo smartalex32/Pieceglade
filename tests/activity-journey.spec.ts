@@ -58,6 +58,8 @@ async function changePrivacy(
   timer: boolean,
   project: string,
 ) {
+  await home(page).press("Enter");
+  await openHomeSettings(page);
   await prefs(page).press("Enter");
   await expandPreferenceFields(page);
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
@@ -75,6 +77,9 @@ async function changePrivacy(
   await dialog.getByRole("radio", { name: /^Classic/ }).press("Space");
   await dialog.getByRole("button", { name: "Save preferences" }).press("Enter");
   await expect(dialog).toBeHidden();
+  await page
+    .getByRole("button", { name: "Continue Guest table" })
+    .press("Enter");
 }
 
 async function activity(page: Page) {
@@ -348,6 +353,8 @@ test("Playroom keeps its faint ghost and does not treat settings as play", async
   page,
 }, { project }) => {
   await open(page);
+  await home(page).press("Enter");
+  await openHomeSettings(page);
   await prefs(page).press("Enter");
   await expandPreferenceFields(page);
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
@@ -358,7 +365,6 @@ test("Playroom keeps its faint ghost and does not treat settings as play", async
     .getByRole("button", { name: "Save preferences" })
     .press("Enter");
   await expect(preferences).toBeHidden();
-  await home(page).press("Enter");
   if (project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 702 });
   await page
@@ -369,32 +375,14 @@ test("Playroom keeps its faint ghost and does not treat settings as play", async
     .press("Enter");
   await page.getByRole("button", { name: "Play 6 pieces" }).press("Enter");
   await expect(page.locator(".seeded-board")).toBeEnabled();
-  const more = page.getByRole("button", { name: /^(More|Helpers)$/ });
-  const fitted = (await more.count()) > 0;
-  const closeMore = page.getByRole("button", {
-    name: /^(Close More|Close Helpers)$/,
-  });
-  if (fitted) {
-    await more.press("Enter");
-    await expect(more).toHaveAttribute("aria-expanded", "true");
-  }
-  await page.getByText("Help settings", { exact: true }).press("Enter");
-  const help = page.getByRole("region", { name: "Puzzle help" });
-  const effective = help.locator(".effective-help");
-  const snap = help.getByRole("combobox", { name: "Snap", exact: true });
+  const more = page.getByRole("button", { name: "Accessible play" });
+  const closeMore = page.getByRole("button", { name: "Close accessible play" });
+  await expect(prefs(page)).toHaveCount(0);
+  await expect(page.locator(".effective-help")).toContainText("Faint ghost");
   await expect(time(page)).toHaveText("Active time: 0 s");
-  await snap.selectOption("Normal");
-  await expect(effective).toContainText("Normal snap");
-  await snap.selectOption("Gentle");
-  await expect(effective).toContainText("Gentle snap");
-  await expect(
-    help.getByRole("combobox", { name: "Ghost", exact: true }),
-  ).toHaveCount(0);
-  await expect(effective).toContainText("Faint ghost");
   await page.clock.runFor(16_000);
   expect(await activity(page)).toBeUndefined();
 
-  if (fitted) await closeMore.press("Enter");
   await home(page).press("Enter");
   const resume = page.getByRole("button", { name: "Continue Guest table" });
   await expect(resume).toBeVisible();

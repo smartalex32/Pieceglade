@@ -34,6 +34,7 @@ import {
   boardHelpSnapshot,
   boardMode,
   liveHelpMarkup,
+  puzzleSettingsButton,
 } from "./play-controls";
 import {
   isPhotoId,
@@ -62,6 +63,7 @@ import {
   isPaused,
   paintPreviews,
 } from "./attempt-library";
+import { appearanceChoices } from "./appearance-form";
 import { defaultLook, nubbin, resolveLook } from "./appearance";
 import { navigation, type Destination } from "./appearance-shell";
 import { appearanceSettings } from "./appearance-settings";
@@ -156,17 +158,13 @@ import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
 import { addToolbarIcons, seededTable } from "./seeded-table";
 import {
+  accessibilityFields,
   applyTableAccessibility,
-  readTableAccessibility,
+  readAccessibilityFields,
   resolveTableAccessibility,
   type TableAccessibility,
 } from "./table-accessibility";
-import {
-  bindPlayroomListen,
-  playroomListenControls,
-  resolveTableSound,
-  showPlacementCue,
-} from "./table-feedback";
+import { studioView, tableViewFields } from "./studio-tools";
 import "./table-accessibility.css";
 import { openBackupRestore } from "./backup-restore";
 import { openStoragePanel } from "./storage-panel";
@@ -212,23 +210,6 @@ function applyMotionPreference() {
     ?.toggleAttribute("data-table-reduced-motion", reduced);
 }
 systemMotion.addEventListener("change", applyMotionPreference);
-const defaultSound = () =>
-  readTableAccessibility(playerAccessibility()).soundDefault;
-const attemptSound = () =>
-  resolveTableSound(tableSave.currentAttempt?.sound, defaultSound());
-let soundContext: AudioContext | undefined;
-
-function unlockTableSound() {
-  if (!attemptSound()) return;
-  try {
-    if (typeof AudioContext !== "function") return;
-    soundContext ??= new AudioContext();
-    if (soundContext.state !== "running")
-      void soundContext.resume().catch(() => {});
-  } catch {
-    // The visible placement cue also works when audio is unavailable.
-  }
-}
 let destination: Destination = 0;
 let libraryView = "";
 let collectionStatus = "";
@@ -2480,7 +2461,7 @@ async function start(
     cut,
     owner: playOwner,
     order,
-    sound: defaultSound(),
+    sound: false,
     photoColours: output?.colours,
   });
   const savePolicy = tableSave.newAttemptPolicy();
@@ -2529,52 +2510,83 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   const table = app.querySelector<HTMLElement>(".table")!;
   const settings = tableAccessibility();
   applyTableAccessibility(table, mode, settings);
-  const tools = document.createElement("div");
-  tools.className = "table-feedback";
+  const dialog = table.querySelector<HTMLDialogElement>(".puzzle-settings")!;
+  const appearance = dialog.querySelector(".puzzle-look .preference-fields")!;
+  appearance.insertAdjacentHTML(
+    "afterbegin",
+    appearanceChoices(look().appearance),
+  );
+  dialog
+    .querySelector(".puzzle-settings-message")!
+    .insertAdjacentHTML(
+      "beforebegin",
+      `<details class="preference-section"><summary>Table accessibility</summary><form class="preference-fields puzzle-access-settings">${accessibilityFields(playerAccessibility())}</form></details>`,
+    );
+  dialog
+    .querySelector(".puzzle-access-settings")!
+    .addEventListener("submit", (event) => event.preventDefault());
+  dialog.addEventListener("change", async (event) => {
+    const input = event.target;
+    if (!(
+      input instanceof HTMLInputElement || input instanceof HTMLSelectElement
+    ))
+      return;
+    const access = input.closest<HTMLFormElement>(".puzzle-access-settings");
+    const lookChange = input.name === "appearance";
+    if (!access && !lookChange) return;
+    const initial = {
+      ...owner().preferences,
+      look: look(),
+      accessibility: playerAccessibility(),
+    };
+    const message = dialog.querySelector<HTMLElement>(
+      ".puzzle-settings-message",
+    )!;
+    const fields = input.closest("fieldset")!;
+    message.hidden = true;
+    fields.disabled = true;
+    try {
+      const result = await savePlayerPreferences(playerId(), initial, {
+        ...initial,
+        look: lookChange
+          ? {
+              ...initial.look,
+              appearance: input.value as typeof initial.look.appearance,
+            }
+          : initial.look,
+        accessibility: access
+          ? readAccessibilityFields(access)
+          : initial.accessibility,
+      });
+      if (result.player) acceptProfile(result.player);
+      else {
+        ++playRead;
+        guestLook = result.guestLook ?? defaultLook;
+        guestAccessibility = result.guestAccessibility;
+        playChannel.postMessage("changed");
+      }
+      applyAppearance();
+      applyTableAccessibility(table, mode, tableAccessibility());
+    } catch {
+      if (access) access.innerHTML = accessibilityFields(initial.accessibility);
+      else
+        dialog.querySelector<HTMLInputElement>(
+          `[name="appearance"][value="${initial.look.appearance}"]`,
+        )!.checked = true;
+      message.textContent = "Could not save your settings.";
+      message.hidden = false;
+    } finally {
+      fields.disabled = false;
+    }
+  });
+
   const cue = document.createElement("p");
   cue.className =
     mode === "Workshop" ? "placement-cue visually-hidden" : "placement-cue";
   cue.setAttribute("role", "status");
-  // Fitted tables keep the cue in reserved space so a placement never scrolls the table.
-  const bar = table.querySelector(".playroom-bar");
   const status = table.querySelector(".table-status");
-  if (bar) bar.after(cue);
-  else if (status) status.prepend(cue);
-  else table.querySelector(".seeded-play-area, .play-area")!.after(cue);
-  tools.innerHTML = `<div class="table-tools">
-      ${preferencesButton()}
-      <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>
-    </div>
-    ${mode === "Playroom" ? playroomListenControls() : ""}`;
-  const more = table.querySelector("#table-more");
-  if (more && mode === "Studio")
-    tools.insertAdjacentHTML(
-      "afterbegin",
-      '<h3 class="studio-more-label">Player</h3>',
-    );
-  (more ?? table).append(tools);
-
-  bindPreferencesButton(() => {
-    selected = undefined;
-    renderTable();
-  });
-  bindPlayroomListen(table, settings.spokenLabels);
-  const sound = tools.querySelector<HTMLButtonElement>(".table-sound")!;
-  sound.addEventListener("click", async () => {
-    if (tableSave.saving || !tableSave.currentAttempt) return;
-    const focused = document.activeElement === sound;
-    const next = { ...tableSave.currentAttempt, sound: !attemptSound() };
-    tableSave.currentAttempt = next;
-    sound.setAttribute("aria-pressed", String(next.sound));
-    unlockTableSound();
-    tableSave.recordMoveResult(await persist(next));
-    syncSaveStatus();
-    refreshTableHistory?.();
-    if (focused && document.activeElement === document.body)
-      sound.focus({ preventScroll: true });
-  });
-  for (const type of ["pointerdown", "pointerup", "keydown"] as const)
-    table.addEventListener(type, unlockTableSound);
+  if (status) status.prepend(cue);
+  else table.querySelector(".play-area")!.after(cue);
 }
 
 function reportPlacement(saved: boolean, cell?: string) {
@@ -2591,7 +2603,7 @@ function reportPlacement(saved: boolean, cell?: string) {
     ? `${result || voice().placed + " "}${progress}.${remaining}`
     : `${result}${progress} in this tab.${remaining} Changes are unsaved.`;
   cue.toggleAttribute("data-placement-saved", saved);
-  showPlacementCue(cue, message, saved && attemptSound(), soundContext);
+  cue.textContent = message;
   if (cell) status.textContent = message;
 }
 
@@ -2661,8 +2673,7 @@ function renderTable() {
       <div class="puzzle-identity"><div class="puzzle-title">
         <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
         ${mode === "Workshop" ? '<p class="connected-count" role="status" title="Pieces joined away from the board"></p>' : mode === "Studio" ? '<p class="studio-save-confirmation" aria-hidden="true"></p>' : ""}
-      </div><p class="table-progress" style="--placed-progress:${(100 * placed.size) / total}%">${status.textContent}</p></div>
-      <div class="table-player">${playerButton()}</div>
+      </div><div class="puzzle-progress"><p class="table-progress" style="--placed-progress:${(100 * placed.size) / total}%">${status.textContent}</p></div></div>
       ${quotaStatus()}
     </header>`;
   if (current.engineVersion === seededEngineVersion) {
@@ -2680,7 +2691,6 @@ function renderTable() {
       activity,
     );
     app.innerHTML = table.markup;
-    bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", leaveTable);
     activity.mount();
     bindTableAccessibility(mode);
@@ -2696,7 +2706,7 @@ function renderTable() {
           !(await saveBeforeNextMove())
         )
           return false;
-        const next = { ...change, sound: attemptSound() };
+        const next = change;
         const placedMore = next.placed.length > placed.size;
         const saved = await persist(next);
         tableSave.keepMove(next, saved);
@@ -2744,13 +2754,12 @@ function renderTable() {
         ${tableSave.currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div class="starter-table-tools">${historyControls}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
-      ${liveHelpMarkup(artOf(tableSave.currentAttempt), current)}
-      ${saveStatus(true)}
-      ${pictureCredit(artOf(tableSave.currentAttempt))}
-    </div>
+    ${historyControls}
+    ${liveHelpMarkup(artOf(tableSave.currentAttempt), current, tableViewFields(false))}
+    ${puzzleSettingsButton}
+    ${saveStatus(true)}
+    ${pictureCredit(artOf(tableSave.currentAttempt))}
   </section>`;
-  bindPlayerButton();
   app.querySelector(".home")!.addEventListener("click", leaveTable);
   activity.mount();
   app.querySelector(".board")!.addEventListener("click", (event) => {
@@ -2820,11 +2829,39 @@ function renderTable() {
   legacyTools.className = "playroom-toolbar puzzle-toolbar";
   legacyTools.append(
     app.querySelector(".history-controls")!,
-    app.querySelector(".piece-hint")!,
+    ...app.querySelector(".board-help-actions")!.children,
+    app.querySelector(".puzzle-settings-toggle")!,
   );
-  addToolbarIcons(legacyHeader.querySelector(".home")!, legacyTools);
+  addToolbarIcons(
+    legacyHeader.querySelector(".home")!,
+    legacyTools,
+    legacyTools.querySelector(".picture-peek") ?? undefined,
+  );
+  const reference = app.querySelector("#board-reference");
+  if (reference) app.querySelector(".board")!.append(reference);
   legacyHeader.append(legacyTools);
   legacyHeader.after(app.querySelector(".board-hint")!);
+  const color = app.querySelector<HTMLInputElement>('[name="tableColor"]')!;
+  const table = legacyHeader.closest<HTMLElement>(".table")!;
+  const savedColor = studioView(current.studio).tableColor;
+  color.value = savedColor ?? "#efe6d3";
+  if (savedColor) table.style.setProperty("--puzzle-color", savedColor);
+  color.addEventListener("input", () =>
+    table.style.setProperty("--puzzle-color", color.value),
+  );
+  color.addEventListener("change", async () => {
+    if (tableSave.saving || tableSave.currentAttempt?.id !== current.id) return;
+    const next = {
+      ...tableSave.currentAttempt,
+      studio: studioView({
+        ...tableSave.currentAttempt.studio,
+        tableColor: color.value,
+      }),
+    };
+    tableSave.keepMove(next, await persist(next));
+    syncSaveStatus();
+    refreshTableHistory?.();
+  });
   bindCompactPlayroom(app.querySelector(".table")!);
   refreshTableHistory = bindHistoryControls(
     app.querySelector<HTMLElement>(".table")!,
@@ -2883,7 +2920,6 @@ async function attempt(
   const attempt = {
     ...tableSave.currentAttempt,
     placed: [...next],
-    sound: attemptSound(),
   };
   const saved = await persist(attempt);
   tableSave.keepMove(attempt, saved);

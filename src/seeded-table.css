@@ -1277,7 +1277,8 @@
     .workshop-table:not([data-table-scaled]) {
       .seeded-play-area {
         --fitted-tray-height: calc(
-          100svh - 120px - var(--quota-warning-space, 0px)
+          100svh - 120px - var(--quota-warning-space, 0px) -
+            var(--studio-header-extra, 0px)
         );
         margin-block-start: -4px;
       }
@@ -1306,7 +1307,8 @@
       }
       &:has(.staged-picker:not([hidden])) .seeded-play-area {
         --fitted-tray-height: calc(
-          100svh - 156px - var(--quota-warning-space, 0px)
+          100svh - 156px - var(--quota-warning-space, 0px) -
+            var(--studio-header-extra, 0px)
         );
       }
     }
@@ -1721,7 +1723,12 @@
 }
 .table:not([data-table-contrast])
   .puzzle-header
-  :is(.work-toggle, .navigator-chip, .picture-peek)[aria-expanded="true"] {
+  :is(
+    .work-toggle[aria-expanded="true"],
+    .picture-peek[aria-expanded="true"],
+    .ghost-toggle[aria-pressed="true"],
+    .outlines-toggle[aria-pressed="true"]
+  ) {
   background: var(--ink);
   color: white;
 }
@@ -1818,4 +1825,60 @@
 
 .puzzle-toolbar .studio-fit[aria-disabled="true"] {
   opacity: 0.5;
+}
+
+.board-viewport {
+  position: relative;
+}
+.board-minimap:not([hidden]) {
+  position: absolute;
+  z-index: 2;
+  width: clamp(64px, 22%, 140px);
+  margin: 0;
+  overflow: hidden;
+  border: 2px solid #fffaf1;
+  border-radius: 8px;
+  background: #fffaf1;
+  box-shadow: 0 2px 8px #281d1340;
+  pointer-events: none;
+}
+.board-minimap[data-corner^="top"] {
+  top: 8px;
+}
+.board-minimap[data-corner^="bottom"] {
+  bottom: 8px;
+}
+.board-minimap[data-corner$="left"] {
+  left: 8px;
+}
+.board-minimap[data-corner$="right"] {
+  right: 8px;
+}
+.board-minimap img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: fill;
+}
+.board-minimap > span {
+  position: absolute;
+  border: 2px solid white;
+  outline: 1px solid #1e2440;
+}
+.piece-tray-table .studio-tray-card .tray-pages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(44px, 1fr)) auto repeat(
+      2,
+      minmax(44px, 1fr)
+    );
+  inline-size: 100%;
+  gap: 4px;
+}
+.piece-tray-table .studio-tray-card .tray-pages button {
+  display: grid;
+  min-inline-size: 44px;
+  place-items: center;
+}
+.piece-tray-table .studio-tray-card .tray-pages span {
+  min-inline-size: 0;
 }

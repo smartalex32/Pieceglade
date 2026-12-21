@@ -212,7 +212,7 @@ export function paintBoard(
   const ctx = canvas.getContext("2d")!;
   ctx.clearRect(0, 0, boardWidth, boardHeight);
   if (help?.ghost !== "Off") {
-    ctx.globalAlpha = placed ? (help?.ghost === "Clear" ? 0.65 : 0.23) : 1;
+    ctx.globalAlpha = placed ? 0.23 : 1;
     drawArt(ctx, image);
   }
   ctx.globalAlpha = 1;

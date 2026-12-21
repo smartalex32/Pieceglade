@@ -448,7 +448,9 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   await expect(board(page)).toBeEnabled();
   const tray = page.locator(".seeded-shelf [data-piece]:visible");
   const toolbar = page.getByRole("region", { name: "Toolbar" });
-  await toolbar.getByRole("button", { name: "Helpers", exact: true }).focus();
+  await toolbar
+    .getByRole("button", { name: "Turn right", exact: true })
+    .focus();
   for (const piece of await tray.all()) {
     await page.keyboard.press(tab);
     await expect(piece).toBeFocused();
@@ -647,7 +649,7 @@ test("iPad mini landscape Playroom fits its shared toolbar and large tray contro
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   const helper = (name: string) =>
     toolbar.getByRole("button", { name, exact: true });
-  const more = helper("Helpers");
+  await expect(helper("Helpers")).toHaveCount(0);
   await expect(helper("Undo").locator("svg")).toBeVisible();
   await expect(helper("Redo").locator("svg")).toBeVisible();
   await expect(helper("Home").locator("svg")).toBeVisible();
@@ -696,16 +698,11 @@ test("iPad mini landscape Playroom fits its shared toolbar and large tray contro
     path: info.outputPath("ipad-mini-playroom-hint.png"),
     scale: "css",
   });
-  await more.click();
-  const helpers = page.getByRole("region", { name: "Helpers" });
-  await expect(helpers).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Player preferences" }),
+  ).toHaveCount(0);
   await expect(helper("Work area")).toHaveCount(0);
-  await expect(helpers.getByRole("button", { name: "Work area" })).toHaveCount(
-    0,
-  );
   await expect(page.locator("select[name=ghost]")).toHaveCount(0);
-  await helpers.getByRole("button", { name: "Close Helpers" }).click();
-  await expect(more).toBeFocused();
 });
 
 for (const [count, columns, rows, minLandscapeBoard, minPiece] of [

@@ -96,8 +96,6 @@ const accessToggles = {
   highContrast: "High contrast",
   thickOutlines: "Thick outlines",
   reduceMotion: "Reduce motion",
-  spokenLabels: "Speak Playroom labels",
-  soundDefault: "Play sounds on new tables",
 } as const;
 
 export function accessibilityFields(value: unknown) {
@@ -122,7 +120,7 @@ export function accessibilityFields(value: unknown) {
     ${(Object.keys(accessToggles) as (keyof typeof accessToggles)[])
       .map(
         (key) =>
-          `<label><input type="checkbox" name="table-${key}" ${settings[key] ? "checked" : ""} /> ${accessToggles[key]}</label>`,
+          `<label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="table-${key}" ${settings[key] ? "checked" : ""} /> ${accessToggles[key]}</label>`,
       )
       .join("")}
   </fieldset>`;

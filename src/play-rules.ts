@@ -10,11 +10,13 @@ import {
 export { defaultGrid as justPlayGrid };
 
 export type TableMode = GridPreset["mode"];
-export const ghostLevels = ["Off", "Faint", "Clear"] as const;
+export const ghostLevels = ["Off", "Faint"] as const;
+// Older snapshots and backups can still contain this value.
+export const savedGhostLevels = [...ghostLevels, "Clear"] as const;
 
 export type LiveHelp = Readonly<{
   snap: SnapStrength;
-  ghost: (typeof ghostLevels)[number];
+  ghost: (typeof savedGhostLevels)[number];
   outlines: boolean;
   hints: boolean;
   peek: boolean;
@@ -88,7 +90,7 @@ export function quickPlayGrid(
 function tableHelp(mode: TableMode): LiveHelp {
   return {
     snap: defaultSnap({ mode }),
-    ghost: mode === "Workshop" ? "Off" : "Faint",
+    ghost: "Faint",
     outlines: mode !== "Workshop",
     hints: true,
     peek: true,
@@ -101,11 +103,14 @@ export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
   const defaults = tableHelp(mode);
   const help = owner.preferences?.help;
   const choices: LiveHelp = {
-    snap: help?.snap ?? defaults.snap,
-    ghost: mode === "Playroom" ? "Faint" : (help?.ghost ?? "Faint"),
-    outlines: help?.outlines ?? defaults.outlines,
-    hints: help?.hints ?? defaults.hints,
-    peek: mode !== "Playroom" && (help?.peek ?? defaults.peek),
+    snap:
+      help?.snap === "Gentle" || (!help?.snap && defaults.snap === "Gentle")
+        ? "Gentle"
+        : "Normal",
+    ghost: mode !== "Playroom" && help?.ghost === "Off" ? "Off" : "Faint",
+    outlines: mode === "Playroom" || (help?.outlines ?? defaults.outlines),
+    hints: mode === "Playroom",
+    peek: true,
   };
   return {
     mode,
@@ -137,7 +142,10 @@ export function effectiveLiveHelp(
 ): LiveHelp {
   const defaults = tableHelp(mode);
   const rules = permissionsFor(owner);
-  const snap = choices?.snap ?? legacyLayoutSnap ?? defaults.snap;
+  const snap =
+    (choices?.snap ?? legacyLayoutSnap ?? defaults.snap) === "Gentle"
+      ? "Gentle"
+      : "Normal";
   const ghost = choices?.ghost ?? defaults.ghost;
   const minimumSnap = rules.minimumSnap;
   return {
@@ -146,14 +154,12 @@ export function effectiveLiveHelp(
         ? minimumSnap
         : snap,
     ghost:
-      mode === "Playroom" || (rules.requireGhost && ghost === "Off")
-        ? "Faint"
-        : ghost,
-    outlines: choices?.outlines ?? defaults.outlines,
-    hints: rules.hints
-      ? rules.hints === "required"
-      : (choices?.hints ?? defaults.hints),
-    peek: mode !== "Playroom" && (choices?.peek ?? defaults.peek),
+      mode !== "Playroom" && !rules.requireGhost && ghost === "Off"
+        ? "Off"
+        : "Faint",
+    outlines: mode === "Playroom" || (choices?.outlines ?? defaults.outlines),
+    hints: mode === "Playroom" && rules.hints !== "off",
+    peek: true,
   };
 }
 
@@ -161,7 +167,7 @@ export function effectiveLiveHelp(
 export function timerVisible(owner: PlayOwner): boolean {
   return (
     permissionsFor(owner).allowTimer !== false &&
-    (owner.preferences?.showTimer ?? false)
+    (owner.preferences?.showTimer ?? true)
   );
 }
 

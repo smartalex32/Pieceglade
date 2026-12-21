@@ -37,34 +37,37 @@ export async function placeSeeded(
   });
 }
 
-/** Open the table tools when they are collapsed. */
+/** Open the Workshop selection controls. */
 export async function showMore(page: Page) {
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),
   ).toBeEnabled();
-  const more = page.getByRole("button", { name: /^(More|Tools|Helpers)$/ });
+  const selection = page.getByRole("button", {
+    name: "Selection",
+    exact: true,
+  });
   if (
-    (await more.isVisible()) &&
-    (await more.getAttribute("aria-expanded")) !== "true"
+    (await selection.isVisible()) &&
+    (await selection.getAttribute("aria-expanded")) !== "true"
   ) {
-    const scroll = await page.evaluate(() => window.scrollY);
-    await more.click();
-    await expect(more).toHaveAttribute("aria-expanded", "true");
-    // Opening More reveals the tools; keep the table where the test left it.
-    await page.evaluate((y) => window.scrollTo(0, y), scroll);
+    await selection.click();
+    await expect(selection).toHaveAttribute("aria-expanded", "true");
   }
 }
 
-/** Close More so the board and tray take pointer input again. */
+/** Close Workshop selection so the board and tray take pointer input again. */
 export async function hideMore(page: Page) {
-  const more = page.getByRole("button", { name: /^(More|Tools|Helpers)$/ });
+  const selection = page.getByRole("button", {
+    name: "Selection",
+    exact: true,
+  });
   if (
-    (await more.isVisible()) &&
-    (await more.getAttribute("aria-expanded")) === "true"
+    (await selection.isVisible()) &&
+    (await selection.getAttribute("aria-expanded")) === "true"
   ) {
     await page
-      .getByRole("button", { name: /^(Close More|Close tools|Close Helpers)$/ })
+      .getByRole("button", { name: "Close selection", exact: true })
       .click();
-    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(selection).toHaveAttribute("aria-expanded", "false");
   }
 }

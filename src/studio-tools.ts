@@ -1,11 +1,50 @@
 import { navigatorState, type NavigatorState } from "./navigator-state";
 
 const filters = ["All", "Edges", "Middle"] as const;
-const felts = ["Sand", "Sage", "Mist", "Tan", "Slate", "Night"] as const;
+const felts = {
+  Sand: "#efe6d3",
+  Sage: "#d8e5d5",
+  Mist: "#d8e8ef",
+  Tan: "#dfbe94",
+  Slate: "#657185",
+  Night: "#272d48",
+} as const;
+
+export const previewCorners = [
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+] as const;
+const cornerNames = [
+  "Top left",
+  "Top right",
+  "Bottom left",
+  "Bottom right",
+] as const;
+
+export function tableViewFields(preview: boolean) {
+  return `<details class="preference-section puzzle-look">
+    <summary>Look and feel</summary>
+    <div class="preference-fields">
+      <label class="puzzle-colour">Table color <input type="color" name="tableColor" value="#efe6d3"></label>
+      ${
+        preview
+          ? `<fieldset class="preview-corners">
+        <legend>Zoom preview</legend>
+        ${previewCorners.map((corner, index) => `<label><input type="radio" name="previewCorner" value="${corner}"><span>${cornerNames[index]}</span></label>`).join("")}
+      </fieldset>`
+          : ""
+      }
+    </div>
+  </details>`;
+}
 
 export type StudioView = {
   filter: (typeof filters)[number];
-  felt: (typeof felts)[number];
+  felt: keyof typeof felts;
+  tableColor?: string;
+  previewCorner?: (typeof previewCorners)[number];
   boardZoom: number;
   trayZoom: number;
   trayWidth: number;
@@ -29,10 +68,28 @@ export function studioView(
   const number = (value: number | undefined, fallback: number) =>
     value !== undefined && Number.isFinite(value) ? value : fallback;
   const boardZoom = number(saved?.boardZoom, 100);
+  const felt =
+    saved?.felt && Object.hasOwn(felts, saved.felt) ? saved.felt : "Sand";
   const belowFit = boardZoom < minimumBoardZoom && minimumBoardZoom === 100;
   return {
     filter: filters.find((value) => value === saved?.filter) ?? "All",
-    felt: felts.find((value) => value === saved?.felt) ?? "Sand",
+    felt,
+    tableColor:
+      typeof saved?.tableColor === "string" &&
+      /^#[0-9a-f]{6}$/i.test(saved.tableColor)
+        ? saved.tableColor
+        : felt === "Sand"
+          ? undefined
+          : felts[felt],
+    previewCorner:
+      previewCorners.find((corner) => corner === saved?.previewCorner) ??
+      (saved?.navigator?.y && saved.navigator.y >= 0.5
+        ? saved.navigator.x < 0.5
+          ? "bottom-left"
+          : "bottom-right"
+        : saved?.navigator && saved.navigator.x < 0.5
+          ? "top-left"
+          : "top-right"),
     boardZoom: clamp(boardZoom, minimumBoardZoom, 250),
     trayZoom: clamp(number(saved?.trayZoom, 100), 75, 250),
     trayWidth: clamp(number(saved?.trayWidth, 28), 24, 48),
@@ -61,25 +118,12 @@ export function studioTrayFilters() {
     .join("")}</div></div>`;
 }
 
-export function studioChoices(area: "board" | "tray", showZoom = true) {
-  const zoom = showZoom
-    ? `<div class="studio-zoom" role="group" aria-label="Tray zoom">
-    <span class="studio-tray-zoom-label">Tray zoom</span>
-    <button type="button" data-studio-view data-zoom="trayZoom" data-step="-25" aria-label="Zoom out tray">−</button>
-    <output aria-label="Tray zoom" data-zoom-value="trayZoom"></output>
-    <button type="button" data-studio-view data-zoom="trayZoom" data-step="25" aria-label="Zoom in tray">+</button>
-  </div>`
-    : "";
-  return `<div class="studio-controls">${
-    area === "board"
-      ? `<div class="studio-felts" role="group" aria-label="Table colour"><span>Table</span>${felts
-          .map(
-            (felt) =>
-              `<button type="button" data-studio-view data-felt-choice="${felt}" aria-pressed="false" aria-label="${felt}" title="${felt}"></button>`,
-          )
-          .join("")}</div>`
-      : `<div class="studio-tray-heading"><strong>Pieces</strong><span class="studio-tray-count"></span></div>${zoom}`
-  }</div>`;
+export const trayHeading =
+  '<div class="studio-controls"><div class="studio-tray-heading"><strong>Pieces</strong><span class="studio-tray-count"></span></div></div>';
+
+export function trayZoomButton(step: -25 | 25) {
+  const label = step < 0 ? "Zoom out tray" : "Zoom in tray";
+  return `<button type="button" class="secondary tray-zoom-button" data-studio-view data-zoom="trayZoom" data-step="${step}" aria-label="${label}" title="${label}"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7.5 10h5${step > 0 ? "M10 7.5v5" : ""}"/></svg></button>`;
 }
 
 export function isEdge(piece: number, columns: number, rows: number) {

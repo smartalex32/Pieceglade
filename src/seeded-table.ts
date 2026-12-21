@@ -1,29 +1,13 @@
-import {
-  bindCellPlacement,
-  cellPlacementMarkup,
-  scanLauncher,
-} from "./cell-placement";
 import { homeIcon, pictureIcon } from "./appearance-shell";
 import { areaBands, type SortingArea } from "./sorting-areas";
 import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
-import {
-  bindNavigator,
-  navigatorChip,
-  navigatorPanel,
-} from "./table-navigator";
-import {
-  navigatorWorkspace,
-  offScreen,
-  gatherWorkspace,
-  type NavigatorWorkspace,
-} from "./navigator-workspace";
+import { navigatorWorkspace, gatherWorkspace } from "./navigator-workspace";
 import {
   bindHistoryControls,
   historyControls,
   type HistoryDirection,
 } from "./history-controls";
-import { pictureMetadata } from "./picture-metadata";
-import { pictureCredit, type Artwork } from "./catalogue";
+import { pictureCredit, pictureImage, type Artwork } from "./catalogue";
 import {
   groupPaths,
   paintBoard,
@@ -34,7 +18,6 @@ import {
 import { shelfCapacity } from "./loose-pieces";
 import { groupProgress } from "./piece-groups";
 import { findGrid } from "./puzzle-grids";
-import { gridLabel } from "./puzzle-setup";
 import {
   boardHeight,
   boardWidth,
@@ -53,7 +36,9 @@ import { createTableGroups, type SeededAttempt } from "./table-groups";
 import { bindTurnControl } from "./turn-control";
 import {
   isEdge,
-  studioChoices,
+  tableViewFields,
+  trayHeading,
+  trayZoomButton,
   studioTrayFilters,
   studioView,
   type StudioView,
@@ -61,7 +46,6 @@ import {
 import { workArea } from "./work-area";
 import {
   insideLoop,
-  workshopColours,
   workshopSelection,
   workshopShapes,
 } from "./workshop-selection";
@@ -77,13 +61,12 @@ import {
   boardHelpSnapshot,
   boardMode,
   liveHelpMarkup,
+  puzzleSettingsButton,
 } from "./play-controls";
 import { effectiveLiveHelp, type LiveHelp, type PlayOwner } from "./play-rules";
 
-// Fitted Playroom keeps grown-up tools behind More; stay open across re-renders of one attempt.
+// Keep Workshop selection tools open across re-renders of one attempt.
 let moreFor: string | undefined;
-// Touch tablets start each visit with the Navigator collapsed until it is opened.
-let navigatorShown = false;
 
 export function addToolbarIcons(
   home: Element,
@@ -102,10 +85,16 @@ export function addToolbarIcons(
     ],
     [picture, pictureIcon],
     [
-      picture?.matches(".picture-peek")
-        ? tools.querySelector(".navigator-chip")
-        : undefined,
-      '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="3"/>',
+      tools.querySelector(".ghost-toggle"),
+      '<path d="M4 20v-8a8 8 0 1 1 16 0v8l-4-3-4 3-4-3z"/><path d="M9 12h.01M15 12h.01"/>',
+    ],
+    [
+      tools.querySelector(".outlines-toggle"),
+      '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16m-8-8v16"/>',
+    ],
+    [
+      tools.querySelector(".puzzle-settings-toggle"),
+      '<path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/>',
     ],
     [
       tools.querySelector(".studio-fit"),
@@ -157,30 +146,14 @@ export function seededTable(
     : {};
   const hasPieceTray = studio || workshop;
   const touch = matchMedia("(pointer: coarse)").matches;
-  // A low-count Studio board opened in portrait can enter the fitted layout on rotation.
-  const portraitStudio =
-    studio &&
-    touch &&
-    matchMedia(
-      "(orientation: portrait) and (min-width: 600px) and (min-height: 700px)",
-    ).matches;
-  // Studio and Workshop fit touch tablets in landscape with their settings behind the same More.
-  const toolsMore =
-    workshop ||
-    playroom ||
-    portraitStudio ||
-    (!playroom &&
-      touch &&
-      matchMedia(
-        "(orientation: landscape) and (min-width: 700px) and (min-height: 600px)",
-      ).matches);
-  let moreOpen = toolsMore && moreFor === initial.id;
+  let moreOpen = workshop && moreFor === initial.id;
   const groups = createTableGroups(
     cut,
     initial,
     () => currentHelp().snap,
     !playroom,
     playroom,
+    true,
   );
   // The untransformed board already fits its responsive viewport.
   const minimumBoardZoom = playroom ? 75 : 100;
@@ -296,16 +269,18 @@ export function seededTable(
       ${
         hasPieceTray || pagedPlayroom
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
+        ${hasPieceTray ? trayZoomButton(-25) : ""}
         <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>←</button>
         <span>${pages ? page + 1 : 0} of ${pages}</span>
         <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>→</button>
+        ${hasPieceTray ? trayZoomButton(25) + `<output class="visually-hidden" aria-label="Tray zoom" data-zoom-value="trayZoom">${Math.round(view.trayZoom)}%</output>` : ""}
       </div>`
           : ""
       }
     </div>`;
   }
 
-  const moreButton = `<button type="button" class="secondary table-more-toggle" aria-expanded="${moreOpen}" aria-controls="table-more">${workshop ? "Tools" : "More"}</button>`;
+  const moreButton = `<button type="button" class="secondary table-more-toggle" aria-expanded="${moreOpen}" aria-controls="table-more">Selection</button>`;
   const turnButtons = groups.turning
     ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
         <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
@@ -314,28 +289,26 @@ export function seededTable(
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${playroom ? " playroom-table" : ""}${scatter ? " seeded-playroom" : ""}${pagedPlayroom ? " playroom-paged" : ""}${hasPieceTray ? " piece-tray-table" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
     ${header}
     <div class="seeded-play-area"${smallPlayroom ? " data-small-playroom" : ""}>
-      <section class="seeded-shelf" aria-label="Loose pieces">${pagedPlayroom ? '<h2 class="playroom-tray-title">Pieces</h2>' : ""}${playroom || toolsMore ? "" : scanLauncher}${
+      <section class="seeded-shelf" aria-label="Loose pieces">${pagedPlayroom ? '<h2 class="playroom-tray-title">Pieces</h2>' : ""}${
         hasPieceTray
           ? `<div class="studio-tray-card">
-        ${studioChoices("tray")}
+        ${trayHeading}
+        ${studioTrayFilters()}
         <div class="shelf-content">${shelfMarkup()}</div>
         <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
       </div>
-      ${studioTrayFilters()}
       <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
       <p class="visually-hidden studio-tray-page-status" role="status" aria-label="Tray page"></p>`
           : `<div class="shelf-content">${shelfMarkup()}</div>`
       }</section>
       <div class="seeded-surfaces">
       <div class="seeded-board-frame" role="region" aria-label="Board">
-        ${playroom ? "" : `<div class="studio-picture-toggle puzzle-toolbar">${navigatorChip}${fixedBoard ? "" : '<button type="button" class="secondary studio-fit" aria-disabled="true">Fit board</button><output class="visually-hidden" aria-label="Board zoom" data-zoom-value="boardZoom"></output>'}${workshop ? workshopFilterButton : ""}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}</div>`}
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
         </button>
-        ${playroom ? "" : '<p class="frame-status" role="status" hidden>Frame locked</p>'}
+        ${fixedBoard || playroom ? "" : `<figure class="board-minimap" aria-label="Zoomed board location" hidden>${pictureImage(art, "picture", false, "")}<span aria-hidden="true"></span></figure>`}
         </div>
-        ${studio ? studioChoices("board", false) : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
       </div>
       <section id="group-work-area" aria-label="Work area" hidden>
@@ -348,34 +321,34 @@ export function seededTable(
       </section>
       </div>
     </div>
-    ${workshop ? workshopTools(turnButtons) : ""}
-    ${playroom ? `<div class="playroom-toolbar puzzle-toolbar">${turnButtons}${moreButton}</div>` : ""}
-    ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}${workshop ? "" : '<p class="connected-count" role="status"></p>'}${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio || workshop ? `<div class="studio-more-heading"><h2>${workshop ? "Table tools" : "More"}</h2>` : ""}<button type="button" class="secondary table-more-close">${workshop ? "Close tools" : "Close More"}</button>${studio || workshop ? "</div>" : ""}` : ""}
-    ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
-    <div class="group-tools" role="group" aria-label="Piece controls">
-      ${historyControls}
-      ${playroom ? "" : `<button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>`}
-      ${workshop || toolsMore ? "" : turnButtons}
-      ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
-
-      ${playroom || workshop ? "" : '<button type="button" class="secondary group-lock" disabled>Lock placed group</button>'}
-      ${toolsMore || workshop ? "" : '<p class="connected-count" role="status"></p>'}
-      ${workshop || toolsMore ? "" : '<p class="group-feedback" role="status"></p>'}
+    <div class="puzzle-toolbar puzzle-actions">
+      ${turnButtons}
+      ${
+        playroom
+          ? ""
+          : `<button type="button" class="secondary work-toggle" aria-expanded="false" aria-controls="group-work-area">Work area</button>
+        ${fixedBoard ? "" : '<button type="button" class="secondary studio-fit" aria-disabled="true">Fit board</button><output class="visually-hidden" aria-label="Board zoom" data-zoom-value="boardZoom"></output>'}
+        ${workshop ? workshopFilterButton + moreButton : ""}`
+      }
+      ${puzzleSettingsButton}
     </div>
+    ${historyControls}
+    <div class="table-status"><p class="group-feedback${playroom || workshop ? " visually-hidden" : ""}" role="status"></p>${workshop ? "" : '<p class="connected-count" role="status"></p>'}${save}</div>
+    ${
+      workshop
+        ? `<div id="table-more" class="table-more" role="region" aria-label="Selection" ${moreOpen ? "" : "hidden"}>
+      <div class="studio-more-heading"><h2>Selection</h2><button type="button" class="secondary table-more-close">Close selection</button></div>
+      </div>${workshopTools("")}`
+        : ""
+    }
+    ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
     <div class="work-details" hidden>
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
-      ${studio ? '<p class="studio-work-cue" aria-hidden="true">Drag pieces here to work on them.</p>' : ""}
-      <p id="work-instructions"${workshop ? ' class="visually-hidden"' : ""}>${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.${studio ? " When pieces are staged, Tab to the piece chooser to select one." : ""}</p>
+      <p id="work-instructions" class="visually-hidden">Choose a piece, then use the arrow keys and Enter to place it on the work surface.</p>
     </div>
-    ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
-    ${studio && toolsMore ? "</section>" : ""}
-    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. Use Tab or arrows in the tray and Space or Enter to pick up. On the board, use arrows to aim and Space or Enter to place. Escape returns a held piece. H gives a hint.${playroom ? "" : " W opens the work area. G toggles the ghost picture."}${fixedBoard ? "" : " Pinch or scroll to zoom, and press 0 to fit the board. Hold Space and drag to pan."}${playroom ? "" : " Press N for Navigator."}${workshop ? " A adds a piece to the selection. Ctrl or Command + A adds matches, and adding Shift selects only matches. T sends the selection to the tray. L locks or unlocks." : ""}</p>
-      <p class="table-rule-summary">${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
-      ${liveHelpMarkup(art, attempt)}
-      ${toolsMore ? "" : save}
-      ${pictureCredit(art)}
-    </div>
-    ${toolsMore ? "</div>" : ""}${playroom ? "" : navigatorPanel}
+    <p class="visually-hidden" id="board-instructions">Drag a piece, or select it and tap its space. Use Tab or arrows to move between pieces and Enter to pick up or place a piece. Escape returns a held piece.</p>
+    ${liveHelpMarkup(art, attempt, tableViewFields(!fixedBoard && !playroom))}
+    ${pictureCredit(art)}
   </section>`;
 
   function bind(
@@ -453,7 +426,6 @@ export function seededTable(
     const board = root.querySelector<HTMLButtonElement>(".seeded-board")!;
     const canvas = board.querySelector("canvas")!;
     const layer = board.querySelector<HTMLElement>(".board-layer")!;
-    const frameStatus = root.querySelector<HTMLElement>(".frame-status");
     const fit = root.querySelector<HTMLButtonElement>(".studio-fit");
     let simpleStudio = false;
     const savedCamera = () =>
@@ -466,30 +438,15 @@ export function seededTable(
       ".studio-tray-page-status",
     );
     const trayCount = shelf.querySelector<HTMLElement>(".studio-tray-count");
-    const zoomOutputs =
-      root.querySelectorAll<HTMLOutputElement>("[data-zoom-value]");
-    const feltButtons =
-      root.querySelectorAll<HTMLButtonElement>("[data-felt-choice]");
     const filterButtons =
       shelf.querySelectorAll<HTMLButtonElement>("[data-filter]");
+    const boardMap = root.querySelector<HTMLElement>(".board-minimap");
+    const color = root.querySelector<HTMLInputElement>('[name="tableColor"]')!;
     let carried: ReadonlySet<number> | undefined;
-    let navigator: ReturnType<typeof bindNavigator> | undefined;
-    let workspace: NavigatorWorkspace[] = [];
     const camera = () =>
       view.fit
         ? cameraRect(1, 0, 0)
         : cameraRect(view.boardZoom / 100, view.x, view.y);
-    const savedNavigator = () => navigatorState(view.navigator);
-    const navigatorSettings = () => {
-      const settings = savedNavigator();
-      // A saved open card would cover the tray on touch until it is opened on purpose.
-      return touch && !navigatorShown ? { ...settings, open: false } : settings;
-    };
-    function navigatorAfterFind(close: boolean) {
-      const settings = savedNavigator();
-      return { ...settings, open: settings.open && !close };
-    }
-
     const sharedWorkspace = () => view.navigator?.mode === "Workspace";
     const cameraOffset = (x: number, y: number, zoom: number) => {
       const limit = sharedWorkspace()
@@ -500,36 +457,17 @@ export function seededTable(
         y: Math.min(limit, Math.max(-limit, y)),
       };
     };
-    function panNavigator(x: number, y: number) {
+    function paintZoomPreview() {
+      if (!boardMap) return;
+      boardMap.hidden = view.fit || view.boardZoom <= 100;
+      boardMap.dataset.corner = view.previewCorner;
+      if (boardMap.hidden) return;
       const rect = camera();
-      const boardZoom = view.fit ? 100 : view.boardZoom;
-      adjustView({
-        fit: false,
-        boardZoom,
-        ...cameraOffset(
-          (view.fit ? 0 : view.x) - x / rect.width,
-          (view.fit ? 0 : view.y) - y / rect.height,
-          boardZoom,
-        ),
-      });
-    }
-
-    function paintNavigator() {
-      if (!navigator) return;
-      const rect = camera();
-      navigator.setPieces(
-        boardPlaced,
-        navigatorSettings().open
-          ? workspace.flatMap(({ pieces }) =>
-              pieces.map((piece) => ({
-                ...piece,
-                outside: offScreen(piece, rect),
-              })),
-            )
-          : [],
-      );
-      navigator.setAreas(groups.areas());
-      navigator.paint();
+      const marker = boardMap.querySelector("span")!;
+      marker.style.left = `${(100 * rect.x) / boardWidth}%`;
+      marker.style.top = `${(100 * rect.y) / boardHeight}%`;
+      marker.style.width = `${(100 * rect.width) / boardWidth}%`;
+      marker.style.height = `${(100 * rect.height) / boardHeight}%`;
     }
     let lastTap: { at: TablePoint; time: number } | undefined;
     const boardPoint = (at: TablePoint) => {
@@ -550,7 +488,17 @@ export function seededTable(
           String(view.trayWidth / 100),
         );
       shelf.style.setProperty("--tray-zoom", String(view.trayZoom / 100));
-      table.dataset.felt = view.felt;
+      for (const output of table.querySelectorAll<HTMLOutputElement>(
+        "[data-zoom-value]",
+      ))
+        output.value = `${Math.round(output.dataset.zoomValue === "boardZoom" ? zoom * 100 : view.trayZoom)}%`;
+      table.style.setProperty("--puzzle-color", view.tableColor ?? "");
+      color.value = view.tableColor ?? "#efe6d3";
+      const corner = table.querySelector<HTMLInputElement>(
+        `[name="previewCorner"][value="${view.previewCorner}"]`,
+      );
+      if (corner) corner.checked = true;
+      paintZoomPreview();
       fit?.setAttribute("aria-disabled", String(boardFits()));
       if (trayWidth) trayWidth.value = String(view.trayWidth);
       if (trayGrip) {
@@ -558,18 +506,6 @@ export function seededTable(
         trayGrip.setAttribute("aria-valuenow", String(width));
         trayGrip.setAttribute("aria-valuetext", `${width}%`);
       }
-      for (const output of zoomOutputs) {
-        const value =
-          output.dataset.zoomValue === "boardZoom" && view.fit
-            ? 100
-            : view[output.dataset.zoomValue as "boardZoom" | "trayZoom"];
-        output.value = `${Math.round(value)}%`;
-      }
-      for (const button of feltButtons)
-        button.setAttribute(
-          "aria-pressed",
-          String(button.dataset.feltChoice === view.felt),
-        );
       if (studio)
         for (const button of filterButtons)
           button.setAttribute(
@@ -586,7 +522,6 @@ export function seededTable(
         (next.trayZoom !== undefined || next.trayWidth !== undefined)
       )
         fitTray();
-      paintNavigator();
       if (!panel.hidden && (sharedWorkspace() || next.navigator))
         work.paint(selection);
     }
@@ -696,7 +631,7 @@ export function seededTable(
       if (!view.fit) adjustView({ boardZoom: minimumBoardZoom, x: 0, y: 0 });
       return true;
     }
-    if (!playroom) paintView();
+    paintView();
     if (hasPieceTray) {
       trayViewport().scrollTop = view.trayScroll;
       shelfContent.addEventListener(
@@ -768,9 +703,23 @@ export function seededTable(
       adjustView({ trayWidth: widths[event.key] });
       saveView();
     });
+    color.addEventListener("input", () =>
+      adjustView({ tableColor: color.value }),
+    );
+    color.addEventListener("change", saveView);
+    table.addEventListener("change", (event) => {
+      const input = event.target;
+      if (
+        !(input instanceof HTMLInputElement) ||
+        input.name !== "previewCorner"
+      )
+        return;
+      adjustView({ previewCorner: input.value as StudioView["previewCorner"] });
+      saveView();
+    });
     table.addEventListener("click", (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>(
-        "[data-zoom], [data-filter], [data-felt-choice]",
+        "[data-zoom], [data-filter]",
       );
       if (!button || gesture.active()) return;
       if (button.dataset.filter) {
@@ -786,8 +735,6 @@ export function seededTable(
         });
         refreshShelf();
         select(undefined, false);
-      } else if (button.dataset.feltChoice) {
-        adjustView({ felt: button.dataset.feltChoice as StudioView["felt"] });
       } else {
         adjustView({ trayZoom: view.trayZoom + Number(button.dataset.step) });
       }
@@ -799,8 +746,6 @@ export function seededTable(
     const connected = root.querySelector(".connected-count")!;
     const left = root.querySelector<HTMLButtonElement>(".turn-left");
     const right = root.querySelector<HTMLButtonElement>(".turn-right");
-    const lock = root.querySelector<HTMLButtonElement>(".group-lock");
-    const snap = root.querySelector<HTMLSelectElement>('[name="snap"]')!;
     const picker = root.querySelector<HTMLSelectElement>(
       '[name="staged-piece"]',
     )!;
@@ -957,16 +902,6 @@ export function seededTable(
               member.status === "locked",
           ),
         );
-        const lockSelection = actionButton("lock")!;
-        const hasPlaced = [...sorting.selected].some((piece) =>
-          boardPlaced.has(piece),
-        );
-        if (!hasPlaced && document.activeElement === lockSelection)
-          actionButton("move")?.focus();
-        lockSelection.hidden = !hasPlaced;
-        lockSelection.textContent = [...sorting.selected].some(canLiftPlaced)
-          ? "Lock"
-          : "Unlock";
       }
       paintWorkshopBoard();
       workshopUI?.paint(filters);
@@ -995,9 +930,6 @@ export function seededTable(
           1.8,
           {
             ...help,
-            locked: attempt.layout?.groups
-              .filter((group) => group.status === "locked")
-              .map((group) => group.members),
             hint: help.hints ? hintPiece : undefined,
             fillHint: playroom,
           },
@@ -1071,30 +1003,15 @@ export function seededTable(
     }
 
     function reportBoard(announce = true) {
-      if (frameStatus) frameStatus.hidden = !groups.frameLocked();
       const col = cursor % grid.columns;
       const row = Math.floor(cursor / grid.columns);
       cursorMarker.style.left = `${(100 * cut.x[col]) / units / boardWidth}%`;
       cursorMarker.style.top = `${(100 * cut.y[row]) / units / boardHeight}%`;
       cursorMarker.style.width = `${(100 * (cut.x[col + 1] - cut.x[col])) / units / boardWidth}%`;
       cursorMarker.style.height = `${(100 * (cut.y[row + 1] - cut.y[row])) / units / boardHeight}%`;
-      const navigator = root.querySelector<HTMLElement>(
-        ".board-reference-marker",
-      );
-      if (navigator) {
-        navigator.style.left = cursorMarker.style.left;
-        navigator.style.top = cursorMarker.style.top;
-        navigator.style.width = cursorMarker.style.width;
-        navigator.style.height = cursorMarker.style.height;
-      }
-      const locked = groups.group(cursor)?.status === "locked";
-      const positionText = `${position(cursor)}${boardPlaced.has(cursor) ? (locked ? " · locked" : " · placed") : ""}`;
+      const positionText = `${position(cursor)}${boardPlaced.has(cursor) ? " · placed" : ""}`;
       if (announce && boardFeedback.textContent !== positionText)
         boardFeedback.textContent = positionText;
-      if (lock) {
-        lock.disabled = !boardPlaced.has(cursor);
-        lock.textContent = locked ? "Unlock placed group" : "Lock placed group";
-      }
     }
 
     const areaDialog =
@@ -1148,7 +1065,7 @@ export function seededTable(
         rows[Number(focused)]?.focus({ preventScroll: true });
     }
 
-    function findArea(area: SortingArea, closeNavigator = true) {
+    function findArea(area: SortingArea) {
       if (pending || gesture.active()) return;
       reveal(true);
       const { x, y, width, height } = area.bounds;
@@ -1167,19 +1084,10 @@ export function seededTable(
         y: ((0.5 - (y + height / 2) / boardHeight) * zoom) / 100,
         workOpen: true,
         navigator: {
-          ...navigatorAfterFind(closeNavigator),
+          ...navigatorState(view.navigator),
           mode: "Workspace",
         },
       });
-      if (closeNavigator) {
-        surface.scrollIntoView({ block: "nearest" });
-        areaList
-          ?.querySelector<HTMLButtonElement>(
-            `[data-area-toggle="${groups.areas().indexOf(area)}"]`,
-          )
-          ?.focus({ preventScroll: true });
-        saveView();
-      }
     }
 
     function fileSelection(
@@ -1208,7 +1116,7 @@ export function seededTable(
         return false;
       }
       areaDialog?.close();
-      findArea(result.area, false);
+      findArea(result.area);
       void apply(result.attempt, keyboard, {
         message:
           `${result.count} filed in ${result.area.name}.` +
@@ -1297,95 +1205,8 @@ export function seededTable(
       );
     });
 
-    const cellPlacement = bindCellPlacement(
-      table.querySelector<HTMLDetailsElement>(".cell-placement")!,
-      cut,
-      initial.order,
-      groups,
-      () => boardPlaced,
-      pictureMetadata[art.id]?.description,
-      async (piece, target, announce) => {
-        if (!ready || pending || gesture.active() || boardPlaced.has(piece))
-          return;
-        const next = groups.place(piece, target);
-        const cell = position(target).toLowerCase();
-        if (next) {
-          activity?.board();
-          await apply(next, true, { shelf: true, clear: true, cell });
-          if (cellPlacement.scanDialog.open && boardPlaced.has(piece))
-            announce();
-          else if (board.isConnected && !boardPlaced.has(piece))
-            announce(
-              "Couldn’t place the piece. Try again after the current move saves.",
-            );
-          return;
-        }
-
-        const reason = groups.rotation(piece)
-          ? `Turn it upright before placing at ${cell}.`
-          : boardPlaced.has(target)
-            ? `The cell at ${cell} is occupied.`
-            : `It doesn’t fit at ${cell}.`;
-        if (!groups.onShelf(piece)) {
-          await apply(groups.sendToTray(new Set([piece])), true, {
-            shelf: true,
-            clear: true,
-          });
-          if (!groups.onShelf(piece)) {
-            announce(`${reason} Couldn’t return it to the tray. Try again.`);
-            return;
-          }
-        } else select(undefined, false);
-        announce(`${reason} Back in the tray.`);
-      },
-      async (piece) => {
-        if (ready && !pending && !gesture.active() && !boardPlaced.has(piece)) {
-          await apply(groups.turn(piece, 1), true, {
-            shelf: true,
-            clear: true,
-            message: "",
-          });
-          cellPlacement.announcePiece();
-        }
-      },
-      {
-        launcher: table.querySelector<HTMLButtonElement>(".scan-launcher")!,
-        toolbar: () =>
-          table
-            .querySelector<HTMLButtonElement>(".table-header .home")!
-            .focus(),
-        canAct: () => ready && !pending && !gesture.active(),
-        select: (piece) => {
-          if (sorting) {
-            if (movingSelection) setMovingSelection(false);
-            workshopMember = piece;
-            sorting.choose([piece], true);
-            syncWorkshop();
-          } else select(piece);
-        },
-        area: sorting
-          ? {
-              pieces: (piece) =>
-                new Set(
-                  sorting.selected.has(piece)
-                    ? sorting.selected
-                    : (groups.group(piece)?.members ?? [piece]),
-                ),
-              open: openAreaDialog,
-            }
-          : undefined,
-      },
-    );
-
     function reportGroups() {
-      if (!playroom)
-        workspace = navigatorWorkspace(
-          cut,
-          groups,
-          groups.staged().filter((group) => !groups.areaOf(group.members[0])),
-        );
       paintAreaList();
-      paintNavigator();
       const { connected: count } = groupProgress(attempt.layout?.groups ?? []);
       const progress = `${count} connected${workshop ? "" : " off the board"}`;
       if (connected.textContent !== progress) connected.textContent = progress;
@@ -1448,11 +1269,8 @@ export function seededTable(
       .then(() => {
         if (!board.isConnected) return;
         ready = true;
-        paintNavigator();
         board.disabled = false;
         repaintBoard();
-        const colours = attempt.photoColours ?? workshopColours(image, cut);
-        cellPlacement.setColours(colours);
         if (sorting) {
           syncWorkshop(true);
         }
@@ -1485,14 +1303,13 @@ export function seededTable(
       if (!next || pending) return;
       pending = true;
       if (
-        !playroom &&
         typeof next !== "function" &&
         (attempt.studio || next.studio || viewDirty())
       )
         next = { ...next, studio: view };
       refreshHistory();
       const previouslyFocused = document.activeElement;
-      snap.disabled = picker.disabled = true;
+      picker.disabled = true;
       let focused = options.focus ?? previouslyFocused;
       const stepping = typeof next === "function";
       const focusedPiece =
@@ -1522,7 +1339,7 @@ export function seededTable(
           if (playroom) paintHint();
           root.querySelector(".board-hint")!.textContent = "";
         }
-        if (changedBoard || lock) repaintBoard();
+        if (changedBoard || changedLayout) repaintBoard();
         if (sorting && (changedBoard || changedLayout)) sorting.reconcile();
         const rebuildShelf =
           options.shelf || (sorting && (changedBoard || changedLayout));
@@ -1564,15 +1381,14 @@ export function seededTable(
               (button) => button.getClientRects().length,
             ) ?? board;
         reportGroups();
-        cellPlacement.report(!!options.cell);
         if (sorting && !options.clear) syncWorkshop();
         else select(options.clear ? undefined : selection, false);
         if (options.message !== undefined)
           feedback.textContent = options.message;
         else if (selection !== undefined)
           feedback.textContent = `${position(selection)} piece${orientation(selection)} selected.`;
-        if (changedBoard || lock) reportBoard(!options.cell);
-        snap.disabled = picker.disabled = false;
+        if (changedBoard || changedLayout) reportBoard(!options.cell);
+        picker.disabled = false;
         if (movedFocus) {
           if (movedToPiece !== undefined && !activeAfterSave?.isConnected)
             (
@@ -1590,7 +1406,7 @@ export function seededTable(
         )
           focused.focus({ preventScroll: true });
       } finally {
-        snap.disabled = picker.disabled = false;
+        picker.disabled = false;
         pending = false;
         refreshHistory();
         if (queuedViewSave) {
@@ -1926,8 +1742,6 @@ export function seededTable(
     });
 
     function navigationArea(target: Element): NavigationArea | undefined {
-      if (navigator?.map.contains(target)) return "navigator";
-      if (navigator?.handle.contains(target)) return "navigator-move";
       if (hasPieceTray && target.closest(".studio-tray-grip")) return "resize";
       if (board.contains(target)) return "board";
       if (sharedWorkspace() && surface.contains(target)) return "work";
@@ -1945,13 +1759,6 @@ export function seededTable(
       scale: number,
       at: TablePoint,
     ) {
-      if (surface === "navigator" || surface === "navigator-move") {
-        if (scale === 1) {
-          if (surface === "navigator") navigator?.move(delta);
-          else navigator?.movePanel(delta);
-        }
-        return;
-      }
       if (surface === "resize") {
         const direction = resizeDirection();
         adjustView({
@@ -2081,9 +1888,7 @@ export function seededTable(
       !playroom &&
       !target.closest("button, input, select, a, summary") &&
       area.contains(target) &&
-      !target.closest(
-        ".seeded-shelf, .studio-controls, .table-navigator, .table-more",
-      );
+      !target.closest(".seeded-shelf, .studio-controls, .table-more");
     const loopCanvas = table.querySelector<HTMLCanvasElement>(".workshop-loop");
     let loopSurface: HTMLElement;
     function drawLoop(points?: readonly TablePoint[]) {
@@ -2168,15 +1973,8 @@ export function seededTable(
             area: navigationArea,
             move: navigate,
             edge,
-            start: (area) => {
-              if (area === "navigator") navigator?.start();
-            },
-            finish: () => {
-              navigator?.finish();
-              saveView();
-            },
+            finish: saveView,
           },
-      proxyMoved: (proxy) => navigator?.avoid(proxy),
       changed: () => refreshHistory(),
       available: () => ready && !pending,
       destination: (target) =>
@@ -2273,9 +2071,7 @@ export function seededTable(
       tap(target, at, piece, additive, extract) {
         if (!ready || pending) return;
         if (!workshop && piece !== undefined) feedback.textContent = "";
-        if (navigator?.map.contains(target)) navigator.tap(at);
-        else if (navigator?.handle.contains(target)) navigator.nextCorner();
-        else if (extract && piece !== undefined) takeOut(piece);
+        if (extract && piece !== undefined) takeOut(piece);
         else if (workshop && piece !== undefined && !movingSelection)
           chooseWorkshop(piece, additive);
         else if (workshop && sorting?.selected.size) {
@@ -2415,11 +2211,15 @@ export function seededTable(
           focused?.closest<HTMLElement>("[data-piece]")?.dataset.piece;
         hintPiece =
           (piece === undefined ? selection : Number(piece)) ??
-          (pagedPlayroom
-            ? trayPieces()[view.trayPage * capacity]
-            : undefined) ??
-          attempt.order.find(groups.onShelf) ??
-          groups.staged()[0]?.members[0];
+          hintPiece ??
+          attempt.order.find(groups.onShelf);
+        if (hintPiece !== undefined && pagedPlayroom) {
+          const index = trayPieces().indexOf(hintPiece);
+          if (index >= 0 && Math.floor(index / capacity) !== view.trayPage) {
+            view.trayPage = Math.floor(index / capacity);
+            refreshShelf();
+          }
+        }
         if (playroom) paintHint();
         repaintBoard();
         return hintPiece === undefined
@@ -2434,341 +2234,60 @@ export function seededTable(
         repaintBoard();
       },
       activity,
-      studio
-        ? {
-            open: view.referenceOpen,
-            change(open) {
-              adjustView({ referenceOpen: open });
-              if (simpleStudio) fitTray();
-              saveView();
-            },
-          }
-        : undefined,
+      {
+        open: view.referenceOpen,
+        change(open) {
+          adjustView({ referenceOpen: open });
+          saveView();
+        },
+      },
     );
-    if (playroom) {
-      const tools = table.querySelector(".playroom-toolbar")!;
-      tools.prepend(
-        table.querySelector(".history-controls")!,
-        table.querySelector(".piece-hint")!,
+    const tools = root.querySelector<HTMLElement>(".puzzle-actions")!;
+    const helpActions = root.querySelector(".board-help-actions")!;
+    const picture =
+      helpActions.querySelector<HTMLButtonElement>(".picture-peek");
+    tools.prepend(
+      root.querySelector(".history-controls")!,
+      ...helpActions.children,
+    );
+    addToolbarIcons(
+      header.querySelector(".home")!,
+      tools,
+      picture ?? undefined,
+    );
+    header.append(tools);
+    if (playroom) header.after(root.querySelector(".board-hint")!);
+    const reference = root.querySelector("#board-reference");
+    if (reference) root.querySelector(".board-viewport")!.append(reference);
+    if (workshop && more) {
+      tools.append(more);
+      const selectionTools = root.querySelector<HTMLDetailsElement>(
+        ".workshop-selection-tools",
       );
-      addToolbarIcons(header.querySelector(".home")!, tools);
-      header.append(tools);
-      header.after(table.querySelector(".board-hint")!);
+      if (selectionTools) {
+        more.append(selectionTools);
+        selectionTools.open = true;
+      }
     }
-    if (studio) {
-      const reference = root.querySelector<HTMLElement>("#board-reference")!;
-      const picture = root.querySelector<HTMLButtonElement>(".picture-peek")!;
-      picture.setAttribute("data-studio-view", "");
-      const tools = root.querySelector(".studio-picture-toggle")!;
-      tools.prepend(root.querySelector(".history-controls")!);
-      if (moreToggle) moreToggle.before(picture, toggle);
-      else tools.append(picture, toggle);
-      addToolbarIcons(header.querySelector(".home")!, tools, picture);
-      header.append(tools);
-      const close = document.createElement("button");
-      close.type = "button";
-      close.className = "studio-picture-close";
-      close.setAttribute("data-studio-view", "");
-      close.setAttribute("aria-label", "Close reference picture");
-      close.innerHTML =
-        '<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>';
-      close.addEventListener("click", () => {
-        if (gesture.active()) return;
-        picture.click();
-        picture.focus({ preventScroll: true });
-      });
-      reference.append(close);
-      root.querySelector(".board-viewport")!.append(reference);
-    }
-    if (workshop) {
-      const tools = root.querySelector<HTMLElement>(".studio-picture-toggle")!;
-      tools.prepend(root.querySelector(".history-controls")!);
-      more!.append(root.querySelector(".workshop-selection-tools")!);
-      moreToggle!.before(toggle);
-      const quickTools = document.createElement("div");
-      quickTools.className = "workshop-quick-tools";
-      quickTools.append(root.querySelector(".table-player .player-switch")!);
-      more!.querySelector(".studio-more-heading")!.after(quickTools);
-
-      const instructions = more!.querySelector("#board-instructions")!;
-      const help = instructions.parentElement!;
-      const howTo = document.createElement("details");
-      howTo.innerHTML = "<summary>How to play</summary>";
-      howTo.append(instructions, help.querySelector(".table-rule-summary")!);
-      quickTools.after(help);
-      more!.append(howTo);
-    }
-    if (toolsMore) {
-      // The staged-piece picker belongs to play, not to More.
-      more!.before(root.querySelector(".work-details")!);
-      if (workshop) {
-        const tools = moreToggle!.parentElement!;
-        addToolbarIcons(
-          header.querySelector(".home")!,
-          tools,
-          tools.querySelector(".navigator-chip")!,
+    if (hasPieceTray) {
+      function layoutTray() {
+        simpleStudio = studio && Boolean(trayGrip?.offsetWidth);
+        table.classList.toggle("studio-fitted", simpleStudio);
+        area.style.setProperty(
+          "--studio-header-extra",
+          `${Math.max(0, header.offsetHeight - 56)}px`,
         );
-        header.append(tools);
-        moreToggle!.after(more!);
+        fitTray();
       }
-      if (studio) {
-        // The table colour remains a setting behind More.
-        const controls = root.querySelector(
-          ".seeded-board-frame .studio-controls",
-        )!;
-        const felts = controls.querySelector(".studio-felts")!;
-        const feltSection = document.createElement("section");
-        feltSection.innerHTML =
-          '<h3 class="studio-more-label">Table colour</h3>';
-        feltSection.append(felts);
-        more!.querySelector(".studio-more-heading")!.after(feltSection);
-
-        const tools = table.querySelector<HTMLElement>(
-          ".studio-picture-toggle",
-        )!;
-        const frame = table.querySelector(".seeded-board-frame")!;
-        const status = table.querySelector(".table-status")!;
-        const home = header.querySelector<HTMLButtonElement>(".home")!;
-        const reference = frame.querySelector("#board-reference")!;
-        const trayCard = shelf.querySelector(".studio-tray-card")!;
-        const filters = shelf.querySelector(".studio-filters")!.parentElement!;
-        const trayZoom = trayCard.querySelector(".studio-zoom")!;
-        const traySettings = trayZoom.parentElement!;
-        const chip = tools.querySelector(".navigator-chip")!;
-        const player = header.querySelector(".player-switch")!;
-        const moreHeading = more!.querySelector(".studio-more-heading h2")!;
-        const pieces = more!.querySelector(".studio-more-pieces")!;
-        const help = more!.querySelector("#board-instructions")!.parentElement!;
-        const access = pieces.querySelector(".cell-placement-region")!;
-        const accessSection = document.createElement("section");
-        const instructions = help.querySelector("#board-instructions")!;
-        const rules = help.querySelector(".table-rule-summary")!;
-        const playHelp = document.createElement("details");
-        const extraTools = document.createElement("section");
-        accessSection.innerHTML = '<h3 class="studio-more-label">Access</h3>';
-        extraTools.className = "studio-controls studio-extra-tools";
-        extraTools.innerHTML = '<h3 class="studio-more-label">View</h3>';
-        playHelp.innerHTML = "<summary>How to play</summary>";
-        function layoutStudio() {
-          const compact =
-            getComputedStyle(home).getPropertyValue("--studio-compact") === "1";
-          if (portraitStudio) {
-            moreToggle!.hidden = closeMore!.hidden = !compact;
-            more!.hidden = compact && !moreOpen;
-          }
-          if (compact === simpleStudio) return;
-          const resize = trayWidth!.closest(".studio-resize")!;
-          const focused = document.activeElement as HTMLElement | null;
-          const movingFocus =
-            focused &&
-            [
-              tools,
-              controls,
-              details,
-              more!,
-              resize,
-              player,
-              reference,
-              filters,
-              trayZoom,
-            ].some((node) => node.contains(focused));
-          if (compact) {
-            tools.append(more!);
-            status.prepend(controls);
-            panel.append(details);
-          } else {
-            frame.querySelector(".board-viewport")!.after(controls);
-            status.after(details, more!);
-            shelf.append(resize);
-          }
-          simpleStudio = compact;
-          table.classList.toggle("studio-fitted", compact);
-          moreToggle!.textContent = compact ? "Tools" : "More";
-          more!.setAttribute(
-            "aria-label",
-            compact ? "Table tools" : "More table tools",
-          );
-          moreHeading.textContent = compact ? "Table tools" : "More";
-          closeMore!.textContent = compact ? "Close tools" : "Close More";
-          if (compact) {
-            traySettings.after(filters, reference);
-            pieces
-              .querySelector(".group-tools")!
-              .append(
-                ...tools.querySelectorAll(
-                  ".turn-left, .turn-right, #turn-instructions",
-                ),
-              );
-            extraTools.append(chip, trayZoom);
-            more!.querySelector(".table-tools")!.prepend(player);
-            accessSection.append(access);
-            playHelp.append(instructions, rules);
-            pieces.after(accessSection, extraTools, playHelp);
-            feltSection.before(help);
-          } else {
-            trayCard.after(filters);
-            frame.querySelector(".board-viewport")!.append(reference);
-            traySettings.append(trayZoom);
-            tools.insertBefore(chip, moreToggle);
-            moreToggle!.before(
-              ...pieces.querySelectorAll(
-                ".turn-left, .turn-right, #turn-instructions",
-              ),
-            );
-            header.querySelector(".table-player")!.prepend(player);
-            pieces.append(access);
-            help
-              .querySelector(".studio-more-label")!
-              .after(instructions, rules);
-            more!.append(help);
-            accessSection.remove();
-            extraTools.remove();
-            playHelp.remove();
-          }
-          paintView();
-          paintNavigator();
-          if (compact && focused && resize.contains(focused))
-            trayGrip?.focus({ preventScroll: true });
-          else if (movingFocus && focused.getClientRects().length)
-            focused.focus({ preventScroll: true });
-        }
-        layoutStudio();
-        fitTray(false);
-        // The Home button changes size with the compact layout query.
-        const layoutObserver = new ResizeObserver(() => {
-          if (!home.isConnected) {
-            layoutObserver.disconnect();
-            return;
-          }
-          layoutStudio();
-          fitTray();
-          if (simpleStudio) {
-            area.style.setProperty(
-              "--studio-header-extra",
-              `${Math.max(0, header.offsetHeight - 56)}px`,
-            );
-            const top =
-              moreToggle!.getBoundingClientRect().bottom + window.scrollY;
-            more!.style.setProperty("--studio-more-top", `${top}px`);
-          }
-          if (!panel.hidden) work.paint(selection);
-        });
-        layoutObserver.observe(home);
-        layoutObserver.observe(header);
-        layoutObserver.observe(surface);
-        layoutObserver.observe(shelfContent);
-      }
-    }
-    if (!playroom) {
-      navigator = bindNavigator(table, cut, image, {
-        state: navigatorSettings,
-        remembered: () =>
-          view.navigator !== undefined && !(simpleStudio && boardFits()),
-        returnFocus: () =>
-          simpleStudio && boardFits() && !moreOpen ? moreToggle : undefined,
-        camera,
-        available: () => ready && !gesture.active(),
-        referenceActivity: activity?.reference,
-        update(next) {
-          if (next.open) {
-            navigatorShown = true;
-            if ((simpleStudio || workshop) && moreOpen) setMore(false);
-          }
-          if (next.mode === "Workspace" && panel.hidden) reveal(true);
-          adjustView({
-            navigator: navigatorState({
-              ...savedNavigator(),
-              ...next,
-            }),
-            workOpen: !panel.hidden,
-          });
-        },
-        pan: panNavigator,
-        save: saveView,
-        findArea,
-        find() {
-          if (pending) return;
-          const rect = camera();
-          const stray = workspace
-            .flatMap(({ pieces }) => pieces)
-            .find((piece) => offScreen(piece, rect));
-          if (!stray) return;
-          panNavigator(
-            stray.x - rect.x - rect.width / 2,
-            stray.y - rect.y - rect.height / 2,
-          );
-          reveal(true);
-          adjustView({
-            workOpen: true,
-            navigator: navigatorAfterFind(true),
-          });
-          select(stray.piece);
-          work.aim(stray.piece);
-          surface.scrollIntoView({ block: "nearest" });
-          void apply({ ...attempt, studio: view }, true, { focus: surface });
-        },
-        gather() {
-          if (pending) return;
-          const rect = camera();
-          const { moves, count, area, remaining } = gatherWorkspace(
-            cut,
-            workspace,
-            rect,
-            undefined,
-            groups.areas().map(({ bounds }) => bounds),
-          );
-          const next = groups.relocate(moves);
-          if (!next) {
-            feedback.textContent = "There is no room to gather these pieces.";
-            return;
-          }
-          reveal(true);
-          const needsRoom =
-            area &&
-            (area.x < rect.x ||
-              area.y < rect.y ||
-              area.x + area.width > rect.x + rect.width ||
-              area.y + area.height > rect.y + rect.height);
-          if (needsRoom) {
-            const boardZoom = Math.max(
-              minimumBoardZoom,
-              Math.min(
-                view.fit ? 100 : view.boardZoom,
-                (100 * boardWidth) / (area.width * 1.1),
-                (100 * boardHeight) / (area.height * 1.1),
-              ),
-            );
-            adjustView({
-              fit: false,
-              boardZoom,
-              ...cameraOffset(
-                ((0.5 - (area.x + area.width / 2) / boardWidth) * boardZoom) /
-                  100,
-                ((0.5 - (area.y + area.height / 2) / boardHeight) * boardZoom) /
-                  100,
-                boardZoom,
-              ),
-            });
-          }
-          adjustView({
-            workOpen: true,
-            navigator: navigatorAfterFind(true),
-          });
-          surface.scrollIntoView({ block: "nearest" });
-          void apply(next, true, {
-            clear: true,
-            focus: surface,
-            gathered: area,
-            message:
-              (count === 1
-                ? "1 stray gathered in the work area."
-                : `${count} strays gathered in the work area.`) +
-              (remaining ? ` ${remaining} could not fit.` : ""),
-          });
-        },
+      layoutTray();
+      const observer = new ResizeObserver(() => {
+        if (table.isConnected) layoutTray();
+        else observer.disconnect();
       });
-      paintNavigator();
+      observer.observe(header);
+      observer.observe(shelfContent);
     }
+
     function organise(action: string) {
       if (!sorting?.selected.size || !ready || pending || gesture.active())
         return;
@@ -2799,19 +2318,6 @@ export function seededTable(
             message: "Selection sent to tray." + skipped(ignored, "locked"),
           });
         } else feedback.textContent = skipped(ignored, "locked").trim();
-      } else if (action === "lock") {
-        const ignored = [...sorting.selected].filter(
-          (piece) => !boardPlaced.has(piece),
-        );
-        const next = groups.lockSelection(sorting.selected);
-        if (next)
-          void apply(next, true, {
-            message:
-              (actionButton("lock")?.textContent === "Unlock"
-                ? "Placed selection unlocked."
-                : "Placed selection locked.") + skipped(ignored, "not placed"),
-          });
-        else feedback.textContent = skipped(ignored, "not placed").trim();
       } else if (action === "spread") {
         const items = groups
           .unitsFor(sorting.selected)
@@ -2885,33 +2391,20 @@ export function seededTable(
       )?.dataset.workshopAction;
       if (action) organise(action);
     });
-    const toggleLock = () => {
-      if (gesture.active()) return;
-      const next = groups.lock(cursor);
-      if (next)
-        void apply(next, true, {
-          message:
-            groups.group(cursor)?.status === "locked"
-              ? "Group unlocked."
-              : "Group locked.",
-        });
-    };
-    lock?.addEventListener("click", toggleLock);
     table.addEventListener("keydown", (input) => {
       const event = input as KeyboardEvent;
       if (
         event.defaultPrevented ||
         workshopUI?.dialog.open ||
         areaDialog?.open ||
-        cellPlacement.scanDialog.open
+        (event.target instanceof Element &&
+          event.target.closest("dialog[open]"))
       )
         return;
       const key = event.key.toLowerCase();
       if (workshop && key === "escape") {
         if (gesture.active()) gesture.cancel();
         else if (movingSelection) cancelMove();
-        else if (navigator?.panel.contains(event.target as Element))
-          navigator.toggle();
         else if (sorting?.selected.size) {
           select(undefined);
           if (
@@ -2950,13 +2443,7 @@ export function seededTable(
           event.target.closest("input, select, textarea, [contenteditable]"))
       )
         return;
-      if (
-        key === "escape" &&
-        navigator?.panel.contains(event.target as Element) &&
-        !gesture.active()
-      ) {
-        navigator.toggle();
-      } else if (key === "escape") {
+      if (key === "escape") {
         gesture.cancel();
         if (selection !== undefined) {
           const origin = pickupOrigin;
@@ -2964,8 +2451,6 @@ export function seededTable(
           if (origin?.isConnected) origin.focus();
         }
       } else if (gesture.active()) return;
-      else if (key === "n" && navigator) navigator.toggle();
-      else if (navigator?.panel.contains(event.target as Element)) return;
       else if (!playroom && key === "w") {
         reveal(true);
         surface.focus();
@@ -2996,12 +2481,6 @@ export function seededTable(
         if (!event.repeat && !sorting.selected.has(cursor))
           chooseWorkshop(cursor, true);
       } else if (key === "t" && sorting?.selected.size) organise("tray");
-      else if (key === "l" && sorting?.selected.size) organise("lock");
-      else if (
-        key === "l" &&
-        ((workshop && boardPlaced.has(cursor)) || (lock && !lock.disabled))
-      )
-        toggleLock();
       else if (
         (key === "q" || key === "e") &&
         (selection !== undefined || !!sorting?.selected.size) &&
@@ -3012,32 +2491,6 @@ export function seededTable(
       } else return;
       event.preventDefault();
     });
-    if (workshop) {
-      const trayZoom = shelf.querySelector(".studio-zoom")!;
-      const traySettings = trayZoom.parentElement!;
-      const filters = shelf.querySelector(".studio-filters")!.parentElement!;
-      const quickTools = more!.querySelector(".workshop-quick-tools")!;
-      traySettings.after(filters);
-      function layoutWorkshopTray() {
-        const compact = Boolean(trayGrip!.offsetWidth);
-        const zoomParent = compact ? quickTools : traySettings;
-        if (trayZoom.parentElement !== zoomParent) {
-          const focused = document.activeElement;
-          zoomParent.append(trayZoom);
-          if (focused instanceof HTMLElement && trayZoom.contains(focused))
-            (focused.getClientRects().length ? focused : moreToggle)?.focus({
-              preventScroll: true,
-            });
-        }
-        fitTray();
-      }
-      layoutWorkshopTray();
-      const trayObserver = new ResizeObserver(() => {
-        if (table.isConnected) layoutWorkshopTray();
-        else trayObserver.disconnect();
-      });
-      trayObserver.observe(shelfContent);
-    }
     reportBoard();
     return { refreshHelp, refreshHistory };
   }
