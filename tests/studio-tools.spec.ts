@@ -81,68 +81,54 @@ async function startStudio(page: Page) {
   await expect(button(page, "Puzzle board")).toBeEnabled();
 }
 
-test("Guest preferences open at the heading from a fitted Studio table", async ({
+test("Studio Settings opens at the heading and returns keyboard focus", async ({
   page,
-  hasTouch,
 }, info) => {
   await startStudio(page);
-  const zoom = button(page, "Zoom board");
-  if (await zoom.isVisible()) await zoom.click();
-  await button(page, "Fit board").click();
-  await showMore(page);
-  const opener = button(page, "Player preferences");
-  const dialog = page.getByRole("dialog", { name: "Player preferences" });
-  const heading = dialog.getByRole("heading", { name: "Player preferences" });
-  const tableMode = dialog.getByRole("combobox", { name: "Table mode" });
-  if (hasTouch) await opener.tap();
-  else await opener.click();
+  const opener = button(page, "Settings");
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Settings" });
+  const heading = dialog.getByRole("heading", { name: "Settings" });
   await expect(heading).toBeFocused();
   await expect(heading).toBeInViewport();
   await expect(heading).toHaveCSS("outline-style", "none");
-  await page.screenshot({ path: info.outputPath("studio-preferences.png") });
-
-  await page.keyboard.press("Tab");
-  await expect(tableMode).toBeFocused();
-  await expect(tableMode).not.toHaveCSS("outline-style", "none");
+  await expect(
+    dialog.getByRole("switch", { name: "Forgiving snap" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("studio-settings.png") });
   await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(opener).toBeFocused();
-
-  await opener.press("Enter");
-  if (hasTouch) await tableMode.tap();
-  else await tableMode.click();
-  await expect(tableMode).toBeFocused();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
 });
 
-test("Studio keeps filter, felt, width, zooms, and fitted or restored board across reopening", async ({
+test("Studio keeps filter, felt, width, tray zoom, and the fitted board across reopening", async ({
   page,
 }, info) => {
   // The scroll position and inline range belong to Studio's stacked layout.
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 768, height: 1024 });
   await startStudio(page);
-  await expect(page.locator("#board-reference")).toBeVisible();
+  await expect(page.locator("#board-reference")).toBeHidden();
   const zoom = page.locator("[data-zoom-value=boardZoom]");
   const tray = page.locator("[data-zoom-value=trayZoom]");
   const width = page.getByRole("slider", { name: "Tray width" });
   const layer = page.locator(".board-layer");
-  await button(page, "Zoom in board").click();
-  await expect(zoom).toHaveText("125%");
+  await button(page, "Puzzle board").press("+");
+  await expect(zoom).toHaveText("110%");
   await expect(tray).toHaveText("100%");
   for (let step = 0; step < 6; step++)
     await button(page, "Zoom in tray").click();
   await expect(tray).toHaveText("250%");
-  await expect(zoom).toHaveText("125%");
+  await expect(zoom).toHaveText("110%");
   await width.press("End");
   await expect(width).toHaveValue("48");
   // Touch tablets keep the table colour behind More.
   await showMore(page);
-  await button(page, "Sage").click();
-  await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
-  await hideMore(page);
+  await button(page, "Settings").click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.locator(".puzzle-look summary").click();
+  await settings.getByLabel("Table color").fill("#c8d8bc");
+  await settings.getByRole("button", { name: "Done" }).click();
   await button(page, "Middle").click();
   const visiblePieces = () =>
     page
@@ -198,9 +184,6 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   const before = await visiblePieces();
   expect(before.length).toBeGreaterThan(0);
   expect(before.every((piece) => !edges.includes(piece))).toBe(true);
-  const restored = await layer.evaluate(
-    (element) => getComputedStyle(element).transform,
-  );
   await button(page, "Fit board").click();
   await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   // The camera and board stay interactive while the view saves.
@@ -213,13 +196,13 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
           request.onerror = () => reject(request.error);
         });
         try {
-          return await new Promise<boolean | undefined>((resolve, reject) => {
+          return await new Promise<number | undefined>((resolve, reject) => {
             const request = db
               .transaction("guest")
               .objectStore("guest")
               .get("table");
             request.onsuccess = () =>
-              resolve(request.result?.current?.studio?.fit);
+              resolve(request.result?.current?.studio?.boardZoom);
             request.onerror = () => reject(request.error);
           });
         } finally {
@@ -227,30 +210,29 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
         }
       }),
     )
-    .toBe(true);
+    .toBe(100);
   await page.reload();
   await button(page, "Continue Guest table").click();
-  await expect(button(page, "Restore view")).toBeEnabled();
+  await expect(button(page, "Fit board")).toBeDisabled();
   await expect(zoom).toHaveText("100%");
   await expect(tray).toHaveText("250%");
   await expect(width).toHaveValue("48");
   await showMore(page);
-  await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".studio-table")).toHaveCSS(
+    "background-color",
+    "rgb(200, 216, 188)",
+  );
   await hideMore(page);
   expect(await visiblePieces()).toEqual(before);
   await expect.poll(trayScroll).toBe(scrollTarget);
-  await button(page, "Restore view").click();
-  await expect(layer).toHaveCSS("transform", restored!);
+  await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   await button(page, "Puzzle board").scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("studio.png"), scale: "css" });
 });
 
-test("locked drag pans, locking can be undone, and a carry blocks zoom until edge scrolling starts", async ({
-  page,
-}) => {
+test("a carry blocks zoom until edge scrolling starts", async ({ page }) => {
   await startStudio(page);
   const board = button(page, "Puzzle board");
-  await button(page, "Close reference picture").click();
   await expect(page.locator("#board-reference")).toBeHidden();
   await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   await expect(board).toBeEnabled();
@@ -310,35 +292,10 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await board.press("Enter");
   const progress = page.getByRole("status", { name: "Puzzle progress" });
   await expect(progress).toHaveText("1 of 70 pieces placed");
-  // Touch tablets keep Lock behind More; close it again before dragging the board.
-  await showMore(page);
-  await button(page, "Lock placed group").click();
-  await expect(button(page, "Unlock placed group")).toBeEnabled();
-  await hideMore(page);
   const layer = page.locator(".board-layer");
   const matrix = () =>
     layer.evaluate((element) => getComputedStyle(element).transform);
-  const initial = await matrix();
-  await dragFromPlacedPiece();
-  await expect(page.locator(".held-piece")).toHaveCount(0);
-  expect(await matrix()).not.toBe(initial);
-  await page.mouse.up();
-  await showMore(page);
-  await expect(button(page, "Unlock placed group")).toBeEnabled();
-  await hideMore(page);
-  const panned = await matrix();
-  await page.reload();
-  await button(page, "Continue Guest table").click();
-  await expect(board).toBeEnabled();
-  await expect(layer).toHaveCSS("transform", panned);
-  await aimAtPiece();
-  await button(page, "Undo").click();
-  await showMore(page);
-  await expect(button(page, "Lock placed group")).toBeEnabled();
-  await hideMore(page);
-  await expect(progress).toHaveText("1 of 70 pieces placed");
-  await button(page, "Fit board").click();
-  await expect(button(page, "Restore view")).toBeEnabled();
+  await expect(button(page, "Fit board")).toBeDisabled();
   const center = await dragFromPlacedPiece();
   await expect(page.locator(".held-piece")).toBeVisible();
   const carrying = await matrix();
@@ -471,6 +428,17 @@ test("two touch contacts zoom only the surface where they start", async ({
     "matrix(1, 0, 0, 1, 0, 0)",
   );
   await expect(tray).toHaveText("150%");
+  await expect(button(page, "Zoom board")).toHaveCount(0);
+  await expect(button(page, "Fit board")).toBeDisabled();
+  await pinch(".seeded-board");
+  await expect(zoom).toHaveText("150%");
+  await button(page, "Fit board").click();
+  await expect(zoom).toHaveText("100%");
+  await expect(page.locator(".board-layer")).toHaveCSS(
+    "transform",
+    "matrix(1, 0, 0, 1, 0, 0)",
+  );
+  await expect(tray).toHaveText("150%");
 });
 
 test("Studio layout shows the reference, tray controls and finished frame at each viewport", async ({
@@ -485,6 +453,8 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
       animations: "disabled",
     });
   const board = button(page, "Puzzle board");
+  await expect(page.locator("#board-reference")).toBeHidden();
+  await button(page, "Reference picture").click();
   await expect(page.locator("#board-reference")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await capture("studio-default.png");
@@ -492,7 +462,7 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
     path: info.outputPath("studio-viewport.png"),
     scale: "css",
   });
-  await button(page, "Close reference picture").click();
+  await button(page, "Reference picture").click();
   await expect(page.locator("#board-reference")).toBeHidden();
   await expect(board).toBeEnabled();
   await capture("studio-reference-closed.png");
@@ -513,31 +483,25 @@ test("Studio layout shows the reference, tray controls and finished frame at eac
     await expect(progress).toHaveText(`${count} of 70 pieces placed`);
     await expect(board).toBeEnabled();
   }
-  await expect(page.getByText("Frame locked", { exact: true })).toBeVisible();
+  await expect(page.getByText("Frame locked", { exact: true })).toHaveCount(0);
   await showMore(page);
-  await button(page, "Sage").click();
-  await expect(button(page, "Sage")).toHaveAttribute("aria-pressed", "true");
-  await hideMore(page);
+  await button(page, "Settings").click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.locator(".puzzle-look summary").click();
+  await settings.getByLabel("Table color").fill("#c8d8bc");
+  await settings.getByRole("button", { name: "Done" }).click();
   await button(page, "Middle").click();
   await expect(board).toBeEnabled();
   await button(page, "Reference picture").click();
   await expect(board).toBeEnabled();
-  await capture("studio-frame-locked.png");
+  await capture("studio-frame-placed.png");
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
-  const badge = await page
-    .getByText("Frame locked", { exact: true })
-    .boundingBox();
-  const canvas = await board.boundingBox();
-  expect(badge!.y).toBeGreaterThanOrEqual(canvas!.y);
-  expect(badge!.y + badge!.height).toBeLessThanOrEqual(
-    canvas!.y + canvas!.height,
-  );
-  await capture("studio-frame-locked-200.png");
+  await capture("studio-frame-placed-200.png");
   await page.keyboard.press("Tab");
   await page.locator("[data-piece]").first().focus();
   await capture("studio-tray-focus-200.png");
@@ -549,7 +513,7 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
   test.skip(info.project.name !== "desktop", "Physical mouse input path");
   await startStudio(page);
   const board = button(page, "Puzzle board");
-  await button(page, "Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
   await expect(board).toBeEnabled();
   await board.focus();
   const camera = () =>
@@ -591,17 +555,12 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
   await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
   await expect(board).toBeFocused();
   await page.keyboard.press("0");
-  await expect.poll(camera).toEqual(panned);
+  await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
   await expect(board).toBeFocused();
   await page.keyboard.press("-");
-  await expect
-    .poll(async () => (await camera()).scale)
-    .toBeLessThan(panned.scale);
-  const keyboardZoom = await camera();
+  await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
   await page.keyboard.press("+");
-  await expect
-    .poll(async () => (await camera()).scale)
-    .toBeGreaterThan(keyboardZoom.scale);
+  await expect.poll(async () => (await camera()).scale).toBeGreaterThan(1);
   const beforeWheelOut = await camera();
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, 100);
@@ -615,7 +574,7 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
 }, info) => {
   test.skip(info.project.name !== "desktop", "Physical mouse input path");
   await startStudio(page);
-  await button(page, "Close reference picture").click();
+  await expect(page.locator("#board-reference")).toBeHidden();
   const board = button(page, "Puzzle board");
   const tray = page.locator(".seeded-shelf [data-piece]");
   const piece = Number(await tray.first().getAttribute("data-piece"));
@@ -632,7 +591,7 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
   await expect(
     page.locator(`.seeded-shelf [data-piece="${piece}"]`),
   ).toHaveCount(0);
-  await expect(button(page, "Lock placed group")).toBeEnabled();
+  await expect(button(page, "Lock placed group")).toHaveCount(0);
 
   const layer = page.locator(".board-layer");
   const matrix = () =>
@@ -666,7 +625,7 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
   await page.mouse.up();
   await page.keyboard.up("Space");
   await expect(progress).toHaveText("1 of 70 pieces placed");
-  await expect(button(page, "Lock placed group")).toBeEnabled();
+  await expect(button(page, "Lock placed group")).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("studio-page-focus-pan.png"),
     scale: "css",

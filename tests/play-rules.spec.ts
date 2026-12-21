@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import { emptyLayout, layoutPayload } from "../src/attempt-layout";
-import { mixLooseOrder } from "../src/loose-pieces";
 import {
   checkNewAttempt,
   effectiveLiveHelp,
@@ -105,7 +104,7 @@ test("three table defaults work without saved preferences or permissions", () =>
       snap: "Normal",
       ghost: "Faint",
       outlines: true,
-      hints: true,
+      hints: false,
       peek: true,
     },
   });
@@ -116,7 +115,7 @@ test("three table defaults work without saved preferences or permissions", () =>
       snap: "Normal",
       ghost: "Faint",
       outlines: false,
-      hints: true,
+      hints: false,
       peek: true,
     },
   });
@@ -136,10 +135,10 @@ test("Guest can save defaults and a table pin while Just play still starts at fo
     mode: "Studio",
     turning: true,
     choices: {
-      snap: "Precise",
-      ghost: "Clear",
+      snap: "Normal",
+      ghost: "Faint",
       outlines: true,
-      hints: true,
+      hints: false,
       peek: true,
     },
   });
@@ -171,23 +170,23 @@ test("mandatory aids apply live and reveal the original choices when lifted", ()
     snap: "Normal",
     ghost: "Faint",
     outlines: false,
-    hints: true,
+    hints: false,
     peek: true,
   });
   expect(
     effectiveLiveHelp(restricted, "Studio", { snap: "Gentle", ghost: "Clear" }),
   ).toEqual({
     snap: "Gentle",
-    ghost: "Clear",
+    ghost: "Faint",
     outlines: true,
-    hints: true,
+    hints: false,
     peek: true,
   });
   expect(effectiveLiveHelp(named({ hints: "off" }), "Playroom").hints).toBe(
     false,
   );
   expect(effectiveLiveHelp(named(), "Studio", choices)).toEqual({
-    snap: "Precise",
+    snap: "Normal",
     ghost: "Off",
     outlines: false,
     hints: false,
@@ -207,18 +206,18 @@ test("legacy layout snap supplies a live choice without changing the saved paylo
   };
   expect(effectiveLiveHelp(owner, "Workshop", undefined, layout.snap)).toEqual({
     snap: "Normal",
-    ghost: "Off",
+    ghost: "Faint",
     outlines: false,
-    hints: true,
+    hints: false,
     peek: true,
   });
   expect(layoutPayload(layout)).toEqual([1, true, "Precise", [], []]);
   expect(
     effectiveLiveHelp(named(), "Workshop", undefined, layout.snap).snap,
-  ).toBe("Precise");
+  ).toBe("Normal");
 });
 
-test("saved boards keep fixed rules and can mix up while fresh starts are checked again", () => {
+test("saved boards keep fixed rules while fresh starts are checked again", () => {
   const attempt = {
     id: "saved-board",
     grid: "8x6",
@@ -230,17 +229,6 @@ test("saved boards keep fixed rules and can mix up while fresh starts are checke
   expect(
     existingPlayExceptions(now, { grid: findGrid("8x6")!, turning: true }),
   ).toEqual(["piece-limit", "turning-forbidden"]);
-  const mixed = {
-    ...attempt,
-    order: mixLooseOrder(attempt.order, new Set([0])),
-  };
-  expect(mixed).toMatchObject({
-    id: "saved-board",
-    grid: "8x6",
-    turning: true,
-  });
-  expect(mixed.order?.[0]).toBe(0);
-  expect(mixed.order).not.toEqual(attempt.order);
   expect(checkNewAttempt(now, attempt)).toEqual({
     ok: false,
     reasons: ["piece-limit", "turning-forbidden"],
@@ -263,8 +251,8 @@ test("saved boards keep fixed rules and can mix up while fresh starts are checke
 });
 
 test("timer permission and player visibility are independent of turning and each other", () => {
-  expect(timerVisible(guest)).toBe(false);
-  expect(timerVisible(named({ allowTimer: true }))).toBe(false);
+  expect(timerVisible(guest)).toBe(true);
+  expect(timerVisible(named({ allowTimer: true }))).toBe(true);
   expect(
     timerVisible({ kind: "guest", preferences: { showTimer: true } }),
   ).toBe(true);

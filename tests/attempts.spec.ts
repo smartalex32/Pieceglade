@@ -1,4 +1,4 @@
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import { placeSeeded, playSetup } from "./seeded-helpers";
 
@@ -223,6 +223,7 @@ test("main navigation keeps whole labels at 200 percent text", async ({
   ] as const) {
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
+    await expandPreferenceFields(page);
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });
@@ -530,6 +531,7 @@ test("Home, Paused and attempt history retain their appearance at large text", a
     await fixture(page, openedAt - 90 * day);
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
+    await expandPreferenceFields(page);
     await dialog(page).getByText(appearance, { exact: true }).click();
     await dialog(page)
       .getByRole("button", { name: "Save preferences" })

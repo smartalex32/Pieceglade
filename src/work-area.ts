@@ -14,6 +14,7 @@ export function workArea(
   groups: ReturnType<typeof createTableGroups>,
   camera?: () => BoardRect | undefined,
   selection?: ReadonlySet<number>,
+  visiblePiece?: (piece: number) => boolean,
 ) {
   const canvas = button.querySelector("canvas")!;
   const marker = button.querySelector<HTMLElement>(".spatial-cursor")!;
@@ -80,7 +81,12 @@ export function workArea(
     }
     visible = groups
       .staged()
-      .filter((group) => !groups.areaOf(group.members[0])?.collapsed)
+      .filter((group) => {
+        const first = group.members[0];
+        return (
+          !groups.areaOf(first)?.collapsed && (visiblePiece?.(first) ?? true)
+        );
+      })
       .flatMap((group) =>
         Array.from(groups.positions(group), ([piece, [gx, gy]]) => {
           const x = gx / units;

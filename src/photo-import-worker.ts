@@ -19,6 +19,9 @@ const animated =
   "Animated images are unsupported. Export one frame as a still JPEG, PNG or WebP.";
 const tooLarge =
   "This photo is too large to open here. Resize a copy and try again.";
+const standardPixelLimit = 24_000_000;
+const jpegPixelLimit = 50_000_000;
+const largeJpegWorkingEdge = 4608;
 
 export type PhotoRequest =
   | { file: File }
@@ -36,11 +39,16 @@ export type PhotoResponse =
   | { output: PhotoOutput }
   | { error: string };
 
-function checkDimensions(width: number, height: number) {
+function checkDimensions(
+  width: number,
+  height: number,
+  pixelLimit = standardPixelLimit,
+) {
   if (!width || !height) throw new Error(damaged);
-  // Leave room for the decoded bitmap alongside the preview and JPEG buffers.
-  if (width * height > 24_000_000 || Math.max(width, height) > 16_384)
-    throw new Error(tooLarge);
+  if (width * height > pixelLimit || Math.max(width, height) > 16_384)
+    throw new Error(
+      `This photo is too large to open here (${width} × ${height} pixels). Try a copy under ${pixelLimit / 1_000_000} megapixels and 16,384 pixels per side.`,
+    );
   if (Math.min(width, height) < 4)
     throw new Error("Choose a photo at least four pixels wide and tall.");
 }
@@ -63,7 +71,11 @@ function checkJpeg(bytes: Uint8Array, view: DataView) {
     if (length < 2 || offset + length > bytes.length) break;
     if (marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
       if (length < 8) break;
-      checkDimensions(view.getUint16(offset + 5), view.getUint16(offset + 3));
+      checkDimensions(
+        view.getUint16(offset + 5),
+        view.getUint16(offset + 3),
+        jpegPixelLimit,
+      );
       frame = true;
     }
     scan = marker === 0xda;
@@ -86,7 +98,10 @@ async function checkFile(file: File) {
     throw new Error(
       "RAW files are unsupported. Export the photo as JPEG and try again.",
     );
-  if (file.size > 64 * 1024 * 1024) throw new Error(tooLarge);
+  if (file.size > 64 * 1024 * 1024)
+    throw new Error(
+      "This photo file is too large to open here. Choose a copy under 64 MB.",
+    );
   const bytes = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(bytes.buffer);
   const tag = (at: number, value: string) =>
@@ -256,8 +271,28 @@ worker.onmessage = async ({ data }: MessageEvent<PhotoRequest>) => {
       } catch {
         throw new Error(damaged);
       }
+      checkDimensions(
+        image.width,
+        image.height,
+        type === "image/jpeg" ? jpegPixelLimit : standardPixelLimit,
+      );
+      if (image.width * image.height > standardPixelLimit) {
+        // Keep up to a 4,032 px crop while releasing the large decode before editing.
+        const source = image;
+        const ratio =
+          largeJpegWorkingEdge / Math.max(source.width, source.height);
+        const width = Math.max(1, Math.round(source.width * ratio));
+        const height = Math.max(1, Math.round(source.height * ratio));
+        const { canvas, context } = artwork(width, height);
+        try {
+          context.drawImage(source, 0, 0, width, height);
+          image = canvas.transferToImageBitmap();
+        } finally {
+          source.close();
+          canvas.width = canvas.height = 1;
+        }
+      }
       const { width, height } = image;
-      checkDimensions(width, height);
       const scale = Math.min(1, 900 / Math.max(width, height));
       const size = {
         width: Math.max(1, Math.round(width * scale)),

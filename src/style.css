@@ -26,6 +26,11 @@ h1:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
+/* Safari can retain keyboard-style focus when a tap opens a modal. */
+:root[data-pointer-input]
+  :is(dialog button, dialog summary, .workshop-filter-toggle):focus-visible {
+  outline: none;
+}
 h1 {
   margin: 0;
   font-weight: 900;
@@ -70,9 +75,10 @@ p {
 .wordmark-end {
   font-weight: 700;
 }
-.brand svg {
+.brand img {
   width: 1.3em;
   height: 1.3em;
+  border-radius: 0.3em;
 }
 .primary,
 .secondary {
@@ -127,9 +133,17 @@ p {
   display: grid;
   align-content: start;
   gap: 24px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   background:
     radial-gradient(#dfd3b865 1px, transparent 1px) 0 0/20px 20px,
     #f0e7d3;
+}
+.table :is(input, textarea, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 .table-header {
   display: grid;

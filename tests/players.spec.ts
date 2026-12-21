@@ -167,13 +167,15 @@ test("full roster reflows long names and keeps every player reachable at 200% te
   await expect(switchButton(page)).toBeFocused();
 });
 
-test("players switch from the table and Home, and reopen their own saved pieces", async ({
+test("players switch from Home and reopen their own saved pieces", async ({
   page,
   context,
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
   await place(page, "Top left", 1);
+  await expect(switchButton(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
   await newPlayer(page);
   await picker(page).getByRole("radio", { name: "Fox" }).press("Space");
   await expect(picker(page).getByRole("radio", { name: "Fox" })).toBeChecked();
@@ -183,6 +185,7 @@ test("players switch from the table and Home, and reopen their own saved pieces"
   await progress(page, 0);
   await place(page, "Bottom right", 1);
 
+  await page.getByRole("button", { name: "Home", exact: true }).click();
   await switchTo(page, "Guest");
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(
@@ -208,6 +211,7 @@ test("players switch from the table and Home, and reopen their own saved pieces"
     reopened.getByRole("button", { name: "Top left piece" }),
   ).toBeVisible();
 
+  await reopened.getByRole("button", { name: "Home", exact: true }).click();
   await switchTo(reopened, "Guest");
   await openHomeSettings(reopened);
   await reopened.getByRole("button", { name: "Clear Guest table" }).click();
@@ -333,6 +337,7 @@ test("keeping Guest moves both saves atomically and blocks a stale Guest writer"
   await page.getByRole("button", { name: "Use earlier puzzle save" }).click();
   await picker(page).getByRole("button", { name: "Use earlier save" }).click();
   await progress(page, 1);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
   await switchTo(page, "Guest");
   await page.getByRole("button", { name: "Just play" }).click();
   await progress(page, 0);
@@ -366,6 +371,7 @@ test("switching waits for unsaved moves to reach storage", async ({ page }) => {
   });
 
   await place(page, "Top left", 1);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
   await switchButton(page).click();
   const guest = picker(page).getByRole("button", { name: /^Guest\b/ });
   await guest.click();
@@ -392,16 +398,12 @@ test("a player can reopen even when their table record cannot be read", async ({
   const name = "W".repeat(40);
   await namePlayer(page, name);
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
-  const switcher = switchButton(page);
-  await expect(switcher).toHaveAccessibleName(
+  await expect(switchButton(page)).toHaveCount(0);
+  await place(page, "Top left", 1);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(switchButton(page)).toHaveAccessibleName(
     `Switch player, current player ${name}`,
   );
-  await place(page, "Top left", 1);
-  await expect(switcher).toBeVisible();
-  // The long display name still fits on one line inside the Playroom target.
-  const { height } = (await switcher.boundingBox())!;
-  expect(height).toBeGreaterThanOrEqual(72);
-  expect(height).toBeLessThan(80);
   await switchTo(page, "Guest");
 
   const damage = await page.evaluateHandle(
@@ -436,6 +438,7 @@ test("a player can reopen even when their table record cannot be read", async ({
 
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
   await place(page, "Bottom left", 1);
+  await page.getByRole("button", { name: "Home", exact: true }).click();
   await switchButton(page).click();
   const guest = picker(page).getByRole("button", { name: /^Guest\b/ });
   page.once("dialog", (dialog) => dialog.dismiss());
@@ -443,9 +446,9 @@ test("a player can reopen even when their table record cannot be read", async ({
   await expect(picker(page).getByRole("status")).toContainText(
     "Player change cancelled",
   );
-  await picker(page).getByRole("button", { name: "Close" }).click();
-  await progress(page, 1);
-  await switchButton(page).click();
+  await expect(switchButton(page)).toHaveAccessibleName(
+    `Switch player, current player ${name}`,
+  );
   page.once("dialog", (dialog) => dialog.accept());
   await guest.click();
   await expect(switchButton(page)).toHaveAccessibleName(

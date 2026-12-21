@@ -309,6 +309,7 @@ test("a PIN change invalidates an already open player form and stale settings", 
   await expect(
     third.getByRole("status", { name: "Guest save status" }),
   ).toContainText("only in this tab");
+  await third.getByRole("button", { name: "Home", exact: true }).click();
   await switcher(third).click();
   await picker(third).getByRole("button", { name: "Add a player" }).click();
   await expect(

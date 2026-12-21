@@ -63,7 +63,7 @@ import {
 
 import {
   checkNewAttempt,
-  ghostLevels,
+  savedGhostLevels,
   type LiveHelp,
   type PlayPermissions,
   type PlayPreferences,
@@ -256,7 +256,7 @@ function validBoardHelp(attempt: TableAttempt) {
   return Boolean(
     help &&
     tableModes.includes(help.mode) &&
-    ghostLevels.includes(help.ghost) &&
+    savedGhostLevels.includes(help.ghost) &&
     typeof help.outlines === "boolean" &&
     typeof help.hints === "boolean" &&
     typeof help.peek === "boolean" &&

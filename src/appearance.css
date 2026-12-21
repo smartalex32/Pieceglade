@@ -900,3 +900,107 @@
   min-block-size: 44px;
   color: inherit;
 }
+
+.settings-panel h2 {
+  margin: 0 0 0.55rem;
+  font-size: 1.3rem;
+}
+
+.settings-list {
+  display: grid;
+  border: 1px solid var(--stroke, #ded6c6);
+  border-radius: 0.8rem;
+  overflow: hidden;
+}
+
+.settings-list > button {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 46px;
+  width: 100%;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--card, #fffdf8);
+  box-shadow: none;
+  text-align: start;
+  font-size: 1rem;
+}
+
+.settings-list > button + button {
+  border-top: 1px solid var(--stroke, #ded6c6);
+}
+
+.settings-list > button:focus-visible {
+  outline-offset: -4px;
+}
+
+.settings-list .settings-lock {
+  margin-inline-start: auto;
+  flex: none;
+}
+
+.appearance-dialog .preference-section {
+  min-width: 0;
+  border: 1px solid var(--stroke, #ded6c6);
+  border-radius: 0.85rem;
+  background: var(--card, #fffdf8);
+}
+
+.preference-section > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0.65rem 0.85rem;
+  border-radius: inherit;
+  cursor: pointer;
+  font-weight: 800;
+  list-style: none;
+}
+
+.preference-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.preference-section > summary::after {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  margin-inline-end: 0.2em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.preference-section[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.preference-fields {
+  display: grid;
+  min-width: 0;
+  gap: 0.65rem;
+  padding: 0 0.85rem 0.85rem;
+}
+
+.preference-fields > fieldset > legend,
+.preference-fields .look-preferences legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+body:has(.appearance-dialog[open]) .settings-panel {
+  visibility: hidden;
+}
+
+.appearance-dialog .appearance-toggles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+}

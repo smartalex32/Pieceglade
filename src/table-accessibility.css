@@ -30,14 +30,13 @@
 .table[data-table-mode]
   :is(
     .home,
-    .mix-up,
     .scan-launcher,
     .table-control,
     .preferences-button,
     .history-controls button,
     .group-tools button,
     .group-tools select,
-    .playroom-bar > button,
+    .playroom-toolbar > button,
     .board-help button,
     .board-help select,
     .staged-picker select
@@ -118,8 +117,7 @@
     .table-tools,
     .workshop-tools,
     .playroom-listen,
-    .playroom-bar,
-    .playroom-bar .board-help-actions
+    .playroom-toolbar
   ) {
   direction: rtl;
 }
@@ -231,18 +229,21 @@
 }
 
 @media (max-width: 699px) {
-  .table[data-table-mode]:not(.seeded-table) .table-header {
+  .table[data-table-mode]:not(.seeded-table) .table-header:not(.puzzle-header) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .table[data-table-mode]:not(.seeded-table) .table-header h1 {
+  .table[data-table-mode]:not(.seeded-table)
+    .table-header:not(.puzzle-header)
+    h1 {
     grid-column: 1 / -1;
     grid-row: 2;
   }
 }
 
 /* Keep the targets at their minimum when the shelf wraps. */
-.seeded-table:not(.seeded-playroom) .seeded-shelf-pieces {
+.seeded-table:not(.seeded-playroom, .playroom-paged, .piece-tray-table)
+  .seeded-shelf-pieces {
   grid-template-columns: repeat(auto-fit, minmax(var(--table-target), 1fr));
   grid-template-rows: none;
 }
@@ -307,10 +308,6 @@
       inset-inline-start: 0;
       width: var(--board-size);
       margin: 0;
-    }
-
-    .seeded-playroom[data-table-mode] .seeded-shelf-controls .mix-up {
-      padding-inline: 0.45em;
     }
   }
 }
@@ -409,9 +406,6 @@
   gap: 12px;
   padding-block: 16px;
 
-  .table-header {
-    grid-template-columns: auto minmax(0, 1fr) repeat(4, auto);
-  }
   .table-header .board-help-actions {
     gap: 8px;
   }
@@ -439,8 +433,9 @@
     inset-block-end: 0;
     inset-inline-start: 0;
   }
-  .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
-    --board-size: min(
+  &.seeded-playroom
+    .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
+    --scatter-reference-size: min(
       36rem,
       calc(
         (min(100cqw, 74rem) - var(--side-columns) * 24px) /
@@ -454,95 +449,44 @@
           max(0.75, var(--scatter-rows) * var(--piece-height))
       )
     );
+    --board-size: var(--scatter-reference-size);
   }
-  .playroom-bar:not(:has(button)) {
-    display: none;
-  }
-  .playroom-bar + .placement-cue {
-    position: absolute;
-    inset: auto 0 -2em;
-    margin: 0;
-  }
-  .playroom-messages {
-    position: absolute;
-    z-index: 3;
-    inset-block-start: calc(16px + var(--table-target) + 8px);
-    inset-inline-end: clamp(16px, 3vw, 36px);
-    max-inline-size: 16rem;
-    pointer-events: none;
-  }
-  .playroom-messages > :not([hidden], :empty) {
-    border-radius: 12px;
-    background: var(--paper);
-    padding: 8px;
-  }
-  .table-more:not([hidden]) {
-    position: fixed;
-    z-index: 10;
-    inset: auto max(16px, env(safe-area-inset-right))
-      max(16px, env(safe-area-inset-bottom))
-      max(16px, env(safe-area-inset-left));
-    max-block-size: calc(100svh - 110px);
-    overflow: auto;
-    overscroll-behavior: contain;
-    border: 1px solid var(--table-line);
-    border-radius: 20px;
-    padding: 16px;
-    gap: 12px;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    background: var(--paper);
-    box-shadow: 0 8px 32px #40332255;
-  }
-  .table-more > :not(h2, .table-more-close) {
-    grid-column: 1 / -1;
-  }
-  .table-more :is(h2, .board-help, .cell-placement-region) {
-    margin: 0;
-  }
-  .playroom-helper-actions,
-  .playroom-helper-settings,
-  .playroom-helper-actions .cell-placement-region {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: start;
-    gap: 12px;
-  }
-  .playroom-helper-actions .group-tools {
-    justify-content: start;
-  }
-  .playroom-helper-actions .cell-placement-region {
-    inline-size: auto;
-  }
-  .playroom-helper-actions :has(> .cell-placement[open]) {
-    flex-basis: 100%;
-  }
-  .playroom-helper-actions .playroom-listen {
-    flex-basis: 100%;
-  }
-  .playroom-helper-actions #listen-instructions {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .playroom-helper-settings .board-help summary {
-    min-block-size: var(--table-target);
-    align-content: center;
-  }
-  .playroom-helper-settings .board-help:has(details[open]) {
-    flex-basis: 100%;
-  }
-  .starter-table-tools {
-    text-align: start;
-  }
-  .table-more :is(.table-more-close, .player-switch) {
-    min-block-size: var(--table-target);
-  }
-  .table-more .player-switch {
-    justify-self: start;
-  }
+}
+
+.playroom-access-toggle {
+  position: fixed;
+  z-index: 11;
+  inset-inline-start: max(16px, env(safe-area-inset-left));
+  inset-block-end: max(16px, env(safe-area-inset-bottom));
+}
+
+.playroom-access-toggle:not(:focus-visible) {
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.playroom-access-details[open] {
+  position: fixed;
+  z-index: 10;
+  inset: auto 16px 16px;
+  max-block-size: 70dvh;
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--table-line);
+  border-radius: 20px;
+  background: var(--paper);
+}
+
+.playroom-access-details[open] .playroom-access-toggle {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  padding: 0.4em;
+  clip-path: none;
 }
 
 @media (max-width: 320px) {
@@ -552,113 +496,72 @@
   }
 }
 
-.cell-placement-region {
-  inline-size: min(100%, 74rem);
-  margin-inline: auto;
+/* Keep each loose piece at its tray size and give spare tablet space to the board. */
+@media (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom[data-table-mode]:not([data-table-scaled])
+    [data-small-playroom]:not(:has(#group-work-area:not([hidden]))) {
+    --scatter-piece-width: calc(
+      var(--scatter-reference-size) * var(--piece-width)
+    );
+    --scatter-piece-height: calc(
+      var(--scatter-reference-size) * var(--piece-height)
+    );
+  }
 }
 
-.cell-placement summary {
-  cursor: pointer;
-  box-sizing: border-box;
-  width: fit-content;
-  min-block-size: var(--table-target);
-  font-size: 1.125em;
-  padding: 0.6em;
-  align-content: center;
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom[data-table-mode]:not([data-table-scaled])
+    [data-small-playroom]:not(:has(#group-work-area:not([hidden]))) {
+    --board-size: max(
+      var(--scatter-reference-size),
+      min(
+        calc(
+          min(100cqw, 74rem) - 2 * var(--side-columns) *
+            (var(--scatter-piece-width) + 12px) - 12px
+        ),
+        calc(
+          (
+              100svh - var(--small-board-chrome, 250px) -
+                var(--quota-warning-space, 0px)
+            ) *
+            4 / 3
+        )
+      )
+    );
+
+    .seeded-shelf {
+      align-self: center;
+    }
+  }
+
+  .playroom-compact[data-table-mode] {
+    --small-board-chrome: 142px;
+  }
 }
 
-:is(.cell-placement, .scan-dialog) form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--table-control-gap);
-  align-items: end;
-  padding-block: 0.75em;
-}
+@media (orientation: portrait) and (min-width: 700px) and (min-height: 600px) {
+  .seeded-playroom[data-table-mode]:not([data-table-scaled])
+    [data-small-playroom]:not(:has(#group-work-area:not([hidden]))) {
+    --board-size: max(
+      var(--scatter-reference-size),
+      min(
+        calc(100cqw - 12px),
+        calc(
+          (
+              100svh - 320px - var(--quota-warning-space, 0px) -
+                var(--portrait-rows) * max(72px, var(--scatter-piece-height)) -
+                (var(--portrait-rows) - 1) * 12px
+            ) *
+            4 / 3
+        )
+      )
+    );
 
-:is(.cell-placement, .scan-dialog) label {
-  display: grid;
-  gap: 4px;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-:is(.cell-placement, .scan-dialog) :is(button, select) {
-  min-block-size: var(--table-target);
-  min-inline-size: var(--table-target);
-  max-inline-size: 100%;
-  font: inherit;
-}
-
-:is(.cell-placement, .scan-dialog) select {
-  color: var(--table-line);
-  background-color: white;
-}
-
-:is(.cell-placement, .scan-dialog) [aria-disabled="true"] {
-  cursor: default;
-  opacity: 0.66;
-}
-
-:is(.cell-placement, .scan-dialog) p {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-:is(.cell-placement, .scan-dialog) p:empty {
-  position: absolute;
-}
-
-:is(.cell-placement, .scan-dialog) label[hidden] {
-  display: none;
-}
-
-.scan-launcher {
-  margin-block-end: var(--table-control-gap);
-}
-
-.scan-dialog {
-  box-sizing: border-box;
-  width: min(calc(100% - 24px), 38rem);
-  max-height: calc(100% - 24px);
-  padding: clamp(16px, 4vw, 28px);
-  border: 2px solid var(--table-line);
-  border-radius: 16px;
-  background: var(--paper, #fffaf1);
-  color: var(--table-line);
-  font: inherit;
-  overflow-wrap: anywhere;
-}
-
-.scan-dialog .secondary {
-  margin: 0;
-}
-
-.scan-dialog::backdrop {
-  background: #211b27a6;
-}
-
-.scan-dialog :is(h2, h3) {
-  margin-block: 0 0.6em;
-}
-
-.scan-options,
-.scan-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--table-control-gap);
-}
-
-.scan-options:empty {
-  display: none;
-}
-
-.scan-footer {
-  margin-block-start: var(--table-control-gap);
-}
-
-.scan-dialog[data-stage="picker"] form,
-.scan-dialog form :is(label:has([name="piece"], [name="member"]), .cell-turn),
-.scan-dialog:not([data-stage="actions"]) #cell-piece-details,
-.scan-dialog[data-stage="actions"] .cell-picture-description {
-  display: none;
+    .seeded-shelf-pieces {
+      grid-template-columns: repeat(
+        var(--portrait-columns),
+        minmax(72px, var(--scatter-piece-width))
+      );
+    }
+  }
 }

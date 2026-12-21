@@ -239,7 +239,7 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     [
       "huge.jpg",
       "image/jpeg",
-      "ffd8ffc0000b0813881f4001011100ffda0008010100003f00ffd9",
+      "ffd8ffc0000b0813882ee001011100ffda0008010100003f00ffd9",
       /too large/,
     ],
     [
@@ -1358,4 +1358,44 @@ test("shares only after consent and removes photo bytes across profiles and stal
         !url.includes("portrait-fixture"),
     ),
   ).toBe(true);
+});
+
+test("Photos accepts a compact JPEG from a 48-megapixel camera", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await openCreate(page);
+  const photo = readFileSync(
+    new URL("./fixtures/48mp-photo.jpg", import.meta.url),
+  );
+  expect(photo.length).toBeLessThan(1024 * 1024);
+  const picker = await openPicker(page, "Photos");
+  await picker.setFiles({
+    name: "48mp-photo.jpg",
+    mimeType: "image/jpeg",
+    buffer: photo,
+  });
+  await expect(
+    page.getByRole("heading", { name: "Crop your photo" }),
+  ).toBeVisible({ timeout: 15_000 });
+  await button(page, "Preview crop").click();
+  const image = page.getByRole("img", { name: "Your cropped photo" });
+  await expect(image).toBeVisible();
+  await expect
+    .poll(() =>
+      image.evaluate((photo: HTMLImageElement) => ({
+        width: photo.naturalWidth,
+        height: photo.naturalHeight,
+      })),
+    )
+    .toEqual({ width: 4032, height: 3024 });
+  await page.screenshot({
+    path: info.outputPath("48mp-crop-preview.png"),
+    scale: "css",
+  });
+  await page.getByLabel("All sizes").selectOption("2x2");
+  await button(page, "Make 4-piece puzzle").click();
+  await expect(
+    page.getByRole("heading", { name: "Your puzzle is ready" }),
+  ).toBeVisible();
 });

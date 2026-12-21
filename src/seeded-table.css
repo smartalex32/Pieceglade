@@ -64,10 +64,6 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.seeded-shelf .mix-up {
-  min-height: 44px;
-  padding: 0.35em 0.75em;
-}
 .seeded-shelf-pieces {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -157,13 +153,6 @@
 .starter-table-tools {
   text-align: center;
 }
-.starter-table-tools .mix-up {
-  margin-block-end: 0.5em;
-}
-.mix-up:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
 
 @media (orientation: landscape) and (min-width: 500px) {
   .seeded-playroom .seeded-play-area {
@@ -209,7 +198,7 @@
 @media (min-width: 700px) and (min-height: 600px) {
   .seeded-playroom .seeded-play-area {
     --scatter-gaps: calc((var(--scatter-columns) - 1) * 12px);
-    --board-size: min(
+    --scatter-reference-size: min(
       36rem,
       calc(
         (100cqw - var(--scatter-gaps)) /
@@ -220,6 +209,7 @@
           (0.75 + 4 * var(--piece-height))
       )
     );
+    --board-size: var(--scatter-reference-size);
   }
   .seeded-playroom .seeded-shelf {
     padding: 0;
@@ -229,10 +219,16 @@
   .seeded-playroom .seeded-shelf-pieces {
     grid-template-columns: repeat(
       var(--scatter-columns),
-      minmax(72px, calc(var(--board-size) * var(--piece-width)))
+      minmax(
+        72px,
+        var(--scatter-piece-width, calc(var(--board-size) * var(--piece-width)))
+      )
     );
     grid-template-rows: none;
-    grid-auto-rows: minmax(72px, calc(var(--board-size) * var(--piece-height)));
+    grid-auto-rows: minmax(
+      72px,
+      var(--scatter-piece-height, calc(var(--board-size) * var(--piece-height)))
+    );
   }
   .seeded-playroom .seeded-shelf-pieces > * {
     padding: 0;
@@ -247,6 +243,10 @@
     display: none;
   }
   .seeded-playroom .seeded-shelf-pieces canvas {
+    width: min(
+      100%,
+      var(--scatter-piece-width, calc(var(--board-size) * var(--piece-width)))
+    );
     max-height: none;
     filter: drop-shadow(0 2px 2px #40332240);
   }
@@ -298,6 +298,12 @@
     );
     margin-inline: auto;
   }
+  .workshop-table:not([data-table-scaled]) .board-viewport {
+    width: min(
+      calc(100% - 10px),
+      calc((100svh - 132px - var(--quota-warning-space, 0px)) * 4 / 3)
+    );
+  }
   /* Leave room for the zoom and table colour rows under the Studio board. */
   .studio-table .board-viewport {
     width: min(
@@ -321,7 +327,7 @@
   }
   /* Centre the board between two halves of the scatter (design p. 25). */
   .seeded-playroom .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
-    --board-size: min(
+    --scatter-reference-size: min(
       36rem,
       calc(
         (min(100cqw, 74rem) - var(--side-columns) * 24px) /
@@ -332,6 +338,7 @@
           max(0.75, 4 * var(--piece-height))
       )
     );
+    --board-size: var(--scatter-reference-size);
     grid-template-columns: minmax(0, max-content);
     align-items: start;
     & > * {
@@ -346,80 +353,26 @@
       grid-template-columns:
         repeat(
           var(--side-columns),
-          calc(var(--board-size) * var(--piece-width))
+          var(
+            --scatter-piece-width,
+            calc(var(--board-size) * var(--piece-width))
+          )
         )
         var(--board-size)
         repeat(
           var(--side-columns),
-          calc(var(--board-size) * var(--piece-width))
+          var(
+            --scatter-piece-width,
+            calc(var(--board-size) * var(--piece-width))
+          )
         );
     }
     .seeded-shelf-pieces > * {
       grid-column: var(--slot);
     }
-    .playroom-bar {
-      max-width: 100%;
-    }
   }
 }
 
-.seeded-playroom .seeded-board-frame:has(.playroom-bar) {
-  display: grid;
-  grid-template-columns: 100%;
-}
-.playroom-bar {
-  justify-self: center;
-  width: max-content;
-  max-width: 100cqw;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: start;
-  gap: 12px;
-  margin-block-start: 12px;
-}
-.playroom-bar #turn-instructions {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.playroom-bar .board-help {
-  margin: 0;
-}
-.seeded-table:has(#table-more[hidden])
-  .playroom-bar
-  .board-help
-  > :is(.snap-control, .effective-help, details) {
-  display: none;
-}
-.seeded-playroom .seeded-board-frame:has(.playroom-bar) {
-  position: relative;
-}
-/* Fitted Playroom: one header row so the board gets the height. */
-@media (min-width: 700px) and (min-height: 600px) {
-  .seeded-playroom .table-player {
-    grid-auto-flow: column;
-    align-items: center;
-  }
-  .seeded-playroom .table-player p {
-    order: -1;
-  }
-}
-.playroom-bar .board-reference {
-  position: absolute;
-  z-index: 2;
-  top: 8px;
-  inset-inline-end: 8px;
-  width: min(40%, 16rem);
-  padding: 6px;
-  background: white;
-  border-radius: 12px;
-  box-shadow: 0 4px 16px #40332240;
-  pointer-events: none;
-}
 .seeded-board-frame > .placement-cue {
   margin-block-start: 8px;
   text-align: center;
@@ -456,7 +409,7 @@
 .table-more-close {
   justify-self: center;
 }
-.studio-picture-toggle #turn-instructions {
+.puzzle-actions #turn-instructions {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -678,7 +631,7 @@
   background: color-mix(in srgb, var(--felt), white 27%);
   outline-width: 2px;
 }
-.studio-table .seeded-shelf {
+.piece-tray-table .seeded-shelf {
   position: relative;
   min-width: 0;
   padding: 0;
@@ -689,18 +642,24 @@
   border-radius: 1rem;
   padding: 0.75rem;
 }
+.workshop-table .studio-tray-card .studio-controls {
+  margin-block-end: 4px;
+}
+.workshop-table .studio-tray-card .shelf-viewport {
+  padding-block-start: 0;
+}
 .studio-tray-card + .studio-controls {
   margin-block: 4px 0;
 }
-.studio-table .seeded-shelf-controls {
+.piece-tray-table .seeded-shelf-controls {
   justify-content: center;
 }
-.studio-table .tray-pages {
+.piece-tray-table .tray-pages {
   direction: ltr;
   flex-wrap: nowrap;
   justify-content: center;
 }
-.studio-table .tray-pages span {
+.piece-tray-table .tray-pages span {
   min-inline-size: 7ch;
   text-align: center;
   white-space: nowrap;
@@ -721,7 +680,7 @@
   justify-content: space-between;
   color: var(--ink);
 }
-.studio-table .studio-tray-card .studio-controls {
+.piece-tray-table .studio-tray-card .studio-controls {
   margin-block-end: 12px;
 }
 .seeded-board-frame .studio-controls {
@@ -734,7 +693,7 @@
   border-radius: 1rem;
   background: #fffaf1;
 }
-.studio-table .seeded-shelf :is(.studio-zoom, .studio-filters) {
+.piece-tray-table .seeded-shelf :is(.studio-zoom, .studio-filters) {
   background: #efe8da;
 }
 .studio-controls button,
@@ -750,10 +709,14 @@
   font-weight: 750;
   color: #272d48;
 }
+.studio-filters {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
 .studio-filters button {
-  flex: 1 0 auto;
-  white-space: nowrap;
-  overflow-wrap: normal;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   background: transparent;
 }
 .studio-filters button[aria-pressed="true"] {
@@ -782,7 +745,7 @@
   outline-offset: 3px;
 }
 .studio-tray-heading,
-.studio-table .seeded-shelf :is(.studio-zoom, .studio-filters) {
+.piece-tray-table .seeded-shelf :is(.studio-zoom, .studio-filters) {
   width: 100%;
   justify-content: space-between;
 }
@@ -798,17 +761,17 @@
   min-height: 56px;
   accent-color: #147268;
 }
-.studio-table .seeded-shelf-pieces {
+.piece-tray-table .seeded-shelf-pieces {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: none;
   grid-auto-rows: minmax(56px, calc(56px * var(--tray-zoom, 1)));
 }
-.studio-table .seeded-shelf-pieces > * {
+.piece-tray-table .seeded-shelf-pieces > * {
   min-width: 0;
   border-color: transparent;
   background: transparent;
 }
-.studio-table .seeded-shelf-pieces canvas {
+.piece-tray-table .seeded-shelf-pieces canvas {
   width: min(100%, calc(46px * var(--tray-zoom, 1)));
   max-height: 100%;
   filter: drop-shadow(0 2px 2px #40332240);
@@ -887,7 +850,7 @@
   font-weight: 750;
 }
 @container seeded-table (min-width: 52rem) {
-  .studio-table .seeded-play-area {
+  .piece-tray-table .seeded-play-area {
     grid-template-columns: minmax(0, 1fr) minmax(0, var(--tray-width, 28%));
   }
 }
@@ -899,27 +862,27 @@
     grid-column: 1 / -1;
     grid-row: 2;
   }
-  .studio-table .seeded-play-area {
+  .piece-tray-table .seeded-play-area {
     grid-template-columns: minmax(0, 1fr);
   }
-  .studio-table .seeded-shelf {
+  .piece-tray-table .seeded-shelf {
     width: calc(52% + var(--tray-width, 28%));
     grid-column: 1 / -1;
     justify-self: center;
   }
 }
 
-.studio-table .seeded-shelf .seeded-shelf-pieces {
+.piece-tray-table .seeded-shelf .seeded-shelf-pieces {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.studio-table .shelf-viewport {
+.piece-tray-table .shelf-viewport {
   max-block-size: min(58svh, 32rem);
   overflow-y: auto;
   padding-block: 4px;
   padding-inline-end: 24px;
   touch-action: none;
 }
-.studio-table .seeded-shelf-pieces::before {
+.piece-tray-table .seeded-shelf-pieces::before {
   inset-inline-end: 0;
 }
 .studio-tray-grip {
@@ -962,74 +925,19 @@
       calc(100svh - 518px - var(--quota-warning-space, 0px))
     );
   }
-  .advanced-table .board-viewport {
-    width: min(
-      100%,
-      calc((100svh - 224px - var(--quota-warning-space, 0px)) * 4 / 3)
-    );
-  }
   /* The Navigator chip already opens the picture; avoid a second Navigator in More. */
   .advanced-table .table-more .picture-peek {
     display: none;
   }
-  /* Wide enough for a tray column; 200% text keeps the stacked tray below the board. */
-  @container seeded-table (min-width: 40.01rem) {
-    /* Workshop selection and filter tools scroll inside the column under the tray. */
-    .advanced-table .seeded-play-area {
-      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-      block-size: calc(100svh - 136px - var(--quota-warning-space, 0px));
-    }
-    .advanced-table .seeded-surfaces {
-      grid-row: 1 / span 2;
-    }
-    .advanced-table .seeded-shelf {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .advanced-table .seeded-play-area > .workshop-tools {
-      grid-column: 2;
-      grid-row: 2;
-      align-self: stretch;
-      min-block-size: 0;
-      max-block-size: 100%;
-      overflow-y: auto;
-      overscroll-behavior: contain;
-    }
+  .advanced-table .table-more :is(.cell-placement-region, .board-help) {
+    margin-block: 0;
   }
-  /* More opens as a bounded panel over the board's lower side, above an open
-     Navigator, leaving the header, tray and Workshop tools usable. */
-  .advanced-table .table-more:not([hidden]) {
-    position: fixed;
-    z-index: 10;
-    inset-block-end: 12px;
-    inset-inline-start: 12px;
-    inline-size: min(28rem, calc(100vw - 24px));
-    max-block-size: calc(100svh - 180px - var(--quota-warning-space, 0px));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding: 16px;
-    background: #fffaf1;
-    border-radius: 16px;
-    box-shadow: 0 8px 32px #40332255;
+  .advanced-table .table-more summary {
+    align-content: center;
   }
-  .advanced-table .table-more-close {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 1;
-    justify-self: end;
-  }
-}
-
-.studio-title {
-  display: contents;
 }
 
 .studio-save-confirmation {
-  display: none;
-}
-
-.studio-icon-button svg {
   display: none;
 }
 
@@ -1042,80 +950,21 @@
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
   @container seeded-table (min-width: 58rem) {
     .studio-table[data-table-mode]:not([data-table-scaled]) {
-      .table-header {
-        grid-template-columns: auto minmax(0, 1fr) max-content auto;
-      }
-      .studio-title {
-        display: block;
-        position: relative;
-        min-inline-size: 0;
-      }
       .studio-save-confirmation {
         display: block;
         position: absolute;
         inset-block-start: 100%;
         inset-inline: 0;
-        margin: 0;
-        font-size: 0.875em;
-        line-height: 1.15;
         text-align: start;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      &[data-table-mirrored] .studio-title > * {
-        direction: ltr;
-        text-align: right;
-      }
       .table-status .save-note[data-save-idle] {
         display: none;
       }
-      .table-header h1 {
-        justify-self: start;
-        font-size: 1.5rem;
-        text-align: start;
-      }
-      .table-player {
-        grid-template-columns: 13ch minmax(56px, max-content);
-      }
-      .table-player .current-player {
-        max-inline-size: 10ch;
-      }
       .table-header .home {
         --studio-compact: 1;
-      }
-      .table-header .studio-icon-button {
-        display: grid;
-        place-items: center;
-        inline-size: 56px;
-        block-size: 56px;
-        padding: 0;
-      }
-      &:not([data-table-contrast])
-        .table-header
-        .picture-peek[aria-expanded="true"] {
-        background: var(--ink);
-        color: white;
-      }
-      .table-header .studio-icon-button svg {
-        display: block;
-      }
-      .table-header .studio-icon-button span,
-      .table-header .studio-icon-button[hidden] {
-        display: none;
-      }
-      .table-header :is(.studio-picture-toggle, .history-controls) {
-        margin: 0;
-        flex-wrap: nowrap;
-        gap: 8px;
-      }
-      .table-header .studio-picture-toggle > button,
-      .tray-pages button {
-        min-inline-size: 56px;
-        min-block-size: 56px;
-        padding-block: 0;
-        padding-inline: 0.65em;
-        direction: ltr;
       }
       .seeded-play-area {
         /* Reserve the fitted board height plus its 12px frame on each edge. */
@@ -1143,7 +992,18 @@
         direction: ltr;
       }
       .work-details {
-        position: relative;
+        position: absolute;
+        inset: auto 0 8px;
+      }
+      #work-instructions {
+        margin: 0;
+      }
+      .clear-group-selection:not([hidden]) {
+        position: absolute;
+        inset: auto auto 8px 16px;
+      }
+      &[data-table-mirrored] .clear-group-selection:not([hidden]) {
+        inset: auto 16px 8px auto;
       }
       :is(
         #work-instructions,
@@ -1161,118 +1021,12 @@
       .staged-picker:focus-within {
         position: absolute;
         z-index: 1;
-        inset: 0 0 auto;
+        inset: auto 0 0;
         margin: 0;
         direction: ltr;
       }
       .staged-picker select {
         inline-size: 100%;
-      }
-      .seeded-shelf {
-        display: grid;
-        grid-template-rows: minmax(0, 1fr) auto;
-        block-size: calc(var(--studio-board-height) + 24px);
-      }
-      .studio-tray-card {
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr);
-        padding: 8px;
-      }
-      .studio-tray-card .studio-controls {
-        gap: 0;
-        margin: 0;
-      }
-      .studio-tray-card .studio-zoom {
-        justify-content: center;
-        direction: ltr;
-        gap: 4px;
-        padding: 0;
-        background: transparent;
-      }
-      .studio-tray-zoom-label {
-        display: none;
-      }
-      .studio-tray-card .shelf-content {
-        display: grid;
-        grid-template-rows: minmax(0, 1fr) auto;
-      }
-      .seeded-shelf .shelf-viewport {
-        max-block-size: none;
-        overflow: visible;
-        padding: 0;
-      }
-      .seeded-shelf .seeded-shelf-pieces {
-        --studio-tile: 64px;
-        --studio-track: max(
-          var(--studio-tile),
-          calc(var(--studio-tile) * var(--tray-zoom, 1))
-        );
-        gap: 4px;
-        grid-template-columns: repeat(
-          auto-fill,
-          minmax(min(100%, var(--studio-track)), 1fr)
-        );
-        grid-auto-rows: var(--studio-track);
-      }
-      .seeded-shelf-pieces::before {
-        inset-block: 0;
-      }
-      .seeded-shelf-pieces canvas {
-        width: min(100%, calc(var(--studio-tile) * var(--tray-zoom, 1)));
-      }
-      .seeded-shelf-pieces > button {
-        padding: 0;
-      }
-      .seeded-shelf-controls {
-        margin: 0;
-      }
-      .tray-pages {
-        gap: 4px;
-      }
-      .studio-tray-card :is(.studio-zoom, .tray-pages) button {
-        padding: 8px;
-        background-color: #efe8da;
-        background-clip: content-box;
-        border: 0;
-        border-radius: 18px;
-        font-size: 1.25rem;
-      }
-      .tray-pages button:disabled {
-        opacity: 0.65;
-      }
-      .studio-filters {
-        gap: 2px;
-        padding-block: 0;
-      }
-      .studio-filters button {
-        flex: 1 1 auto;
-        font-size: 0.875em;
-      }
-      .studio-tray-grip {
-        display: grid;
-        position: absolute;
-        z-index: 3;
-        inset-inline-start: -25px;
-        top: 42%;
-        width: 32px;
-        height: 64px;
-        place-items: center;
-        border-radius: 14px;
-        cursor: ew-resize;
-        touch-action: none;
-      }
-      .studio-tray-grip::after {
-        content: "";
-        width: 10px;
-        height: 42px;
-        border: 2px solid #fffaf1;
-        border-radius: 12px;
-        background: #657185;
-        box-shadow: 0 2px 6px #40332240;
-      }
-      .studio-tray-grip:focus-visible {
-        outline: 3px solid var(--ink);
-        outline-offset: 2px;
       }
       .table-status {
         inline-size: min(100%, 74rem);
@@ -1422,83 +1176,169 @@
   }
 }
 
-.studio-compact-subtitle {
-  display: none;
+@media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
+  @container seeded-table (min-width: 58rem) {
+    .piece-tray-table[data-table-mode]:not([data-table-scaled]) {
+      .seeded-shelf {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        block-size: var(
+          --fitted-tray-height,
+          calc(var(--studio-board-height) + 24px)
+        );
+      }
+      .studio-tray-card {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px;
+      }
+      .studio-tray-card .studio-controls {
+        flex: none;
+        gap: 0;
+        margin: 0;
+      }
+      .studio-tray-card .studio-zoom {
+        justify-content: center;
+        direction: ltr;
+        gap: 4px;
+        padding: 0;
+        background: transparent;
+      }
+      .studio-tray-zoom-label {
+        display: none;
+      }
+      .studio-tray-card .shelf-content {
+        flex: 1;
+        min-block-size: 0;
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+      }
+      .seeded-shelf .shelf-viewport {
+        max-block-size: none;
+        overflow: auto;
+        padding: 0;
+      }
+      .seeded-shelf .seeded-shelf-pieces {
+        --studio-tile: 64px;
+        --studio-track: max(
+          var(--studio-tile),
+          calc(var(--studio-tile) * var(--tray-zoom, 1))
+        );
+        gap: 4px;
+        grid-template-columns: repeat(
+          auto-fill,
+          minmax(min(100%, var(--studio-track)), 1fr)
+        );
+        grid-auto-rows: var(--studio-track);
+      }
+      .seeded-shelf-pieces::before {
+        inset-block: 0;
+      }
+      .seeded-shelf-pieces canvas {
+        width: min(100%, calc(var(--studio-tile) * var(--tray-zoom, 1)));
+      }
+      .seeded-shelf-pieces > button {
+        padding: 0;
+      }
+      .seeded-shelf-controls {
+        margin: 0;
+      }
+      .tray-pages {
+        gap: 4px;
+      }
+      .studio-tray-card .studio-zoom button {
+        padding: 8px;
+        background-color: #efe8da;
+        background-clip: content-box;
+        border: 0;
+        border-radius: 18px;
+        font-size: 1.25rem;
+      }
+      .tray-pages button:disabled {
+        opacity: 0.65;
+      }
+      .studio-filters {
+        gap: 2px;
+        padding-block: 0;
+      }
+      .studio-filters button {
+        font-size: 0.875em;
+      }
+      .studio-tray-grip {
+        display: grid;
+        position: absolute;
+        z-index: 3;
+        inset-inline-start: -25px;
+        top: 42%;
+        width: 32px;
+        height: 64px;
+        place-items: center;
+        border-radius: 14px;
+        cursor: ew-resize;
+        touch-action: none;
+      }
+      .studio-tray-grip::after {
+        content: "";
+        width: 10px;
+        height: 42px;
+        border: 2px solid #fffaf1;
+        border-radius: 12px;
+        background: #657185;
+        box-shadow: 0 2px 6px #40332240;
+      }
+      .studio-tray-grip:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 2px;
+      }
+    }
+    .workshop-table:not([data-table-scaled]) {
+      .seeded-play-area {
+        --fitted-tray-height: calc(
+          100svh - 120px - var(--quota-warning-space, 0px) -
+            var(--studio-header-extra, 0px)
+        );
+        margin-block-start: -4px;
+      }
+      .seeded-surfaces:not(:has(#group-work-area:not([hidden]))) {
+        min-block-size: var(--fitted-tray-height);
+        align-items: center;
+      }
+      .board-viewport {
+        width: min(
+          calc(100% - 10px),
+          calc((var(--fitted-tray-height) - 10px) * 4 / 3)
+        );
+      }
+      .seeded-shelf {
+        grid-template-rows: minmax(0, 1fr);
+      }
+      .studio-resize {
+        display: none;
+      }
+      &:has(.staged-picker:not([hidden])) .seeded-play-area {
+        --fitted-tray-height: calc(
+          100svh - 156px - var(--quota-warning-space, 0px) -
+            var(--studio-header-extra, 0px)
+        );
+      }
+    }
+  }
 }
 
-.studio-table.studio-low-count[data-table-mode] {
-  padding-block: 12px;
+.studio-table.studio-fitted[data-table-mode] {
+  padding-block: 12px 8px;
   gap: 8px;
-  .table-header {
-    grid-template-columns:
-      auto minmax(5rem, max-content) minmax(max-content, 1fr)
-      auto;
-  }
   .studio-resize,
   .table-status .studio-controls[hidden] {
     display: none;
   }
-  .studio-title :is(h1, .studio-compact-subtitle) {
-    direction: ltr;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .studio-compact-subtitle {
-    display: block;
-    margin: 0;
-    font-size: 0.875rem;
-    line-height: 1.15;
-  }
-  .studio-save-confirmation {
-    position: static;
-  }
-  .studio-title:has(.studio-save-confirmation:not(:empty))
-    .studio-compact-subtitle {
-    display: none;
-  }
-  .table-player {
-    grid-column: 3;
-    grid-row: 1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-self: start;
-  }
-  .table-header .studio-picture-toggle {
-    grid-column: 4;
-    grid-row: 1;
-  }
-  .table-progress {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    border: 1px solid var(--table-line);
-    border-radius: 100vw;
-    background: #fffaf1;
-    color: #272d48;
-    white-space: nowrap;
-  }
-  .table-progress::before {
-    content: "";
-    inline-size: 1.5rem;
-    block-size: 1.5rem;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle, #fffaf1 45%, transparent 47%),
-      conic-gradient(#147268 var(--placed-progress, 0%), #ded2b6 0);
-  }
   .seeded-play-area {
     --studio-board-height: calc(
-      100svh - 144px - var(--quota-warning-space, 0px)
+      100svh - 152px - var(--quota-warning-space, 0px) -
+        var(--studio-header-extra, 0px)
     );
     align-items: center;
-  }
-  &:has(.studio-start-zoom[hidden]) .seeded-play-area {
-    --studio-board-height: calc(
-      100svh - 192px - var(--quota-warning-space, 0px)
-    );
   }
   .seeded-shelf {
     grid-template-rows: minmax(0, 1fr);
@@ -1578,4 +1418,504 @@
   .table-more .board-help {
     margin: 0;
   }
+}
+
+.piece-tray-table .studio-tray-card .tray-pages button {
+  min-inline-size: 56px;
+  min-block-size: 56px;
+  padding: 0.25em;
+  background-color: #efe8da;
+  border: 0;
+  border-radius: 8px;
+  font-size: 1.25rem;
+}
+.piece-tray-table .studio-tray-card .tray-pages button:disabled {
+  opacity: 0.65;
+}
+.workshop-table .table-header .table-more:not([hidden]) {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-end: 0;
+  z-index: 10;
+  inline-size: min(26rem, 100%);
+  max-block-size: min(56dvh, 33rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 8px;
+  padding: 0 12px 12px;
+  border: 1px solid var(--table-line);
+  border-radius: 16px;
+  color: var(--ink);
+  background: #fffaf1;
+  box-shadow: 0 8px 32px #40332255;
+}
+
+.workshop-table .table-more .studio-more-heading {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 8px;
+  background: #fffaf1;
+  border-block-end: 1px solid var(--table-line);
+}
+
+.workshop-table .table-more .studio-more-heading h2 {
+  display: block;
+  margin: 0;
+  font-size: 1.25em;
+}
+
+.workshop-quick-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workshop-table .table-more :is(button, summary) {
+  min-block-size: max(44px, var(--table-target, 44px));
+  padding: 0.35em 0.65em;
+  font-size: 1em;
+}
+
+@container seeded-table (min-width: 50rem) {
+  .workshop-table .table-header .table-more:not([hidden]) {
+    inline-size: min(26rem, calc(100vw - 4rem));
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
+  .workshop-table:not([data-table-scaled])
+    .table-header
+    .table-more:not([hidden]) {
+    max-block-size: min(36rem, calc(100dvh - 96px));
+  }
+}
+
+.workshop-table .save-note[data-save-idle] {
+  display: none;
+}
+
+.workshop-table
+  .table-status:not(:has(.save-note[data-save-warning]:not([hidden]))) {
+  display: contents;
+}
+
+.legacy-playroom {
+  container: seeded-table / inline-size;
+}
+.playroom-table .table-more:not([hidden]) {
+  position: fixed;
+  z-index: 10;
+  inset: auto max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  max-block-size: min(70dvh, 35rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--table-line);
+  border-radius: 20px;
+  padding: 16px;
+  background: var(--paper);
+  box-shadow: 0 8px 32px #40332255;
+}
+.playroom-table
+  .table-status
+  :is(.save-note[data-save-idle], .connected-count) {
+  clip-path: inset(50%);
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+}
+.playroom-table
+  .table-status:not(:has(.save-note[data-save-warning]:not([hidden]))) {
+  display: contents;
+}
+.playroom-table .seeded-shelf [data-hint-target],
+.legacy-playroom .shelf [data-hint-target] {
+  outline: 3px solid var(--table-focus, #166c66);
+  outline-offset: -2px;
+  background-color: #ffecab;
+}
+.playroom-paged .seeded-play-area {
+  gap: 1rem;
+}
+.playroom-paged .seeded-shelf {
+  justify-self: center;
+  width: min(100%, 20rem);
+}
+.playroom-tray-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.1em;
+}
+.playroom-paged .seeded-shelf-pieces {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  aspect-ratio: 3 / 4;
+  gap: 0.25rem;
+}
+.playroom-paged .seeded-shelf-pieces > button {
+  min-block-size: auto;
+  aspect-ratio: 1;
+  border-color: transparent;
+  background: transparent;
+}
+.playroom-paged .seeded-shelf-pieces canvas {
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  object-fit: contain;
+}
+.playroom-paged .seeded-shelf-controls {
+  justify-content: center;
+}
+.playroom-paged .tray-pages button {
+  min-inline-size: 64px;
+  min-block-size: 60px;
+  font-size: 1.35em;
+}
+.playroom-paged .tray-pages button:disabled {
+  opacity: 0.5;
+}
+@media (min-width: 700px) and (orientation: landscape) {
+  .playroom-paged .seeded-play-area {
+    grid-template-columns: minmax(0, 1fr) minmax(12rem, 29%);
+  }
+  .playroom-paged .seeded-shelf {
+    max-inline-size: max(13rem, calc((100svh - 254px) * 0.75 + 24px));
+  }
+  .playroom-paged .seeded-board-frame {
+    width: min(100%, max(12rem, calc((100svh - 150px) * 4 / 3)));
+    margin-inline: auto;
+  }
+}
+@media (min-width: 700px) and (orientation: portrait) {
+  .playroom-paged .seeded-play-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .playroom-paged .seeded-board-frame {
+    width: min(100%, clamp(17rem, calc((100svh - 590px) * 4 / 3), 40rem));
+    margin-inline: auto;
+  }
+}
+.playroom-paged .tray-pages {
+  display: flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.table .table-header.puzzle-header {
+  width: min(100%, 74rem);
+  grid-template-areas:
+    "home identity player"
+    "tools tools tools";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.puzzle-header > .home {
+  grid-area: home;
+}
+.puzzle-identity {
+  grid-area: identity;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-inline-size: 0;
+}
+.puzzle-header .puzzle-title {
+  position: relative;
+  min-inline-size: 0;
+}
+.table .puzzle-header h1 {
+  text-align: start;
+  grid-area: auto;
+}
+.puzzle-title :is(.connected-count, .studio-save-confirmation) {
+  margin: 0;
+  font-size: 0.875em;
+  line-height: 1.15;
+}
+.puzzle-header .table-progress {
+  position: relative;
+  width: max-content;
+  max-inline-size: 100%;
+  min-block-size: 42px;
+  align-content: center;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--table-line);
+  border-radius: 100vw;
+  line-height: 1.2;
+  direction: ltr;
+}
+.table:not([data-table-contrast]) .puzzle-header .table-progress {
+  --progress-ring: 1.5rem;
+  --progress-padding: 12px;
+  padding-inline-start: calc(
+    var(--progress-padding) * 2 - 4px + var(--progress-ring)
+  );
+  background: #fffaf1;
+  color: #272d48;
+}
+.table:not([data-table-contrast]) .puzzle-header .table-progress::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: var(--progress-padding);
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: var(--progress-ring);
+  block-size: var(--progress-ring);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fffaf1 45%, transparent 47%),
+    conic-gradient(#147268 var(--placed-progress, 0%), #ded2b6 0);
+}
+.puzzle-header > .table-player {
+  grid-area: player;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.puzzle-header > .table-player:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.puzzle-header .puzzle-toolbar {
+  grid-area: tools;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.puzzle-toolbar .history-controls {
+  gap: 8px;
+  margin: 0;
+}
+.table[data-table-mode]
+  .table-header.puzzle-header
+  :is(.studio-icon-button, .puzzle-toolbar > button) {
+  min-inline-size: var(--puzzle-target, var(--table-target, 44px));
+  min-block-size: var(--puzzle-target, var(--table-target, 44px));
+  font-size: 1em;
+  padding-block: 0.35em;
+}
+.table[data-table-mode]
+  .table-header.puzzle-header
+  .studio-icon-button:not([hidden]) {
+  display: grid;
+  place-items: center;
+  inline-size: var(--puzzle-target, var(--table-target, 44px));
+  block-size: var(--puzzle-target, var(--table-target, 44px));
+  padding: 0;
+}
+.puzzle-header .studio-icon-button svg {
+  display: block;
+}
+.puzzle-header .studio-icon-button span {
+  display: none;
+}
+.table[data-table-mode] .puzzle-header .studio-extra-tools .navigator-chip {
+  inline-size: auto;
+  padding-inline: 0.65em;
+}
+.puzzle-header .studio-extra-tools .navigator-chip svg {
+  display: none;
+}
+.puzzle-header .studio-extra-tools .navigator-chip span {
+  display: inline;
+}
+.table:not([data-table-contrast])
+  .puzzle-header
+  :is(
+    .work-toggle[aria-expanded="true"],
+    .picture-peek[aria-expanded="true"],
+    .ghost-toggle[aria-pressed="true"],
+    .outlines-toggle[aria-pressed="true"]
+  ) {
+  background: var(--ink);
+  color: white;
+}
+@container seeded-table (min-width: 34rem) {
+  .table:not([data-table-scaled])
+    .puzzle-header
+    :is(.table-progress, .table-timer) {
+    white-space: nowrap;
+  }
+}
+.table[data-table-mirrored]
+  .puzzle-header
+  :is(.puzzle-title, .puzzle-progress) {
+  direction: ltr;
+}
+.studio-table[data-table-mode][data-table-mirrored] .studio-save-confirmation {
+  text-align: right;
+}
+@container seeded-table (min-width: 50rem) {
+  .table .table-header.puzzle-header {
+    grid-template-areas: "home identity player tools";
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 8px;
+  }
+  .studio-table:not([data-table-scaled]) .puzzle-identity {
+    flex-wrap: nowrap;
+  }
+  .studio-table:not([data-table-scaled]) .puzzle-progress {
+    flex: none;
+  }
+  .table:not([data-table-scaled]) .puzzle-header {
+    --puzzle-target: 56px;
+  }
+  .table:not([data-table-scaled]) .puzzle-header h1 {
+    font-size: 1.5rem;
+  }
+  .table:not([data-table-scaled]) .puzzle-header h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@container seeded-table (min-width: 50rem) {
+  /* Keep the title and progress readable; the toolbar wraps instead. */
+  .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
+    grid-template-columns: auto minmax(13rem, 1fr) auto auto;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-identity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-title {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    align-items: baseline;
+    max-inline-size: 100%;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-title .connected-count {
+    flex: none;
+    white-space: nowrap;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-header h1 {
+    font-size: 1.15rem;
+    max-inline-size: 100%;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-header .table-progress {
+    min-block-size: 26px;
+    padding-block: 4px;
+    font-size: 0.875em;
+  }
+}
+@container seeded-table (min-width: 50rem) and (max-width: 64rem) {
+  .table:not([data-table-scaled]) .puzzle-identity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .table:not([data-table-scaled]) .puzzle-header h1 {
+    font-size: 1.15rem;
+  }
+  .table:not([data-table-scaled]) .puzzle-header .table-progress {
+    min-block-size: 26px;
+    padding: 4px 8px;
+    font-size: 0.875em;
+  }
+  .table:not([data-table-contrast], [data-table-scaled])
+    .puzzle-header
+    .table-progress {
+    --progress-ring: 1rem;
+    --progress-padding: 8px;
+    padding-inline-start: calc(
+      var(--progress-padding) * 2 - 4px + var(--progress-ring)
+    );
+  }
+}
+@media (max-width: 600px) {
+  .table:not([data-table-scaled]) .puzzle-header {
+    --puzzle-target: 56px;
+  }
+  .puzzle-header .puzzle-identity {
+    column-gap: 6px;
+  }
+  .puzzle-header .table-progress {
+    font-size: 0.875em;
+    padding: 6px 8px;
+  }
+  .table:not([data-table-contrast]) .puzzle-header .table-progress {
+    --progress-ring: 1rem;
+    --progress-padding: 8px;
+  }
+}
+
+@media (min-width: 850px) {
+  .table[data-table-mode]:has(> .puzzle-header) {
+    padding-block-start: 16px;
+  }
+}
+
+.puzzle-toolbar .studio-fit[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.board-viewport {
+  position: relative;
+}
+.board-minimap:not([hidden]) {
+  position: absolute;
+  z-index: 2;
+  width: clamp(64px, 22%, 140px);
+  margin: 0;
+  overflow: hidden;
+  border: 2px solid #fffaf1;
+  border-radius: 8px;
+  background: #fffaf1;
+  box-shadow: 0 2px 8px #281d1340;
+  pointer-events: none;
+}
+.board-minimap[data-corner^="top"] {
+  top: 8px;
+}
+.board-minimap[data-corner^="bottom"] {
+  bottom: 8px;
+}
+.board-minimap[data-corner$="left"] {
+  left: 8px;
+}
+.board-minimap[data-corner$="right"] {
+  right: 8px;
+}
+.board-minimap img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: fill;
+}
+.board-minimap > span {
+  position: absolute;
+  border: 2px solid white;
+  outline: 1px solid #1e2440;
+}
+.piece-tray-table .studio-tray-card .tray-pages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(44px, 1fr)) auto repeat(
+      2,
+      minmax(44px, 1fr)
+    );
+  inline-size: 100%;
+  gap: 4px;
+}
+.piece-tray-table .studio-tray-card .tray-pages button {
+  display: grid;
+  min-inline-size: 44px;
+  place-items: center;
+}
+.piece-tray-table .studio-tray-card .tray-pages span {
+  min-inline-size: 0;
 }
