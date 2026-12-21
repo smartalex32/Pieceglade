@@ -300,10 +300,10 @@ test("an online visit restores a cleared offline app cache", async ({
   await page.goto(baseURL!);
   const help = page.getByRole("dialog", { name: "Add to your Home Screen" });
   await openHomeSettings(page);
-  const openHelp = page.getByRole("button", {
+  const helpButton = page.getByRole("button", {
     name: "Home Screen & storage help",
   });
-  await openHelp.click();
+  await helpButton.click();
   await expect(help.getByText(/ready to play offline/)).toBeVisible();
   await page.evaluate(async () => {
     for (const name of await caches.keys()) {
@@ -312,14 +312,17 @@ test("an online visit restores a cleared offline app cache", async ({
   });
   await context.setOffline(true);
   await help.getByRole("button", { name: "Done" }).click();
-  await openHelp.click();
+  await helpButton.click();
   await expect(help.getByText(/Offline setup did not finish/)).toBeVisible();
+  await page.close();
   await context.setOffline(false);
-  await page.reload();
-  await openHomeSettings(page);
-  await openHelp.click();
-  await expect(help.getByText(/ready to play offline/)).toBeVisible();
+  const reopened = await context.newPage();
+  await reopened.goto(baseURL!);
+  const restoredHelp = await openHelp(reopened);
+  await expect(restoredHelp.getByText(/ready to play offline/)).toBeVisible();
   await context.setOffline(true);
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  await reopened.reload();
+  await expect(
+    reopened.getByRole("button", { name: "Just play" }),
+  ).toBeVisible();
 });
