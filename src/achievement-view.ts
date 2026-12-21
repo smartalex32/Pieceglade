@@ -9,33 +9,6 @@ function tierLabel(family: Family, index: number) {
   return `${family.name} ${numerals[index - 1] ?? index}`;
 }
 
-export function finishAchievements(
-  families: Family[],
-  ids: string[],
-  limit: number,
-) {
-  const earned = new Set(ids);
-  const results = families
-    .flatMap((family) =>
-      [...family.tiers]
-        .reverse()
-        .filter((tier) =>
-          earned.has(`${family.id}:${tier.metric}:${tier.target}`),
-        )
-        .map(({ index }) => ({ index, label: tierLabel(family, index) })),
-    )
-    .sort((a, b) => b.index - a.index);
-  if (!results.length) return "";
-  const more = results.length - limit;
-  return `<div class="finish-achievements">
-    <ul>${results
-      .slice(0, limit)
-      .map(({ label }) => `<li data-new-reward>${label}</li>`)
-      .join("")}</ul>
-    <a class="view-achievements" href="#achievements">${more > 0 ? `+${more} more achievement${more === 1 ? "" : "s"}` : "View achievements"}</a>
-  </div>`;
-}
-
 export function achievementPreview(families: Family[]) {
   const icons = new Map([
     ["collector", ["🧩", "butter"]],

@@ -450,8 +450,9 @@ test("a chosen picture stays with the board through resume, finish and replay", 
   );
   await page
     .locator(".finish")
-    .getByRole("button", { name: "New", exact: true })
+    .getByRole("button", { name: "Home", exact: true })
     .click();
+  await picturesNav(page).click();
   await page.getByRole("button", { name: "← All collections" }).click();
   await expect(collection(page, /^Dinosaurs/)).toHaveAccessibleName(
     "Dinosaurs 1 of 5 done",
@@ -463,8 +464,7 @@ test("a chosen picture stays with the board through resume, finish and replay", 
   await page
     .getByRole("button", { name: "See finished puzzle: Fern Creek" })
     .click();
-  await page.getByRole("button", { name: "View attempt 1" }).click();
-  await page.getByRole("button", { name: "Again", exact: true }).click();
+  await page.getByRole("button", { name: "New shuffle", exact: true }).click();
   await expect(page.locator(".seeded-board canvas")).toBeVisible();
   await expect(
     page.getByRole("status", { name: "Puzzle progress" }),

@@ -113,3 +113,29 @@ export async function tapPuzzleAt(
   });
   await target.page().touchscreen.tap(point.x, point.y);
 }
+
+/** Reuse a finished picture's cut from its attempt history. */
+export async function reshuffleFinishedPicture(
+  page: Page,
+  title = "Dino Valley",
+) {
+  await page
+    .locator(".finish")
+    .getByRole("button", { name: "Home", exact: true })
+    .click();
+  await page
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: /^(Pictures|Explore|Library)$/ })
+    .click();
+  const picture = page.getByRole("button", {
+    name: `See finished puzzle: ${title}`,
+    exact: true,
+  });
+  if (!(await picture.isVisible()))
+    await page
+      .getByRole("navigation", { name: "Collections" })
+      .getByRole("button", { name: /^Dinosaurs/ })
+      .click();
+  await picture.click();
+  await page.getByRole("button", { name: "New shuffle", exact: true }).click();
+}

@@ -223,7 +223,7 @@ test("tracking privacy is independent of timer display and finish evidence survi
     sessions: before.sessions,
   });
   await page
-    .getByRole("navigation")
+    .locator(".finish")
     .getByRole("button", { name: "Home", exact: true })
     .press("Enter");
   await openHomeSettings(page);

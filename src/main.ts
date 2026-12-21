@@ -9,7 +9,7 @@ import {
   type AttemptCut,
 } from "./attempt-start";
 import { achievementProgress } from "./achievements";
-import { finishAchievements, mountAchievements } from "./achievement-view";
+import { mountAchievements } from "./achievement-view";
 import type { PlayActivity } from "./active-play";
 import { bindTableActivity } from "./table-activity";
 import { emptyLayout } from "./attempt-layout";
@@ -411,7 +411,7 @@ async function retryQuotaSave() {
     return;
   }
   const saved = await persist(tableSave.pendingMove);
-  if (saved && app.querySelector(".finish")) finish(false, saved.newFinish);
+  if (saved && app.querySelector(".finish")) finish(saved.newFinish);
   else {
     syncSaveStatus();
     refreshTableHistory?.();
@@ -858,7 +858,7 @@ function shell(content: string, active: Destination | null) {
   app.classList.add("appearance-shell");
   if (app.querySelector(".library") && active !== 1)
     libraryPosition = currentLibraryPosition();
-  app.innerHTML = `${navigation(look(), active)}<div class="appearance-page">${content}</div>`;
+  app.innerHTML = `${active === null ? "" : navigation(look(), active)}<div class="appearance-page">${content}</div>`;
   app
     .querySelectorAll<HTMLButtonElement>("[data-destination]")
     .forEach((button) => {
@@ -2450,7 +2450,7 @@ async function showAttempt(attempt: TableAttempt, fromKeyboard: boolean) {
   placed = new Set(attempt.placed);
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
-    finish(fromKeyboard);
+    finish();
     return;
   }
   renderTable();
@@ -2768,11 +2768,7 @@ function renderTable() {
         syncSaveStatus();
         if (placedMore) reportPlacement(!tableSave.hasUnsavedChanges, cell);
         if (placed.size === total) {
-          finish(
-            fromKeyboard,
-            saved ? saved.newFinish : undefined,
-            saved ? saved.newAchievementIds : undefined,
-          );
+          finish(saved ? saved.newFinish : undefined);
           if (cell)
             status.textContent = `Placed at ${cell}. All ${total} pieces placed.${saved ? "" : " The finish is unsaved."}`;
         }
@@ -2977,11 +2973,7 @@ async function attempt(
   selected = undefined;
   if (placed.size === pieceCount(attempt)) {
     reportPlacement(!tableSave.hasUnsavedChanges);
-    finish(
-      fromKeyboard,
-      saved ? saved.newFinish : undefined,
-      saved ? saved.newAchievementIds : undefined,
-    );
+    finish(saved ? saved.newFinish : undefined);
   } else {
     renderTable();
     reportPlacement(!tableSave.hasUnsavedChanges);
@@ -3075,11 +3067,7 @@ function lift(event: PointerEvent) {
   return event.pointerType === "touch" ? 24 : 0;
 }
 
-function finish(
-  fromKeyboard: boolean,
-  newFinish?: Completion,
-  newAchievementIds: string[] = [],
-) {
+function finish(newFinish?: Completion) {
   clearStudioSave();
   if (!tableSave.hasUnsavedChanges) stopTableActivity();
   clearGesture();
@@ -3094,28 +3082,6 @@ function finish(
     !pending && style.rewards && !tableSave.completionDamaged
       ? pictureRewards(tableSave.rewardHistory).get(art.id)
       : undefined;
-  const pictureAwardCount =
-    Number(
-      Boolean(reward && reward.sticker.attemptId === newFinish?.attemptId),
-    ) +
-    Number(
-      Boolean(
-        reward?.ring && reward.ring.finish.attemptId === newFinish?.attemptId,
-      ),
-    );
-  const newAchievements =
-    reward && newAchievementIds.length
-      ? finishAchievements(
-          achievementProgress(
-            [],
-            [],
-            tableSave.achievementEvidence,
-            achievementCatalogue,
-          ).families,
-          newAchievementIds,
-          3 - pictureAwardCount,
-        )
-      : "";
   const pictureFinishes = classic
     ? tableSave.completions.filter(({ artwork }) => artwork === art.id)
     : [];
@@ -3154,15 +3120,14 @@ function finish(
           : ""
       }
       ${reward ? finishReward(art, reward, look().appearance, style.reward, newFinish) : ""}
-      ${newAchievements}
       <div class="finish-actions">
+        <button class="secondary finish-home" type="button">Home</button>
         ${
-          pending
-            ? tableSave.revision === undefined
-              ? ""
-              : '<button class="primary retry-finish" type="button">Retry saving finish</button>'
-            : `<button class="secondary finish-browse" type="button">New</button>
-             ${exception ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : '<button class="secondary again" type="button">Again</button>'}`
+          pending && tableSave.revision !== undefined
+            ? '<button class="primary retry-finish" type="button">Retry saving finish</button>'
+            : !pending && exception
+              ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>'
+              : ""
         }
         ${favouriteButton(art.title, art.id, favourites.has(art.id))}
         <button class="secondary finish-share-button" type="button" aria-label="Share picture">
@@ -3185,11 +3150,6 @@ function finish(
     ? `${art.title}. ${earned.join(". ")}.`
     : "";
   app
-    .querySelector<HTMLButtonElement>(".again")
-    ?.addEventListener("click", (event) => {
-      void start(art, event.detail === 0, current, replayOrder(current));
-    });
-  app
     .querySelector<HTMLButtonElement>(".finish-size")
     ?.addEventListener("click", (event) => {
       if (event.currentTarget instanceof HTMLElement)
@@ -3197,8 +3157,8 @@ function finish(
       void openPicture(art, event.detail === 0, "change-size", current);
     });
   app
-    .querySelector(".finish-browse")
-    ?.addEventListener("click", () => openDestination(1));
+    .querySelector(".finish-home")
+    ?.addEventListener("click", () => openDestination(0));
   app.querySelector(".view-picture-rewards")?.addEventListener("click", () => {
     if (tableSave.saving) return;
     const pictureAwards = Array.from(
@@ -3208,35 +3168,15 @@ function finish(
     rewardEntry = { artwork: art.id, earned: pictureAwards.join(" · ") };
     openDestination(3);
   });
-  app
-    .querySelector(".view-achievements")
-    ?.addEventListener("click", (event) => {
-      event.preventDefault();
-      if (tableSave.saving) return;
-      openDestination(3);
-      app
-        .querySelector<HTMLButtonElement>(
-          "[aria-controls=album-achievement-families][aria-expanded=false]",
-        )
-        ?.click();
-      const heading = app.querySelector<HTMLElement>("#achievements");
-      heading?.focus();
-      (heading?.closest(".album-achievements") ?? heading)?.scrollIntoView({
-        block: "start",
-      });
-    });
   app.querySelector(".retry-finish")?.addEventListener("click", async () => {
     if (tableSave.saving) return;
     const saved = await persist(current);
-    finish(
-      true,
-      saved ? saved.newFinish : undefined,
-      saved ? saved.newAchievementIds : undefined,
-    );
+    finish(saved ? saved.newFinish : undefined);
     if (!saved) app.querySelector<HTMLButtonElement>(".retry-finish")?.focus();
   });
   void refreshFavourites();
-  app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
+  app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 
 function bindFinishShare(art: Artwork) {
@@ -3560,7 +3500,7 @@ async function refreshErasedJournal(id: string | null) {
   if (onTable && tableSave.currentAttempt) {
     placed = new Set(tableSave.currentAttempt.placed);
     selected = undefined;
-    if (isFinished(tableSave.currentAttempt)) finish(false);
+    if (isFinished(tableSave.currentAttempt)) finish();
     else renderTable();
   } else if (onJournal) {
     app.querySelector<HTMLDialogElement>(".journal dialog[open]")?.close();

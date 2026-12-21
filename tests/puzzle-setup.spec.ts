@@ -10,6 +10,7 @@ import {
   hideMore,
   placeSeeded,
   playSetup,
+  reshuffleFinishedPicture,
   showMore,
   tapPuzzleAt,
 } from "./seeded-helpers";
@@ -399,7 +400,7 @@ test("tap and keyboard placement persist, finish and replay the same cut locally
   await expect(page.locator('[data-piece="0"]')).toHaveCount(0);
   for (let piece = 1; piece < 6; piece++) await placeSeeded(page, piece, 3, 2);
   await expect(page.getByText("Fern Creek · 6 pieces")).toBeVisible();
-  await page.getByRole("button", { name: "Again", exact: true }).click();
+  await reshuffleFinishedPicture(page, "Fern Creek");
   await expect(board(page)).toHaveAttribute("data-cut", digest);
   await expect(progress(page)).toHaveText("0 of 6 pieces placed");
   const replay = (await tableRecord(page)).current;
@@ -594,7 +595,7 @@ test("golden schema 1 retains both v1 snapshots and replays the fixed cut", asyn
       .press("Enter");
     await expect(progress(page)).toHaveText(`${index + 1} of 4 pieces placed`);
   }
-  await page.getByRole("button", { name: "Again", exact: true }).click();
+  await reshuffleFinishedPicture(page);
   await expect(page.locator("svg.board-image")).toBeVisible();
   expect((await tableRecord(page)).current.engineVersion).toBe(1);
 });

@@ -327,7 +327,12 @@ test("favouriting on finish updates another tab, with status based on the curren
   await page.screenshot({
     path: info.outputPath("playful-finish-favourite.png"),
     fullPage: true,
+    animations: "disabled",
   });
+  await page
+    .locator(".finish")
+    .getByRole("button", { name: "Home", exact: true })
+    .click();
   await pictures(page).click();
   await page
     .getByRole("navigation", { name: "Collections" })
