@@ -73,10 +73,13 @@ test("age suggestions and appearance are editable without replacing a player’s
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
   await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
   await place(page, "Top left", 1);
-  await expect(page.locator(".placement-cue")).toHaveCSS(
-    "clip-path",
-    "inset(50%)",
-  );
+  const placement = page.locator(".placement-cue");
+  await expect(placement).toHaveText("Nice fit! 1 of 4 pieces placed.");
+  await expect(placement).toHaveCSS("position", "absolute");
+  await expect(placement).toHaveCSS("clip-path", "inset(50%)");
+  await page.screenshot({
+    path: info.outputPath("playroom-after-placement.png"),
+  });
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
