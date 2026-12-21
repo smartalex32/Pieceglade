@@ -1163,9 +1163,7 @@ async function checkFittedTools(page: Page, touch: boolean) {
   const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(settings).toBeInViewport();
   await expect(page.getByRole("button", { name: "Undo" })).toBeInViewport();
-  await expect(
-    page.getByRole("button", { name: "Work area" }),
-  ).toBeInViewport();
+  await expect(page.getByRole("button", { name: "Work area" })).toHaveCount(0);
   await expect(settings).toBeEnabled();
   await settings.press("Enter");
   await expect(dialog.getByRole("heading", { name: "Settings" })).toBeFocused();
@@ -1197,147 +1195,25 @@ async function mirrorFittedStudio(page: Page) {
   );
 }
 
-async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
-  const status = page.locator(".table-status");
-  const toggle = page.getByRole("button", { name: "Work area" });
-  const toggleWork = async () => {
-    await toggle.click();
-    await expect(toggle).toBeFocused();
-  };
-  const work = page.getByRole("button", { name: "Work surface" });
+async function checkStudioTrayWidths(
+  page: Page,
+  info: TestInfo,
+  layout: string,
+) {
   const tray = page.getByRole("region", { name: "Loose pieces" });
-  const picker = page.getByRole("combobox", { name: "Piece in work area" });
-
-  async function capture(state: string) {
-    const footer = await status.boundingBox();
-    const puzzle = await board(page).boundingBox();
-    const surface = await page.locator(".work-surface").boundingBox();
-    const viewport = await page.evaluate(() => ({
-      height: innerHeight,
-      scrollHeight: document.documentElement.scrollHeight,
-      scrollY,
-    }));
-    await page.screenshot({
-      path: info.outputPath(`studio-work-${layout}-${state}.png`),
-      scale: "css",
-    });
-    return { footer, puzzle, surface, viewport };
-  }
-
-  const before = await capture("before");
-  await toggleWork();
-  await expect(board(page)).toBeInViewport({ ratio: 1 });
-  await expect(work).toBeInViewport({ ratio: 1 });
-  const open = await capture("open");
-  await expect(page.getByRole("button", { name: "Fit board" })).toBeInViewport({
-    ratio: 1,
-  });
-  await expect(status.locator(".connected-count")).toHaveCSS(
-    "clip-path",
-    "inset(50%)",
-  );
-  await expect(work).toHaveAccessibleDescription(/work/i);
-  expect(open.surface!.width).toBeCloseTo(241, -1);
-  expect(open.surface!.height).toBeGreaterThan(400);
-  expect(open.puzzle!.width).toBeGreaterThan(450);
-  const occupied = [];
-  for (const [index, fraction] of [0.2, 0.5, 0.8].entries()) {
-    const piece = tray.locator("[data-piece]:visible").first();
-    await piece.dragTo(work, {
-      targetPosition: {
-        x: open.surface!.width * fraction,
-        y: open.surface!.height * fraction,
-      },
-    });
-    await expect(picker.locator("option")).toHaveCount(index + 2);
-    await expect(picker.locator("..")).toHaveCSS("clip-path", "inset(50%)");
-    occupied.push(await capture(`occupied-${index + 1}`));
-  }
-  await work.press("Tab");
-  await expect(picker).toBeFocused();
-  await expect(picker).toBeInViewport({ ratio: 1 });
-  await picker.selectOption({ index: 1 });
-  await expect(picker).toBeFocused();
-  await expect(picker).toBeInViewport({ ratio: 1 });
-  expect((await picker.boundingBox())!.y).toBeGreaterThanOrEqual(
-    open.surface!.y + open.surface!.height,
-  );
-  await capture("picker");
-  const selected = Number(await picker.inputValue());
-  const position = async () =>
-    (await tableRecord(page)).current.layout?.groups.find(({ members }) =>
-      members.includes(selected),
-    )?.position;
-  const original = await position();
-  expect(original).toBeDefined();
-  await work.press("ArrowRight");
-  await expect(page.locator("#work-position")).toHaveText(/Work area position/);
-  await work.press("Enter");
-  await expect.poll(position).not.toEqual(original);
-  await expect(picker.locator("option")).toHaveCount(4);
-  await capture("keyboard-move");
-  await board(page).press("ArrowRight");
-  await expect(page.locator("#board-position")).not.toBeEmpty();
-  await toggleWork();
-  await expect(work).toBeHidden();
-  const closed = await capture("closed");
-
-  await writeFile(
-    info.outputPath(`studio-work-${layout}.json`),
-    JSON.stringify({ before, open, occupied, closed }, null, 2),
-  );
-  for (const state of [open, ...occupied, closed]) {
-    expect.soft(state.footer).toEqual(before.footer);
-    expect.soft(state.viewport.scrollHeight).toBe(state.viewport.height);
-    expect.soft(state.viewport.scrollY).toBe(0);
-  }
-  for (const state of occupied) {
-    expect(state.surface).toEqual(open.surface);
-    expect(state.puzzle).toEqual(open.puzzle);
-  }
-  for (const box of [open.puzzle!, open.surface!]) {
-    expect(box.y + box.height).toBeLessThanOrEqual(open.footer!.y);
-  }
-  const [left, right] = [open.puzzle!, open.surface!].sort((a, b) => a.x - b.x);
-  expect(left.x + left.width).toBeLessThanOrEqual(right.x);
-
   const grip = tray.getByRole("separator", { name: "Resize tray" });
-  async function setTrayWidth(width: string) {
+  for (const width of ["24", "48", "28"]) {
     await grip.press(width === "48" ? "End" : "Home");
     if (width === "28") await grip.press("Shift+ArrowUp");
     await expect(grip).toHaveAttribute("aria-valuenow", width);
     await expect(grip).toBeFocused();
-  }
-  const widths = [];
-  for (const width of ["24", "48"]) {
-    await setTrayWidth(width);
-    widths.push({
-      width,
-      closed: await board(page).boundingBox(),
-      footer: await status.boundingBox(),
-    });
-    const footer = await status.boundingBox();
-    const height = await page.evaluate(
-      () => document.documentElement.scrollHeight,
-    );
-    await toggleWork();
-    for (const target of [board(page), work, tray.locator(".shelf-viewport")])
+    for (const target of [board(page), tray.locator(".shelf-viewport")])
       await expect(target).toBeInViewport({ ratio: 1 });
-    expect(await status.boundingBox()).toEqual(footer);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollHeight),
-    ).toBe(height);
     await page.screenshot({
-      path: info.outputPath(`studio-work-${layout}-tray-${width}.png`),
+      path: info.outputPath(`studio-board-${layout}-tray-${width}.png`),
       scale: "css",
     });
-    await toggleWork();
   }
-  await writeFile(
-    info.outputPath(`studio-tray-widths-${layout}.json`),
-    JSON.stringify(widths),
-  );
-  await setTrayWidth("28");
 }
 
 test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar", async ({
@@ -1420,15 +1296,7 @@ test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar
   for (const [region, names] of [
     [
       toolbar,
-      [
-        "Home",
-        "Undo",
-        "Redo",
-        "Fit board",
-        "Settings",
-        "Reference picture",
-        "Work area",
-      ],
+      ["Home", "Undo", "Redo", "Fit board", "Settings", "Reference picture"],
     ],
   ] as const) {
     for (const name of names) {
@@ -1456,11 +1324,7 @@ test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar
   await expect(zoom).toHaveText("110%");
   await toolbar.getByRole("button", { name: "Fit board" }).click();
   await expect(zoom).toHaveText("100%");
-  await checkStudioWorkArea(page, info, "normal");
-  const stagedOptions = page.locator("#staged-piece option");
-  for (let index = 0; index < 4 && (await stagedOptions.count()) > 1; index++)
-    await toolbar.getByRole("button", { name: "Undo" }).click();
-  await expect(stagedOptions).toHaveCount(1);
+  await checkStudioTrayWidths(page, info, "normal");
   await reference.click();
   await mirrorFittedStudio(page);
   await expect(toolbar.getByRole("button", { name: "Home" })).toBeInViewport();
@@ -1483,7 +1347,7 @@ test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar
     scale: "css",
   });
 
-  await checkStudioWorkArea(page, info, "mirrored");
+  await checkStudioTrayWidths(page, info, "mirrored");
 
   await page.setViewportSize({ width: 1024, height: 600 });
   await expect(
@@ -1509,20 +1373,6 @@ test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar
   await page.screenshot({
     path: info.outputPath("ipad-mini-studio-108-200.png"),
     fullPage: true,
-  });
-  await page
-    .getByRole("button", { name: "Work area", exact: true })
-    .press("Enter");
-  await expect(
-    page.getByRole("button", { name: "Work surface" }),
-  ).toBeFocused();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
-  await page.screenshot({
-    path: info.outputPath("ipad-mini-studio-108-200-work.png"),
-    fullPage: true,
-    scale: "css",
   });
 });
 
@@ -2068,7 +1918,7 @@ test("touch pickup respects the hold, movement, edge, padding and ownership thre
   await expect(progress(page)).toHaveText("1 of 12 pieces placed");
 });
 
-test("Studio 108 Work area reflows outside compact tablet landscape", async ({
+test("Studio 108 board and tray reflow outside compact tablet landscape", async ({
   page,
 }, info) => {
   if (info.project.name === "tablet") {
@@ -2086,20 +1936,10 @@ test("Studio 108 Work area reflows outside compact tablet landscape", async ({
       "",
     );
   } else await startDino108(page);
-  const toggle = page.getByRole("button", { name: "Work area", exact: true });
-  await expect(toggle).toBeVisible();
-  await page.screenshot({
-    path: info.outputPath("studio-work-before.png"),
-    fullPage: true,
-    scale: "css",
+  const returnLoose = page.getByRole("button", {
+    name: "Return loose pieces to tray",
   });
-  await toggle.press("Enter");
-  const work = page.getByRole("button", { name: "Work surface" });
-  await expect(work).toBeFocused();
-  await expect(page.locator("#work-instructions")).toHaveClass(
-    /visually-hidden/,
-  );
-  for (const target of [board(page), work]) {
+  for (const target of [board(page), returnLoose]) {
     await target.scrollIntoViewIfNeeded();
     await expect(target).toBeInViewport();
   }
@@ -2107,10 +1947,8 @@ test("Studio 108 Work area reflows outside compact tablet landscape", async ({
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
   await page.screenshot({
-    path: info.outputPath("studio-work-open.png"),
+    path: info.outputPath("studio-board-reflow.png"),
     fullPage: true,
     scale: "css",
   });
-  await toggle.press("Enter");
-  await expect(work).toBeHidden();
 });

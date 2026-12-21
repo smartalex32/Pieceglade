@@ -238,21 +238,10 @@ test("a carry blocks zoom until edge scrolling starts", async ({ page }) => {
   await expect(board).toBeEnabled();
   const first = page.locator("[data-piece]").first();
   const piece = Number(await first.getAttribute("data-piece"));
-  const column = piece % grid.columns;
-  const row = Math.floor(piece / grid.columns);
-  async function aimAtPiece() {
-    for (const [key, steps] of [
-      ["ArrowRight", column],
-      ["ArrowDown", row],
-    ] as const) {
-      for (let step = 0; step < steps; step++) {
-        await board.press(key);
-        await expect(board).toBeEnabled();
-      }
-    }
-  }
-
-  async function dragFromPlacedPiece() {
+  const parkedCell = piece === 0 ? 1 : 0;
+  const column = parkedCell % grid.columns;
+  const row = Math.floor(parkedCell / grid.columns);
+  async function dragLoosePiece() {
     const points = await board.evaluate(
       (element, fraction) => {
         const before = element.getBoundingClientRect();
@@ -288,15 +277,17 @@ test("a carry blocks zoom until edge scrolling starts", async ({ page }) => {
 
   await first.press("Enter");
   await expect(board).toBeFocused();
-  await aimAtPiece();
+  if (parkedCell === 1) await board.press("ArrowRight");
   await board.press("Enter");
   const progress = page.getByRole("status", { name: "Puzzle progress" });
-  await expect(progress).toHaveText("1 of 70 pieces placed");
+  await expect(progress).toHaveText("0 of 70 pieces placed");
   const layer = page.locator(".board-layer");
   const matrix = () =>
     layer.evaluate((element) => getComputedStyle(element).transform);
   await expect(button(page, "Fit board")).toBeDisabled();
-  const center = await dragFromPlacedPiece();
+  await board.press("+");
+  await expect(button(page, "Fit board")).toBeEnabled();
+  const center = await dragLoosePiece();
   await expect(page.locator(".held-piece")).toBeVisible();
   const carrying = await matrix();
   await board.dispatchEvent("wheel", {
@@ -314,23 +305,16 @@ test("a carry blocks zoom until edge scrolling starts", async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(page.locator(".held-piece")).toHaveCount(0);
-  await expect(progress).toHaveText("1 of 70 pieces placed");
+  await expect(progress).toHaveText("0 of 70 pieces placed");
   // Escape saves the edge-scrolled view. The board stays enabled during that write.
   await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   await expect(board).toBeEnabled();
-  await board.press("Enter");
-  await expect(page.locator(".group-feedback")).toHaveText(
-    `Row ${Math.floor(piece / grid.columns) + 1}, column ${(piece % grid.columns) + 1} piece selected.`,
-  );
-  await board.press("w");
-  const work = button(page, "Work surface");
-  await expect(work).toBeEnabled();
-  await expect(work).toBeFocused();
-  await expect(work).toBeEnabled();
-  await work.press("Enter");
-  await expect(progress).toHaveText("0 of 70 pieces placed");
+  const returnLoose = button(page, "Return loose pieces to tray");
+  await expect(returnLoose).toBeEnabled();
+  await returnLoose.click();
+  await expect(returnLoose).toBeDisabled();
   await button(page, "Undo").click();
-  await expect(progress).toHaveText("1 of 70 pieces placed");
+  await expect(returnLoose).toBeEnabled();
 });
 
 test("two touch contacts zoom only the surface where they start", async ({
@@ -527,17 +511,24 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
   const box = (await board.boundingBox())!;
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
+  async function pan(dx: number, dy: number) {
+    await expect(page.getByLabel("Piece on board")).toBeEnabled();
+    await page.mouse.move(x, y);
+    await page.keyboard.down("Space");
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up("Space");
+  }
+  await pan(45, 25);
+  expect(await camera()).toEqual(before);
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, -100);
   await expect
     .poll(async () => (await camera()).scale)
     .toBeGreaterThan(before.scale);
   const zoomed = await camera();
-  await page.keyboard.down("Space");
-  await page.mouse.down();
-  await page.mouse.move(x + 45, y + 25, { steps: 4 });
-  await page.mouse.up();
-  await page.keyboard.up("Space");
+  await pan(45, 25);
   const panned = await camera();
   expect(panned.x).toBeGreaterThan(zoomed.x);
   expect(panned.y).toBeGreaterThan(zoomed.y);
@@ -551,6 +542,16 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
     path: info.outputPath("studio-space-drag-camera.png"),
     scale: "css",
   });
+  const layer = page.locator(".board-layer");
+  await pan(box.width / 2 - 8, box.height / 2 - 8);
+  const topLeft = (await layer.boundingBox())!;
+  expect(topLeft.x).toBeCloseTo(box.x, 0);
+  expect(topLeft.y).toBeCloseTo(box.y, 0);
+  await pan(-box.width / 2 + 8, -box.height / 2 + 8);
+  await pan(-box.width / 2 + 8, -box.height / 2 + 8);
+  const bottomRight = (await layer.boundingBox())!;
+  expect(bottomRight.x + bottomRight.width).toBeCloseTo(box.x + box.width, 0);
+  expect(bottomRight.y + bottomRight.height).toBeCloseTo(box.y + box.height, 0);
   await page.keyboard.press("0");
   await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
   await expect(board).toBeFocused();
@@ -569,7 +570,7 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
     .toBeLessThan(beforeWheelOut.scale);
 });
 
-test("Space-drag pans from an unlocked piece with focus on the page", async ({
+test("Space-drag pans from a finalized piece with focus on the page", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "Physical mouse input path");
@@ -610,6 +611,9 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
           (bounds.height * (parseFloat(top) + parseFloat(height) / 2)) / 100,
       };
     });
+  await board.press("+");
+  await expect(button(page, "Fit board")).toBeEnabled();
+  await expect(page.getByLabel("Piece on board")).toBeEnabled();
   const { x, y } = await cellCenter();
   const box = (await board.boundingBox())!;
   const dx = x < box.x + box.width / 2 ? 45 : -45;
@@ -631,14 +635,12 @@ test("Space-drag pans from an unlocked piece with focus on the page", async ({
     scale: "css",
   });
 
-  // A fresh drag on the same piece can lift it after Space has been released.
+  // A regular drag cannot lift a finalized piece.
   const moved = await cellCenter();
   await page.mouse.move(moved.x, moved.y);
   await page.mouse.down();
   await page.mouse.move(moved.x + dx / 2, moved.y);
-  await expect(page.locator(".held-piece")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.mouse.up();
   await expect(page.locator(".held-piece")).toHaveCount(0);
+  await page.mouse.up();
   await expect(progress).toHaveText("1 of 70 pieces placed");
 });

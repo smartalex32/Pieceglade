@@ -57,6 +57,21 @@ for (const [mode, count] of [
   }, info) => {
     if (info.project.name === "tablet")
       await page.setViewportSize({ width: 1133, height: 654 });
+    if (mode !== "Playroom")
+      await page.addInitScript(() => {
+        const stroke = CanvasRenderingContext2D.prototype.stroke;
+        CanvasRenderingContext2D.prototype.stroke = function (
+          ...paths: [] | [Path2D]
+        ) {
+          if (this.canvas.parentElement?.hasAttribute("data-piece")) {
+            const { a, b } = this.getTransform();
+            this.canvas.dataset.outlineRatio = String(
+              (this.lineWidth * Math.hypot(a, b)) / this.canvas.width,
+            );
+          }
+          Reflect.apply(stroke, this, paths);
+        };
+      });
     await start(page, count);
     const toolbar = page.getByRole("region", { name: "Toolbar" });
     const identity = toolbar.locator(".puzzle-identity");
@@ -126,25 +141,11 @@ for (const [mode, count] of [
       await expect(pager).toContainText("2 of ");
       await pager.getByRole("button", { name: "Previous tray page" }).click();
       await expect(pager).toContainText("1 of ");
-      // Tray outlines keep one screen weight at every puzzle size.
-      const ink = await tray
-        .locator("canvas")
-        .first()
-        .evaluate((canvas: HTMLCanvasElement) => {
-          const { data } = canvas
-            .getContext("2d")!
-            .getImageData(0, 0, canvas.width, canvas.height);
-          let drawn = 0;
-          let dark = 0;
-          for (let i = 0; i < data.length; i += 4) {
-            if (data[i + 3] < 200) continue;
-            drawn++;
-            if (data[i] < 80 && data[i + 1] < 90 && data[i + 2] < 110) dark++;
-          }
-          return dark / drawn;
-        });
-      expect(ink).toBeGreaterThan(0.02);
-      expect(ink).toBeLessThan(0.25);
+      // Compare with the three-pixel outline of a 138-pixel Studio tile.
+      const tile = tray.locator("[data-piece] canvas").first();
+      await expect
+        .poll(async () => Number(await tile.getAttribute("data-outline-ratio")))
+        .toBeCloseTo(3 / 138, 5);
       if (info.project.name === "tablet") {
         const card = await tray
           .locator(".studio-tray-card")
@@ -179,29 +180,10 @@ for (const [mode, count] of [
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, info, `${mode.toLowerCase()}-${count}-shared-header`);
-    if (mode === "Playroom") {
-      await expect(button(page, "Work area")).toHaveCount(0);
-      await board(page).press("w");
-      await expect(button(page, "Work surface")).toBeHidden();
-      return;
-    }
-    const work = toolbar.getByRole("button", {
-      name: "Work area",
-      exact: true,
-    });
-    await expect(work.locator("svg")).toBeVisible();
-    await expect(work.locator("span")).toBeHidden();
-    await work.click();
-    await expect(work).toHaveAttribute("aria-expanded", "true");
-    await expect(button(page, "Work surface")).toBeVisible();
-    await capture(
-      page,
-      info,
-      `${mode.toLowerCase()}-${count}-shared-work-area`,
-    );
-    await work.click();
-    await expect(work).toHaveAttribute("aria-expanded", "false");
-    await expect(button(page, "Work surface")).toBeHidden();
+    await expect(button(page, "Work area")).toHaveCount(0);
+    const returnLoose = button(page, "Return loose pieces to tray");
+    if (mode === "Playroom") await expect(returnLoose).toHaveCount(0);
+    else await expect(returnLoose).toBeDisabled();
     if (mode === "Studio") {
       await toolbar.getByRole("button", { name: "Reference picture" }).click();
       await expect(page.locator("#board-reference")).toBeVisible();
@@ -319,9 +301,9 @@ test("Workshop keeps history and Settings in the toolbar", async ({
   await start(page);
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   await expect(toolbar.locator(".connected-count")).toHaveCount(0);
-  await expect(
-    toolbar.getByRole("button", { name: "Work area" }),
-  ).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "Work area" })).toHaveCount(
+    0,
+  );
   await expect(
     toolbar.getByRole("button", { name: "Filters" }).locator("svg"),
   ).toBeVisible();
@@ -348,16 +330,6 @@ test("Workshop keeps history and Settings in the toolbar", async ({
     0,
   );
   await capture(page, info, "workshop-toolbar");
-  const workArea = toolbar.getByRole("button", { name: "Work area" });
-  const workSurface = button(page, "Work surface");
-  await workArea.click();
-  await expect(workSurface).toBeVisible();
-  await expect(page.locator("#work-instructions")).toHaveClass(
-    /visually-hidden/,
-  );
-  await capture(page, info, "workshop-work-area");
-  await workArea.click();
-  await expect(workSurface).toBeHidden();
   const settings = button(page, "Settings");
   await expect(settings).toBeEnabled();
   await settings.press("Enter");
@@ -373,19 +345,195 @@ test("Workshop keeps history and Settings in the toolbar", async ({
   await idle(page);
 });
 
-test("Workshop starts with a faint ghost and wheel zoom stops at Fit", async ({
+for (const count of [35, 750]) {
+  test(`${count} pieces use the board for loose moves and return pieces to the tray`, async ({
+    page,
+  }, info) => {
+    if (info.project.name === "tablet")
+      await page.setViewportSize({ width: 1133, height: 654 });
+    await start(page, count);
+    const source = page.locator(".seeded-shelf [data-piece]").first();
+    const piece = Number(await source.getAttribute("data-piece"));
+    const returnLoose = button(page, "Return loose pieces to tray");
+    const puzzle = board(page);
+    const [columns, rows] = count === 35 ? [7, 5] : [30, 25];
+    const cell = (piece + Math.floor(count / 2)) % count;
+    const { width, height } = (await puzzle.boundingBox())!;
+    const position = {
+      x: (((cell % columns) + 0.5) * width) / columns,
+      y: ((Math.floor(cell / columns) + 0.5) * height) / rows,
+    };
+    await expect(button(page, "Work area")).toHaveCount(0);
+    if (info.project.name === "desktop" || info.project.name === "tablet") {
+      await source.dragTo(puzzle, { targetPosition: position });
+    } else {
+      await source.click();
+      await expect(source).toHaveAttribute("aria-pressed", "true");
+      await puzzle.click({ position });
+    }
+    await idle(page);
+    await expect(returnLoose).toBeEnabled();
+    await expect(page.locator(".group-feedback")).toHaveText(
+      "Loose piece on the board.",
+    );
+    await expect(page.locator(".table-progress")).toHaveText(
+      `0 of ${count} pieces placed`,
+    );
+    const keyboardPicker = page.getByLabel("Piece on board");
+    await expect(
+      keyboardPicker.locator(`option[value="${piece}"]`),
+    ).toHaveCount(1);
+    await expect(keyboardPicker.locator("..")).toHaveCSS(
+      "clip-path",
+      "inset(50%)",
+    );
+    await expect
+      .poll(async () => (await puzzle.boundingBox())?.height)
+      .toBeCloseTo(height, 0);
+    await capture(page, info, `board-${count}-loose-piece`);
+    if (info.project.name === "desktop") {
+      await keyboardPicker.focus();
+      await expect(keyboardPicker).toBeInViewport();
+      await expect(keyboardPicker.locator("..")).toHaveCSS("clip-path", "none");
+      await capture(page, info, `board-${count}-keyboard-picker`);
+    }
+    await page.reload();
+    await button(page, "Continue Guest table").click();
+    await expect(returnLoose).toBeEnabled();
+    const tray = page.locator(".studio-tray-card");
+    const viewportHeight = page.viewportSize()!.height;
+    const fraction = { x: position.x / width, y: position.y / height };
+    await puzzle.evaluate((element, fractionY) => {
+      const bounds = element.getBoundingClientRect();
+      const y = bounds.top + bounds.height * fractionY;
+      if (y < 24 || y > innerHeight - 24)
+        window.scrollBy({ top: y - innerHeight / 2, behavior: "instant" });
+    }, fraction.y);
+    const boardBounds = (await puzzle.boundingBox())!;
+    await page.mouse.move(
+      boardBounds.x + boardBounds.width * fraction.x,
+      boardBounds.y + boardBounds.height * fraction.y,
+    );
+    await page.mouse.down();
+    const trayBounds = (await tray.boundingBox())!;
+    const trayX = trayBounds.x + trayBounds.width * 0.12;
+    if (trayBounds.y + 64 >= viewportHeight) {
+      await page.mouse.move(trayX, viewportHeight - 8, { steps: 8 });
+      await expect(page.locator(".tray-scroll-hint")).toBeVisible();
+      await capture(page, info, `board-${count}-tray-scroll-hint`);
+      await expect
+        .poll(async () => (await tray.boundingBox())!.y)
+        .toBeLessThan(viewportHeight - 64);
+    }
+    const trayY = Math.max(28, (await tray.boundingBox())!.y + 16);
+    await page.mouse.move(trayX, trayY);
+    await expect(page.locator(".held-piece")).toBeVisible();
+    const dropHint = tray.getByText(
+      "Drop here to return the piece to the tray",
+      { exact: true },
+    );
+    await expect(dropHint).toBeInViewport({ ratio: 1 });
+    await capture(page, info, `board-${count}-tray-drop-target`);
+    await page.mouse.up();
+    await expect(dropHint).toBeHidden();
+    await expect(returnLoose).toBeDisabled();
+    await expect(
+      page.locator(`.seeded-shelf [data-piece="${piece}"]`),
+    ).toBeVisible();
+    await capture(page, info, `board-${count}-piece-returned`);
+    await button(page, "Undo").click();
+    await expect(returnLoose).toBeEnabled();
+    await returnLoose.click();
+    await expect(returnLoose).toBeDisabled();
+    if (info.project.name === "desktop" || info.project.name === "tablet") {
+      const { width, height } = (await puzzle.boundingBox())!;
+      await page
+        .locator(`.seeded-shelf [data-piece="${piece}"]`)
+        .dragTo(puzzle, {
+          targetPosition: {
+            x: (((piece % columns) + 0.86) * width) / columns,
+            y: ((Math.floor(piece / columns) + 0.5) * height) / rows,
+          },
+        });
+      await expect(page.locator(".table-progress")).toHaveText(
+        `1 of ${count} pieces placed`,
+      );
+      await capture(page, info, `board-${count}-forgiving-snap`);
+    }
+  });
+}
+
+test("Workshop starts with a faint ghost and keeps pans inside the board", async ({
   page,
 }, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
   await start(page);
+  const puzzle = board(page);
   const layer = page.locator(".board-layer");
   await expect(button(page, "Faint ghost")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+  const bounds = (await puzzle.boundingBox())!;
+  async function pan(direction: number) {
+    await expect(page.getByLabel("Piece on board")).toBeEnabled();
+    await puzzle.evaluate((node, direction) => {
+      const table = node.closest<HTMLElement>(".seeded-table")!;
+      const { left, top, width, height } = node.getBoundingClientRect();
+      const viewport = window.visualViewport!;
+      const x =
+        (Math.max(left, viewport.offsetLeft + 24) +
+          Math.min(left + width, viewport.offsetLeft + viewport.width - 24)) /
+        2;
+      const y =
+        (Math.max(top, viewport.offsetTop + 24) +
+          Math.min(top + height, viewport.offsetTop + viewport.height - 24)) /
+        2;
+      const capture = table.setPointerCapture;
+      table.setPointerCapture = () => {};
+      try {
+        for (const type of ["pointerdown", "pointermove", "pointerup"]) {
+          const starting = type === "pointerdown";
+          (starting ? node : table).dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 20,
+              pointerType: "touch",
+              isPrimary: true,
+              clientX: x + (starting ? 0 : width * 0.48 * direction),
+              clientY: y + (starting ? 0 : height * 0.48 * direction),
+            }),
+          );
+        }
+      } finally {
+        table.setPointerCapture = capture;
+      }
+    }, direction);
+  }
+  await pan(1);
+  await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   const wheel = (deltaY: number) =>
-    board(page).dispatchEvent("wheel", { deltaY, clientX: 250, clientY: 250 });
-  await wheel(-240);
+    puzzle.dispatchEvent("wheel", { deltaY, clientX: 250, clientY: 250 });
+  await wheel(-70);
   await expect(layer).not.toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
+  await pan(1);
+  const topLeft = (await layer.boundingBox())!;
+  expect(topLeft.x).toBeCloseTo(bounds.x, 0);
+  expect(topLeft.y).toBeCloseTo(bounds.y, 0);
+  await capture(page, info, "workshop-pan-top-left-edge");
+  await pan(-1);
+  const bottomRight = (await layer.boundingBox())!;
+  expect(bottomRight.x + bottomRight.width).toBeCloseTo(
+    bounds.x + bounds.width,
+    0,
+  );
+  expect(bottomRight.y + bottomRight.height).toBeCloseTo(
+    bounds.y + bounds.height,
+    0,
+  );
+  await capture(page, info, "workshop-pan-bottom-right-edge");
   await wheel(4000);
   await wheel(4000);
   await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
@@ -423,13 +571,6 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
   ).toBeLessThan(3);
   await capture(page, info, "workshop-4000-toolbar");
 
-  await toolbar.getByRole("button", { name: "Work area" }).click();
-  const work = button(page, "Work surface");
-  await expect(work).toBeVisible();
-  const workBox = (await work.boundingBox())!;
-  expect(workBox.height).toBeGreaterThan(460);
-  expect(workBox.y + workBox.height).toBeLessThanOrEqual(654);
-
   const fit = button(page, "Fit board");
   const minimap = page.locator(".board-minimap");
   await expect(fit).toBeHidden();
@@ -440,7 +581,7 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
   const fitBox = (await fit.boundingBox())!;
   expect(Math.abs(mapBox.x - fitBox.x)).toBeGreaterThan(100);
   expect(Math.abs(mapBox.y - fitBox.y)).toBeGreaterThan(100);
-  await capture(page, info, "workshop-4000-work-area-and-reset");
+  await capture(page, info, "workshop-4000-board-reset");
   await fit.click();
   await expect(fit).toBeHidden();
   await expect(minimap).toBeHidden();

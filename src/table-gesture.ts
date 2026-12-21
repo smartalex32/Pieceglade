@@ -93,6 +93,7 @@ export function bindTableGesture(
         at: TablePoint,
       ) => void;
       edge: (at: TablePoint) => TablePoint | undefined;
+      scrollWhileCarrying?: (delta: TablePoint) => boolean;
       finish: () => void;
       start?: (area: NavigationArea, at: TablePoint) => void;
     };
@@ -110,6 +111,7 @@ export function bindTableGesture(
       piece: number,
       at: TablePoint,
       target: Element | null,
+      releasedOver: Element | null,
       extract?: boolean,
     ) => void;
   },
@@ -158,7 +160,10 @@ export function bindTableGesture(
         if (!delta) current.edgeSince = undefined;
         else {
           current.edgeSince ??= now;
-          if (now - current.edgeSince >= 600)
+          if (
+            now - current.edgeSince >= 600 &&
+            !navigation!.scrollWhileCarrying?.(delta)
+          )
             navigation!.move("board", delta, 1, current.last);
         }
         current.edgeFrame = requestAnimationFrame(scroll);
@@ -405,6 +410,7 @@ export function bindTableGesture(
         current.hit.piece,
         dropPoint,
         dropTarget,
+        target,
         current.hit.extract,
       );
     }

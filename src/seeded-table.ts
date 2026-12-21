@@ -1,21 +1,13 @@
 import { homeIcon, pictureIcon } from "./appearance-shell";
-import { areaBands, type SortingArea } from "./sorting-areas";
-import { cameraRect, navigatorState, type BoardRect } from "./navigator-state";
+import { cameraRect } from "./navigator-state";
 import {
   bindHistoryControls,
   historyControls,
   type HistoryDirection,
 } from "./history-controls";
 import { pictureCredit, pictureImage, type Artwork } from "./catalogue";
-import {
-  groupPaths,
-  paintBoard,
-  paintPiece,
-  pieceOutline,
-  strokeWorkshopSelection,
-} from "./cut-canvas";
+import { paintBoard, paintPiece, pieceOutline } from "./cut-canvas";
 import { shelfCapacity } from "./loose-pieces";
-import { groupProgress } from "./piece-groups";
 import { findGrid } from "./puzzle-grids";
 import {
   boardHeight,
@@ -26,7 +18,6 @@ import {
 } from "./seeded-cut";
 import {
   bindTableGesture,
-  hitPadding,
   shelfHit,
   type TablePoint,
   type NavigationArea,
@@ -42,7 +33,7 @@ import {
   studioView,
   type StudioView,
 } from "./studio-tools";
-import { workArea } from "./work-area";
+import { boardPieces } from "./board-pieces";
 import { workshopFilters, workshopShapes } from "./workshop-selection";
 import {
   bindWorkshopTools,
@@ -97,10 +88,6 @@ export function addToolbarIcons(
     [
       fitButton ?? tools.querySelector(".studio-fit"),
       '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
-    ],
-    [
-      tools.querySelector(".work-toggle"),
-      '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16m5-12v2a2 2 0 1 1 0 4v2h6"/>',
     ],
   ] as const;
   for (const [button, path] of icons) {
@@ -197,16 +184,8 @@ export function seededTable(
         grid.count,
         (piece) => {
           const group = groups.group(piece);
-          if (group?.status === "unplaced") {
-            if (groups.areaOf(piece))
-              return group.members.length > 1 ? [1, 2] : [2];
-            return group.members.length > 1 ? [1] : [0];
-          }
-          return groups.onShelf(piece)
-            ? group && group.members.length > 1
-              ? [1]
-              : [0]
-            : [];
+          if (group?.status !== "unplaced" && !groups.onShelf(piece)) return [];
+          return (group?.members.length ?? 0) > 1 ? [1] : [0];
         },
         (piece) => workshopShapes(cut, piece),
       )
@@ -290,6 +269,8 @@ export function seededTable(
         ${trayHeading}
         ${studioTrayFilters()}
         <div class="shelf-content">${shelfMarkup()}</div>
+        <button type="button" class="secondary return-loose" aria-disabled="true">Return loose pieces to tray</button>
+        <span class="tray-return-hint" aria-hidden="true"><span>Drop here to return the piece to the tray</span></span>
         <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
       </div>
       <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
@@ -300,20 +281,13 @@ export function seededTable(
       <div class="seeded-board-frame" role="region" aria-label="Board">
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
-          <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
+          <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${hasPieceTray ? `<canvas class="loose-board-pieces" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
         </button>
         ${fixedBoard || playroom ? "" : `<figure class="board-minimap" aria-label="Zoomed board location" hidden>${pictureImage(art, "picture", false, "")}<span aria-hidden="true"></span></figure>`}
         ${workshop && !fixedBoard ? '<button type="button" class="secondary studio-fit board-fit" hidden>Fit board</button>' : ""}
         </div>
         <p id="board-position" class="visually-hidden" role="status"></p>
       </div>
-      <section id="group-work-area" aria-label="Work area" hidden>
-      <button type="button" class="work-surface" aria-label="Work surface" aria-describedby="work-instructions work-position">
-        <canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas><span class="spatial-cursor work-cursor" aria-hidden="true"></span>
-      </button>
-      ${workshop ? '<section class="sorting-area-list" aria-label="Sorting areas" hidden></section>' : ""}
-      <p id="work-position" class="visually-hidden" role="status"></p>
-      </section>
       </div>
     </div>
     <div class="puzzle-toolbar puzzle-actions">
@@ -321,21 +295,17 @@ export function seededTable(
       ${
         playroom
           ? ""
-          : `<button type="button" class="secondary work-toggle" aria-expanded="false" aria-controls="group-work-area">Work area</button>
-        ${fixedBoard ? "" : `${workshop ? "" : '<button type="button" class="secondary studio-fit" aria-disabled="true">Fit board</button>'}<output class="visually-hidden" aria-label="Board zoom" data-zoom-value="boardZoom"></output>`}
+          : `${fixedBoard ? "" : `${workshop ? "" : '<button type="button" class="secondary studio-fit" aria-disabled="true">Fit board</button>'}<output class="visually-hidden" aria-label="Board zoom" data-zoom-value="boardZoom"></output>`}
         ${workshop ? workshopFilterButton : ""}`
       }
       ${puzzleSettingsButton}
     </div>
     ${historyControls}
-    <div class="table-status"><p class="group-feedback${playroom || workshop ? " visually-hidden" : ""}" role="status"></p>${workshop ? "" : '<p class="connected-count" role="status"></p>'}${save}</div>
+    ${hasPieceTray ? '<p class="tray-scroll-hint" aria-hidden="true">Hold near the screen edge to reach the tray</p>' : ""}
+    <div class="table-status"><p class="group-feedback visually-hidden" role="status"></p>${save}</div>
     ${workshop ? workshopFilterDialog : ""}
-    ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
-    <div class="work-details" hidden>
-      <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
-      <p id="work-instructions" class="visually-hidden">Choose a piece, then use the arrow keys and Enter to place it on the work surface.</p>
-    </div>
-    <p class="visually-hidden" id="board-instructions">Drag a piece, or select it and tap its space. Use Tab or arrows to move between pieces and Enter to pick up or place a piece. Escape returns a held piece.</p>
+    <div class="staged-picker" hidden><label for="staged-piece">Piece on board</label> <select id="staged-piece" name="staged-piece"></select></div>
+    <p class="visually-hidden" id="board-instructions">${playroom ? "Drag a piece, or select it and tap its space." : "Drag pieces onto the board to arrange or join them. A correctly aligned piece or group snaps into place. Drag a loose piece back to the tray to put it away."} Use Tab or arrows to move between pieces and Enter to pick up or place a piece. Escape cancels a pickup.</p>
     ${liveHelpMarkup(art, attempt, tableViewFields(!fixedBoard && !playroom))}
     ${pictureCredit(art)}
   </section>`;
@@ -388,21 +358,10 @@ export function seededTable(
       shelf.querySelectorAll<HTMLButtonElement>("[data-filter]");
     const boardMap = root.querySelector<HTMLElement>(".board-minimap");
     const color = root.querySelector<HTMLInputElement>('[name="tableColor"]')!;
-    let carried: ReadonlySet<number> | undefined;
     const camera = () =>
       view.fit
         ? cameraRect(1, 0, 0)
         : cameraRect(view.boardZoom / 100, view.x, view.y);
-    const sharedWorkspace = () => view.navigator?.mode === "Workspace";
-    const cameraOffset = (x: number, y: number, zoom: number) => {
-      const limit = sharedWorkspace()
-        ? (2.5 * zoom) / 100
-        : Math.max(1, Math.abs(view.x), Math.abs(view.y));
-      return {
-        x: Math.min(limit, Math.max(-limit, x)),
-        y: Math.min(limit, Math.max(-limit, y)),
-      };
-    };
     function paintZoomPreview() {
       if (!boardMap) return;
       boardMap.hidden = view.fit || view.boardZoom <= 100;
@@ -474,8 +433,6 @@ export function seededTable(
         (next.trayZoom !== undefined || next.trayWidth !== undefined)
       )
         fitTray();
-      if (!panel.hidden && (sharedWorkspace() || next.navigator))
-        work.paint(selection);
     }
 
     const trayViewport = () =>
@@ -695,28 +652,20 @@ export function seededTable(
     const cursorMarker = board.querySelector<HTMLElement>(".board-cursor")!;
     const boardFeedback = root.querySelector("#board-position")!;
     const feedback = root.querySelector(".group-feedback")!;
-    const connected = root.querySelector(".connected-count");
     const left = root.querySelector<HTMLButtonElement>(".turn-left");
     const right = root.querySelector<HTMLButtonElement>(".turn-right");
     const picker = root.querySelector<HTMLSelectElement>(
       '[name="staged-piece"]',
     )!;
-    const clear = root.querySelector<HTMLButtonElement>(
-      ".clear-group-selection",
-    );
-    const toggle = root.querySelector<HTMLButtonElement>(".work-toggle")!;
-    const panel = root.querySelector<HTMLElement>("#group-work-area")!;
-    const details = root.querySelector<HTMLElement>(".work-details")!;
-    const surface = panel.querySelector<HTMLButtonElement>(".work-surface")!;
+    const returnLoose = shelf.querySelector<HTMLButtonElement>(".return-loose");
     const image = new Image();
     image.src = art.src;
-    const work = workArea(
-      surface,
-      panel.querySelector("#work-position")!,
+    const looseBoard = boardPieces(
+      board.querySelector<HTMLCanvasElement>(".loose-board-pieces") ??
+        document.createElement("canvas"),
       cut,
       image,
       groups,
-      () => (sharedWorkspace() ? camera() : undefined),
       workshop ? visibleLoose : undefined,
     );
     let cursor = 0;
@@ -747,30 +696,8 @@ export function seededTable(
         },
         () => ready && !pending && !gesture.active(),
       );
-    const selectionCanvas = board.querySelector<HTMLCanvasElement>(
-      ".workshop-board-selection",
-    );
-    function paintWorkshopBoard() {
-      if (!selectionCanvas || !sorting) return;
-      const context = selectionCanvas.getContext("2d")!;
-      context.clearRect(0, 0, boardWidth, boardHeight);
-      if (
-        selection === undefined ||
-        !boardPlaced.has(selection) ||
-        carried?.has(selection)
-      )
-        return;
-      const members = groups.placedGroup(selection).members;
-      strokeWorkshopSelection(
-        context,
-        members.length > 1
-          ? groupPaths(cut, members).outline
-          : pieceOutline(cut, selection),
-      );
-    }
     function updateSelectionControls(piece: number | undefined) {
       selection = piece;
-      if (clear) clear.hidden = piece === undefined;
       for (const button of shelf.querySelectorAll<HTMLButtonElement>(
         "[data-piece]",
       ))
@@ -782,27 +709,16 @@ export function seededTable(
       if (left && right)
         left.disabled = right.disabled =
           piece === undefined || !ready || (workshop && boardPlaced.has(piece));
-      if (!panel.hidden) work.paint(selection);
-      paintWorkshopBoard();
+      if (hasPieceTray) looseBoard.paint(selection);
     }
     const repaintBoard = () => {
-      paintWorkshopBoard();
       const help = currentHelp();
       if (ready)
-        paintBoard(
-          canvas,
-          cut,
-          image,
-          carried
-            ? new Set([...boardPlaced].filter((piece) => !carried!.has(piece)))
-            : boardPlaced,
-          1.8,
-          {
-            ...help,
-            hint: help.hints ? hintPiece : undefined,
-            fillHint: playroom,
-          },
-        );
+        paintBoard(canvas, cut, image, boardPlaced, 1.8, {
+          ...help,
+          hint: help.hints ? hintPiece : undefined,
+          fillHint: playroom,
+        });
     };
 
     function paintHint() {
@@ -825,7 +741,7 @@ export function seededTable(
         const group = groups.group(piece);
         const tile = button.querySelector("canvas")!;
         if (group?.status === "tray" && group.members.length > 1) {
-          const { canvas } = work.lift(piece, undefined, 1);
+          const { canvas } = looseBoard.lift(piece, undefined, 1);
           const scale = Math.min(
             tile.width / canvas.width,
             tile.height / canvas.height,
@@ -880,113 +796,11 @@ export function seededTable(
         boardFeedback.textContent = positionText;
     }
 
-    const areaList = table.querySelector<HTMLElement>(
-      "#group-work-area .sorting-area-list",
-    );
-
-    function paintAreaList() {
-      if (!areaList) return;
-      const focused = (document.activeElement as HTMLElement | null)?.dataset
-        .areaToggle;
-      const areas = groups.areas();
-      areaList.hidden = !areas.length;
-      const rows = areas.map((area, index) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.areaToggle = String(index);
-        button.dataset.studioView = "";
-        button.style.setProperty("--area-band", areaBands[area.band]);
-        button.setAttribute("aria-expanded", String(!area.collapsed));
-        const count = area.anchors.reduce(
-          (sum, anchor) => sum + groups.group(anchor)!.members.length,
-          0,
-        );
-        button.textContent = `${area.name} · ${count} · ${area.band}`;
-        button.setAttribute(
-          "aria-label",
-          `${area.collapsed ? "Expand" : "Collapse"} ${area.name}, ${count} pieces, ${area.band}`,
-        );
-        button.addEventListener("click", () => {
-          if (pending || gesture.active()) return;
-          void apply(groups.toggleArea(area), true, {
-            message: `${area.name} ${area.collapsed ? "expanded" : "collapsed"}.`,
-          });
-        });
-        return button;
-      });
-      areaList.replaceChildren(...rows);
-      if (focused !== undefined)
-        rows[Number(focused)]?.focus({ preventScroll: true });
-    }
-
-    function findArea(area: SortingArea) {
-      if (pending || gesture.active()) return;
-      reveal(true);
-      const { x, y, width, height } = area.bounds;
-      const zoom = Math.max(
-        minimumBoardZoom,
-        Math.min(
-          250,
-          (100 * boardWidth) / (width * 1.25),
-          (100 * boardHeight) / (height * 1.25),
-        ),
-      );
-      adjustView({
-        fit: false,
-        boardZoom: zoom,
-        x: ((0.5 - (x + width / 2) / boardWidth) * zoom) / 100,
-        y: ((0.5 - (y + height / 2) / boardHeight) * zoom) / 100,
-        workOpen: true,
-        navigator: {
-          ...navigatorState(view.navigator),
-          mode: "Workspace",
-        },
-      });
-    }
-
-    function fileSelection(
-      selected: ReadonlySet<number>,
-      destination: Parameters<typeof groups.fileSelection>[1],
-      keyboard: boolean,
-    ) {
-      const ignored = [...selected].filter(
-        (piece) => groups.group(piece)?.status === "locked",
-      );
-      const result = groups.fileSelection(selected, destination, camera());
-      if (!result) {
-        const eligible = [...selected].filter(
-          (piece) => groups.group(piece)?.status !== "locked",
-        );
-        const alreadyFiled = eligible.every(
-          (piece) => groups.areaOf(piece) === destination,
-        );
-        const message = eligible.length
-          ? (alreadyFiled
-              ? `Selection is already in ${destination.name}.`
-              : `There is no room to file this selection in ${destination.name}.`) +
-            skipped(ignored, "locked")
-          : skipped(ignored, "locked").trim();
-        feedback.textContent = message;
-        return false;
-      }
-      findArea(result.area);
-      void apply(result.attempt, keyboard, {
-        message:
-          `${result.count} filed in ${result.area.name}.` +
-          skipped(ignored, "locked"),
-      });
-      return true;
-    }
-
     function reportGroups() {
-      paintAreaList();
-      const { connected: count } = groupProgress(attempt.layout?.groups ?? []);
-      if (connected) {
-        const progress = `${count} connected off the board`;
-        if (connected.textContent !== progress)
-          connected.textContent = progress;
-        if (studio) connected.toggleAttribute("data-empty", count === 0);
-      }
+      returnLoose?.setAttribute(
+        "aria-disabled",
+        String(!groups.staged().some((group) => group.members.length === 1)),
+      );
       root
         .querySelector<HTMLElement>(".table-progress")!
         .style.setProperty(
@@ -995,11 +809,7 @@ export function seededTable(
         );
       picker.replaceChildren(new Option("Choose a piece", ""));
       for (const group of attempt.layout?.groups ?? []) {
-        if (
-          groups.areaOf(group.members[0])?.collapsed ||
-          !visibleLoose(group.members[0])
-        )
-          continue;
+        if (!visibleLoose(group.members[0])) continue;
         if (
           group.status !== "unplaced" &&
           (group.status !== "tray" || group.members.length === 1)
@@ -1017,26 +827,32 @@ export function seededTable(
         picker.options.length === 1;
     }
 
-    function reveal(open: boolean) {
-      if (playroom) return;
-      panel.hidden = details.hidden = !open;
-      toggle.setAttribute("aria-expanded", String(open));
-      if (open) work.paint(selection);
+    returnLoose?.addEventListener("click", (event) => {
+      if (
+        !ready ||
+        pending ||
+        gesture.active() ||
+        returnLoose.getAttribute("aria-disabled") === "true"
+      )
+        return;
+      returnPiecesToTray(
+        groups.returnLooseToTray(),
+        event.detail === 0,
+        "Loose pieces returned to the tray.",
+      );
+    });
+
+    function returnPiecesToTray(
+      next: SeededAttempt | undefined,
+      keyboard: boolean,
+      message: string,
+    ) {
+      if (!next) return;
+      workshopPage = 0;
+      view.trayPage = 0;
+      view.trayScroll = 0;
+      void apply(next, keyboard, { shelf: true, clear: true, message });
     }
-    toggle?.addEventListener("click", (event) => {
-      if (gesture.active()) return;
-      reveal(panel.hidden === true);
-      if (!panel.hidden && event.detail === 0) surface.focus();
-      else toggle.focus({ preventScroll: true });
-      adjustView({ workOpen: !panel.hidden });
-      saveView();
-    });
-    clear?.addEventListener("click", () => {
-      select(undefined);
-      (panel.hidden ? board : surface).focus();
-    });
-    if (!playroom && (view.workOpen ?? groups.staged().length > 0))
-      reveal(true);
     reportGroups();
 
     void image
@@ -1069,7 +885,6 @@ export function seededTable(
         focus?: HTMLElement;
         nextShelfFocus?: boolean;
         message?: string;
-        gathered?: BoardRect;
         cell?: string;
       } = {},
     ) {
@@ -1103,7 +918,6 @@ export function seededTable(
             : undefined;
         const changedBoard = next.placed !== attempt.placed;
         const changedLayout = next.layout !== attempt.layout;
-        if (changedLayout) work.markGathered(options.gathered);
         attempt = next;
         groups.update(next);
         if (changedBoard) {
@@ -1332,118 +1146,55 @@ export function seededTable(
               .isPointInPath(pieceOutline(cut, piece), x, y)
           ? piece
           : ([Math.round(x * units), Math.round(y * units)] as const);
-      const next = groups.place(piece, target, clearOnMiss);
-      if (next) {
-        if (typeof target === "number") activity?.board();
-        else activity?.snap();
-      }
+      const size = groups.group(piece)?.members.length ?? 1;
+      const result = groups.dropOnBoard(piece, target, clearOnMiss);
+      if (result?.finalized && typeof target !== "number") activity?.snap();
+      else if (result) activity?.board();
       if (clearOnMiss) select(undefined, false);
-      if (!next) feedback.textContent = "";
-      void apply(next, keyboard, {
+      feedback.textContent = "";
+      let message: string | undefined;
+      if (result?.finalized && size > 1)
+        message = `${size} pieces snapped into place.`;
+      else if (result?.connected)
+        message = `${result.connected} pieces joined.`;
+      else if (result && !result.finalized)
+        message =
+          size === 1
+            ? "Loose piece on the board."
+            : `Group of ${size} moved on the board.`;
+      void apply(result?.attempt, keyboard, {
         shelf: true,
         clear: true,
         focus: board,
-        nextShelfFocus: true,
-        message:
-          next && next.placed.length - attempt.placed.length > 1
-            ? "Group placed."
-            : "",
+        nextShelfFocus: result?.finalized,
+        message,
       });
-      return !!next;
-    }
-    function canLiftPlaced(piece: number) {
-      return (
-        !playroom &&
-        boardPlaced.has(piece) &&
-        groups.group(piece)?.status !== "locked"
-      );
+      return !!result;
     }
     board.addEventListener("click", (event) => {
       if (event.detail !== 0 || gesture.active() || pending) return;
-      if (selection !== undefined && !boardPlaced.has(selection))
-        placeOnBoard(selection);
-      else if (canLiftPlaced(cursor)) {
-        select(selection === cursor ? undefined : cursor);
-        if (selection !== undefined) pickupOrigin = board;
+      if (selection !== undefined) placeOnBoard(selection);
+      else if (hasPieceTray) {
+        const piece = looseBoard.hit(groups.center(cursor));
+        if (piece !== undefined) {
+          select(piece);
+          pickupOrigin = board;
+        }
       }
     });
 
     picker.addEventListener("change", () => {
       const piece = picker.value === "" ? undefined : Number(picker.value);
       select(piece);
-      if (piece !== undefined) pickupOrigin = picker;
-      if (piece !== undefined) work.aim(piece);
-    });
-    function workspacePoint(at?: TablePoint, onBoard = false) {
-      if (!at) return work.cursor();
-      if (!onBoard && !panel.hidden) return work.point(at);
-      const point = boardPoint(at);
-      return [
-        Math.round(point.x * units),
-        Math.round(point.y * units),
-      ] as const;
-    }
-
-    function openWork() {
-      if (!panel.hidden) return;
-      reveal(true);
-      if (!playroom) adjustView({ workOpen: true });
-    }
-
-    function takeOut(piece: number, point?: ReturnType<typeof workspacePoint>) {
-      const next = groups.takeOut(piece, point);
-      if (!next) return;
-      if (point || boardPlaced.has(piece)) openWork();
-      if (!point) workshopPage = 0;
-      void apply(next, !point, {
-        message: `${position(piece)} piece taken out.`,
-      });
-    }
-
-    function skipped(pieces: number[], reason: string) {
-      if (!pieces.length) return "";
-      const names = pieces.slice(0, 3).map(position).join(", ");
-      return ` Skipped ${names}${pieces.length > 3 ? ` and ${pieces.length - 3} more` : ""} (${reason}).`;
-    }
-
-    function placeOnWork(source: number, at?: TablePoint) {
-      if (playroom || !ready || pending) return;
-      const keyboard = at === undefined;
-      const destination = workspacePoint(at);
-      const area = groups.areaAt(destination);
-      if (area) {
-        fileSelection(new Set([source]), area, keyboard);
-        return;
+      if (piece !== undefined) {
+        pickupOrigin = picker;
+        board.focus();
       }
-      const result = groups.dropOnWorkArea(source, destination);
-      if (result) {
-        if (result.connected > 0) activity?.snap();
-        else activity?.board();
-        const joinedExistingGroups =
-          result.connected > 0 &&
-          groupProgress(result.attempt.layout?.groups ?? []).connected ===
-            groupProgress(attempt.layout?.groups ?? []).connected;
-        if (panel.hidden) {
-          reveal(true);
-          if (!playroom) adjustView({ workOpen: true });
-        }
-        void apply(result.attempt, keyboard, {
-          shelf: groups.onShelf(source),
-          clear: true,
-          focus: surface,
-          message: joinedExistingGroups ? "Groups joined." : "",
-        });
-      }
-    }
-    surface.addEventListener("click", (event) => {
-      if (event.detail !== 0 || gesture.active() || !ready || pending) return;
-      if (selection !== undefined) placeOnWork(selection);
     });
 
     function navigationArea(target: Element): NavigationArea | undefined {
       if (hasPieceTray && target.closest(".studio-tray-grip")) return "resize";
       if (board.contains(target)) return "board";
-      if (sharedWorkspace() && surface.contains(target)) return "work";
       if (
         hasPieceTray &&
         shelfContent.contains(target) &&
@@ -1472,27 +1223,28 @@ export function seededTable(
         return;
       }
       if (fixedBoard) return;
-      const box = (
-        surface === "work" ? panel.querySelector("canvas")! : board
-      ).getBoundingClientRect();
+      const box = board.getBoundingClientRect();
       const zoom = view.fit ? 100 : view.boardZoom;
       if (scale < 1 && zoomOutToFit(zoom * scale)) return;
-      const next = studioView({ boardZoom: zoom * scale }).boardZoom;
+      const next = studioView(
+        { boardZoom: zoom * scale },
+        minimumBoardZoom,
+      ).boardZoom;
+      if (next === 100 && zoom === 100) return;
       const ratio = next / zoom;
       const x = view.fit ? 0 : view.x;
       const y = view.fit ? 0 : view.y;
       adjustView({
         fit: false,
         boardZoom: next,
-        ...cameraOffset(
+        x:
           x * ratio +
-            (delta.x + (at.x - box.left - box.width / 2) * (1 - ratio)) /
-              box.width,
+          (delta.x + (at.x - box.left - box.width / 2) * (1 - ratio)) /
+            box.width,
+        y:
           y * ratio +
-            (delta.y + (at.y - box.top - box.height / 2) * (1 - ratio)) /
-              box.height,
-          next,
-        ),
+          (delta.y + (at.y - box.top - box.height / 2) * (1 - ratio)) /
+            box.height,
       });
     }
 
@@ -1515,7 +1267,7 @@ export function seededTable(
               ? "tray"
               : undefined);
           if (
-            (area !== "board" && area !== "tray" && area !== "work") ||
+            (area !== "board" && area !== "tray") ||
             (fixedBoard && area !== "tray") ||
             !event.deltaY ||
             event.shiftKey
@@ -1540,54 +1292,22 @@ export function seededTable(
         { passive: false },
       );
 
-    const boardOutlines = new Map<number, Path2D>();
-    function placedHit(x: number, y: number) {
-      const padding =
-        (hitPadding * boardWidth) / canvas.getBoundingClientRect().width;
-      const width = boardWidth / grid.columns;
-      const height = boardHeight / grid.rows;
-      const ctx = canvas.getContext("2d")!;
-      let exact: number | undefined;
-      let padded: number | undefined;
-      ctx.save();
-      ctx.lineWidth = padding * 2;
-      for (
-        let row = Math.max(0, Math.floor((y - padding) / height) - 1);
-        row <=
-          Math.min(grid.rows - 1, Math.floor((y + padding) / height) + 1) &&
-        exact === undefined;
-        row++
-      ) {
-        for (
-          let col = Math.max(0, Math.floor((x - padding) / width) - 1);
-          col <=
-          Math.min(grid.columns - 1, Math.floor((x + padding) / width) + 1);
-          col++
-        ) {
-          const piece = row * grid.columns + col;
-          if (!boardPlaced.has(piece)) continue;
-          let outline = boardOutlines.get(piece);
-          if (!outline) {
-            outline = pieceOutline(cut, piece);
-            boardOutlines.set(piece, outline);
-          }
-          if (ctx.isPointInPath(outline, x, y)) {
-            exact = piece;
-            break;
-          }
-          if (padded === undefined && ctx.isPointInStroke(outline, x, y))
-            padded = piece;
-        }
-      }
-      ctx.restore();
-      return exact ?? padded;
+    function canReturnPiece(piece: number) {
+      const group = groups.group(piece);
+      return (
+        hasPieceTray &&
+        group?.status === "unplaced" &&
+        group.members.length === 1
+      );
     }
 
-    const openWorkspace = (target: Element) =>
-      !playroom &&
-      !target.closest("button, input, select, a, summary") &&
-      area.contains(target) &&
-      !target.closest(".seeded-shelf, .studio-controls, .table-more");
+    function updateTrayScrollHint() {
+      table.toggleAttribute(
+        "data-tray-out-of-view",
+        shelf.getBoundingClientRect().top > innerHeight - 56,
+      );
+    }
+
     const gesture = bindTableGesture(table, {
       navigation: playroom
         ? undefined
@@ -1595,41 +1315,39 @@ export function seededTable(
             area: navigationArea,
             move: navigate,
             edge,
+            scrollWhileCarrying({ y }) {
+              if (
+                !y ||
+                shelf.getBoundingClientRect().top <
+                  board.getBoundingClientRect().bottom
+              )
+                return false;
+              const before = window.scrollY;
+              window.scrollBy({ top: -8 * y, behavior: "instant" });
+              if (table.hasAttribute("data-returning-piece"))
+                updateTrayScrollHint();
+              return window.scrollY !== before;
+            },
             finish: saveView,
           },
       changed: () => refreshHistory(),
       available: () => ready && !pending,
-      destination: (target) =>
-        board.contains(target) ||
-        surface.contains(target) ||
-        ((workshop ||
-          (selection !== undefined && boardPlaced.has(selection))) &&
-          openWorkspace(target)),
+      destination: (target) => board.contains(target),
       hit(target, at, alt) {
         const extracting = (piece: number) =>
           !!(workshop && alt && (groups.group(piece)?.members.length ?? 0) > 1);
-        if (surface.contains(target)) {
-          const point = work.point(at);
-          const piece = work.hit(point);
+        if (hasPieceTray && board.contains(target)) {
+          const { x, y } = boardPoint(at);
+          const piece = looseBoard.hit([
+            Math.round(x * units),
+            Math.round(y * units),
+          ]);
           if (piece === undefined) return;
-          const [x, y] = groups.position(groups.group(piece)!, piece);
-          const scale = work.screenScale() / units;
+          const [cx, cy] = groups.position(groups.group(piece)!, piece);
+          const scale = canvas.getBoundingClientRect().width / boardWidth;
           return {
             piece,
             extract: extracting(piece),
-            offset: { x: (point[0] - x) * scale, y: (point[1] - y) * scale },
-          };
-        }
-        if (!playroom && board.contains(target)) {
-          const { x, y } = boardPoint(at);
-          const cell = placedHit(x, y);
-          if (cell === undefined || (!workshop && !canLiftPlaced(cell))) return;
-          const [cx, cy] = groups.center(cell);
-          const scale = canvas.getBoundingClientRect().width / boardWidth;
-          return {
-            piece: cell,
-            fixed: !canLiftPlaced(cell),
-            extract: canLiftPlaced(cell) && extracting(cell),
             offset: {
               x: (x - cx / units) * scale,
               y: (y - cy / units) * scale,
@@ -1643,33 +1361,24 @@ export function seededTable(
         }
       },
       lift(piece, extract) {
-        if (boardPlaced.has(piece)) {
-          const scale = canvas.getBoundingClientRect().width / boardWidth;
-          const proxy = work.lift(piece, selection, scale, extract);
-          carried = new Set(
-            extract ? [piece] : groups.placedGroup(piece).members,
-          );
-          repaintBoard();
-          return {
-            canvas: proxy.canvas,
-            restore() {
-              carried = undefined;
-              repaintBoard();
-            },
-          };
+        if (!groups.onShelf(piece)) {
+          const carry = looseBoard.lift(piece, selection, undefined, extract);
+          if (!extract && canReturnPiece(piece)) {
+            table.setAttribute("data-returning-piece", "");
+            updateTrayScrollHint();
+            return {
+              canvas: carry.canvas,
+              restore() {
+                table.removeAttribute("data-returning-piece");
+                table.removeAttribute("data-tray-out-of-view");
+                carry.restore();
+              },
+            };
+          }
+          return carry;
         }
-        if (!groups.onShelf(piece))
-          return work.lift(
-            piece,
-            selection,
-            extract ? work.screenScale() : undefined,
-            extract,
-          );
-        if (
-          groups.group(piece)?.members.length &&
-          groups.group(piece)!.members.length > 1
-        )
-          return work.lift(
+        if ((groups.group(piece)?.members.length ?? 0) > 1)
+          return looseBoard.lift(
             piece,
             selection,
             canvas.getBoundingClientRect().width / boardWidth,
@@ -1692,22 +1401,18 @@ export function seededTable(
       },
       tap(target, at, piece, extract) {
         if (!ready || pending) return;
+        if (extract && piece !== undefined) {
+          void apply(groups.takeOut(piece), false, {
+            shelf: true,
+            clear: true,
+            message: "Piece taken out.",
+          });
+          return;
+        }
         if (!workshop && piece !== undefined) feedback.textContent = "";
-        if (extract && piece !== undefined) takeOut(piece);
-        else if (surface.contains(target)) {
-          if (selection !== undefined) placeOnWork(selection, at);
-          else if (piece !== undefined) {
+        if (board.contains(target)) {
+          if (piece !== undefined && selection === undefined) {
             select(piece, false);
-            work.aim(piece);
-          }
-        } else if (board.contains(target)) {
-          if (
-            piece !== undefined &&
-            (selection === undefined || boardPlaced.has(selection))
-          ) {
-            cursor = piece;
-            reportBoard();
-            select(selection === piece ? undefined : piece, false);
             return;
           }
           if (!playroom && !fixedBoard && selection === undefined) {
@@ -1726,27 +1431,36 @@ export function seededTable(
           placeOnBoard(selection, at);
         } else if (piece !== undefined) {
           select(selection === piece ? undefined : piece, false);
-        } else if (
-          selection !== undefined &&
-          boardPlaced.has(selection) &&
-          openWorkspace(target)
-        ) {
-          placeOnWork(selection, at);
         }
       },
-      drop(piece, at, target, extract) {
-        if (!target) return;
-        const onWork = surface.contains(target) || openWorkspace(target);
-        if (extract) {
-          if (shelf.contains(target)) takeOut(piece);
-          else if (onWork || board.contains(target))
-            takeOut(piece, workspacePoint(at, board.contains(target)));
+      drop(piece, at, target, releasedOver, extract) {
+        if (!extract && shelf.contains(releasedOver) && canReturnPiece(piece)) {
+          returnPiecesToTray(
+            groups.sendToTray(new Set([piece])),
+            false,
+            "Piece returned to the tray.",
+          );
           return;
         }
-        if (target && board.contains(target)) placeOnBoard(piece, at, true);
-        else if (target && surface.contains(target)) placeOnWork(piece, at);
-        else if (target && boardPlaced.has(piece) && openWorkspace(target))
-          placeOnWork(piece, at);
+        if (!target) return;
+        if (extract) {
+          const onBoard = board.contains(target);
+          if (onBoard || shelf.contains(target)) {
+            const { x, y } = boardPoint(at);
+            void apply(
+              groups.takeOut(
+                piece,
+                onBoard
+                  ? [Math.round(x * units), Math.round(y * units)]
+                  : undefined,
+              ),
+              false,
+              { shelf: true, clear: true, message: "Piece taken out." },
+            );
+          }
+          return;
+        }
+        if (board.contains(target)) placeOnBoard(piece, at, true);
       },
     });
 
@@ -1812,7 +1526,7 @@ export function seededTable(
         }
         if (ready) {
           paintShelf();
-          if (!panel.hidden) work.paint(selection);
+          if (hasPieceTray) looseBoard.paint(selection);
         }
         repaintBoard();
       },
@@ -1889,12 +1603,7 @@ export function seededTable(
         } else if (shelf.contains(event.target as Element))
           workshopUI?.resetFilters(true);
       } else if (gesture.active()) return;
-      else if (!playroom && key === "w") {
-        reveal(true);
-        surface.focus();
-        adjustView({ workOpen: true });
-        saveView();
-      } else if (!playroom && ["+", "=", "-", "0"].includes(key)) {
+      else if (!playroom && ["+", "=", "-", "0"].includes(key)) {
         const focused = event.target as Element;
         const area = hasPieceTray && shelf.contains(focused) ? "tray" : "board";
         if (key === "0") {
