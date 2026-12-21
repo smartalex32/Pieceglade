@@ -83,7 +83,7 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
     </section>`
         : ""
     }
-    <dialog class="offline-help-dialog" aria-labelledby="offline-help-title">
+    <dialog data-dismiss-outside class="offline-help-dialog" aria-labelledby="offline-help-title">
       <form method="dialog">
         <div class="offline-help-heading">
           <img src="/icons/pieceglade-180.png" alt="" width="44" height="44" />

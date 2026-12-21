@@ -1,0 +1,103 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openHomeSettings } from "./home-settings";
+import { chooseSetupSize, playSetup } from "./seeded-helpers";
+
+const button = (page: Page | Locator, name: string) =>
+  page.getByRole("button", { name, exact: true });
+
+async function tapBackdrop(page: Page, dialog: Locator, hasTouch: boolean) {
+  const bounds = (await dialog.boundingBox())!;
+  const { width, height } = page.viewportSize()!;
+  const x = bounds.x > 2 ? 2 : width - 2;
+  const y = Math.floor(height / 2);
+  expect(x < bounds.x || x > bounds.x + bounds.width).toBe(true);
+  if (hasTouch) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+}
+
+test("outside taps close menus and leave the preferences form open", async ({
+  page,
+  hasTouch,
+}, info) => {
+  await page.goto("/");
+  await openHomeSettings(page);
+  const homeSettings = page.locator(".home-settings");
+  const outside = page.locator(".home-attempt-header > :first-child");
+  if (hasTouch) await outside.tap();
+  else await outside.click();
+  await expect(homeSettings).not.toHaveAttribute("open", "");
+
+  await openHomeSettings(page);
+  await button(page, "Player preferences").click();
+  const preferences = page.getByRole("dialog", { name: "Player preferences" });
+  await tapBackdrop(page, preferences, hasTouch);
+  await expect(preferences).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("preferences-after-outside.png"),
+  });
+  await button(preferences, "Cancel").click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Pictures", exact: true })
+    .click();
+
+  const filters = button(page, "Filters");
+  await filters.click();
+  const category = page.getByLabel("Category", { exact: true });
+  await category.selectOption("space");
+  await expect(category).toBeVisible();
+  const search = page.getByRole("searchbox", { name: "Search pictures" });
+  if (hasTouch) await search.tap();
+  else await search.click();
+  await expect(filters).toHaveAttribute("aria-expanded", "false");
+  await expect(button(page, "Remove filter: Space")).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("pictures-filters-dismissed.png"),
+  });
+});
+
+test("outside taps close puzzle Settings and Workshop filters without clearing choices", async ({
+  page,
+  hasTouch,
+}, info) => {
+  await page.goto("/");
+  await button(page, "See all 12 collections").click();
+  await page
+    .getByRole("navigation", { name: "Collections" })
+    .getByRole("button", { name: /^Dinosaurs/ })
+    .click();
+  await button(page, "Play Dino Valley").click();
+  await chooseSetupSize(page, 750);
+  await playSetup(page);
+  await expect(button(page, "Puzzle board")).toBeEnabled();
+  await button(page, "Settings").click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  const timer = settings.getByRole("switch", { name: "Show timer" });
+  const before = await timer.isChecked();
+  await timer.click();
+  await expect(settings).toBeVisible();
+  await expect(timer).toBeChecked({ checked: !before });
+  await page.screenshot({
+    path: info.outputPath("puzzle-settings-before-outside.png"),
+  });
+  await tapBackdrop(page, settings, hasTouch);
+  await expect(settings).toBeHidden();
+  await button(page, "Settings").click();
+  await expect(timer).toBeChecked({ checked: !before });
+  await tapBackdrop(page, settings, hasTouch);
+
+  const opener = button(page, "Filters");
+  await opener.click();
+  const filters = page.getByRole("dialog", { name: "Filter pieces" });
+  await button(filters, "Loose").click();
+  await expect(filters).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("workshop-filters-before-outside.png"),
+  });
+  await tapBackdrop(page, filters, hasTouch);
+  await expect(filters).toBeHidden();
+  await expect(opener).toHaveAccessibleDescription("1 active filter");
+  await page.screenshot({
+    path: info.outputPath("workshop-filters-dismissed.png"),
+  });
+});

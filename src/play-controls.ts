@@ -57,7 +57,7 @@ export function liveHelpMarkup(
     <div id="board-reference" class="board-reference" hidden>${pictureImage(art, "picture", false, art.title)}</div>
     <p class="board-hint visually-hidden" role="status"></p>
     <p class="rule-exception" hidden></p>
-    <dialog id="puzzle-settings" class="player-dialog appearance-dialog puzzle-settings" aria-labelledby="puzzle-settings-title">
+    <dialog data-dismiss-outside id="puzzle-settings" class="player-dialog appearance-dialog puzzle-settings" aria-labelledby="puzzle-settings-title">
       <h2 id="puzzle-settings-title" tabindex="-1" autofocus>Settings</h2>
       <details class="preference-section" name="puzzle-settings-sections" open>
         <summary>Puzzle play</summary>
