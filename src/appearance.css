@@ -317,6 +317,12 @@
   );
 }
 
+@media (orientation: portrait) {
+  [data-appearance="playful"] .finish {
+    --sunburst-center: 50% 32%;
+  }
+}
+
 [data-appearance="adventure"] .finish {
   background: #e0ebe2;
 }
@@ -855,10 +861,6 @@
   .appearance-page .welcome {
     min-height: auto;
     grid-template-columns: 1fr;
-  }
-
-  [data-appearance="playful"] .finish {
-    --sunburst-center: 50% 24%;
   }
 }
 

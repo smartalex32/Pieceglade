@@ -560,6 +560,11 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     expect(stage.width).toBe(viewport.width);
     expect(stage.height).toBeGreaterThanOrEqual(viewport.height);
     if (appearance === "Playful") {
+      const portrait = viewport.height > viewport.width;
+      await expect(result).toHaveCSS(
+        "--sunburst-center",
+        portrait ? "50% 32%" : "34% 50%",
+      );
       await expect(art).toHaveCSS("animation-name", "finish-picture");
       expect(
         await result.evaluate(
