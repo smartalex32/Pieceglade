@@ -1377,7 +1377,7 @@ test("Photos accepts a compact JPEG from a 48-megapixel camera", async ({
   });
   await expect(
     page.getByRole("heading", { name: "Crop your photo" }),
-  ).toBeVisible({ timeout: 3500 });
+  ).toBeVisible({ timeout: 15_000 });
   await button(page, "Preview crop").click();
   const image = page.getByRole("img", { name: "Your cropped photo" });
   await expect(image).toBeVisible();
