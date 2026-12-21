@@ -359,16 +359,10 @@
   flex-basis: 100%;
 }
 
-.playroom-listen p,
-.placement-cue {
+.playroom-listen p {
   margin: 0;
 }
 
-.placement-cue {
-  font-weight: 900;
-}
-
-.placement-cue:empty,
 .listen-message:empty {
   position: absolute;
   inline-size: 1px;

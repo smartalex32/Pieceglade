@@ -134,7 +134,7 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
   await page.keyboard.press(tab);
   await expect(shelfPieces.nth(1)).toBeFocused();
   await placeSeeded(page, 0, 3, 2);
-  await expect(cue(page)).toBeVisible();
+  await expect(cue(page)).toHaveCSS("clip-path", "inset(50%)");
   await expect(cue(page)).toHaveText("Nice fit! 1 of 6 pieces placed.");
   await expect(board).toHaveAttribute("data-cut", cut!);
 });
@@ -213,12 +213,21 @@ test("profile access and Guest access survive independent appearance and access 
   ).not.toBeChecked();
 });
 
-test("Playroom placement shows a cue", async ({ page }) => {
+test("Playroom announces placement without showing a notification", async ({
+  page,
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
   await seeded(page, 6);
   await placeSeeded(page, 0, 3, 2);
   await expect(cue(page)).toHaveText("Nice fit! 1 of 6 pieces placed.");
+  await expect(cue(page)).toHaveCSS("clip-path", "inset(50%)");
   await expect(sound(page)).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("playroom-after-placement.png"),
+    fullPage: true,
+  });
 });
 
 test("system reduced motion remains authoritative across preference changes", async ({

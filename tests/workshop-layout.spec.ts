@@ -458,6 +458,10 @@ for (const count of [35, 750]) {
       await expect(page.locator(".table-progress")).toHaveText(
         `1 of ${count} pieces placed`,
       );
+      await expect(page.locator(".placement-cue")).toHaveCSS(
+        "clip-path",
+        "inset(50%)",
+      );
       await capture(page, info, `board-${count}-forgiving-snap`);
     }
   });

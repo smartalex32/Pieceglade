@@ -2638,8 +2638,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   });
 
   const cue = document.createElement("p");
-  cue.className =
-    mode === "Workshop" ? "placement-cue visually-hidden" : "placement-cue";
+  cue.className = "placement-cue visually-hidden";
   cue.setAttribute("role", "status");
   const status = table.querySelector(".table-status");
   if (status) status.prepend(cue);
@@ -2659,7 +2658,6 @@ function reportPlacement(saved: boolean, cell?: string) {
   const message = saved
     ? `${result || voice().placed + " "}${progress}.${remaining}`
     : `${result}${progress} in this tab.${remaining} Changes are unsaved.`;
-  cue.toggleAttribute("data-placement-saved", saved);
   cue.textContent = message;
   if (cell) status.textContent = message;
 }

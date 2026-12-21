@@ -378,11 +378,6 @@
   }
 }
 
-.seeded-board-frame > .placement-cue {
-  margin-block-start: 8px;
-  text-align: center;
-}
-/* Tablets reserve the cue line under the board so a placement never shifts the table. */
 @media (min-width: 700px) and (min-height: 600px) {
   /* Save and connected status sit along the table's bottom edge, never adding a row. */
   .seeded-table:has(.table-status) {
@@ -397,12 +392,6 @@
   }
   .seeded-table .table-status :is(.save-note, .group-feedback) {
     margin: 0;
-  }
-  .seeded-board-frame > .placement-cue,
-  .seeded-board-frame > .placement-cue:empty {
-    position: static;
-    inline-size: auto;
-    min-block-size: 1.5em;
   }
 }
 .table-more {
@@ -1004,7 +993,7 @@
       .table-status .studio-zoom {
         gap: 4px;
       }
-      .table-status :is(.save-note, .group-feedback, .placement-cue) {
+      .table-status :is(.save-note, .group-feedback) {
         flex: 1;
         min-inline-size: 0;
         max-block-size: calc(var(--table-target) + 8px);
@@ -1016,10 +1005,10 @@
       .table-status .save-note {
         flex-grow: 2;
       }
-      .table-status :is(.group-feedback, .placement-cue) {
+      .table-status .group-feedback {
         order: 1;
       }
-      .table-status :is(.group-feedback, .placement-cue):empty {
+      .table-status .group-feedback:empty {
         display: none;
       }
       &[data-table-mirrored] .table-status {
@@ -1322,14 +1311,6 @@
   }
   .seeded-shelf .shelf-viewport {
     overflow: auto;
-  }
-  &[data-large-dock-pieces] .placement-cue[data-placement-saved] {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
   &[data-large-dock-pieces] .seeded-shelf .seeded-shelf-pieces {
     --studio-tile: 68px;
