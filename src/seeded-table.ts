@@ -1530,7 +1530,7 @@ export function seededTable(
         }
         if (ready) {
           paintShelf();
-          if (!panel.hidden) work.paint(selection);
+          if (hasPieceTray) looseBoard.paint(selection);
         }
         repaintBoard();
       },
