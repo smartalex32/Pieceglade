@@ -27,7 +27,7 @@ export function tableViewFields(preview: boolean) {
   return `<details class="preference-section puzzle-look" name="puzzle-settings-sections">
     <summary>Look and feel</summary>
     <div class="preference-fields">
-      <label class="puzzle-colour">Table color <input type="color" name="tableColor" value="#efe6d3"></label>
+      <label class="puzzle-colour">Table color <span class="puzzle-colour-controls"><input type="color" name="tableColor" value="#efe6d3"><span class="puzzle-colour-current" aria-hidden="true"></span></span></label>
       ${
         preview
           ? `<fieldset class="preview-corners">

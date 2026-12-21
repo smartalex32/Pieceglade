@@ -138,9 +138,13 @@ for (const pieces of [108, 750]) {
     await expect(bottomLeft).toBeChecked();
     await expect(topRight).not.toBeChecked();
     const color = settings.getByLabel("Table color");
+    const swatch = settings.locator(".puzzle-colour-current");
+    await expect(color).toHaveCSS("background-image", /conic-gradient/);
+    await expect(swatch).toHaveCSS("background-color", "rgb(239, 230, 211)");
     await color.scrollIntoViewIfNeeded();
     await color.fill("#acdff5");
     await expect(color).toBeInViewport({ ratio: 1 });
+    await expect(swatch).toHaveCSS("background-color", "rgb(172, 223, 245)");
     await expect(page.locator(".table")).toHaveCSS(
       "background-color",
       "rgb(172, 223, 245)",
