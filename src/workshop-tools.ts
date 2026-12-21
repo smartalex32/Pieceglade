@@ -19,7 +19,7 @@ export const workshopFilterButton = `<button type="button" class="secondary stud
   <span class="workshop-filter-count" aria-hidden="true" hidden></span>
 </button>`;
 
-export const workshopFilterDialog = `  <dialog id="workshop-filters" aria-labelledby="workshop-filter-title">
+export const workshopFilterDialog = `  <dialog data-dismiss-outside id="workshop-filters" aria-labelledby="workshop-filter-title">
     <header>
       <h2 id="workshop-filter-title" tabindex="-1">Filter pieces</h2>
       <form method="dialog"><button class="secondary" type="submit">Done</button></form>

@@ -42,6 +42,7 @@ import {
 } from "./workshop-tools";
 import "./seeded-table.css";
 import {
+  applyTableColor,
   bindLiveHelp,
   boardChoices,
   boardHelpSnapshot,
@@ -68,6 +69,10 @@ export function addToolbarIcons(
       '<path d="m15 6 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3"/>',
     ],
     [picture, pictureIcon],
+    [
+      tools.querySelector(".piece-hint"),
+      '<path d="M9 18h6m-5 3h4m-5-5c0-2-3-2.9-3-6a6 6 0 0 1 12 0c0 3.1-3 4-3 6zM12 1v1M3 4l1 1m16 0 1-1M1 10h2m18 0h2"/>',
+    ],
     [
       tools.querySelector(".ghost-toggle"),
       '<path d="M4 20v-8a8 8 0 1 1 16 0v8l-4-3-4 3-4-3z"/><path d="M9 12h.01M15 12h.01"/>',
@@ -405,7 +410,7 @@ export function seededTable(
         "[data-zoom-value]",
       ))
         output.value = `${Math.round(output.dataset.zoomValue === "boardZoom" ? zoom * 100 : view.trayZoom)}%`;
-      table.style.setProperty("--puzzle-color", view.tableColor ?? "");
+      applyTableColor(table, view.tableColor);
       color.value = view.tableColor ?? "#efe6d3";
       const corner = table.querySelector<HTMLInputElement>(
         `[name="previewCorner"][value="${view.previewCorner}"]`,
@@ -1522,6 +1527,10 @@ export function seededTable(
         if (playroom) {
           if (!help.hints) hintPiece = undefined;
           paintHint();
+        }
+        if (ready) {
+          paintShelf();
+          if (!panel.hidden) work.paint(selection);
         }
         repaintBoard();
       },

@@ -634,7 +634,6 @@
   grid-row: 2;
 }
 
-.appearance-choice small,
 .appearance-swatch {
   grid-column: 1 / -1;
 }

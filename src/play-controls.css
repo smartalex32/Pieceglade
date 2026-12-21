@@ -99,9 +99,10 @@
 }
 
 .board-image .guide.hint-target {
+  fill: #ffdc7699;
   stroke: #143e33;
   stroke-width: 5;
-  stroke-dasharray: 10 7;
+  stroke-dasharray: none;
   stroke-opacity: 1;
   filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
 }
@@ -114,8 +115,15 @@
   padding: 0.25em 0.55em;
   border: 1px solid currentColor;
   border-radius: 0.75em;
+  background: #fffaf1;
+  color: #272d48;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
+}
+
+.table[data-table-contrast] .table-timer {
+  background: #fff;
+  color: inherit;
 }
 
 .table-timer::before {
@@ -163,8 +171,24 @@ dialog.table-break {
 .table[data-table-mode]:not([data-table-contrast])[style*="--puzzle-color"] {
   --felt: var(--puzzle-color);
   background:
-    radial-gradient(#56504420 1px, transparent 1px) 0 0 / 20px 20px,
+    radial-gradient(var(--puzzle-dot) 1px, transparent 1px) 0 0 / 20px 20px,
     var(--puzzle-color);
+}
+
+.table[data-table-mode]:not([data-table-contrast])[style*="--puzzle-color"]
+  :is(
+    .puzzle-title,
+    .save-note,
+    .connected-count,
+    .group-feedback,
+    .rule-exception,
+    .image-credit,
+    .image-credit a,
+    .staged-picker > label,
+    .studio-resize,
+    #turn-instructions
+  ) {
+  color: var(--puzzle-text);
 }
 
 .puzzle-progress {
@@ -248,28 +272,45 @@ dialog.table-break {
   flex-wrap: wrap;
   padding: 4px 0;
 }
+.puzzle-colour-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.puzzle-colour input,
+.puzzle-colour-current {
+  flex: none;
+  border: 1px solid var(--stroke, #ded6c6);
+  border-radius: 50%;
+}
 .puzzle-colour input {
   appearance: none;
   inline-size: 48px;
   block-size: 48px;
-  flex: none;
   margin: 0;
-  padding: 3px;
-  border: 1px solid var(--stroke, #ded6c6);
-  border-radius: 50%;
-  background: var(--card, #fffdf8);
+  padding: 0;
+  background: conic-gradient(
+    #e64a52,
+    #ed9537,
+    #ecd351,
+    #57af72,
+    #4c9cdd,
+    #9b63c9,
+    #e64a52
+  );
+  box-shadow: inset 0 0 0 3px var(--card, #fffdf8);
   cursor: pointer;
 }
-.puzzle-colour input::-webkit-color-swatch-wrapper {
-  padding: 0;
-}
 .puzzle-colour input::-webkit-color-swatch {
-  border: 0;
-  border-radius: 50%;
+  opacity: 0;
 }
 .puzzle-colour input::-moz-color-swatch {
-  border: 0;
-  border-radius: 50%;
+  opacity: 0;
+}
+.puzzle-colour-current {
+  inline-size: 24px;
+  block-size: 24px;
+  background: var(--puzzle-color, #efe6d3);
 }
 .preview-corners {
   inline-size: min(100%, 20rem);

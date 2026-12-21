@@ -34,6 +34,31 @@ export function boardException(owner: PlayOwner, attempt: TableAttempt) {
     .join(" ");
 }
 
+export function applyTableColor(table: HTMLElement, color?: string) {
+  if (table.style.getPropertyValue("--puzzle-color") === (color ?? "")) return;
+  table.style.setProperty("--puzzle-color", color ?? "");
+  if (!color) {
+    table.style.removeProperty("--puzzle-text");
+    table.style.removeProperty("--puzzle-dot");
+    return;
+  }
+
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const channel = Number.parseInt(color.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const lightBackground =
+    (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05);
+  table.style.setProperty("--puzzle-text", lightBackground ? "#000" : "#fff");
+  table.style.setProperty(
+    "--puzzle-dot",
+    lightBackground ? "#ffffff26" : "#00000026",
+  );
+}
+
 export const puzzleSettingsButton =
   '<button type="button" class="secondary puzzle-settings-toggle" aria-haspopup="dialog" aria-controls="puzzle-settings">Settings</button>';
 
@@ -57,7 +82,7 @@ export function liveHelpMarkup(
     <div id="board-reference" class="board-reference" hidden>${pictureImage(art, "picture", false, art.title)}</div>
     <p class="board-hint visually-hidden" role="status"></p>
     <p class="rule-exception" hidden></p>
-    <dialog id="puzzle-settings" class="player-dialog appearance-dialog puzzle-settings" aria-labelledby="puzzle-settings-title">
+    <dialog data-dismiss-outside id="puzzle-settings" class="player-dialog appearance-dialog puzzle-settings" aria-labelledby="puzzle-settings-title">
       <h2 id="puzzle-settings-title" tabindex="-1" autofocus>Settings</h2>
       <details class="preference-section" name="puzzle-settings-sections" open>
         <summary>Puzzle play</summary>
