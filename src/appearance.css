@@ -868,9 +868,38 @@
   min-inline-size: 0;
 }
 
-.finish .save-picture:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 3px;
+.finish h1:focus {
+  outline: none;
+}
+
+.finish button:focus-visible,
+.appearance-shell:has(.finish) .appearance-nav button:focus-visible {
+  outline: none;
+  border-color: transparent;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: none;
+}
+
+.appearance-shell:has(.finish) .appearance-nav button:focus-visible {
+  background: var(--rail-ink);
+  color: var(--rail);
+}
+
+.finish :is(a, [data-save-warning]):focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-thickness: 0.18em;
+  text-underline-offset: 0.15em;
+}
+
+@media (forced-colors: active) {
+  .finish button:focus-visible,
+  .appearance-shell:has(.finish) .appearance-nav button:focus-visible {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
 .achievement-section {

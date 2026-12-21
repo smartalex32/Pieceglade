@@ -533,6 +533,8 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await expect(result.locator(".save-note")).toBeHidden();
     const mascot = result.getByRole("img", { name: "Nubbin" });
     const heading = result.getByRole("heading", { level: 1 });
+    await expect(heading).toBeFocused();
+    await expect(heading).toHaveCSS("outline-style", "none");
     const [mascotBox, headingBox] = await Promise.all([
       mascot.boundingBox(),
       heading.boundingBox(),
@@ -545,6 +547,16 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       fullPage: true,
       animations: "disabled",
     });
+    await page.keyboard.press("Tab");
+    await browse.focus();
+    await expect(browse).toHaveCSS("outline-style", "none");
+    await expect(browse).toHaveCSS("background-color", "rgb(30, 36, 64)");
+    if (appearance === "Playful")
+      await page.screenshot({
+        path: info.outputPath("keyboard-focus.png"),
+        fullPage: true,
+        animations: "disabled",
+      });
     const scale = await page.evaluate(() => {
       const root = document.documentElement;
       const regular = parseFloat(getComputedStyle(root).fontSize);
