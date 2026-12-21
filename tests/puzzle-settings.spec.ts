@@ -26,7 +26,10 @@ test("Playroom jumps to the hinted piece and keeps a simple toolbar", async ({
   await button(page, "Next tray page").click();
   const tray = page.getByRole("group", { name: "Tray pages" });
   await expect(tray).toContainText("2 of");
-  await button(page, "Hint").click();
+  const hint = button(page, "Hint");
+  await expect(hint.locator("svg")).toBeVisible();
+  await expect(hint.getByText("Hint")).toBeHidden();
+  await hint.click();
   await expect(tray).toContainText("1 of");
   await expect(page.locator("[data-hint-target]")).toBeVisible();
   await expect(page.locator(".table-progress + .table-timer")).toBeVisible();
@@ -39,11 +42,27 @@ test("Playroom jumps to the hinted piece and keeps a simple toolbar", async ({
   await expect(
     settings.getByRole("switch", { name: "Forgiving snap" }),
   ).toHaveCount(0);
-  await expect(
-    settings.getByRole("switch", { name: "Show timer" }),
-  ).toBeVisible();
   await page.screenshot({
     path: info.outputPath("settings-playroom.png"),
+    scale: "css",
+  });
+  const timerSwitch = settings.getByRole("switch", { name: "Show timer" });
+  await expect(timerSwitch).toBeVisible();
+  if (!(await timerSwitch.isChecked())) await timerSwitch.click();
+  await expect(timerSwitch).toBeChecked();
+  await settings.locator(".puzzle-look summary").click();
+  await settings.getByLabel("Table color").fill("#151620");
+  await button(page, "Done").click();
+  await expect(page.locator(".table")).toHaveCSS(
+    "background-color",
+    "rgb(21, 22, 32)",
+  );
+  await expect(page.locator(".table-timer")).toHaveCSS(
+    "background-color",
+    "rgb(255, 250, 241)",
+  );
+  await page.screenshot({
+    path: info.outputPath("playroom-hint-and-timer.png"),
     scale: "css",
   });
 });

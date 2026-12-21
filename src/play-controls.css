@@ -114,8 +114,15 @@
   padding: 0.25em 0.55em;
   border: 1px solid currentColor;
   border-radius: 0.75em;
+  background: #fffaf1;
+  color: #272d48;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
+}
+
+.table[data-table-contrast] .table-timer {
+  background: #fff;
+  color: inherit;
 }
 
 .table-timer::before {
