@@ -1,3 +1,4 @@
+import type { BoardHelp } from "../src/guest-save";
 import { pinKey } from "../src/save-keys";
 import {
   readSaveRecord as readRecord,
@@ -34,6 +35,7 @@ type Snapshot = {
   seed: number;
   layout?: AttemptLayout;
   checksum: string;
+  boardHelp?: BoardHelp;
   activity?: PlayActivity;
 };
 type Record = {
@@ -64,7 +66,40 @@ async function setup(page: Page, picture = "Fern Creek") {
   await button(page, `Play ${picture}`).click();
 }
 
-async function startTurning(page: Page) {
+function checksum(snapshot: Snapshot) {
+  const payload: unknown[] = [
+    snapshot.id,
+    snapshot.artwork,
+    snapshot.grid,
+    snapshot.engineVersion,
+    snapshot.placed,
+    snapshot.order,
+    snapshot.artworkVersion,
+    snapshot.seed,
+    layoutPayload(snapshot.layout!),
+  ];
+  if (snapshot.boardHelp) {
+    const { mode, snap, ghost, outlines, hints, peek } = snapshot.boardHelp;
+    payload.push([mode, snap, ghost, outlines, hints, peek]);
+  }
+  return hashText(JSON.stringify(payload)).toString(16);
+}
+
+// Pin a Studio rules snapshot on the existing 3×2 fixture so work-surface
+// geometry tests can keep their exact logical coordinates.
+async function resumeAsStudio(page: Page) {
+  const record = await readRecord<Record>(page, "table");
+  const current = {
+    ...record.current,
+    boardHelp: { ...record.current.boardHelp!, mode: "Studio" as const },
+  };
+  current.checksum = checksum(current);
+  await seedSaveRecord(page, "table", { ...record, current });
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+}
+
+async function startTurning(page: Page, studio = false) {
   await page.goto("/");
   await setup(page);
   await button(page, "6 pieces, 3 columns by 2 rows").click();
@@ -75,6 +110,7 @@ async function startTurning(page: Page) {
   await page.getByRole("checkbox", { name: /Turn pieces/ }).check();
   await button(page, "Play 6 pieces").click();
   await expect(board(page)).toBeEnabled();
+  if (studio) await resumeAsStudio(page);
   await showMore(page);
 }
 
@@ -100,7 +136,7 @@ async function turnShelfTo(page: Page, piece: number, rotation: number) {
     Number((await target.getAttribute("aria-label"))!.match(/(\d+)°/)![1]) / 90;
   for (let i = 0; i < (rotation - old + 4) % 4; i++) {
     const next = ((old + i + 1) % 4) * 90;
-    await button(page, "Turn right").click();
+    await target.press("e");
     await expect(target).toHaveAccessibleName(new RegExp(`· ${next}°$`));
   }
 }
@@ -108,7 +144,10 @@ async function turnShelfTo(page: Page, piece: number, rotation: number) {
 test("drag joins at the stationary transform and carries a whole group to its board cells", async ({
   page,
 }, info) => {
-  await startTurning(page);
+  // Keep the whole Studio tray and workspace in view for coordinate drags.
+  if (info.project.name !== "desktop")
+    await page.setViewportSize({ width: 820, height: 1180 });
+  await startTurning(page, true);
   await combobox(page, "Snap").selectOption("Precise");
   await turnShelfTo(page, 1, 0);
   await button(page, "Work area").click();
@@ -116,7 +155,7 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   await expect(picker(page).locator('option[value="1"]')).toHaveCount(1);
   const stationary = (await current(page)).layout!.groups[0];
   await turnShelfTo(page, 0, 0);
-  await button(page, "Clear selection").click();
+  await page.locator('[data-piece="0"]').press("Escape");
   await page.evaluate(() => window.scrollTo(0, 0));
 
   const workPoint = async (x: number, y: number) => {
@@ -147,7 +186,9 @@ test("drag joins at the stationary transform and carries a whole group to its bo
     await workPoint(363, 458),
   );
   await page.mouse.up();
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "2 connected off the board",
+  );
   await expect(page.locator(".group-feedback")).toHaveText("");
   const joined = (await current(page)).layout!.groups[0];
   const saved = await current(page);
@@ -296,7 +337,9 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   expect(dragActivity?.highestHelp).toBeDefined();
   await button(page, "Undo").press("Enter");
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "2 connected off the board",
+  );
   await expect
     .poll(async () => (await current(page)).layout!.groups)
     .toEqual([moved]);
@@ -353,8 +396,10 @@ test("drag joins at the stationary transform and carries a whole group to its bo
 
 test("turned neighbours join off-board, survive archive/resume and place intact", async ({
   page,
-}) => {
-  await startTurning(page);
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 820, height: 1180 });
+  await startTurning(page, true);
   const original = await current(page);
   for (const piece of [0, 1, 2]) {
     await expect(page.locator(`[data-piece="${piece}"]`)).toHaveAccessibleName(
@@ -373,7 +418,9 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await turnShelfTo(page, 1, 1);
   await at(work(page), 740, 450);
   await expect(picker(page).locator("option")).toHaveCount(3);
-  await expect(page.getByText("0 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "0 connected off the board",
+  );
 
   await picker(page).selectOption("1");
   await work(page).press("q");
@@ -381,7 +428,9 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   // 100 logical pixels is outside Precise range for a 400 px cell.
   await at(work(page), 740, 550);
   await expect(picker(page)).toHaveValue("");
-  await expect(page.getByText("0 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "0 connected off the board",
+  );
   await picker(page).selectOption("1");
   await work(page).press("Shift+ArrowUp");
   // Smaller arrow steps stay within the exact-coordinate cursor model.
@@ -392,7 +441,9 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await work(page).press("ArrowDown");
   await work(page).press("ArrowDown");
   await work(page).press("Enter");
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "2 connected off the board",
+  );
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
 
   await picker(page).selectOption("1");
@@ -452,31 +503,23 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await board(page).press("ArrowRight");
   await board(page).press("Enter");
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
-  await expect(page.getByText("0 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "0 connected off the board",
+  );
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
 
   const record = await readRecord<Record>(page, "table");
   const malformed = { ...record.current, placed: [] };
-  malformed.checksum = hashText(
-    JSON.stringify([
-      malformed.id,
-      malformed.artwork,
-      malformed.grid,
-      malformed.engineVersion,
-      malformed.placed,
-      malformed.order,
-      malformed.artworkVersion,
-      malformed.seed,
-      layoutPayload(malformed.layout!),
-    ]),
-  ).toString(16);
+  malformed.checksum = checksum(malformed);
   await seedSaveRecord(page, "table", { ...record, current: malformed });
   await page.reload();
   await button(page, "Continue Guest table").click();
   await showMore(page);
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "2 connected off the board",
+  );
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
 });
 
@@ -675,6 +718,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     });
     await button(page, "Play 6 pieces").click();
     await expect(board(page)).toBeEnabled();
+    if (info.project.name === "tablet")
+      await page.setViewportSize({ width: 820, height: 1180 });
+    await resumeAsStudio(page);
     await showMore(page);
     await page.screenshot({
       path: info.outputPath("board-and-shelf.png"),
@@ -686,7 +732,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     await expect(picker(page)).toBeVisible();
     await turnShelfTo(page, 1, 0);
     await at(work(page), 740, 450);
-    await expect(page.getByText("2 connected off the board")).toBeVisible();
+    await expect(page.locator(".connected-count")).toHaveText(
+      "2 connected off the board",
+    );
     await picker(page).selectOption("1");
     await page.screenshot({
       path: info.outputPath("connected.png"),
@@ -699,6 +747,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    await showMore(page);
     await button(page, "Turn right").scrollIntoViewIfNeeded();
     await expect(button(page, "Turn right")).toBeInViewport();
     await button(page, "Turn right").click();
@@ -1105,10 +1154,27 @@ test("a turned piece returned to the Playroom tray can be turned and placed by c
   page,
 }) => {
   await startTurning(page);
-  await turnShelfTo(page, 0, 1);
-  await button(page, "Work area").click();
-  await work(page).press("Enter");
-  await expect(picker(page).locator('option[value="0"]')).toHaveCount(1);
+  const record = await readRecord<Record>(page, "table");
+  const staged = {
+    ...record.current,
+    layout: {
+      ...record.current.layout!,
+      groups: [
+        {
+          members: [0],
+          rotation: 1,
+          position: [340 * units, 450 * units],
+          status: "unplaced",
+        },
+      ],
+    } satisfies AttemptLayout,
+  };
+  staged.checksum = checksum(staged);
+  await seedSaveRecord(page, "table", { ...record, current: staged });
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await showMore(page);
+  await expect(page.locator('[data-piece="0"]')).toHaveAccessibleName(/90°$/);
 
   await page.getByText("Explore and place by cell", { exact: true }).click();
   const cells = page.getByRole("form", { name: "Place by cell" });

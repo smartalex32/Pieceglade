@@ -43,6 +43,7 @@ export function createTableGroups(
   initial: SeededAttempt,
   effectiveSnap?: () => SnapStrength,
   advanced = false,
+  returnStagedToTray = false,
 ) {
   let attempt = initial;
   const turning = attempt.layout?.turning ?? false;
@@ -54,6 +55,30 @@ export function createTableGroups(
   const ops = () => (operations ??= createGroupOperations(cut, turning));
 
   function update(next: SeededAttempt) {
+    // Older Playroom saves may have pieces on the former work surface.
+    const layout = next.layout;
+    if (
+      returnStagedToTray &&
+      layout?.groups.some((group) => group.status === "unplaced")
+    ) {
+      const rank = Math.max(
+        -1,
+        ...layout.groups
+          .filter((group) => group.status === "tray")
+          .map((group) => group.position[0]),
+      );
+      next = {
+        ...next,
+        layout: {
+          ...layout,
+          groups: layout.groups.map((group, index) =>
+            group.status === "unplaced"
+              ? { ...group, status: "tray", position: [rank + index + 1, 0] }
+              : group,
+          ),
+        },
+      };
+    }
     attempt = next;
     placed = new Set(next.placed);
     members = new Map();

@@ -378,11 +378,11 @@ test("system reduced motion is authoritative and Listen has its own stationary h
   await listen.press("Enter");
   await expect(message).toHaveText("Puzzle board");
   await expect(page.locator("html")).not.toHaveAttribute("data-spoke");
-  await page
-    .getByRole("combobox", { name: "Control to hear" })
-    .selectOption("Work area");
-  await listen.click();
-  await expect(message).toHaveText("Work area");
+  await expect(
+    page
+      .getByRole("combobox", { name: "Control to hear" })
+      .getByRole("option", { name: "Work area" }),
+  ).toHaveCount(0);
   await page
     .getByRole("combobox", { name: "Control to hear" })
     .selectOption("Home");

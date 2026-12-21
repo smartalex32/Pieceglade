@@ -699,7 +699,7 @@ test("iPad mini landscape Playroom fits its shared toolbar and large tray contro
   await more.click();
   const helpers = page.getByRole("region", { name: "Helpers" });
   await expect(helpers).toBeVisible();
-  await expect(helper("Work area").locator("svg")).toBeVisible();
+  await expect(helper("Work area")).toHaveCount(0);
   await expect(helpers.getByRole("button", { name: "Work area" })).toHaveCount(
     0,
   );

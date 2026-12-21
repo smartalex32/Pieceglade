@@ -176,6 +176,7 @@ export function seededTable(
     initial,
     () => currentHelp().snap,
     !playroom,
+    playroom,
   );
   // The untransformed board already fits its responsive viewport.
   const minimumBoardZoom = playroom ? 75 : 100;
@@ -353,7 +354,7 @@ export function seededTable(
     ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
       ${historyControls}
-      <button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>
+      ${playroom ? "" : `<button type="button" class="secondary work-toggle" ${studio ? "data-studio-view" : ""} aria-expanded="false" aria-controls="group-work-area">Work area</button>`}
       ${workshop || toolsMore ? "" : turnButtons}
       ${workshop ? "" : '<button type="button" class="secondary clear-group-selection" hidden>Clear selection</button>'}
 
@@ -368,7 +369,7 @@ export function seededTable(
     </div>
     ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
     ${studio && toolsMore ? "</section>" : ""}
-    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. Use Tab or arrows in the tray and Space or Enter to pick up. On the board, use arrows to aim and Space or Enter to place. Escape returns a held piece. H gives a hint and W opens the work area.${playroom ? "" : " G toggles the ghost picture."}${playroom ? "" : " Hold Space and drag to pan. Scroll to zoom, 0 to fit and N for Navigator."}${workshop ? " A adds a piece to the selection. Ctrl or Command + A adds matches, and adding Shift selects only matches. T sends the selection to the tray. L locks or unlocks." : ""}</p>
+    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. Use Tab or arrows in the tray and Space or Enter to pick up. On the board, use arrows to aim and Space or Enter to place. Escape returns a held piece. H gives a hint.${playroom ? "" : " W opens the work area. G toggles the ghost picture."}${playroom ? "" : " Hold Space and drag to pan. Scroll to zoom, 0 to fit and N for Navigator."}${workshop ? " A adds a piece to the selection. Ctrl or Command + A adds matches, and adding Shift selects only matches. T sends the selection to the tray. L locks or unlocks." : ""}</p>
       <p class="table-rule-summary">${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${liveHelpMarkup(art, attempt)}
       ${toolsMore ? "" : save}
@@ -1431,26 +1432,26 @@ export function seededTable(
     }
 
     function reveal(open: boolean) {
+      if (playroom) return;
       panel.hidden = details.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
       if (open) work.paint(selection);
     }
-    toggle.addEventListener("click", (event) => {
+    toggle?.addEventListener("click", (event) => {
       if (gesture.active()) return;
       reveal(panel.hidden === true);
       if ((simpleStudio || workshop) && moreOpen) setMore(false, false);
       if (!panel.hidden && event.detail === 0) surface.focus();
       else toggle.focus({ preventScroll: true });
-      if (!playroom) {
-        adjustView({ workOpen: !panel.hidden });
-        saveView();
-      }
+      adjustView({ workOpen: !panel.hidden });
+      saveView();
     });
     clear?.addEventListener("click", () => {
       select(undefined);
       (panel.hidden ? board : surface).focus();
     });
-    if (view.workOpen ?? groups.staged().length > 0) reveal(true);
+    if (!playroom && (view.workOpen ?? groups.staged().length > 0))
+      reveal(true);
     reportGroups();
 
     void image
@@ -1894,7 +1895,7 @@ export function seededTable(
     }
 
     function placeOnWork(source: number, at?: TablePoint) {
-      if (!ready || pending) return;
+      if (playroom || !ready || pending) return;
       const keyboard = at === undefined;
       const destination = workspacePoint(at);
       const area = groups.areaAt(destination);
@@ -2452,7 +2453,6 @@ export function seededTable(
     );
     if (playroom) {
       const tools = table.querySelector(".playroom-toolbar")!;
-      moreToggle!.before(toggle);
       tools.prepend(
         table.querySelector(".history-controls")!,
         table.querySelector(".piece-hint")!,
@@ -2984,13 +2984,11 @@ export function seededTable(
       } else if (gesture.active()) return;
       else if (key === "n" && navigator) navigator.toggle();
       else if (navigator?.panel.contains(event.target as Element)) return;
-      else if (key === "w") {
+      else if (!playroom && key === "w") {
         reveal(true);
         surface.focus();
-        if (!playroom) {
-          adjustView({ workOpen: true });
-          saveView();
-        }
+        adjustView({ workOpen: true });
+        saveView();
       } else if (!playroom && ["+", "=", "-", "0"].includes(key)) {
         const focused = event.target as Element;
         const area = studio && shelf.contains(focused) ? "tray" : "board";

@@ -57,7 +57,7 @@ for (const [mode, count] of [
     expect(
       await progress.evaluate((pill) => pill.scrollWidth <= pill.clientWidth),
     ).toBe(true);
-    for (const name of ["Home", "Undo", "Redo", "Work area"]) {
+    for (const name of ["Home", "Undo", "Redo"]) {
       const icon = toolbar.getByRole("button", { name, exact: true });
       await expect(icon.locator("svg")).toBeVisible();
       await expect(icon.locator("span")).toBeHidden();
@@ -111,10 +111,18 @@ for (const [mode, count] of [
     }
     await page.evaluate(() => window.scrollTo(0, 0));
     await capture(page, info, `${mode.toLowerCase()}-${count}-shared-header`);
+    if (mode === "Playroom") {
+      await expect(button(page, "Work area")).toHaveCount(0);
+      await board(page).press("w");
+      await expect(button(page, "Work surface")).toBeHidden();
+      return;
+    }
     const work = toolbar.getByRole("button", {
       name: "Work area",
       exact: true,
     });
+    await expect(work.locator("svg")).toBeVisible();
+    await expect(work.locator("span")).toBeHidden();
     await work.click();
     await expect(work).toHaveAttribute("aria-expanded", "true");
     await expect(button(page, "Work surface")).toBeVisible();
