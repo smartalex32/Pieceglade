@@ -263,16 +263,16 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with a bo
   if (info.project.name === "desktop") {
     for (const grid of gridPresets) {
       await dialog.locator(`.setup-all [data-grid="${grid.id}"]`).click();
-      await expect(dialog.getByRole("status")).toContainText(
-        `${grid.columns} columns × ${grid.rows} rows`,
-      );
+      await expect(
+        dialog.locator(".setup-choices").getByRole("status"),
+      ).toContainText(`${grid.columns} columns × ${grid.rows} rows`);
     }
   } else {
     await dialog
       .getByRole("button", { name: "4,000 pieces, 80 columns by 50 rows" })
       .click();
   }
-  await expect(dialog.getByRole("status")).toHaveText(
+  await expect(dialog.locator(".setup-choices").getByRole("status")).toHaveText(
     /4,000 pieces · 80 columns × 50 rows · \d+ × \d+ px at preview fit/,
   );
   await page.screenshot({
