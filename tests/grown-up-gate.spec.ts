@@ -132,7 +132,12 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
   await page.getByRole("button", { name: "Just play" }).click();
   await page.getByRole("button", { name: "Top left piece" }).click();
   await page.getByRole("button", { name: "Top left space" }).click();
-  await expect(page.getByText("Guest table saved.")).toBeVisible();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+  await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
+    "Guest table saved.",
+  );
   await page.getByRole("button", { name: "Home" }).click();
 
   await settings(page);

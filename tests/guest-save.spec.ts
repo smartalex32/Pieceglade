@@ -20,7 +20,9 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   await page.getByRole("button", { name: "Just play" }).click();
   await place(page, "Top left", 1);
   await place(page, "Bottom right", 2);
-  await expect(page.getByText("Guest table saved.")).toBeVisible();
+  await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
+    "Guest table saved.",
+  );
   const shelf = page
     .getByRole("group", { name: "Loose pieces" })
     .getByRole("button");
@@ -145,7 +147,9 @@ test("a stale Guest tab cannot overwrite the table saved in another tab", async 
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Just play" }).click();
-  await expect(page.getByText("Guest table saved.")).toBeVisible();
+  await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
+    "Guest table saved.",
+  );
 
   const stale = await context.newPage();
   await stale.goto("/");
