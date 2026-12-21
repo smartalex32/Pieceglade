@@ -36,7 +36,7 @@
     .history-controls button,
     .group-tools button,
     .group-tools select,
-    .playroom-bar > button,
+    .playroom-toolbar > button,
     .board-help button,
     .board-help select,
     .staged-picker select
@@ -117,8 +117,7 @@
     .table-tools,
     .workshop-tools,
     .playroom-listen,
-    .playroom-bar,
-    .playroom-bar .board-help-actions
+    .playroom-toolbar
   ) {
   direction: rtl;
 }
@@ -434,7 +433,8 @@
     inset-block-end: 0;
     inset-inline-start: 0;
   }
-  .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
+  &.seeded-playroom
+    .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
     --scatter-reference-size: min(
       36rem,
       calc(
@@ -450,27 +450,6 @@
       )
     );
     --board-size: var(--scatter-reference-size);
-  }
-  .playroom-bar:not(:has(button)) {
-    display: none;
-  }
-  .playroom-bar + .placement-cue {
-    position: absolute;
-    inset: auto 0 -2em;
-    margin: 0;
-  }
-  .playroom-messages {
-    position: absolute;
-    z-index: 3;
-    inset-block-start: calc(16px + var(--table-target) + 8px);
-    inset-inline-end: clamp(16px, 3vw, 36px);
-    max-inline-size: 16rem;
-    pointer-events: none;
-  }
-  .playroom-messages > :not([hidden], :empty) {
-    border-radius: 12px;
-    background: var(--paper);
-    padding: 8px;
   }
   .table-more:not([hidden]) {
     position: fixed;

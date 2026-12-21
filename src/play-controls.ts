@@ -39,27 +39,23 @@ export function boardException(owner: PlayOwner, attempt: TableAttempt) {
 
 export function liveHelpMarkup(art: Artwork, attempt: TableAttempt) {
   const mode = boardMode(attempt);
-  const pictureLabel =
-    mode === "Playroom"
-      ? "Peek"
-      : mode === "Studio"
-        ? "Reference picture"
-        : "Navigator";
+  const playroom = mode === "Playroom";
+  const pictureLabel = mode === "Studio" ? "Reference picture" : "Navigator";
   return `<section class="board-help" aria-label="Puzzle help">
     <div class="board-help-actions">
-      <button type="button" class="secondary picture-peek" aria-expanded="false" aria-controls="board-reference">${pictureLabel}</button>
+      ${playroom ? "" : `<button type="button" class="secondary picture-peek" aria-expanded="false" aria-controls="board-reference">${pictureLabel}</button>`}
       <button type="button" class="secondary piece-hint" aria-keyshortcuts="H">Hint</button>
     </div>
-    <div id="board-reference" class="board-reference" hidden>${pictureImage(art, "picture", false, art.title)}${mode === "Workshop" ? '<span class="board-reference-marker" aria-hidden="true"></span>' : ""}</div>
-    <p class="board-hint" role="status"></p>
+    ${playroom ? "" : `<div id="board-reference" class="board-reference" hidden>${pictureImage(art, "picture", false, art.title)}${mode === "Workshop" ? '<span class="board-reference-marker" aria-hidden="true"></span>' : ""}</div>`}
+    <p class="board-hint${playroom ? " visually-hidden" : ""}" role="status"></p>
     <label class="snap-control">Snap <select name="snap">${snapStrengths.map((snap) => `<option>${snap}</option>`).join("")}</select></label>
     <p class="effective-help" role="status"></p>
     <details><summary>Help settings</summary>
       <div class="board-help-options">
-        <label>Ghost <select name="ghost" aria-keyshortcuts="G">${ghostLevels.map((ghost) => `<option>${ghost}</option>`).join("")}</select></label>
+        ${playroom ? "" : `<label>Ghost <select name="ghost" aria-keyshortcuts="G">${ghostLevels.map((ghost) => `<option>${ghost}</option>`).join("")}</select></label>`}
         <label><input type="checkbox" name="outlines"> Outlines</label>
         <label><input type="checkbox" name="hints"> Hints</label>
-        <label><input type="checkbox" name="peek"> ${pictureLabel} available</label>
+        ${playroom ? "" : `<label><input type="checkbox" name="peek"> ${pictureLabel} available</label>`}
         <label><input type="checkbox" name="showTimer"> Show timer</label>
       </div>
     </details>
@@ -70,7 +66,7 @@ export function liveHelpMarkup(art: Artwork, attempt: TableAttempt) {
 export function bindCompactPlayroom(table: HTMLElement) {
   const starter = table.querySelector(".starter-table-tools");
   const more = table.querySelector<HTMLElement>("#table-more");
-  if (!starter && (!more || !table.classList.contains("seeded-playroom")))
+  if (!starter && (!more || !table.classList.contains("playroom-table")))
     return;
 
   const header = table.querySelector<HTMLElement>(".table-header")!;
@@ -99,8 +95,6 @@ export function bindCompactPlayroom(table: HTMLElement) {
   const title = document.createElement("h2");
   title.textContent = "Helpers";
   panel.prepend(title);
-  const help = document.createElement("div");
-  help.className = "playroom-messages";
   const actions = document.createElement("div");
   actions.className = "playroom-helper-actions";
   const settings = document.createElement("div");
@@ -111,11 +105,7 @@ export function bindCompactPlayroom(table: HTMLElement) {
     if (node)
       moves.push({ node, position: document.createComment(""), target });
   };
-  move(".board-help-actions", header);
-  move(".table-more-toggle", header);
-  move("#board-reference", help);
-  move(".board-hint", help);
-  move(".group-tools, .starter-table-tools .history-controls", actions);
+  move(".group-tools", actions);
   move(".cell-placement-region", actions);
   move(".table-sound", actions);
   move(".playroom-listen", actions);
@@ -163,19 +153,20 @@ export function bindCompactPlayroom(table: HTMLElement) {
     compact = next;
     const focused = document.activeElement;
     table.classList.toggle("playroom-compact", next);
-    title.hidden = !next;
-    toggle.textContent = next ? "Helpers" : "More";
-    close.textContent = next ? "Close Helpers" : "Close More";
-    panel.setAttribute("aria-label", next ? "Helpers" : "More table tools");
+    title.hidden = !!starter && !next;
+    toggle.textContent = starter && !next ? "More" : "Helpers";
+    close.textContent = starter && !next ? "Close More" : "Close Helpers";
+    panel.setAttribute(
+      "aria-label",
+      starter && !next ? "More table tools" : "Helpers",
+    );
     if (next) {
-      header.after(help);
       close.after(actions, settings);
       for (const { node, target } of moves) target.append(node);
       helpOptions.prepend(snap);
-      if (starter) header.append(toggle);
+      if (starter) header.querySelector(".playroom-toolbar")!.append(toggle);
     } else {
       for (const { node, position } of moves) position.after(node);
-      help.remove();
       actions.remove();
       settings.remove();
       if (starter) {
@@ -217,8 +208,8 @@ export function bindLiveHelp(
   const panel = root.querySelector<HTMLElement>(".board-help")!;
   const field = (name: string) =>
     panel.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
-  const toggle = panel.querySelector<HTMLButtonElement>(".picture-peek")!;
-  const reference = panel.querySelector<HTMLElement>(".board-reference")!;
+  const toggle = panel.querySelector<HTMLButtonElement>(".picture-peek");
+  const reference = panel.querySelector<HTMLElement>(".board-reference");
   const hintButton = panel.querySelector<HTMLButtonElement>(".piece-hint")!;
   const hintText = panel.querySelector(".board-hint")!;
   const exception = panel.querySelector<HTMLElement>(".rule-exception")!;
@@ -241,18 +232,26 @@ export function bindLiveHelp(
       (focused === hintButton && !active.hints) ||
       (focused === field("showTimer") && !timerAllowed)
     )
-      summary.focus();
+      (summary.getClientRects().length
+        ? summary
+        : root.querySelector<HTMLElement>(".table-more-toggle")
+      )?.focus();
     field("snap").value = saved.snap;
-    field("ghost").value = saved.ghost;
-    for (const key of ["outlines", "hints", "peek"] as const)
+    if (toggle) {
+      field("ghost").value = saved.ghost;
+      field("peek").checked = saved.peek;
+    }
+    for (const key of ["outlines", "hints"] as const)
       field(key).checked = saved[key];
     field("showTimer").checked = timerVisible(player);
     field("showTimer").disabled = pending || !timerAllowed;
-    toggle.hidden = !active.peek;
+    if (toggle) toggle.hidden = !active.peek;
     hintButton.disabled = !active.hints;
     if (!active.hints) hintText.textContent = "";
-    reference.hidden = !active.peek || !open;
-    toggle.setAttribute("aria-expanded", String(!reference.hidden));
+    if (reference) {
+      reference.hidden = !active.peek || !open;
+      toggle?.setAttribute("aria-expanded", String(!reference.hidden));
+    }
     const description = [
       `In use: ${active.snap} snap · ${active.ghost} ghost · hints ${active.hints ? "on" : "off"}.`,
       active.snap !== saved.snap ||
@@ -272,7 +271,7 @@ export function bindLiveHelp(
     paint(active);
   }
 
-  toggle.addEventListener("click", () => {
+  toggle?.addEventListener("click", () => {
     open = !open;
     refresh();
     activity?.reference();
@@ -329,7 +328,7 @@ export function bindLiveHelp(
     )
       return;
     const key = event.key.toLowerCase();
-    if (key !== "g" && key !== "h") return;
+    if (key !== "h" && (key !== "g" || !toggle)) return;
     event.preventDefault();
     if (event.repeat) return;
     if (key === "h") showHint(event.target);

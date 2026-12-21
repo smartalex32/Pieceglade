@@ -1038,8 +1038,8 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
     await button(page, "Play 4,000 pieces").click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
-    await expect(page.locator("[data-piece]")).toHaveCount(8);
-    await expect(button(page, "Peek")).toBeVisible();
+    await expect(page.locator("[data-piece]")).toHaveCount(12);
+    await expect(button(page, "Peek")).toHaveCount(0);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });

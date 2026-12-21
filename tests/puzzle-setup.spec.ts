@@ -413,7 +413,9 @@ test("tap and keyboard placement persist, finish and replay the same cut locally
 
 test("a beginner can finish a turning puzzle with only the keyboard", async ({
   page,
+  browserName,
 }, info) => {
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
   await page.goto("/");
   await page
     .getByRole("button", { name: "See all 12 collections" })
@@ -433,33 +435,29 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   const turning = page.getByRole("checkbox", { name: /Turn pieces/ });
   await turning.press("Space");
   await expect(turning).toBeChecked();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   const start = page.getByRole("button", { name: "Play 6 pieces" });
   await expect(start).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(board(page)).toBeEnabled();
   const tray = page.locator(".seeded-shelf [data-piece]:visible");
   const toolbar = page.getByRole("region", { name: "Toolbar" });
-  await toolbar.getByRole("button", { name: "Home", exact: true }).focus();
-  await page.keyboard.press("Tab");
-  await expect(
-    toolbar.getByRole("button", { name: /Switch player/ }),
-  ).toBeFocused();
+  await toolbar.getByRole("button", { name: "Helpers", exact: true }).focus();
   for (const piece of await tray.all()) {
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tab);
     await expect(piece).toBeFocused();
   }
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(tab);
   await expect(board(page)).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${tab}`);
   await expect(tray.last()).toBeFocused();
   for (let index = 1; index < (await tray.count()); index++)
     await page.keyboard.press("ArrowLeft");
   await expect(tray.first()).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(tray.nth(1)).toBeFocused();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${tab}`);
   await expect(tray.first()).toBeFocused();
   await expect(tray.first()).toHaveCSS("outline-width", "3px");
   await page.keyboard.press("Space");
@@ -469,11 +467,11 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
   await expect(tray.first()).toHaveAttribute("aria-pressed", "false");
   const hinted = Number(await tray.first().getAttribute("data-piece"));
   await page.keyboard.press("h");
+  await expect(tray.first()).toHaveAttribute("data-hint-target", "");
   await expect(page.locator(".board-hint")).toHaveText(
     `Try row ${Math.floor(hinted / 3) + 1}, column ${(hinted % 3) + 1}.`,
   );
-  await page.keyboard.press("g");
-  await expect(page.locator(".effective-help")).toContainText("Off ghost");
+  await expect(page.locator(".board-hint")).toHaveClass(/visually-hidden/);
   await page.keyboard.press("g");
   await expect(page.locator(".effective-help")).toContainText("Faint ghost");
 
@@ -631,41 +629,67 @@ test("a changed v2 seed invalidates the latest snapshot and recovers the same cu
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
 });
 
-test("iPad mini landscape Playroom centres a fixed board and keeps secondary tools in Helpers", async ({
+test("iPad mini landscape Playroom fits its shared toolbar and large tray controls", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.setViewportSize({ width: 1133, height: 654 });
   await openSetup(page, "Dino Valley");
-  await chooseSetupSize(page, 24);
+  await chooseSetupSize(page, 20);
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
-  const more = page.getByRole("button", { name: "Helpers", exact: true });
-  const undo = page.getByRole("button", { name: "Undo", exact: true });
-  await expect(more).toHaveAttribute("aria-expanded", "false");
-  await expect(undo).toBeHidden();
-  await expect(page.getByRole("button", { name: "Peek" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Hint" })).toBeVisible();
-  const layout = await page.evaluate(() => {
-    const board = document
-      .querySelector(".seeded-board")!
-      .getBoundingClientRect();
-    return {
-      scrollHeight: document.documentElement.scrollHeight,
-      viewportHeight: innerHeight,
-      centre: Math.abs(board.left + board.width / 2 - innerWidth / 2),
-      width: board.width,
-    };
+  const toolbar = page.getByRole("region", { name: "Toolbar" });
+  const helper = (name: string) =>
+    toolbar.getByRole("button", { name, exact: true });
+  const more = helper("Helpers");
+  await expect(helper("Undo").locator("svg")).toBeVisible();
+  await expect(helper("Redo").locator("svg")).toBeVisible();
+  await expect(helper("Home").locator("svg")).toBeVisible();
+  await expect(helper("Peek")).toHaveCount(0);
+  await expect(toolbar.locator(".table-progress")).toHaveText(
+    "0 of 20 pieces placed",
+  );
+  await expect(page.locator(".seeded-shelf [data-piece]")).toHaveCount(12);
+  const pager = page.getByRole("group", { name: "Tray pages" });
+  const next = pager.getByRole("button", { name: "Next tray page" });
+  const pagerPosition = (await pager.boundingBox())!.y;
+  expect((await next.boundingBox())!.width).toBeGreaterThanOrEqual(64);
+  expect((await next.boundingBox())!.height).toBeGreaterThanOrEqual(60);
+  await expect(pager).toBeInViewport({ ratio: 1 });
+  const table = await board(page).boundingBox();
+  const tray = await page.locator(".seeded-shelf").boundingBox();
+  expect(tray!.x).toBeGreaterThan(table!.x + table!.width);
+  expect(table!.width).toBeGreaterThan(500);
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-playroom-20.png"),
+    scale: "css",
   });
-  expect(layout.scrollHeight).toBeLessThanOrEqual(layout.viewportHeight);
-  expect(layout.centre).toBeLessThan(2);
-  expect(layout.width).toBeGreaterThan(370);
-  await page.screenshot({ path: info.outputPath("ipad-mini-playroom.png") });
+  await next.click();
+  await expect(page.locator(".seeded-shelf [data-piece]")).toHaveCount(8);
+  expect((await pager.boundingBox())!.y).toBeCloseTo(pagerPosition, 0);
+  const canvas = board(page).locator("canvas");
+  const pixels = await canvas.evaluate((element: HTMLCanvasElement) =>
+    element.toDataURL(),
+  );
+  await helper("Hint").click();
+  await expect(page.locator(".seeded-shelf [data-hint-target]")).toHaveCount(1);
+  expect(
+    await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL()),
+  ).not.toBe(pixels);
+  await expect(page.locator(".board-hint")).toHaveClass(/visually-hidden/);
+  await page.screenshot({
+    path: info.outputPath("ipad-mini-playroom-hint.png"),
+    scale: "css",
+  });
   await more.click();
-  await expect(more).toHaveAttribute("aria-expanded", "true");
-  await expect(undo).toBeVisible();
-  await more.click();
-  await expect(undo).toBeHidden();
+  const helpers = page.getByRole("region", { name: "Helpers" });
+  await expect(helpers).toBeVisible();
+  await expect(
+    helpers.getByRole("button", { name: "Work area" }),
+  ).toBeVisible();
+  await expect(page.locator("select[name=ghost]")).toHaveCount(0);
+  await helpers.getByRole("button", { name: "Close Helpers" }).click();
+  await expect(more).toBeFocused();
 });
 
 for (const [count, columns, rows, minLandscapeBoard, minPiece] of [
@@ -734,6 +758,9 @@ for (const [count, columns, rows, minLandscapeBoard, minPiece] of [
     expect((await geometry()).boardWidth).toBeCloseTo(landscape.boardWidth, 0);
 
     await page.setViewportSize({ width: 810, height: 1080 });
+    await expect(page.locator(".seeded-playroom")).not.toHaveClass(
+      /playroom-compact/,
+    );
     await expect
       .poll(async () => (await geometry()).boardWidth)
       .toBeGreaterThan(490);
@@ -1830,7 +1857,7 @@ test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Naviga
   await checkFittedTools(page, touch);
 });
 
-test("Playroom scatters, refills and finishes 24 pieces across orientation changes", async ({
+test("Playroom pages, refills and finishes 24 pieces across orientation changes", async ({
   page,
 }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1840,100 +1867,28 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
   const originalViewport = page.viewportSize()!;
   const touch = await page.evaluate(() => navigator.maxTouchPoints > 0);
   const loose = page.locator("[data-piece]:visible");
-  const waiting = page.locator(".shelf-count");
+  const pager = page.getByRole("group", { name: "Tray pages" });
+  const next = pager.getByRole("button", { name: "Next tray page" });
+  const previous = pager.getByRole("button", { name: "Previous tray page" });
 
   async function checkLayout(screenshot?: string) {
-    const { width, height } = page.viewportSize()!;
-    const scatter = width >= 700 && height >= 600;
+    const { width } = page.viewportSize()!;
     const totalLoose = 24 - (await tableRecord(page)).current.placed.length;
-    await expect(loose).toHaveCount(
-      scatter ? totalLoose : Math.min(8, totalLoose),
-    );
-    if (scatter) await expect(waiting).toBeHidden();
-    else
-      await expect(waiting).toHaveText(
-        totalLoose > 8
-          ? `${totalLoose - 8} more are waiting`
-          : "No pieces waiting",
+    await expect(loose).toHaveCount(Math.min(12, totalLoose));
+    await expect(pager).toBeVisible();
+    const boardBounds = (await board(page).boundingBox())!;
+    const shelfBounds = (await page.locator(".seeded-shelf").boundingBox())!;
+    if (width >= 700)
+      expect(shelfBounds.x).toBeGreaterThanOrEqual(
+        boardBounds.x + boardBounds.width,
       );
-    const layout = await page
-      .locator(".seeded-play-area")
-      .evaluate((area, scatter) => {
-        const rect = (selector: string) =>
-          area.querySelector(selector)!.getBoundingClientRect();
-        const board = rect(".seeded-board canvas");
-        const shelf = rect(".seeded-shelf");
-        const canvases = [
-          ...area.querySelectorAll<HTMLCanvasElement>("[data-piece] canvas"),
-        ].filter((canvas) => canvas.getBoundingClientRect().width);
-        // Each loose piece answers its own tap, never the board beside it.
-        // Fitted tablets hit-test in place; short windows scroll a piece in first.
-        const scroll = scrollY;
-        const unreachable = canvases.flatMap((canvas) => {
-          let box = canvas.getBoundingClientRect();
-          if (!scatter && (box.top < 0 || box.bottom > innerHeight)) {
-            canvas.scrollIntoView({ block: "center" });
-            box = canvas.getBoundingClientRect();
-          }
-          const hit = document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-          );
-          if (canvas.closest("button")!.contains(hit)) return [];
-          return [
-            {
-              piece: canvas.closest("button")!.dataset.piece,
-              rect: [box.left, box.top, box.width, box.height].map(Math.round),
-              hit: hit ? `${hit.tagName}.${hit.className}` : null,
-            },
-          ];
-        });
-        scrollTo(0, scroll);
-        return {
-          below: shelf.top >= board.bottom,
-          // Landscape scatters loose pieces to both sides of the board.
-          beside: canvases.every((canvas) => {
-            const box = canvas.getBoundingClientRect();
-            return box.left >= board.right || box.right <= board.left;
-          }),
-          fitsWidth: document.documentElement.scrollWidth <= innerWidth,
-          fitsHeight: Math.max(board.bottom, shelf.bottom) <= innerHeight + 1,
-          metrics: [
-            innerWidth,
-            innerHeight,
-            scrollY,
-            board.top,
-            board.bottom,
-            shelf.top,
-            shelf.bottom,
-          ],
-          unreachable,
-          fixed: document.documentElement.scrollHeight <= innerHeight + 1,
-          fullScale: canvases.every(
-            (canvas) =>
-              Math.abs(
-                canvas.getBoundingClientRect().width -
-                  (canvas.width * board.width) / 1200,
-              ) < 1,
-          ),
-        };
-      }, scatter);
-    expect(layout.fitsWidth).toBe(true);
-    if (width > 350 || height >= 600) {
-      expect(layout.fitsHeight, JSON.stringify(layout.metrics)).toBe(true);
-    } else {
-      // Eight 72px targets wrap to three rows in short portrait windows.
-      await loose.last().scrollIntoViewIfNeeded();
-      await expect(loose.last()).toBeInViewport();
-    }
-    expect(layout.unreachable).toEqual([]);
-    // Normal play on iPad-sized windows never scrolls to the grown-up tools.
-    if (scatter)
-      expect(layout.fixed, JSON.stringify(layout.metrics)).toBe(true);
-    if (scatter) {
-      expect(width > height ? layout.beside : layout.below).toBe(true);
-      expect(layout.fullScale).toBe(true);
-    }
+    else
+      expect(shelfBounds.y).toBeGreaterThanOrEqual(
+        boardBounds.y + boardBounds.height,
+      );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
     if (screenshot)
       await page.screenshot({
         path: info.outputPath(screenshot),
@@ -1962,6 +1917,18 @@ test("Playroom scatters, refills and finishes 24 pieces across orientation chang
 
   await expect(board(page)).toBeEnabled();
   await checkLayout("playroom-24.png");
+  const initialPage = await loose.evaluateAll((buttons) =>
+    buttons.map((button) => (button as HTMLElement).dataset.piece),
+  );
+  await next.press("Enter");
+  await expect(pager).toContainText("2 of 2");
+  expect(
+    await loose.evaluateAll((buttons) =>
+      buttons.map((button) => (button as HTMLElement).dataset.piece),
+    ),
+  ).not.toEqual(initialPage);
+  await previous.press("Enter");
+  await expect(pager).toContainText("1 of 2");
   await placeFirstLoose();
   const before = (await tableRecord(page)).current;
   await page.setViewportSize({

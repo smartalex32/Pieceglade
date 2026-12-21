@@ -48,7 +48,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
     page.screenshot({ path: info.outputPath(name), scale: "css" });
   await expect(page.getByRole("group", { name: "Puzzle board" })).toBeVisible();
   await expect(button(page, "Home")).toBeInViewport();
-  await expect(button(page, "Peek")).toBeInViewport();
+  await expect(button(page, "Peek")).toHaveCount(0);
   await expect(button(page, "Hint")).toBeInViewport();
   await expect(button(page, "Player preferences")).toBeHidden();
   await expectNoScroll(page);
@@ -58,7 +58,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await expect(
     panel.getByRole("button", { name: "Player preferences" }),
   ).toBeInViewport({ ratio: 1 });
-  for (const name of ["Undo", "Redo", "Table sound", "Listen"])
+  for (const name of ["Table sound", "Listen"])
     await expect(
       panel.getByRole("button", { name, exact: true }),
     ).toBeInViewport({
@@ -101,7 +101,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await button(page, "Play 24 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   const pieces = page.locator(".seeded-shelf-pieces button");
-  await expect(pieces).toHaveCount(24);
+  await expect(pieces).toHaveCount(12);
   await expect(pieces.first()).toBeInViewport({ ratio: 1 });
   await expect(pieces.last()).toBeInViewport({ ratio: 1 });
   await expectNoScroll(page);
@@ -117,19 +117,13 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await expect(pieces.first()).toBeInViewport({ ratio: 1 });
   await expect(pieces.last()).toBeInViewport({ ratio: 1 });
   await expect(button(page, "Home")).toBeInViewport({ ratio: 1 });
-  await expect(button(page, "Peek")).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Peek")).toHaveCount(0);
   await expect(button(page, "Hint")).toBeInViewport({ ratio: 1 });
   await expect(helpers).toBeInViewport({ ratio: 1 });
   await expectNoScroll(page);
   await shots("24-short-landscape.png");
   await helpers.click();
-  for (const name of [
-    "Undo",
-    "Work area",
-    "Scan pieces",
-    "Table sound",
-    "Listen",
-  ])
+  for (const name of ["Work area", "Scan pieces", "Table sound", "Listen"])
     await expect(
       panel.getByRole("button", { name, exact: true }),
     ).toBeInViewport({
@@ -142,11 +136,10 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await shots("24-short-helpers.png");
   await button(page, "Close Helpers").click();
   await page.setViewportSize({ width: 702, height: 1133 });
-  await expect(helpers).toBeHidden();
-  await expect(button(page, "More")).toBeVisible();
+  await expect(helpers).toBeVisible();
   await shots("24-portrait.png");
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(button(page, "Peek")).toBeVisible();
+  await expect(button(page, "Peek")).toHaveCount(0);
   await shots("24-phone.png");
 });
 

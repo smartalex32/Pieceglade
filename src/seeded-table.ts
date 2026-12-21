@@ -85,7 +85,11 @@ let moreFor: string | undefined;
 // Touch tablets start each visit with the Navigator collapsed until it is opened.
 let navigatorShown = false;
 
-function addToolbarIcons(home: Element, tools: Element, picture?: Element) {
+export function addToolbarIcons(
+  home: Element,
+  tools: Element,
+  picture?: Element,
+) {
   const icons = [
     [home, homeIcon],
     [
@@ -141,10 +145,6 @@ export function seededTable(
   const touch = matchMedia("(pointer: coarse)").matches;
   const navigatorOpen =
     mode === "Workshop" && !touch && !matchMedia("(max-width: 600px)").matches;
-  // Tablet-sized and larger windows fit normal play; phones keep the full control list.
-  const fitted =
-    playroom &&
-    matchMedia("(min-width: 700px) and (min-height: 600px)").matches;
   // A low-count Studio board opened in portrait can enter the fitted layout on rotation.
   const portraitStudio =
     lowCountStudio &&
@@ -155,7 +155,7 @@ export function seededTable(
   // Studio and Workshop fit touch tablets in landscape with their settings behind the same More.
   const toolsMore =
     workshop ||
-    fitted ||
+    playroom ||
     portraitStudio ||
     (!playroom &&
       touch &&
@@ -175,7 +175,8 @@ export function seededTable(
     { ...initial.studio, ...fixedCamera },
     minimumBoardZoom,
   );
-  const scatter = playroom && grid.count <= 24;
+  const pagedPlayroom = playroom && grid.count >= 20;
+  const scatter = playroom && !pagedPlayroom;
   const smallPlayroom = scatter && grid.count <= 12;
   const padding = Math.ceil(
     Math.min(boardWidth / grid.columns, boardHeight / grid.rows) * 0.24 + 2,
@@ -197,7 +198,7 @@ export function seededTable(
   const orientation = (piece: number) =>
     groups.turning ? ` · ${groups.rotation(piece) * 90}°` : "";
 
-  let capacity = studio ? 18 : shelfCapacity;
+  let capacity = studio ? 18 : pagedPlayroom ? 12 : shelfCapacity;
   const trayGroupCount = (piece: number) => {
     const count = groups.group(piece)?.members.length ?? 0;
     return count > 1 ? count : undefined;
@@ -248,10 +249,11 @@ export function seededTable(
     const loose = trayPieces();
     const pages = Math.ceil(loose.length / capacity);
     const page = Math.min(
-      studio ? view.trayPage : workshopPage,
+      studio || pagedPlayroom ? view.trayPage : workshopPage,
       Math.max(0, pages - 1),
     );
     if (workshop) workshopPage = page;
+    if (pagedPlayroom) view.trayPage = page;
     const shelf = loose.slice(page * capacity, (page + 1) * capacity);
     const waiting = loose.length - shelf.length;
     const shelfMembers = new Set(shelf);
@@ -264,16 +266,16 @@ export function seededTable(
             : `<span class="scatter-only"${slot(index)} aria-hidden="true"></span>`,
         )
         .join("")}
-      ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(studio ? 0 : shelfCapacity - shelf.length)}
+      ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(studio || pagedPlayroom ? 0 : shelfCapacity - shelf.length)}
     </div></div>
     <div class="seeded-shelf-controls">
-      ${studio ? "" : `<p role="status" class="shelf-count">${workshop && !loose.length && Object.values(sorting!.filters).some((values) => values.size) ? "No tray pieces match these filters." : waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
+      ${studio || pagedPlayroom ? "" : `<p role="status" class="shelf-count">${workshop && !loose.length && Object.values(sorting!.filters).some((values) => values.size) ? "No tray pieces match these filters." : waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
       ${
-        studio || (workshop && pages > 1)
+        studio || pagedPlayroom || (workshop && pages > 1)
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
-        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>${studio ? "←" : "‹"}</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>${studio || pagedPlayroom ? "←" : "‹"}</button>
         <span>${pages ? page + 1 : 0} of ${pages}</span>
-        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>${studio ? "→" : "›"}</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>${studio || pagedPlayroom ? "→" : "›"}</button>
       </div>`
           : ""
       }
@@ -286,10 +288,10 @@ export function seededTable(
         <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
         <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
     : "";
-  const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${scatter ? " seeded-playroom" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
+  const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${playroom ? " playroom-table" : ""}${scatter ? " seeded-playroom" : ""}${pagedPlayroom ? " playroom-paged" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
     ${header}
     <div class="seeded-play-area"${smallPlayroom ? " data-small-playroom" : ""}>
-      <section class="seeded-shelf" aria-label="Loose pieces">${playroom || toolsMore ? "" : scanLauncher}${
+      <section class="seeded-shelf" aria-label="Loose pieces">${pagedPlayroom ? '<h2 class="playroom-tray-title">Pieces</h2>' : ""}${playroom || toolsMore ? "" : scanLauncher}${
         studio
           ? `<div class="studio-tray-card">
         ${studioChoices("tray")}
@@ -312,7 +314,6 @@ export function seededTable(
         </div>
         ${studio ? studioChoices("board", !fixedBoard) : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
-        ${fitted ? `<div class="playroom-bar">${liveHelpMarkup(art, attempt)}${turnButtons}${moreButton}</div>` : ""}
       </div>
       <section id="group-work-area" aria-label="Work area" hidden>
       ${workshop ? '<div class="workshop-move-prompt" hidden><span id="workshop-move-instructions">Choose a destination on the work surface.</span><button type="button" class="secondary">Cancel move</button></div>' : ""}
@@ -325,6 +326,7 @@ export function seededTable(
       </div>
     </div>
     ${workshop ? workshopTools(turnButtons) : ""}
+    ${playroom ? `<div class="playroom-toolbar">${turnButtons}${moreButton}</div>` : ""}
     ${toolsMore ? `<div class="table-status">${playroom ? '<p class="group-feedback visually-hidden" role="status"></p>' : workshop ? "" : '<p class="group-feedback" role="status"></p>'}${workshop ? "" : '<p class="connected-count" role="status"></p>'}${save}</div><div id="table-more" class="table-more" role="region" aria-label="More table tools" ${moreOpen ? "" : "hidden"}>${studio || workshop ? `<div class="studio-more-heading"><h2>${workshop ? "Table tools" : "More"}</h2>` : ""}<button type="button" class="secondary table-more-close">${workshop ? "Close tools" : "Close More"}</button>${studio || workshop ? "</div>" : ""}` : ""}
     ${studio && toolsMore ? '<section class="studio-more-pieces"><h3 class="studio-more-label">Pieces</h3>' : ""}
     <div class="group-tools" role="group" aria-label="Piece controls">
@@ -344,9 +346,9 @@ export function seededTable(
     </div>
     ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
     ${studio && toolsMore ? "</section>" : ""}
-    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. Use Tab or arrows in the tray and Space or Enter to pick up. On the board, use arrows to aim and Space or Enter to place. Escape returns a held piece. H gives a hint, G toggles the ghost picture and W opens the work area.${playroom ? "" : " Hold Space and drag to pan. Scroll to zoom, 0 to fit and N for Navigator."}${workshop ? " A adds a piece to the selection. Ctrl or Command + A adds matches, and adding Shift selects only matches. T sends the selection to the tray. L locks or unlocks." : ""}</p>
+    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. Use Tab or arrows in the tray and Space or Enter to pick up. On the board, use arrows to aim and Space or Enter to place. Escape returns a held piece. H gives a hint and W opens the work area.${playroom ? "" : " G toggles the ghost picture."}${playroom ? "" : " Hold Space and drag to pan. Scroll to zoom, 0 to fit and N for Navigator."}${workshop ? " A adds a piece to the selection. Ctrl or Command + A adds matches, and adding Shift selects only matches. T sends the selection to the tray. L locks or unlocks." : ""}</p>
       <p class="table-rule-summary">${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
-      ${fitted ? "" : liveHelpMarkup(art, attempt)}
+      ${liveHelpMarkup(art, attempt)}
       ${toolsMore ? "" : save}
       ${pictureCredit(art)}
     </div>
@@ -392,7 +394,7 @@ export function seededTable(
       const fixed = getComputedStyle(more!).position === "fixed";
       if (
         open &&
-        (table.classList.contains("playroom-compact") ||
+        (playroom ||
           (more!.parentElement === moreToggle!.parentElement &&
             (studio || workshop)))
       ) {
@@ -401,7 +403,7 @@ export function seededTable(
       } else if (open && !fixed) {
         more!.scrollIntoView({ block: "nearest" });
       } else if (!open && restoreFocus) {
-        moreToggle!.focus({ preventScroll: !playroom });
+        moreToggle!.focus({ preventScroll: true });
       }
     };
     moreToggle?.addEventListener("click", () => setMore(!moreOpen));
@@ -982,11 +984,22 @@ export function seededTable(
               .filter((group) => group.status === "locked")
               .map((group) => group.members),
             hint: help.hints ? hintPiece : undefined,
+            fillHint: playroom,
           },
         );
     };
 
+    function paintHint() {
+      const highlighted = currentHelp().hints ? hintPiece : undefined;
+      for (const button of shelf.querySelectorAll<HTMLElement>("[data-piece]"))
+        button.toggleAttribute(
+          "data-hint-target",
+          playroom && Number(button.dataset.piece) === highlighted,
+        );
+    }
+
     function paintShelf() {
+      if (playroom) paintHint();
       for (const button of shelf.querySelectorAll<HTMLButtonElement>(
         "[data-piece]",
       )) {
@@ -1344,7 +1357,7 @@ export function seededTable(
       const progress = `${count} connected${workshop ? "" : " off the board"}`;
       if (connected.textContent !== progress) connected.textContent = progress;
       if (studio) connected.toggleAttribute("data-empty", count === 0);
-      if (workshop)
+      if (workshop || playroom)
         root
           .querySelector<HTMLElement>(".table-progress")!
           .style.setProperty(
@@ -1476,6 +1489,7 @@ export function seededTable(
         if (changedBoard) {
           boardPlaced = new Set(next.placed);
           hintPiece = undefined;
+          if (playroom) paintHint();
           root.querySelector(".board-hint")!.textContent = "";
         }
         if (changedBoard || lock) repaintBoard();
@@ -1567,7 +1581,12 @@ export function seededTable(
       if (button.dataset.trayPage !== undefined) {
         const name = button.getAttribute("aria-label")!;
         if (workshop) workshopPage = Number(button.dataset.trayPage);
-        else
+        else if (pagedPlayroom) {
+          view.trayPage = Number(button.dataset.trayPage);
+          hintPiece = undefined;
+          root.querySelector(".board-hint")!.textContent = "";
+          repaintBoard();
+        } else
           adjustView({
             trayPage: Number(button.dataset.trayPage),
             trayScroll: 0,
@@ -1575,14 +1594,14 @@ export function seededTable(
         refreshShelf(false);
         if (workshop) syncWorkshop();
         else select(undefined, false);
-        if (studio || event.detail === 0)
+        if (studio || pagedPlayroom || event.detail === 0)
           (
             shelf.querySelector<HTMLButtonElement>(
               `button[aria-label="${name}"]:enabled`,
             ) ??
             shelf.querySelector<HTMLButtonElement>("[data-tray-page]:enabled")
           )?.focus();
-        saveView();
+        if (!pagedPlayroom) saveView();
         return;
       }
       if (pending) return;
@@ -2360,14 +2379,24 @@ export function seededTable(
           focused?.closest<HTMLElement>("[data-piece]")?.dataset.piece;
         hintPiece =
           (piece === undefined ? selection : Number(piece)) ??
+          (pagedPlayroom
+            ? trayPieces()[view.trayPage * capacity]
+            : undefined) ??
           attempt.order.find(groups.onShelf) ??
           groups.staged()[0]?.members[0];
+        if (playroom) paintHint();
         repaintBoard();
         return hintPiece === undefined
           ? undefined
           : `Try ${position(hintPiece).toLowerCase()}.`;
       },
-      repaintBoard,
+      (help) => {
+        if (playroom) {
+          if (!help.hints) hintPiece = undefined;
+          paintHint();
+        }
+        repaintBoard();
+      },
       activity,
       studio
         ? {
@@ -2380,6 +2409,17 @@ export function seededTable(
           }
         : undefined,
     );
+    if (playroom) {
+      const header = table.querySelector(".table-header")!;
+      const tools = table.querySelector(".playroom-toolbar")!;
+      tools.prepend(
+        table.querySelector(".history-controls")!,
+        table.querySelector(".piece-hint")!,
+      );
+      addToolbarIcons(header.querySelector(".home")!, tools);
+      header.append(tools);
+      header.after(table.querySelector(".board-hint")!);
+    }
     if (studio) {
       const reference = root.querySelector<HTMLElement>("#board-reference")!;
       const picture = root.querySelector<HTMLButtonElement>(".picture-peek")!;

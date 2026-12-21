@@ -154,7 +154,7 @@ import {
 import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
-import { seededTable } from "./seeded-table";
+import { addToolbarIcons, seededTable } from "./seeded-table";
 import {
   applyTableAccessibility,
   readTableAccessibility,
@@ -2649,7 +2649,7 @@ function renderTable() {
     const mode = boardMode(current);
     const title = `<h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>`;
     const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
-      ${mode === "Workshop" ? `<div class="workshop-title">${title}<p class="connected-count" role="status" title="Pieces joined away from the board"></p></div>` : mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : title}
+      ${mode === "Workshop" ? `<div class="workshop-title">${title}<p class="connected-count" role="status" title="Pieces joined away from the board"></p></div>` : mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : `<div class="playroom-title">${title}</div>`}
       <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
       ${quotaStatus()}
     </header>`;
@@ -2717,10 +2717,10 @@ function renderTable() {
     if (mode === "Playroom") bindCompactPlayroom(app.querySelector(".table")!);
     return;
   }
-  app.innerHTML = `<section class="table">
+  app.innerHTML = `<section class="table legacy-playroom">
     <header class="table-header"><button type="button" class="secondary home">Home</button>
       <h1 id="table-title" tabindex="-1">${artOf(tableSave.currentAttempt).title}</h1>
-      <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div></div>
+      <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
       ${quotaStatus()}
     </header>
     <div class="play-area">
@@ -2782,19 +2782,40 @@ function renderTable() {
         selected ??
         tableSave.currentAttempt!.order.find((piece) => !placed.has(piece));
       hintTarget?.classList.remove("hint-target");
+      app
+        .querySelector("[data-hint-target]")
+        ?.removeAttribute("data-hint-target");
       if (piece === undefined) return;
       hintTarget = image.querySelector(`[data-shape="${piece}"]`);
       hintTarget?.classList.add("hint-target");
+      app
+        .querySelector(`[data-piece="${piece}"]`)
+        ?.setAttribute("data-hint-target", "");
       return `Try the ${pieces[piece].toLowerCase()} space.`;
     },
     (help) => {
       image.dataset.ghost = help.ghost;
       image.dataset.outlines = String(help.outlines);
-      if (!help.hints) hintTarget?.classList.remove("hint-target");
+      if (!help.hints) {
+        hintTarget?.classList.remove("hint-target");
+        app
+          .querySelector("[data-hint-target]")
+          ?.removeAttribute("data-hint-target");
+      }
     },
     activity,
   );
   bindTableAccessibility(boardMode(current));
+  const legacyHeader = app.querySelector(".table-header")!;
+  const legacyTools = document.createElement("div");
+  legacyTools.className = "playroom-toolbar";
+  legacyTools.append(
+    app.querySelector(".history-controls")!,
+    app.querySelector(".piece-hint")!,
+  );
+  addToolbarIcons(legacyHeader.querySelector(".home")!, legacyTools);
+  legacyHeader.append(legacyTools);
+  legacyHeader.after(app.querySelector(".board-hint")!);
   bindCompactPlayroom(app.querySelector(".table")!);
   refreshTableHistory = bindHistoryControls(
     app.querySelector<HTMLElement>(".table")!,

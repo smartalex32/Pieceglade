@@ -102,10 +102,10 @@ export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
   const help = owner.preferences?.help;
   const choices: LiveHelp = {
     snap: help?.snap ?? defaults.snap,
-    ghost: help?.ghost ?? "Faint",
+    ghost: mode === "Playroom" ? "Faint" : (help?.ghost ?? "Faint"),
     outlines: help?.outlines ?? defaults.outlines,
     hints: help?.hints ?? defaults.hints,
-    peek: help?.peek ?? defaults.peek,
+    peek: mode !== "Playroom" && (help?.peek ?? defaults.peek),
   };
   return {
     mode,
@@ -145,12 +145,15 @@ export function effectiveLiveHelp(
       minimumSnap && snapByAssistance[snap] < snapByAssistance[minimumSnap]
         ? minimumSnap
         : snap,
-    ghost: rules.requireGhost && ghost === "Off" ? "Faint" : ghost,
+    ghost:
+      mode === "Playroom" || (rules.requireGhost && ghost === "Off")
+        ? "Faint"
+        : ghost,
     outlines: choices?.outlines ?? defaults.outlines,
     hints: rules.hints
       ? rules.hints === "required"
       : (choices?.hints ?? defaults.hints),
-    peek: choices?.peek ?? defaults.peek,
+    peek: mode !== "Playroom" && (choices?.peek ?? defaults.peek),
   };
 }
 

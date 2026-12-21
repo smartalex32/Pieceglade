@@ -332,7 +332,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
     .toBe(saved + 20_000);
 });
 
-test("Playroom saves revealed aids without treating settings as play", async ({
+test("Playroom keeps its faint ghost and does not treat settings as play", async ({
   page,
 }, { project }) => {
   await open(page);
@@ -370,80 +370,58 @@ test("Playroom saves revealed aids without treating settings as play", async ({
   const help = page.getByRole("region", { name: "Puzzle help" });
   const effective = help.locator(".effective-help");
   const snap = help.getByRole("combobox", { name: "Snap", exact: true });
-  const ghost = help.getByRole("combobox", { name: "Ghost", exact: true });
   await expect(time(page)).toHaveText("Active time: 0 s");
   await snap.selectOption("Normal");
   await expect(effective).toContainText("Normal snap");
   await snap.selectOption("Gentle");
   await expect(effective).toContainText("Gentle snap");
-  await ghost.selectOption("Off");
-  await expect(effective).toContainText("Off ghost");
+  await expect(
+    help.getByRole("combobox", { name: "Ghost", exact: true }),
+  ).toHaveCount(0);
+  await expect(effective).toContainText("Faint ghost");
   await page.clock.runFor(16_000);
   expect(await activity(page)).toBeUndefined();
 
-  await ghost.selectOption("Faint");
-  await expect
-    .poll(async () => (await activity(page))?.highestHelp)
-    .toBe("Light");
-  await ghost.selectOption("Clear");
-  await expect
-    .poll(async () => (await activity(page))?.highestHelp)
-    .toBe("Assisted");
-  await page.clock.runFor(90_000);
-  expect(await activity(page)).toEqual({
-    highestHelp: "Assisted",
-    aids: ["Outlines", "Faint ghost", "Clear ghost"],
-    fullyTimed: true,
-    sessions: [],
-  });
-  await ghost.selectOption("Off");
-  await expect(effective).toContainText("Off ghost");
   if (fitted) await closeMore.press("Enter");
   await home(page).press("Enter");
   const resume = page.getByRole("button", { name: "Continue Guest table" });
   await expect(resume).toBeVisible();
-  expect((await activity(page))?.highestHelp).toBe("Assisted");
-  expect((await activity(page))?.sessions).toEqual([]);
+  await resume.press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Peek", exact: true }),
+  ).toHaveCount(0);
+  await page.locator(".seeded-board").press("g");
+  await expect(page.locator(".effective-help")).toContainText("Faint ghost");
+  expect(await activity(page)).toBeUndefined();
 
-  if (fitted) {
-    await resume.press("Enter");
-    await page
-      .getByRole("button", { name: "Peek", exact: true })
-      .press("Enter");
-    await page.clock.runFor(5_000);
-    await more.press("Enter");
-    await page.clock.runFor(20_000);
-    await expect(time(page)).toHaveText("Active time: 5 s");
-    await page
-      .getByText("Explore and place by cell", { exact: true })
-      .press("Enter");
-    const form = page.getByRole("form", { name: "Place by cell" });
-    await form
-      .getByRole("combobox", { name: "Piece", exact: true })
-      .selectOption("0");
-    await form
-      .getByRole("combobox", { name: "Row", exact: true })
-      .selectOption("1");
-    await form
-      .getByRole("combobox", { name: "Column", exact: true })
-      .selectOption("1");
-    await form
-      .getByRole("button", { name: "Place at this cell" })
-      .press("Enter");
-    await expect(form.locator(".cell-outcome")).toContainText(
-      "Placed at row 1, column 1. 1 of 6 pieces placed.",
-    );
-    await page.clock.runFor(7_000);
-    await expect(more).toHaveAttribute("aria-expanded", "true");
-    await expect(time(page)).toHaveText("Active time: 12 s");
-    await capture(page, project.name, "playroom-more-cell-timer");
-    await closeMore.press("Enter");
-    await home(page).press("Enter");
-    await expect(resume).toBeVisible();
-    expect(
-      (await activity(page))?.sessions.map(({ activeMs }) => activeMs),
-    ).toEqual([12_000]);
-  }
+  await more.press("Enter");
+  await page
+    .getByText("Explore and place by cell", { exact: true })
+    .press("Enter");
+  const form = page.getByRole("form", { name: "Place by cell" });
+  await form
+    .getByRole("combobox", { name: "Piece", exact: true })
+    .selectOption("0");
+  await form
+    .getByRole("combobox", { name: "Row", exact: true })
+    .selectOption("1");
+  await form
+    .getByRole("combobox", { name: "Column", exact: true })
+    .selectOption("1");
+  await form.getByRole("button", { name: "Place at this cell" }).press("Enter");
+  await expect(form.locator(".cell-outcome")).toContainText(
+    "Placed at row 1, column 1. 1 of 6 pieces placed.",
+  );
+  await page.clock.runFor(7_000);
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(time(page)).toHaveText("Active time: 7 s");
+  await capture(page, project.name, "playroom-more-cell-timer");
+  await closeMore.press("Enter");
+  await home(page).press("Enter");
+  await expect(resume).toBeVisible();
+  expect(
+    (await activity(page))?.sessions.map(({ activeMs }) => activeMs),
+  ).toEqual([7_000]);
 });
 
 test("Studio's seeded table times an open reference without raising assistance", async ({

@@ -204,6 +204,7 @@ export function paintBoard(
     ghost: "Off" | "Faint" | "Clear";
     outlines: boolean;
     hint?: number;
+    fillHint?: boolean;
     locked?: readonly (readonly number[])[];
   },
 ) {
@@ -218,11 +219,15 @@ export function paintBoard(
   if (help?.hint !== undefined) {
     const outline = pieceOutline(cut, help.hint);
     ctx.save();
+    if (help.fillHint) {
+      ctx.fillStyle = "#ffdc7699";
+      ctx.fill(outline);
+    }
     ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 9;
+    ctx.lineWidth = help.fillHint ? 13 : 9;
     ctx.stroke(outline);
     ctx.strokeStyle = "#143e33";
-    ctx.lineWidth = 5;
+    ctx.lineWidth = help.fillHint ? 7 : 5;
     ctx.setLineDash([10, 7]);
     ctx.stroke(outline);
     ctx.restore();
