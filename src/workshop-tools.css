@@ -28,16 +28,8 @@
   outline: none;
 }
 
-.workshop-selected,
 .workshop-match {
   font-weight: 800;
-}
-
-.workshop-glyph {
-  display: inline-grid;
-  place-items: center;
-  margin-inline-end: 0.25em;
-  min-inline-size: 1.35em;
 }
 
 .workshop-shape {

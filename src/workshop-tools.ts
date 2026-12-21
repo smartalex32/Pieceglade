@@ -1,16 +1,17 @@
 import {
   workshopCategories,
   workshopOptions,
-  type WorkshopCategory,
   type workshopFilters,
 } from "./workshop-selection";
 import "./workshop-tools.css";
 
-function option(category: WorkshopCategory, index: number) {
-  const { label, glyph } = workshopOptions[category][index];
+const dialogCategories = ["Shape", "Status"] as const;
+type DialogCategory = (typeof dialogCategories)[number];
+
+function option(category: DialogCategory, label: string, index: number) {
   if (category === "Shape")
     return `<span class="workshop-shape" data-topology="${index}" aria-hidden="true"></span>${label}`;
-  return `${glyph ? `<span class="workshop-glyph" aria-hidden="true">${glyph}</span>` : ""}${label}`;
+  return label;
 }
 
 export const workshopFilterButton = `<button type="button" class="secondary studio-icon-button workshop-filter-toggle" aria-label="Filters" aria-description="No active filters" title="Filters" aria-haspopup="dialog" aria-controls="workshop-filters">
@@ -24,10 +25,10 @@ export const workshopFilterDialog = `  <dialog id="workshop-filters" aria-labell
       <form method="dialog"><button class="secondary" type="submit">Done</button></form>
     </header>
     <div class="workshop-options">
-      ${workshopCategories
+      ${dialogCategories
         .map(
           (category) => `<fieldset><legend>${category}</legend>
-        ${workshopOptions[category].map((_, index) => `<button class="secondary" type="button" data-category="${category}" data-option="${index}" aria-pressed="false">${option(category, index)}</button>`).join("")}
+        ${workshopOptions[category].map((label, index) => `<button class="secondary" type="button" data-category="${category}" data-option="${index}" aria-pressed="false">${option(category, label, index)}</button>`).join("")}
       </fieldset>`,
         )
         .join("")}
@@ -73,9 +74,11 @@ export function bindWorkshopTools(
     else if (document.activeElement === document.body)
       opener.focus({ preventScroll: true });
   });
-  function resetFilters() {
-    if (!available() || reset.disabled) return false;
-    for (const key of workshopCategories) state.filters[key].clear();
+  function resetFilters(includeTray = false) {
+    const categories = includeTray ? workshopCategories : dialogCategories;
+    if (!available() || !categories.some((key) => state.filters[key].size))
+      return false;
+    for (const key of categories) state.filters[key].clear();
     state.refresh();
     changed();
     return true;
@@ -86,7 +89,7 @@ export function bindWorkshopTools(
   for (const control of options)
     control.addEventListener("click", () => {
       if (!available()) return;
-      const category = control.dataset.category as WorkshopCategory;
+      const category = control.dataset.category as DialogCategory;
       const index = Number(control.dataset.option);
       const values = state.filters[category];
       if (!values.delete(index)) values.add(index);
@@ -97,13 +100,13 @@ export function bindWorkshopTools(
     const matches = `${state.matches().size} match`;
     if (match.textContent !== matches) match.textContent = matches;
     for (const control of options) {
-      const category = control.dataset.category as WorkshopCategory;
+      const category = control.dataset.category as DialogCategory;
       const checked = state.filters[category].has(
         Number(control.dataset.option),
       );
       control.setAttribute("aria-pressed", String(checked));
     }
-    const active = workshopCategories.reduce(
+    const active = dialogCategories.reduce(
       (total, key) => total + state.filters[key].size,
       0,
     );

@@ -1,6 +1,12 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 
-const button = (page: Page, name: string) =>
+const button = (page: Page | Locator, name: string) =>
   page.getByRole("button", { name, exact: true });
 const idle = (page: Page) =>
   expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
@@ -228,13 +234,12 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   await edges.click();
   await expect(edges).toHaveAttribute("aria-pressed", "true");
   await expect(tray.locator(".studio-tray-count")).toHaveText("256 left");
-  await button(page, "Filters").click();
+  const filterMenu = button(page, "Filters");
+  await expect(filterMenu).toHaveAccessibleDescription("No active filters");
+  await filterMenu.click();
   const dialog = page.getByRole("dialog", { name: "Filter pieces" });
-  for (const name of ["Corner", "Edge"]) {
-    await expect(
-      dialog.getByRole("button", { name, exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-  }
+  await expect(dialog.locator("legend")).toHaveText(["Shape", "Status"]);
+  await expect(button(dialog, "Clear filters")).toBeDisabled();
   // The tray-width slider press scrolls the page; an empty tray is shorter and
   // would clamp that scroll, so compare both states from the top of the page.
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -248,11 +253,15 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   await expect(
     dialog.getByRole("button", { name: "4 tabs", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  await button(dialog, "Clear filters").click();
+  await button(dialog, "Done").click();
   await expect(
-    dialog.getByRole("button", { name: "Middle", exact: true }),
+    filter.getByRole("button", { name: "Middle", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(tray.locator(".studio-tray-count")).toHaveText("3744 left");
   await capture(page, info, "workshop-4000-tray-filter");
+  await button(filter, "Middle").press("Escape");
+  await expect(button(filter, "All")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Workshop header keeps its height as elapsed time gains digits", async ({

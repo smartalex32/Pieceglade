@@ -1882,7 +1882,7 @@ export function seededTable(
           select(undefined);
           if (origin?.isConnected) origin.focus();
         } else if (shelf.contains(event.target as Element))
-          workshopUI?.resetFilters();
+          workshopUI?.resetFilters(true);
       } else if (gesture.active()) return;
       else if (!playroom && key === "w") {
         reveal(true);

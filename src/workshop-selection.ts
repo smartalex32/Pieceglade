@@ -1,4 +1,4 @@
-import { palette, pieceColours } from "./piece-colours";
+import { pieceColours } from "./piece-colours";
 import { drawArt } from "./cut-canvas";
 import {
   boardHeight,
@@ -8,24 +8,8 @@ import {
 } from "./seeded-cut";
 
 export const workshopOptions = {
-  Colour: palette.map(({ label, glyph }) => ({ label, glyph })),
-  Edge: [
-    { label: "Corner", glyph: "⌜" },
-    { label: "Edge", glyph: "━" },
-    { label: "Middle", glyph: "□" },
-  ],
-  Shape: [
-    "0 tabs",
-    "1 tab",
-    "2 opposite",
-    "2 adjacent",
-    "3 tabs",
-    "4 tabs",
-  ].map((label) => ({ label, glyph: "" })),
-  Status: ["Loose", "In a group", "In an area"].map((label) => ({
-    label,
-    glyph: "",
-  })),
+  Shape: ["0 tabs", "1 tab", "2 opposite", "2 adjacent", "3 tabs", "4 tabs"],
+  Status: ["Loose", "In a group", "In an area"],
 };
 
 export const workshopCategories = ["Edge", "Shape", "Status"] as const;

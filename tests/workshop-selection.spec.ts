@@ -178,6 +178,7 @@ async function capture(
 ) {
   if (
     info.project.name === "compact-touch" &&
+    name !== "workshop-filter-options" &&
     name !== "workshop-phone-landscape" &&
     name !== "sorting-area-200-percent" &&
     !name.startsWith("switch-control-")
@@ -208,7 +209,7 @@ test("Workshop shows the active filter count and keeps focus rings for keyboard 
   await activate(filter);
   await expect(title).toBeFocused();
   await expect(done).toHaveCSS("outline-style", "none");
-  await activate(button(dialog, "Corner"));
+  await activate(button(dialog, "Loose"));
   await activate(button(dialog, "4 tabs"));
   await capture(page, info, "workshop-filter-touch");
   await activate(done);
@@ -241,12 +242,13 @@ test("Workshop filters the tray and work area while keeping joins and placed pie
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 654 });
   const cut = await start(page, true);
-  const snapshot = async () =>
-    (
-      (await table(page)) as {
-        current: { layout: AttemptLayout; placed: number[] };
-      }
-    ).current;
+  const snapshot = async () => {
+    const { current } = (await table(page)) as {
+      current: { layout: AttemptLayout; placed: number[]; order: number[] };
+    };
+    const { layout, placed, order } = current;
+    return { layout, placed, order };
+  };
   const initial = await snapshot();
   const paintedBoard = page
     .locator(".seeded-board .board-layer > canvas")
@@ -264,11 +266,7 @@ test("Workshop filters the tray and work area while keeping joins and placed pie
   await filter.click();
   const dialog = page.getByRole("dialog", { name: "Filter pieces" });
   const choice = (name: string) => button(dialog, name);
-  await expect(dialog.locator("legend")).toHaveText([
-    "Edge",
-    "Shape",
-    "Status",
-  ]);
+  await expect(dialog.locator("legend")).toHaveText(["Shape", "Status"]);
   await expect(choice("Placed")).toHaveCount(0);
   await expect(choice("Clear filters")).toBeDisabled();
   await choice("In a group").click();
@@ -291,8 +289,9 @@ test("Workshop filters the tray and work area while keeping joins and placed pie
   await capture(page, info, "workshop-filter-options");
   await choice("Clear filters").click();
   await expect(staged.locator('option[value="90"]')).toHaveCount(1);
-  await choice("Corner").click();
-  await choice("Edge").click();
+  await choice("Done").click();
+  await button(page, "Edges").click();
+  await filter.click();
   await choice("Loose").click();
   const shape = workshopShapes(cut, 29).Shape;
   await choice(
