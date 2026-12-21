@@ -114,8 +114,15 @@
   padding: 0.25em 0.55em;
   border: 1px solid currentColor;
   border-radius: 0.75em;
+  background: #fffaf1;
+  color: #272d48;
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
+}
+
+.table[data-table-contrast] .table-timer {
+  background: #fff;
+  color: inherit;
 }
 
 .table-timer::before {
@@ -163,8 +170,24 @@ dialog.table-break {
 .table[data-table-mode]:not([data-table-contrast])[style*="--puzzle-color"] {
   --felt: var(--puzzle-color);
   background:
-    radial-gradient(#56504420 1px, transparent 1px) 0 0 / 20px 20px,
+    radial-gradient(var(--puzzle-dot) 1px, transparent 1px) 0 0 / 20px 20px,
     var(--puzzle-color);
+}
+
+.table[data-table-mode]:not([data-table-contrast])[style*="--puzzle-color"]
+  :is(
+    .puzzle-title,
+    .save-note,
+    .connected-count,
+    .group-feedback,
+    .rule-exception,
+    .image-credit,
+    .image-credit a,
+    .staged-picker > label,
+    .studio-resize,
+    #turn-instructions
+  ) {
+  color: var(--puzzle-text);
 }
 
 .puzzle-progress {

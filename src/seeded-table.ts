@@ -51,6 +51,7 @@ import {
 } from "./workshop-tools";
 import "./seeded-table.css";
 import {
+  applyTableColor,
   bindLiveHelp,
   boardChoices,
   boardHelpSnapshot,
@@ -439,7 +440,7 @@ export function seededTable(
         "[data-zoom-value]",
       ))
         output.value = `${Math.round(output.dataset.zoomValue === "boardZoom" ? zoom * 100 : view.trayZoom)}%`;
-      table.style.setProperty("--puzzle-color", view.tableColor ?? "");
+      applyTableColor(table, view.tableColor);
       color.value = view.tableColor ?? "#efe6d3";
       const corner = table.querySelector<HTMLInputElement>(
         `[name="previewCorner"][value="${view.previewCorner}"]`,

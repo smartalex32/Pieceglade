@@ -28,6 +28,7 @@ import "./attempt-library.css";
 import "./play-controls.css";
 import {
   bindCompactPlayroom,
+  applyTableColor,
   bindLiveHelp,
   boardChoices,
   boardException,
@@ -2837,10 +2838,8 @@ function renderTable() {
   const table = legacyHeader.closest<HTMLElement>(".table")!;
   const savedColor = studioView(current.studio).tableColor;
   color.value = savedColor ?? "#efe6d3";
-  if (savedColor) table.style.setProperty("--puzzle-color", savedColor);
-  color.addEventListener("input", () =>
-    table.style.setProperty("--puzzle-color", color.value),
-  );
+  applyTableColor(table, savedColor);
+  color.addEventListener("input", () => applyTableColor(table, color.value));
   color.addEventListener("change", async () => {
     if (tableSave.saving || tableSave.currentAttempt?.id !== current.id) return;
     const next = {

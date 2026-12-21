@@ -138,11 +138,25 @@ for (const pieces of [108, 750]) {
     await expect(bottomLeft).toBeChecked();
     await expect(topRight).not.toBeChecked();
     const color = settings.getByLabel("Table color");
+    const title = page.locator("#table-title");
     const swatch = settings.locator(".puzzle-colour-current");
-    await expect(color).toHaveCSS("background-image", /conic-gradient/);
     await expect(swatch).toHaveCSS("background-color", "rgb(239, 230, 211)");
+    await color.fill("#151620");
+    await expect(title).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(page.locator(".table-timer")).toHaveCSS(
+      "background-color",
+      "rgb(255, 250, 241)",
+    );
+    await settings.getByRole("button", { name: "Done" }).click();
+    await page.screenshot({
+      path: info.outputPath(`table-${pieces}-dark-color.png`),
+      scale: "css",
+    });
+    await button(page, "Settings").click();
+    await expect(color).toHaveCSS("background-image", /conic-gradient/);
     await color.scrollIntoViewIfNeeded();
     await color.fill("#acdff5");
+    await expect(title).toHaveCSS("color", "rgb(0, 0, 0)");
     await expect(color).toBeInViewport({ ratio: 1 });
     await expect(swatch).toHaveCSS("background-color", "rgb(172, 223, 245)");
     await expect(page.locator(".table")).toHaveCSS(
