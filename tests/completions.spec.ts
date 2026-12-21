@@ -583,6 +583,13 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       content: document.documentElement.scrollWidth,
     }));
     expect(width.content).toBeLessThanOrEqual(width.viewport + 1);
+    const [actionsBox, saveBox] = await Promise.all([
+      actions.boundingBox(),
+      save.boundingBox(),
+    ]);
+    expect(saveBox!.y - (actionsBox!.y + actionsBox!.height)).toBeGreaterThan(
+      4,
+    );
     for (const action of [browse, replay, favourite, save, home(page)]) {
       await action.scrollIntoViewIfNeeded();
       await expect(action).toBeInViewport();
@@ -592,6 +599,30 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       fullPage: true,
       animations: "disabled",
     });
+    if (appearance === "Classic" && info.project.name === "phone") {
+      const title = "AfternoonBikeRideAcrossTheIsland";
+      const previous = await heading.innerText();
+      await heading.evaluate(
+        (element, value) => (element.textContent = value),
+        title,
+      );
+      expect(
+        await heading.evaluate(
+          (element) =>
+            element.scrollWidth <= element.clientWidth + 1 &&
+            element.getBoundingClientRect().right <=
+              element.parentElement!.getBoundingClientRect().right + 1,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: info.outputPath("long-title-200.png"),
+        fullPage: true,
+      });
+      await heading.evaluate(
+        (element, value) => (element.textContent = value),
+        previous,
+      );
+    }
     await favourite.click();
     await expect(favourite).toHaveAttribute("aria-pressed", "true");
     if (info.project.name === "desktop") {
