@@ -167,10 +167,9 @@ test("age suggestions and appearance are editable without replacing a player’s
       month: "short",
     }),
   );
-  await expect(page.getByRole("link", { name: "Save image" })).toHaveAttribute(
-    "download",
-    "dino-valley.svg",
-  );
+  await expect(
+    page.getByRole("link", { name: "Save as a picture" }),
+  ).toHaveAttribute("download", "dino-valley.svg");
   await page.screenshot({
     path: info.outputPath("classic-finish.png"),
     fullPage: true,

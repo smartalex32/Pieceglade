@@ -8,7 +8,6 @@ export const appearances = {
     placed: "Nice fit!",
     saved: "Saved for later.",
     finish: "You did it!",
-    replay: "Again",
     reward: "sticker",
   },
   adventure: {
@@ -20,7 +19,6 @@ export const appearances = {
     placed: "Piece locked in.",
     saved: "Progress saved.",
     finish: "Puzzle conquered.",
-    replay: "Play again",
     reward: "badge",
   },
   classic: {
@@ -32,7 +30,6 @@ export const appearances = {
     placed: "Placed.",
     saved: "Saved on this device.",
     finish: "Complete",
-    replay: "Replay",
     reward: "picture award",
   },
 } as const;

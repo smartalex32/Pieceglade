@@ -447,7 +447,10 @@ test("a chosen picture stays with the board through resume, finish and replay", 
   await expect(
     page.getByRole("link", { name: "Save as a picture" }),
   ).toHaveAttribute("download", "fern-creek-1.webp");
-  await page.getByRole("button", { name: "Another picture" }).click();
+  await page
+    .locator(".finish")
+    .getByRole("button", { name: "New", exact: true })
+    .click();
   await page.getByRole("button", { name: "← All collections" }).click();
   await expect(collection(page, /^Dinosaurs/)).toHaveAccessibleName(
     "Dinosaurs 1 of 5 done",

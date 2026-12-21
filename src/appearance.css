@@ -272,6 +272,12 @@
   overflow-wrap: anywhere;
 }
 
+.finish-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .finish-copy h1 {
   text-wrap: balance;
 }
@@ -329,6 +335,10 @@
   margin: 0;
 }
 
+.finish .save-note[data-save-idle] {
+  display: none;
+}
+
 .save-picture {
   display: inline-flex;
   align-items: center;
@@ -339,14 +349,21 @@
 
 .reward-stamp {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 12px;
+  inline-size: fit-content;
+  max-inline-size: 100%;
   margin-block-end: 12px;
-  padding: 12px;
+  padding: 8px 12px;
   border: 2px solid #ad784a;
   border-radius: var(--surface-radius);
   background: #fffdf9;
+}
+
+.reward-stamp .picture-medal {
+  width: 52px;
+  height: 52px;
 }
 
 .reward-stamp > div > span {

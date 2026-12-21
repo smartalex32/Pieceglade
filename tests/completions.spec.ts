@@ -501,6 +501,8 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
   test(`${appearance} finish keeps artwork and actions reachable through 200% text`, async ({
     page,
   }, info) => {
+    if (info.project.name === "tablet")
+      await page.setViewportSize({ width: 1133, height: 654 });
     await page.goto("/");
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
@@ -516,16 +518,26 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
 
     const result = finish(page);
     const art = result.getByRole("img", { name: "Dino Valley" });
-    const browse = result.getByRole("button", {
-      name: /Another picture|Explore pictures|Browse library/,
-    });
-    const replay = result.getByRole("button", { name: /Again|Replay/i });
+    const browse = result.getByRole("button", { name: "New", exact: true });
+    const replay = result.getByRole("button", { name: "Again", exact: true });
     const favourite = result.getByRole("button", {
       name: "Favourite Dino Valley",
     });
-    const save = result.getByRole("link", {
-      name: /Save image|Save as a picture/,
-    });
+    const save = result.getByRole("link", { name: "Save as a picture" });
+    const actions = result.locator(".finish-actions");
+    await expect(actions.getByRole("button")).toHaveText(["New", "Again", ""]);
+    await expect(actions.getByRole("link")).toHaveCount(0);
+    await expect(
+      result.getByRole("button", { name: /Switch player/ }),
+    ).toHaveCount(0);
+    await expect(result.locator(".save-note")).toBeHidden();
+    const mascot = result.getByRole("img", { name: "Nubbin" });
+    const heading = result.getByRole("heading", { level: 1 });
+    const [mascotBox, headingBox] = await Promise.all([
+      mascot.boundingBox(),
+      heading.boundingBox(),
+    ]);
+    expect(mascotBox!.x + mascotBox!.width).toBeLessThan(headingBox!.x);
     await expect(art).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.screenshot({
@@ -845,7 +857,7 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
     (await read(page, "completions:table")).records,
   )[0];
 
-  await finish(page).getByRole("button", { name: "Another picture" }).click();
+  await finish(page).getByRole("button", { name: "New", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })

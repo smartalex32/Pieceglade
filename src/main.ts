@@ -3134,19 +3134,16 @@ function finish(
       ? finishIndex + 1
       : undefined;
   const celebrating = newFinish && !pending && style.celebrations;
-  const browse = classic
-    ? "Browse library"
-    : look().appearance === "playful"
-      ? "Another picture"
-      : "Explore pictures";
   status.textContent = `${placed.size} of ${grid.count} pieces placed`;
   shell(
     `<section class="finish ${celebrating ? "just-finished" : ""}">
     <div class="preview">${pictureImage(art, "picture")}${pictureCredit(art)}</div>
     <div class="finish-copy">
-      ${style.nubbin ? nubbin : ""}
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
-      <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
+      <div class="finish-title">
+        ${style.nubbin ? nubbin : ""}
+        <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
+      </div>
       <p>${classic ? `${grid.count} pieces · ${gridLabel(grid)}` : `${art.title} · all ${grid.count} pieces`}</p>
       ${exception ? `<p class="rule-exception">${exception}</p>` : ""}
       ${
@@ -3169,14 +3166,12 @@ function finish(
             ? tableSave.revision === undefined
               ? ""
               : '<button class="primary retry-finish" type="button">Retry saving finish</button>'
-            : `<button class="primary finish-browse" type="button">${browse}</button>
-             ${exception ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : `<button class="secondary again" type="button">${style.replay}</button>`}`
+            : `<button class="primary finish-browse" type="button">New</button>
+             ${exception ? '<button class="secondary finish-size" type="button">Choose a puzzle size</button>' : '<button class="secondary again" type="button">Again</button>'}`
         }
-
-        ${favouriteButton(art.title, art.id, favourites.has(art.id), true)}
-        <a class="save-picture" href="${art.src}" download="${art.filename}">${classic ? "Save image" : "Save as a picture"}</a>
+        ${favouriteButton(art.title, art.id, favourites.has(art.id))}
       </div>
-      ${playerButton()}
+      <a class="save-picture" href="${art.src}" download="${art.filename}">Save as a picture</a>
       ${pending ? `<p>${tableSave.revision === undefined ? "This tab can’t save the final placement. Reload to open the latest saved board." : "Your final placement is only in this tab. Keep it open until the finish is saved."}</p>` : ""}
       ${saveStatus()}
     </div>
@@ -3240,7 +3235,6 @@ function finish(
     );
     if (!saved) app.querySelector<HTMLButtonElement>(".retry-finish")?.focus();
   });
-  bindPlayerButton();
   void refreshFavourites();
   app.querySelector<HTMLElement>("h1")!.focus({ preventScroll: !fromKeyboard });
 }

@@ -391,11 +391,6 @@ dialog .secondary {
   margin-block: 0 16px;
 }
 
-.finish-copy > .current-player {
-  display: block;
-  margin-top: 16px;
-}
-
 .table-header {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }
