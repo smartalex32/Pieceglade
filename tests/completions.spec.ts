@@ -512,6 +512,8 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       Object.defineProperty(navigator, "share", {
         value: enabled
           ? async ({ files }: ShareData) => {
+              if (document.documentElement.dataset.rejectShare)
+                throw new DOMException("Share failed", "NotAllowedError");
               const file = files?.[0];
               if (file) {
                 const picture = await createImageBitmap(file);
@@ -663,6 +665,24 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
         "data-share-count",
         "1",
       );
+      await page.evaluate(() => {
+        document.documentElement.dataset.rejectShare = "true";
+      });
+      await save.click();
+      const shareStatus = result.locator(".finish-share-status");
+      await expect(shareStatus).toHaveText(
+        "Could not share. Tap again to download the picture.",
+      );
+      await page.screenshot({
+        path: info.outputPath("share-failed.png"),
+        fullPage: true,
+      });
+      const [fallback] = await Promise.all([
+        page.waitForEvent("download"),
+        save.click(),
+      ]);
+      expect(fallback.suggestedFilename()).toMatch(/dino/i);
+      await expect(shareStatus).toBeEmpty();
     } else if (info.project.name === "desktop") {
       const [download] = await Promise.all([
         page.waitForEvent("download"),

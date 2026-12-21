@@ -3264,6 +3264,7 @@ function bindFinishShare(art: Artwork) {
   trigger.addEventListener("click", async () => {
     if (sharing) return;
     if (!file) {
+      message.textContent = "";
       download.click();
       return;
     }
@@ -3272,8 +3273,11 @@ function bindFinishShare(art: Artwork) {
     try {
       await navigator.share({ files: [file], text: attribution });
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError"))
-        message.textContent = "Could not share the picture. Try again.";
+      if (!(error instanceof DOMException && error.name === "AbortError")) {
+        file = undefined;
+        message.textContent =
+          "Could not share. Tap again to download the picture.";
+      }
     } finally {
       sharing = false;
     }

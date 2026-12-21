@@ -368,7 +368,7 @@
 }
 
 .finish .finish-share-status:empty {
-  display: none;
+  margin: 0;
 }
 
 .finish .save-note[data-save-idle] {
