@@ -8,7 +8,10 @@ const button = (page: Page | Locator, name: string) =>
 async function tapBackdrop(page: Page, dialog: Locator, hasTouch: boolean) {
   const bounds = (await dialog.boundingBox())!;
   const { width, height } = page.viewportSize()!;
-  const x = bounds.x > 2 ? 2 : width - 2;
+  const x =
+    bounds.x > 4
+      ? Math.floor(bounds.x / 2)
+      : Math.floor((bounds.x + bounds.width + width) / 2);
   const y = Math.floor(height / 2);
   expect(x < bounds.x || x > bounds.x + bounds.width).toBe(true);
   if (hasTouch) await page.touchscreen.tap(x, y);
@@ -22,10 +25,14 @@ test("outside taps close menus and leave the preferences form open", async ({
   await page.goto("/");
   await openHomeSettings(page);
   const homeSettings = page.locator(".home-settings");
+  await page.screenshot({ path: info.outputPath("home-settings-open.png") });
   const outside = page.locator(".home-attempt-header > :first-child");
   if (hasTouch) await outside.tap();
   else await outside.click();
   await expect(homeSettings).not.toHaveAttribute("open", "");
+  await page.screenshot({
+    path: info.outputPath("home-settings-dismissed.png"),
+  });
 
   await openHomeSettings(page);
   await button(page, "Player preferences").click();
@@ -46,6 +53,7 @@ test("outside taps close menus and leave the preferences form open", async ({
   const category = page.getByLabel("Category", { exact: true });
   await category.selectOption("space");
   await expect(category).toBeVisible();
+  await page.screenshot({ path: info.outputPath("pictures-filters-open.png") });
   const search = page.getByRole("searchbox", { name: "Search pictures" });
   if (hasTouch) await search.tap();
   else await search.click();
@@ -80,8 +88,18 @@ test("outside taps close puzzle Settings and Workshop filters without clearing c
   await page.screenshot({
     path: info.outputPath("puzzle-settings-before-outside.png"),
   });
+  const bounds = (await settings.boundingBox())!;
+  const middleY = bounds.y + bounds.height / 2;
+  await page.mouse.move(bounds.x + bounds.width / 2, middleY);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x / 2, middleY, { steps: 4 });
+  await page.mouse.up();
+  await expect(settings).toBeVisible();
   await tapBackdrop(page, settings, hasTouch);
   await expect(settings).toBeHidden();
+  await page.screenshot({
+    path: info.outputPath("puzzle-settings-dismissed.png"),
+  });
   await button(page, "Settings").click();
   await expect(timer).toBeChecked({ checked: !before });
   await tapBackdrop(page, settings, hasTouch);
