@@ -1269,23 +1269,37 @@
         display: grid;
         position: absolute;
         z-index: 3;
-        inset-inline-start: -25px;
-        top: 42%;
-        width: 32px;
-        height: 64px;
-        place-items: center;
-        border-radius: 14px;
+        inset-inline-start: -34px;
+        inset-block-start: 50%;
+        translate: 0 -50%;
+        inline-size: 44px;
+        block-size: 64px;
+        align-items: center;
+        justify-items: end;
+        border-radius: 12px;
         cursor: ew-resize;
         touch-action: none;
       }
+      .studio-tray-grip::before,
       .studio-tray-grip::after {
         content: "";
-        width: 10px;
-        height: 42px;
-        border: 2px solid #fffaf1;
-        border-radius: 12px;
-        background: #657185;
-        box-shadow: 0 2px 6px #40332240;
+        grid-area: 1 / 1;
+      }
+      .studio-tray-grip::before {
+        inline-size: 28px;
+        block-size: 42px;
+        border: 1px solid var(--table-line);
+        border-inline-end: 0;
+        border-start-start-radius: 12px;
+        border-end-start-radius: 12px;
+        background: #fffaf1;
+      }
+      .studio-tray-grip::after {
+        inline-size: 12px;
+        block-size: 21px;
+        margin-inline-end: 11px;
+        background: radial-gradient(circle, var(--ink) 1.2px, transparent 1.6px)
+          0 0 / 6px 7px;
       }
       .studio-tray-grip:focus-visible {
         outline: 3px solid var(--ink);
