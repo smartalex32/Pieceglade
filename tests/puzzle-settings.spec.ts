@@ -107,8 +107,15 @@ for (const pieces of [108, 750]) {
     await settings.getByRole("button", { name: "Done" }).click();
     await expect(settings).toBeHidden();
     await expect(page.locator(".board-minimap")).toBeHidden();
-    await button(page, "Puzzle board").hover();
-    await page.mouse.wheel(0, -360);
+    const board = button(page, "Puzzle board");
+    const bounds = (await board.boundingBox())!;
+    await board.dispatchEvent("wheel", {
+      deltaY: -360,
+      clientX: bounds.x + bounds.width / 2,
+      clientY: bounds.y + bounds.height / 2,
+      bubbles: true,
+      cancelable: true,
+    });
     await expect(page.locator(".board-minimap")).toBeVisible();
     await expect(page.locator(".board-minimap")).toHaveAttribute(
       "data-corner",
