@@ -171,8 +171,24 @@ dialog.table-break {
 .table[data-table-mode]:not([data-table-contrast])[style*="--puzzle-color"] {
   --felt: var(--puzzle-color);
   background:
-    radial-gradient(#56504420 1px, transparent 1px) 0 0 / 20px 20px,
+    radial-gradient(var(--puzzle-dot) 1px, transparent 1px) 0 0 / 20px 20px,
     var(--puzzle-color);
+}
+
+.table[data-table-mode]:not([data-table-contrast])[style*="--puzzle-color"]
+  :is(
+    .puzzle-title,
+    .save-note,
+    .connected-count,
+    .group-feedback,
+    .rule-exception,
+    .image-credit,
+    .image-credit a,
+    .staged-picker > label,
+    .studio-resize,
+    #turn-instructions
+  ) {
+  color: var(--puzzle-text);
 }
 
 .puzzle-progress {

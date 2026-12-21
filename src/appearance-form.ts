@@ -41,7 +41,6 @@ export function appearanceChoices(selected: Appearance) {
           <input type="radio" name="appearance" value="${id}" ${id === selected ? "checked" : ""} />
           <span class="appearance-swatch" aria-hidden="true"></span>
           <span class="appearance-name">${appearance.name}</span>
-          <small>${appearance.description}</small>
         </label>`,
           )
           .join("")}
