@@ -4,14 +4,16 @@ import { chooseSetupSize, playSetup } from "./seeded-helpers";
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 
-async function start(page: Page, pieces: number) {
+async function start(page: Page, pieces: number, picture = "Dino Valley") {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
-    .getByRole("button", { name: /^Dinosaurs/ })
+    .getByRole("button", {
+      name: picture === "Dino Valley" ? /^Dinosaurs/ : /^Space\b/,
+    })
     .click();
-  await button(page, "Play Dino Valley").click();
+  await button(page, `Play ${picture}`).click();
   await chooseSetupSize(page, pieces);
   await playSetup(page);
   await expect(button(page, "Puzzle board")).toBeEnabled({ timeout: 20_000 });
@@ -237,24 +239,34 @@ for (const pieces of [108, 750]) {
 test("Playroom text follows a custom color and the high contrast setting", async ({
   page,
 }, info) => {
-  await start(page, 24);
+  await start(page, 24, "Cosmic Cliffs");
   await button(page, "Settings").click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.locator(".puzzle-look summary").click();
   const color = settings.getByLabel("Table color");
   const table = page.locator(".table");
   const title = page.locator("#table-title");
+  const credit = page.locator(".table .image-credit a").first();
+  const board = page.locator(".seeded-board .board-layer > canvas").first();
+  const trayPiece = page.locator(".seeded-shelf [data-piece] canvas").first();
+  const pixels = (canvas: typeof board) =>
+    canvas.evaluate((node: HTMLCanvasElement) => node.toDataURL());
+  const normalBoard = await pixels(board);
+  const normalPiece = await pixels(trayPiece);
   await color.fill("#000000");
   await button(page, "Done").click();
   await expect(table).toHaveCSS("background-color", "rgb(0, 0, 0)");
   await expect(title).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(credit).toHaveCSS("color", "rgb(255, 255, 255)");
   await page.screenshot({
+    fullPage: true,
     path: info.outputPath("playroom-black-table.png"),
     scale: "css",
   });
 
   await button(page, "Settings").click();
   await page.screenshot({
+    fullPage: true,
     path: info.outputPath("playroom-settings-on-black.png"),
     scale: "css",
   });
@@ -268,7 +280,17 @@ test("Playroom text follows a custom color and the high contrast setting", async
   await button(page, "Done").click();
   await expect(table).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(title).toHaveCSS("color", "rgb(20, 20, 20)");
+  await expect(credit).toHaveCSS("color", "rgb(20, 20, 20)");
+  expect(
+    (await pixels(board)) === normalBoard,
+    "board repaints in high contrast",
+  ).toBe(false);
+  expect(
+    (await pixels(trayPiece)) === normalPiece,
+    "tray piece repaints in high contrast",
+  ).toBe(false);
   await page.screenshot({
+    fullPage: true,
     path: info.outputPath("playroom-high-contrast-override.png"),
     scale: "css",
   });
@@ -281,7 +303,17 @@ test("Playroom text follows a custom color and the high contrast setting", async
   await button(page, "Done").click();
   await expect(table).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(title).toHaveCSS("color", "rgb(0, 0, 0)");
+  await expect(credit).toHaveCSS("color", "rgb(0, 0, 0)");
+  expect(
+    (await pixels(board)) === normalBoard,
+    "board restores normal outlines",
+  ).toBe(true);
+  expect(
+    (await pixels(trayPiece)) === normalPiece,
+    "tray piece restores normal outlines",
+  ).toBe(true);
   await page.screenshot({
+    fullPage: true,
     path: info.outputPath("playroom-white-table.png"),
     scale: "css",
   });

@@ -2623,6 +2623,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
       }
       applyAppearance();
       applyTableAccessibility(table, mode, tableAccessibility());
+      if (table.isConnected) refreshOpenHelp?.();
     } catch {
       if (access) access.innerHTML = accessibilityFields(initial.accessibility);
       else

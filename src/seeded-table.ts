@@ -1810,6 +1810,10 @@ export function seededTable(
           if (!help.hints) hintPiece = undefined;
           paintHint();
         }
+        if (ready) {
+          paintShelf();
+          if (!panel.hidden) work.paint(selection);
+        }
         repaintBoard();
       },
       activity,
