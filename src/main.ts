@@ -2522,7 +2522,8 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   const tools = document.createElement("div");
   tools.className = "table-feedback";
   const cue = document.createElement("p");
-  cue.className = "placement-cue";
+  cue.className =
+    mode === "Workshop" ? "placement-cue visually-hidden" : "placement-cue";
   cue.setAttribute("role", "status");
   // Fitted tables keep the cue in reserved space so a placement never scrolls the table.
   const bar = table.querySelector(".playroom-bar");

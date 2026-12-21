@@ -65,7 +65,11 @@ import {
   workshopSelection,
   workshopShapes,
 } from "./workshop-selection";
-import { bindWorkshopTools, workshopTools } from "./workshop-tools";
+import {
+  bindWorkshopTools,
+  workshopFilterButton,
+  workshopTools,
+} from "./workshop-tools";
 import "./seeded-table.css";
 import {
   bindLiveHelp,
@@ -214,24 +218,26 @@ export function seededTable(
             ? group && group.members.length > 1
               ? [1]
               : [0]
-            : group && group.members.length > 1
-              ? [1, 3]
-              : [3];
+            : [];
         },
         (piece) => workshopShapes(cut, piece),
       )
     : undefined;
   sorting?.refresh();
 
+  // A joined group stays together when any of its members matches.
+  const visibleLoose = (piece: number) =>
+    !sorting ||
+    (groups.group(piece)?.members ?? [piece]).some((member) =>
+      sorting.matches().has(member),
+    );
+
   const trayPieces = () =>
     groups
       .shelfOrder()
       .filter(
         (piece) =>
-          (!sorting ||
-            (groups.group(piece)?.members ?? [piece]).some((member) =>
-              sorting.matches().has(member),
-            )) &&
+          visibleLoose(piece) &&
           (!studio ||
             view.filter === "All" ||
             isEdge(piece, grid.columns, grid.rows) ===
@@ -261,7 +267,7 @@ export function seededTable(
       ${'<span class="shelf-empty" aria-hidden="true"></span>'.repeat(studio ? 0 : shelfCapacity - shelf.length)}
     </div></div>
     <div class="seeded-shelf-controls">
-      ${studio ? "" : `<p role="status" class="shelf-count">${waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
+      ${studio ? "" : `<p role="status" class="shelf-count">${workshop && !loose.length && Object.values(sorting!.filters).some((values) => values.size) ? "No tray pieces match these filters." : waiting ? `${waiting} more are waiting` : "No pieces waiting"}</p>`}
       ${
         studio || (workshop && pages > 1)
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
@@ -297,7 +303,7 @@ export function seededTable(
       }</section>
       <div class="seeded-surfaces">
       <div class="seeded-board-frame" role="region" aria-label="Board">
-        ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}</div>`}
+        ${playroom ? "" : `<div class="studio-picture-toggle">${navigatorChip}${workshop ? workshopFilterButton : ""}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}</div>`}
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
@@ -334,7 +340,7 @@ export function seededTable(
     <div class="work-details" hidden>
       <div class="staged-picker" hidden><label for="staged-piece">Piece in work area</label> <select id="staged-piece" name="staged-piece"></select></div>
       ${studio ? '<p class="studio-work-cue" aria-hidden="true">Drag pieces here to work on them.</p>' : ""}
-      <p id="work-instructions">${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.${studio ? " When pieces are staged, Tab to the piece chooser to select one." : ""}</p>
+      <p id="work-instructions"${workshop ? ' class="visually-hidden"' : ""}>${workshop ? "Drag a piece or group here. Tap a piece to select it, or hold on empty felt and draw a loop." : "Drag a piece or group here, or select it and tap here to set it down."} Set it beside a matching neighbour to join them. Use arrows to aim, Shift + arrows for larger steps, and Enter to set down. Escape clears the selection.${studio ? " When pieces are staged, Tab to the piece chooser to select one." : ""}</p>
     </div>
     ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
     ${studio && toolsMore ? "</section>" : ""}
@@ -378,7 +384,7 @@ export function seededTable(
     const more = root.querySelector<HTMLElement>("#table-more");
     const closeMore =
       more?.querySelector<HTMLButtonElement>(".table-more-close");
-    const setMore = (open: boolean) => {
+    const setMore = (open: boolean, restoreFocus = true) => {
       moreOpen = open;
       moreFor = open ? initial.id : undefined;
       more!.hidden = !open;
@@ -394,7 +400,7 @@ export function seededTable(
         more!.scrollTop = 0;
       } else if (open && !fixed) {
         more!.scrollIntoView({ block: "nearest" });
-      } else if (!open) {
+      } else if (!open && restoreFocus) {
         moreToggle!.focus({ preventScroll: !playroom });
       }
     };
@@ -799,6 +805,7 @@ export function seededTable(
       groups,
       () => (sharedWorkspace() ? camera() : undefined),
       sorting?.selected,
+      workshop ? visibleLoose : undefined,
     );
     let cursor = 0;
     let selection: number | undefined;
@@ -828,7 +835,7 @@ export function seededTable(
     }
     function cancelMove() {
       setMovingSelection(false);
-      actionButton("move")?.focus();
+      (moreOpen ? actionButton("move") : moreToggle)?.focus();
     }
     movePrompt?.querySelector("button")?.addEventListener("click", cancelMove);
     const workshopUI =
@@ -838,13 +845,31 @@ export function seededTable(
         sorting,
         (filters) => {
           if (filters) {
+            sorting.choose(
+              [...sorting.selected].filter(
+                (piece) => boardPlaced.has(piece) || visibleLoose(piece),
+              ),
+              false,
+            );
             workshopPage = 0;
             refreshShelf();
+            reportGroups();
           }
           syncWorkshop(filters);
         },
         () => ready && !pending && !gesture.active(),
       );
+    root
+      .querySelector(".workshop-filter-toggle")
+      ?.addEventListener("click", () => {
+        if (moreOpen && workshopUI?.dialog.open) setMore(false, false);
+      });
+    for (const button of root.querySelectorAll(
+      "[data-workshop-add], [data-workshop-loop]",
+    ))
+      button.addEventListener("click", () => {
+        if (moreOpen) setMore(false);
+      });
     const selectionCanvas = board.querySelector<HTMLCanvasElement>(
       ".workshop-board-selection",
     );
@@ -1328,7 +1353,11 @@ export function seededTable(
           );
       picker.replaceChildren(new Option("Choose a piece", ""));
       for (const group of attempt.layout?.groups ?? []) {
-        if (groups.areaOf(group.members[0])?.collapsed) continue;
+        if (
+          groups.areaOf(group.members[0])?.collapsed ||
+          !visibleLoose(group.members[0])
+        )
+          continue;
         if (
           group.status !== "unplaced" &&
           (group.status !== "tray" || group.members.length === 1)
@@ -1382,7 +1411,6 @@ export function seededTable(
         const colours = attempt.photoColours ?? workshopColours(image, cut);
         cellPlacement.setColours(colours);
         if (sorting) {
-          sorting.setColours(colours);
           syncWorkshop(true);
         }
         paintShelf();
@@ -2377,13 +2405,12 @@ export function seededTable(
     if (workshop) {
       const tools = root.querySelector<HTMLElement>(".studio-picture-toggle")!;
       tools.prepend(root.querySelector(".history-controls")!);
-      shelf.after(root.querySelector(".workshop-tools")!);
+      more!.append(root.querySelector(".workshop-selection-tools")!);
+      const workToggle = root.querySelector(".work-toggle")!;
+      moreToggle!.before(workToggle);
       const quickTools = document.createElement("div");
       quickTools.className = "workshop-quick-tools";
-      quickTools.append(
-        root.querySelector(".table-player .player-switch")!,
-        root.querySelector(".work-toggle")!,
-      );
+      quickTools.append(root.querySelector(".table-player .player-switch")!);
       more!.querySelector(".studio-more-heading")!.after(quickTools);
 
       const instructions = more!.querySelector("#board-instructions")!;
@@ -2706,6 +2733,7 @@ export function seededTable(
         )
           takeOut(workshopMember);
       } else if (action === "move") {
+        if (moreOpen) setMore(false);
         openWork();
         saveView();
         feedback.textContent = "";

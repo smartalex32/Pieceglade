@@ -26,7 +26,7 @@ const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const selected = (page: Page) => page.locator(".workshop-selected");
 const matches = (page: Page) =>
-  page.locator(".workshop-filter-bar .workshop-match");
+  page.locator("#workshop-filters .workshop-match");
 const work = (page: Page) => button(page, "Work surface");
 const tray = (page: Page) => page.locator(".seeded-shelf [data-piece]");
 const seed = 18467;
@@ -193,18 +193,25 @@ async function capture(
   await info.attach(name, { path, contentType: "image/png" });
 }
 
+async function openSelectionTools(page: Page) {
+  await showMore(page);
+  const tools = page.locator(".workshop-selection-tools");
+  if (!(await tools.evaluate((details: HTMLDetailsElement) => details.open)))
+    await tools.locator("summary").click();
+}
+
 test("Workshop keyboard selection filters without moving focus or pieces", async ({
   page,
 }, info) => {
   await start(page);
   await button(page, "Filters").press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Filters" });
+  const dialog = page.getByRole("dialog", { name: "Filter pieces" });
   await dialog
     .getByRole("button", { name: "Corner", exact: true })
     .press("Space");
   await expect(matches(page)).toHaveText("3 match");
   await page.keyboard.press("Escape");
-  await expect(button(page, /Filters · 1/)).toBeFocused();
+  await expect(button(page, "Filters")).toBeFocused();
   const piece = page.locator('.seeded-shelf [data-piece="29"]');
   await piece.press("a");
   await expect(piece).toBeFocused();
@@ -227,163 +234,90 @@ test("Workshop keyboard selection filters without moving focus or pieces", async
   await expect(tray(page).first()).toBeFocused();
 });
 
-test("Workshop filters and selections keep separate counts and whole joins", async ({
+test("Workshop filters the tray and work area while keeping joins and placed pieces intact", async ({
   page,
-  hasTouch,
 }, info) => {
-  const cut = await start(page);
-  const initialLayout = (
-    (await table(page)) as { current: { layout: unknown } }
-  ).current.layout;
-  const activateTray = async (index: number) => {
-    const target = tray(page).nth(index);
-    if (hasTouch) {
-      await target.evaluate((piece) =>
-        piece.scrollIntoView({ block: "center" }),
-      );
-      await target.tap();
-    } else await target.click();
-  };
-  const more = button(page, "Selection tools");
-  if (await more.isVisible()) await more.click();
-  await activateTray(0);
-  await expect(selected(page)).toHaveText("1 selected");
-  const preset = hasTouch ? button(page, "Add or remove") : tray(page).nth(1);
-  if (hasTouch) {
-    await preset.tap();
-    await activateTray(1);
-    await expect(selected(page)).toHaveText("2 selected");
-    await activateTray(1);
-    await expect(selected(page)).toHaveText("1 selected");
-    await preset.tap();
-  } else {
-    await preset.click({ modifiers: ["Shift"] });
-    await expect(selected(page)).toHaveText("2 selected");
-    await preset.click({ modifiers: ["ControlOrMeta"] });
-    await expect(selected(page)).toHaveText("1 selected");
-  }
-  await button(page, "Next tray page").click();
-  await expect(selected(page)).toHaveText("1 selected");
-  await button(page, "Previous tray page").click();
-  await expect(tray(page).first()).toHaveAttribute("aria-pressed", "true");
-
-  await button(page, "Filters").click();
-  const filters = page.getByRole("dialog", { name: "Filters" });
-  const choice = (name: string) =>
-    filters.getByRole("button", { name, exact: true });
-  await choice("In a group").click();
-  await choice("Corner").click();
-  await expect(filters.getByRole("status")).toHaveText("1 match");
-  if (await choice("Tall").isVisible()) await choice("Tall").tap();
-  await capture(page, info, "workshop-filter-options");
-  await choice("Done").click();
-  await expect(matches(page)).toHaveText("1 match");
-  await expect(selected(page)).toHaveText("1 selected");
-  await button(page, "Add 1 to selection").click();
-  await expect(selected(page)).toHaveText("3 selected");
-  await button(page, "Select only these").click();
-  await expect(selected(page)).toHaveText("2 selected");
-  await capture(page, info, "workshop-selected-and-matches");
-  if (info.project.name === "compact-touch")
-    await capture(
-      page,
-      info,
-      "workshop-phone-landscape",
-      page.locator(".workshop-tools"),
-    );
-  await button(page, "Remove Edge filter Corner").press("Enter");
-  await expect(matches(page)).toHaveText("2 match");
-  await expect(button(page, "Remove Status filter In a group")).toBeFocused();
-  await expect(button(page, "Remove Status filter In a group")).toHaveCSS(
-    "outline-color",
-    "rgb(255, 201, 60)",
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  const cut = await start(page, true);
+  const snapshot = async () =>
+    (
+      (await table(page)) as {
+        current: { layout: AttemptLayout; placed: number[] };
+      }
+    ).current;
+  const initial = await snapshot();
+  const paintedBoard = page
+    .locator(".seeded-board .board-layer > canvas")
+    .first();
+  const paintedWork = work(page).locator("canvas");
+  const initialBoard = await paintedBoard.evaluate(
+    (canvas: HTMLCanvasElement) => canvas.toDataURL(),
   );
-  await button(page, "Clear selection").click();
-  await expect(selected(page)).toHaveText("0 selected");
-  await expect(page.getByText("2 connected")).toBeVisible();
+  const initialWork = await paintedWork.evaluate((canvas: HTMLCanvasElement) =>
+    canvas.toDataURL(),
+  );
+  const staged = page.getByLabel("Piece in work area");
+  await expect(staged.locator('option[value="90"]')).toHaveCount(1);
+  const filter = button(page, "Filters");
+  await filter.click();
+  const dialog = page.getByRole("dialog", { name: "Filter pieces" });
+  const choice = (name: string) => button(dialog, name);
+  await expect(dialog.locator("legend")).toHaveText([
+    "Edge",
+    "Shape",
+    "Status",
+  ]);
+  await expect(choice("Placed")).toHaveCount(0);
+  await expect(choice("Clear filters")).toBeDisabled();
+  await choice("In a group").click();
+  await expect(staged.locator('option[value="90"]')).toHaveCount(0);
+  await expect(staged.locator('option[value="0"]')).toHaveCount(1);
+  await expect(staged.locator('option[value="1"]')).toHaveCount(1);
   expect(
-    ((await table(page)) as { current: { layout: unknown } }).current.layout,
-  ).toEqual(initialLayout);
-  await button(page, "Clear filters").click();
-  await expect(matches(page)).toHaveText("749 match");
-
-  await button(page, "Filters").click();
+    await paintedBoard.evaluate((canvas: HTMLCanvasElement) =>
+      canvas.toDataURL(),
+    ),
+  ).toBe(initialBoard);
+  expect(
+    await paintedWork.evaluate((canvas: HTMLCanvasElement) =>
+      canvas.toDataURL(),
+    ),
+  ).not.toBe(initialWork);
+  await expect(page.locator(".seeded-shelf .shelf-count")).toHaveText(
+    "No tray pieces match these filters.",
+  );
+  await capture(page, info, "workshop-filter-options");
+  await choice("Clear filters").click();
+  await expect(staged.locator('option[value="90"]')).toHaveCount(1);
   await choice("Corner").click();
   await choice("Edge").click();
   await choice("Loose").click();
   const shape = workshopShapes(cut, 29).Shape;
-  const shapeLabel = [
-    "0 tabs",
-    "1 tab",
-    "2 opposite",
-    "2 adjacent",
-    "3 tabs",
-    "4 tabs",
-  ][shape];
-  await choice(shapeLabel).click();
-  const expected = Array.from({ length: 747 }, (_, i) => i + 2).filter(
-    (piece) =>
-      pieceEdges(cut, piece).includes(0) &&
-      workshopShapes(cut, piece).Shape === shape,
-  ).length;
+  await choice(
+    ["0 tabs", "1 tab", "2 opposite", "2 adjacent", "3 tabs", "4 tabs"][shape],
+  ).click();
+  expect(await tray(page).count()).toBeGreaterThan(0);
+  for (const piece of await tray(page).evaluateAll((tiles) =>
+    tiles.map((tile) => Number((tile as HTMLElement).dataset.piece)),
+  )) {
+    expect(pieceEdges(cut, piece)).toContain(0);
+    expect(workshopShapes(cut, piece).Shape).toBe(shape);
+  }
   await choice("Done").click();
-  await expect(matches(page)).toHaveText(`${expected} match`);
-  await button(page, "Clear filters").click();
-
-  await button(page, "Filters").click();
-  await choice("Placed").click();
-  await expect(filters.getByRole("status")).toHaveText("1 match");
-  await choice("In an area").click();
-  await expect(filters.getByRole("status")).toHaveText("1 match");
-  await choice("Middle").click();
-  await expect(filters.getByRole("status")).toHaveText("0 match");
-  await choice("Done").click();
-  await expect(button(page, "Add matches")).toBeDisabled();
-  await button(page, "Clear filters").click();
-
-  await button(page, "Filters").click();
-  await expect(choice("Leaf green").locator(".workshop-glyph")).toHaveCSS(
-    "background-color",
-    "rgb(103, 168, 88)",
-  );
-  await choice("Leaf green").click();
-  await choice("Sky blue").click();
-  await choice("Done").click();
-  await expect(button(page, "Remove Colour filter Leaf green")).toBeVisible();
-  await expect(button(page, "Remove Colour filter Sky blue")).toBeVisible();
-  const colourMatches = Number(
-    (await matches(page).textContent())!.split(" ")[0],
-  );
-  expect(colourMatches).toBeGreaterThan(0);
-  expect(colourMatches).toBeLessThan(749);
-
+  await expect(filter).toBeFocused();
+  expect(await snapshot()).toEqual(initial);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  await capture(
-    page,
-    info,
-    "workshop-toolbar-200-percent",
-    page.locator(".workshop-tools"),
-  );
-  await button(page, "Filters · 2").press("Enter");
-  await expect(filters).toBeVisible();
+  await filter.press("Enter");
   await expect(choice("Done")).toBeFocused();
-  await expect(choice("Done")).toHaveCSS("outline-color", "rgb(255, 201, 60)");
   expect(
-    await filters.evaluate(
-      (dialog) => dialog.scrollWidth <= dialog.clientWidth,
-    ),
+    await dialog.evaluate((panel) => panel.scrollWidth <= panel.clientWidth),
   ).toBe(true);
   await capture(page, info, "workshop-filters-200-percent");
-  await choice("Loose").scrollIntoViewIfNeeded();
-  await capture(page, info, "workshop-status-200-percent");
+  await choice("Clear filters").click();
   await choice("Done").click();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
 });
 
 test("Workshop loops select a whole group and clear on empty felt", async ({
@@ -474,8 +408,10 @@ test("Workshop evidence distinguishes single pieces, joins, selection and locks"
   await board.click({
     position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
   });
+  await openSelectionTools(page);
   await expect(button(page, "Unlock")).toBeEnabled();
   await capture(page, info, "workshop-lock-control", button(page, "Unlock"));
+  await hideMore(page);
   await board.press("Escape");
   const lockedPath = info.outputPath("workshop-zoomed-locked.png");
   await page.screenshot({
@@ -528,18 +464,20 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   const original = await layout();
   const staged = page.getByLabel("Piece in work area");
   await staged.selectOption("0");
+  await openSelectionTools(page);
   const takeOut = button(page, "Take out");
   await expect(takeOut).toBeEnabled();
   await capture(
     page,
     info,
     "workshop-organise-selected",
-    page.locator(".workshop-tools"),
+    page.locator(".workshop-selection-tools"),
   );
   await takeOut.press("Enter");
-  await expect(
-    page.getByRole("status").filter({ hasText: /piece taken out/ }),
-  ).toBeVisible();
+  await expect(page.locator(".group-feedback")).toContainText(
+    "piece taken out",
+  );
+  await hideMore(page);
   await capture(page, info, "workshop-organise-after-split", work(page));
   const { layout: split, activity: batchActivity } = await snapshot();
   expect(batchActivity?.highestHelp).toBe("Unassisted");
@@ -581,6 +519,7 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
     "tray",
   );
   await tray(page).first().press("Enter");
+  await openSelectionTools(page);
   await button(page, "Move").press("Enter");
   await expect(work(page)).toBeFocused();
   await expect(button(page, "Cancel move")).toHaveCSS(
@@ -598,9 +537,10 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
     page.getByRole("region", { name: "Work area" }),
   );
   await page.keyboard.press("Escape");
-  await expect(button(page, "Move")).toBeFocused();
+  await expect(button(page, "Tools")).toBeFocused();
   await expect(button(page, "Cancel move")).toBeHidden();
   await expect.poll(layout).toEqual(inTray);
+  await openSelectionTools(page);
   await button(page, "Move").press("Enter");
   const marker = page.locator(".work-cursor");
   const startX = await marker.evaluate((element) =>
@@ -616,23 +556,22 @@ test("Workshop Take out, tray, move and Spread out work with keyboard controls",
   );
   expect(largeStep - smallStep).toBeGreaterThan(smallStep - startX);
   await page.keyboard.press("Enter");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Selection moved." }),
-  ).toBeVisible();
+  await expect(page.locator(".group-feedback")).toHaveText("Selection moved.");
   await capture(page, info, "workshop-organise-after-move", work(page));
   const moved = await layout();
   expect(moved.groups.find((group) => group.members[0] === 60)?.status).toBe(
     "unplaced",
   );
+  await openSelectionTools(page);
   await button(page, "Spread out").press("Enter");
-  await expect(
-    page.getByRole("status").filter({ hasText: "3 pieces spread out." }),
-  ).toBeVisible();
+  await expect(page.locator(".group-feedback")).toHaveText(
+    "3 pieces spread out.",
+  );
   await capture(
     page,
     info,
     "workshop-organise-spread",
-    page.locator(".workshop-tools"),
+    page.locator(".workshop-selection-tools"),
   );
   await button(page, "Undo").press("Enter");
   await expect.poll(layout).toEqual(moved);
@@ -648,9 +587,8 @@ test("Workshop mixed lock selection announces skipped pieces", async ({
   await board.click({
     position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
   });
-  await expect(button(page, "Unlock")).toBeVisible();
-  const more = button(page, "Selection tools");
-  if (await more.isVisible()) await more.click();
+  await expect(button(page, "Unlock")).toBeHidden();
+  await openSelectionTools(page);
   await button(page, "Add or remove").press("Enter");
   await tray(page).first().press("Enter");
   await expect(selected(page)).toHaveText("2 selected");
@@ -663,15 +601,17 @@ test("Workshop mixed lock selection announces skipped pieces", async ({
   await expect(feedback).toHaveText(
     /Placed selection locked\. Skipped .* \(not placed\)\./,
   );
+  await openSelectionTools(page);
   await capture(
     page,
     info,
     "workshop-organise-lock",
-    page.locator(".workshop-tools"),
+    page.locator(".workshop-selection-tools"),
   );
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
+  await openSelectionTools(page);
   await expect(button(page, "Take out")).toHaveAccessibleDescription(
     /Choose one unlocked group/,
   );
@@ -679,7 +619,7 @@ test("Workshop mixed lock selection announces skipped pieces", async ({
     page,
     info,
     "workshop-organise-200-percent",
-    page.locator(".workshop-tools"),
+    page.locator(".workshop-selection-tools"),
   );
   expect(
     await page.evaluate(
@@ -725,9 +665,11 @@ test("Workshop tray paging reaches pieces beyond pinned tray tiles", async ({
     tiles.map((tile) => (tile as HTMLElement).dataset.piece),
   );
   expect(pinned).toHaveLength(8);
+  await openSelectionTools(page);
   await button(page, "Add or remove").press("Enter");
   for (const tile of await tray(page).all()) await tile.press("Enter");
   await expect(selected(page)).toHaveText("8 selected");
+  await openSelectionTools(page);
   await button(page, "To tray").press("Enter");
   await expect(page.locator(".group-feedback")).toHaveText(
     "Selection sent to tray.",
@@ -761,6 +703,7 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   const dialog = page.getByRole("dialog", { name: "Into area" });
   const submit = dialog.getByRole("button", { name: "File selection" });
   const open = async () => {
+    await openSelectionTools(page);
     await button(page, "Into area…").press("Enter");
     await expect(dialog).toBeVisible();
     const tall = dialog.getByRole("button", { name: "Tall" });
@@ -786,11 +729,11 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await board.click({
     position: { x: box.width * (0.5 - (20 * 2.5) / 1200), y: box.height / 2 },
   });
-  const more = button(page, "Selection tools");
-  if (await more.isVisible()) await more.click();
+  await openSelectionTools(page);
   await button(page, "Add or remove").press("Enter");
   await staged.selectOption("0");
   await expect(selected(page)).toHaveText("4 selected");
+  await openSelectionTools(page);
   const intoArea = button(page, "Into area…");
   await intoArea.press("Enter");
   await expect(dialog.getByLabel("Name", { exact: true })).toBeFocused();
@@ -800,6 +743,7 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
   await expect(selected(page)).toHaveText("4 selected");
   expect(await layout()).toEqual(original);
   await createArea("Sandy bits", "Sand", true);
+  await hideMore(page);
   const sortingArea = page.getByRole("region", {
     name: "Sorting areas",
     exact: true,
@@ -853,9 +797,11 @@ test("Workshop sorting areas restore their ordered contents and undo a transfer 
     collapsed: false,
   });
 
+  await openSelectionTools(page);
   await button(page, "Clear selection").press("Enter");
   await staged.selectOption("60");
   await createArea("Coral", "Coral");
+  await hideMore(page);
   await button(page, /^Collapse Sandy bits/).click();
   await expect
     .poll(async () => (await layout()).areas?.[0].collapsed)

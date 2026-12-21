@@ -37,7 +37,14 @@ test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
   await start(page);
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   await expect(toolbar.locator(".connected-count")).toHaveText("0 connected");
-  await expect(toolbar.getByRole("button", { name: "Work area" })).toHaveCount(
+  await expect(
+    toolbar.getByRole("button", { name: "Work area" }),
+  ).toBeVisible();
+  await expect(
+    toolbar.getByRole("button", { name: "Filters" }).locator("svg"),
+  ).toBeVisible();
+  await expect(page.locator(".table-status .save-note")).toBeHidden();
+  await expect(page.locator(".seeded-play-area .workshop-tools")).toHaveCount(
     0,
   );
   await expect(toolbar.locator(".table-progress")).toBeVisible();
@@ -59,6 +66,16 @@ test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
     0,
   );
   await capture(page, info, "workshop-toolbar");
+  const workArea = toolbar.getByRole("button", { name: "Work area" });
+  const workSurface = button(page, "Work surface");
+  await workArea.click();
+  await expect(workSurface).toBeVisible();
+  await expect(page.locator("#work-instructions")).toHaveClass(
+    /visually-hidden/,
+  );
+  await capture(page, info, "workshop-work-area");
+  await workArea.click();
+  await expect(workSurface).toBeHidden();
   const more = button(page, "Tools");
   await expect(more).toBeVisible();
   {
@@ -73,8 +90,8 @@ test("Workshop keeps history, Navigator and Tools in the toolbar", async ({
     const instructions = morePanel.getByText("How to play", { exact: true });
     await expect(morePanel.locator("#board-instructions")).toBeHidden();
     await expect(
-      morePanel.getByRole("button", { name: "Work area" }),
-    ).toBeVisible();
+      morePanel.locator(".workshop-selection-tools"),
+    ).toHaveJSProperty("open", false);
     expect(await morePanel.evaluate((panel) => panel.scrollTop)).toBe(0);
     if (info.project.name === "tablet")
       await expect(scanLauncher).toBeInViewport();

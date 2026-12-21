@@ -23,16 +23,14 @@ export const workshopOptions = {
     "3 tabs",
     "4 tabs",
   ].map((label) => ({ label, glyph: "" })),
-  Status: ["Loose", "In a group", "In an area", "Placed"].map((label) => ({
+  Status: ["Loose", "In a group", "In an area"].map((label) => ({
     label,
     glyph: "",
   })),
 };
 
-export type WorkshopCategory = keyof typeof workshopOptions;
-export const workshopCategories = Object.keys(
-  workshopOptions,
-) as WorkshopCategory[];
+export const workshopCategories = ["Edge", "Shape", "Status"] as const;
+export type WorkshopCategory = (typeof workshopCategories)[number];
 
 export function workshopShapes(cut: SeededCut, piece: number) {
   const edges = pieceEdges(cut, piece);
@@ -84,15 +82,13 @@ export function workshopSelection(
   ) as Record<WorkshopCategory, Set<number>>;
   const pieces = Array.from({ length: count }, (_, piece) => piece);
   const shapes = pieces.map(shape);
-  let colours: number[] = [];
   let matches = new Set<number>();
   function refresh() {
     matches = new Set(
       pieces.filter((piece) => {
         const states = status(piece);
-        if (!filters.Status.size && states.includes(3)) return false;
+        if (!states.length) return false;
         const values = {
-          Colour: [colours[piece]],
           Edge: [shapes[piece].Edge],
           Shape: [shapes[piece].Shape],
           Status: states,
@@ -117,10 +113,6 @@ export function workshopSelection(
     selected,
     matches: () => matches,
     refresh,
-    setColours(values: number[]) {
-      colours = values;
-      refresh();
-    },
     choose,
     toggle(piece: number, add: boolean) {
       if (!add) choose([piece], false);

@@ -981,50 +981,8 @@
   }
   /* Wide enough for a tray column; 200% text keeps the stacked tray below the board. */
   @container seeded-table (min-width: 40.01rem) {
-    /* Workshop selection and filter tools scroll inside the column under the tray. */
     .advanced-table .seeded-play-area {
       grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-      grid-template-rows: auto minmax(0, 1fr);
-      block-size: calc(100svh - 136px - var(--quota-warning-space, 0px));
-    }
-    .advanced-table .seeded-surfaces {
-      grid-row: 1 / span 2;
-    }
-    .advanced-table .seeded-shelf {
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .advanced-table .workshop-tools {
-      padding: 8px;
-    }
-    .advanced-table
-      :is(
-        .workshop-selection-bar,
-        .workshop-selection-actions,
-        .workshop-filter-bar,
-        .workshop-batch,
-        .workshop-chips
-      ) {
-      gap: 6px;
-    }
-    .advanced-table .workshop-selection-bar {
-      padding-block-end: 8px;
-      margin-block-end: 8px;
-    }
-    .advanced-table .workshop-selection-actions {
-      display: contents;
-    }
-    .advanced-table .workshop-filter-bar button {
-      padding-inline: 0.45em;
-    }
-    .advanced-table .seeded-play-area > .workshop-tools {
-      grid-column: 2;
-      grid-row: 2;
-      align-self: stretch;
-      min-block-size: 0;
-      max-block-size: 100%;
-      overflow-y: auto;
-      overscroll-behavior: contain;
     }
   }
   .advanced-table .table-more :is(.cell-placement-region, .board-help) {
@@ -1814,4 +1772,13 @@
     .table-more:not([hidden]) {
     max-block-size: min(36rem, calc(100dvh - 96px));
   }
+}
+
+.workshop-table .save-note[data-save-idle] {
+  display: none;
+}
+
+.workshop-table
+  .table-status:not(:has(.save-note[data-save-warning]:not([hidden]))) {
+  display: contents;
 }
