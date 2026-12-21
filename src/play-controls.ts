@@ -17,7 +17,6 @@ export function boardChoices(attempt: TableAttempt): LiveHelp {
     { kind: "guest" },
     boardMode(attempt),
     attempt.boardHelp,
-    attempt.layout?.snap,
   );
 }
 
@@ -63,7 +62,6 @@ export function liveHelpMarkup(
       <details class="preference-section" open>
         <summary>Puzzle play</summary>
         <div class="preference-fields">
-          <label class="puzzle-setting-switch"><span>Snap</span><span>Normal</span><input type="checkbox" role="switch" name="forgivingSnap" aria-label="Forgiving snap"><span>Forgiving</span></label>
           <label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="showTimer"> Show timer</label>
         </div>
       </details>
@@ -120,9 +118,6 @@ export function bindLiveHelp(
   const hintButton = panel.querySelector<HTMLButtonElement>(".piece-hint");
   const hintText = panel.querySelector(".board-hint")!;
   const exception = panel.querySelector<HTMLElement>(".rule-exception")!;
-  const snap = settings.querySelector<HTMLInputElement>(
-    '[name="forgivingSnap"]',
-  )!;
   const timer = settings.querySelector<HTMLInputElement>('[name="showTimer"]')!;
   const message = settings.querySelector<HTMLElement>(
     ".puzzle-settings-message",
@@ -148,15 +143,10 @@ export function bindLiveHelp(
   });
 
   function refresh() {
-    const saved = boardChoices(attempt());
     const active = effective();
     const player = owner();
     const timerAllowed =
       player.kind !== "named" || player.permissions?.allowTimer !== false;
-    snap.checked = saved.snap === "Gentle";
-    snap.disabled =
-      pending ||
-      (player.kind === "named" && player.permissions?.minimumSnap === "Gentle");
     timer.checked = timerVisible(player);
     timer.disabled = pending || !timerAllowed;
     ghost?.setAttribute("aria-pressed", String(active.ghost !== "Off"));
@@ -229,10 +219,6 @@ export function bindLiveHelp(
   outlines?.addEventListener(
     "click",
     () => void saveChoice("outlines", !boardChoices(attempt()).outlines),
-  );
-  snap.addEventListener(
-    "change",
-    () => void saveChoice("snap", snap.checked ? "Gentle" : "Normal"),
   );
   timer.addEventListener(
     "change",

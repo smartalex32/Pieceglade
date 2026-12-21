@@ -34,6 +34,18 @@ test("Playroom jumps to the hinted piece and keeps a simple toolbar", async ({
     path: info.outputPath("playroom-hint.png"),
     scale: "css",
   });
+  await button(page, "Settings").click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await expect(
+    settings.getByRole("switch", { name: "Forgiving snap" }),
+  ).toHaveCount(0);
+  await expect(
+    settings.getByRole("switch", { name: "Show timer" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("settings-playroom.png"),
+    scale: "css",
+  });
 });
 
 for (const pieces of [108, 750]) {
@@ -85,8 +97,10 @@ for (const pieces of [108, 750]) {
       scale: "css",
     });
     const snap = settings.getByRole("switch", { name: "Forgiving snap" });
-    await snap.check();
-    await expect(snap).toBeChecked();
+    await expect(snap).toHaveCount(0);
+    await expect(
+      settings.getByRole("switch", { name: "Show timer" }),
+    ).toBeVisible();
     await settings
       .locator("summary")
       .filter({ hasText: /^Look and feel$/ })

@@ -1171,7 +1171,7 @@ async function checkFittedTools(page: Page, touch: boolean) {
   await expect(dialog.getByRole("heading", { name: "Settings" })).toBeFocused();
   await expect(
     dialog.getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(settings).toBeFocused();

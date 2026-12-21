@@ -170,7 +170,19 @@ test("a generated action stream agrees with a full snapshot oracle through reloa
   );
 });
 
-test("legacy placement survives materialization and a live snap or order change", () => {
+test("only Forgiving snap accepts the wider small-puzzle overlap", () => {
+  const base = fresh("7x5", false);
+  const cut = createCut(findGrid(base.grid)!, base);
+  const normal = createTableGroups(cut, base, () => "Normal", true);
+  const forgiving = createTableGroups(cut, base, () => "Gentle");
+  const [x, y] = normal.center(0);
+  const width = cut.x[1] - cut.x[0];
+  const target = [x + Math.round(width * 0.38), y] as const;
+  assert.equal(normal.place(0, target, true), undefined);
+  assert.deepEqual(forgiving.place(0, target, true)?.placed, [0]);
+});
+
+test("legacy placement survives materialization and old snap or order edits", () => {
   const base = fresh("7x5", false);
   delete base.layout;
   const cut = createCut(findGrid(base.grid)!, base);
@@ -187,12 +199,21 @@ test("legacy placement survives materialization and a live snap or order change"
   );
 
   actions.update(first);
-  const materialized = actions.setSnap("Gentle");
+  const materializedMove = actions.dropOnWorkArea(0, [1234, 5678])!.attempt;
+  const materialized = {
+    ...first,
+    layout: {
+      ...materializedMove.layout!,
+      groups: materializedMove.layout!.groups.filter(
+        (group) => group.status === "placed",
+      ),
+      snap: "Gentle" as const,
+    },
+  };
   const settingOnly = recordAttemptMove(first, materialized, restored(history));
   assert.equal(settingOnly.kind, "unchanged");
   assert.deepEqual(settingOnly.history, history);
 
-  const materializedMove = actions.dropOnWorkArea(0, [1234, 5678])!.attempt;
   const withMove = record(first, materializedMove, history);
   const current = {
     ...materializedMove,
