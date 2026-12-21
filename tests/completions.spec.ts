@@ -513,6 +513,11 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
         value: enabled
           ? async ({ files }: ShareData) => {
               const file = files?.[0];
+              if (file) {
+                const picture = await createImageBitmap(file);
+                document.documentElement.dataset.sharedSize = `${picture.width}x${picture.height}`;
+                picture.close();
+              }
               document.documentElement.dataset.sharedPicture = file?.type;
               document.documentElement.dataset.shareCount = String(
                 Number(document.documentElement.dataset.shareCount ?? 0) + 1,
@@ -653,6 +658,10 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
         "data-shared-picture",
         "image/png",
       );
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-shared-size",
+        "1200x900",
+      );
       await shareDialog
         .getByRole("button", { name: "Share", exact: true })
         .click();
@@ -670,6 +679,16 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
         path: info.outputPath("share-dialog.png"),
         fullPage: true,
       });
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+      });
+      await page.screenshot({
+        path: info.outputPath("share-dialog-200.png"),
+        fullPage: true,
+      });
+      await page.evaluate(() =>
+        document.documentElement.style.removeProperty("font-size"),
+      );
     }
     if (info.project.name === "desktop") {
       const [download] = await Promise.all([

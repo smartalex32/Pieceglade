@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
   <path fill="#bce4f2" d="M0 0h1200v900H0z"/>
   <circle cx="1010" cy="155" r="90" fill="#ffc643"/>
   <path fill="#fff9e9" d="M90 195q12-44 93-42 38-49 93-24 49 24 11 58-46 25-158 27-49 0-39-19Zm376 73q14-25 58-20 43-30 88-3 28 25-51 34-79 9-95-11Z"/>

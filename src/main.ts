@@ -3261,8 +3261,18 @@ function bindFinishShare(art: Artwork) {
   const image = app.querySelector<HTMLImageElement>(
     ".finish .preview .picture",
   )!;
+  const credit = app.querySelector(".finish .image-credit");
+  const attribution = credit
+    ? [
+        credit.textContent?.trim(),
+        ...Array.from(credit.querySelectorAll("a"), (link) => link.href),
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : undefined;
   let file: File | undefined;
   let preparing = false;
+  let sharing = false;
   dialog.addEventListener("close", () =>
     trigger.focus({ preventScroll: true }),
   );
@@ -3315,12 +3325,15 @@ function bindFinishShare(art: Artwork) {
 
   for (const button of [save, share]) {
     button.addEventListener("click", async () => {
-      if (!file) return;
+      if (!file || sharing) return;
+      sharing = true;
       try {
-        await navigator.share({ files: [file] });
+        await navigator.share({ files: [file], text: attribution });
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError"))
           fallback();
+      } finally {
+        sharing = false;
       }
     });
   }
