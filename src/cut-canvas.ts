@@ -254,7 +254,7 @@ export function paintBoard(
     const outline = pieceOutline(cut, help.hint);
     ctx.save();
     if (help.fillHint) {
-      ctx.fillStyle = "#ffdc76cc";
+      ctx.fillStyle = "#ffdc7699";
       ctx.fill(outline);
     }
     ctx.strokeStyle = "#fff";
