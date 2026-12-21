@@ -43,6 +43,8 @@ export function createTableGroups(
   initial: SeededAttempt,
   effectiveSnap?: () => SnapStrength,
   advanced = false,
+  returnStagedToTray = false,
+  removeLocks = false,
 ) {
   let attempt = initial;
   const turning = attempt.layout?.turning ?? false;
@@ -54,6 +56,43 @@ export function createTableGroups(
   const ops = () => (operations ??= createGroupOperations(cut, turning));
 
   function update(next: SeededAttempt) {
+    // Older Playroom saves may have pieces on the former work surface.
+    if (
+      removeLocks &&
+      next.layout?.groups.some((group) => group.status === "locked")
+    )
+      next = {
+        ...next,
+        layout: {
+          ...next.layout,
+          groups: next.layout.groups.map((group) =>
+            group.status === "locked" ? { ...group, status: "placed" } : group,
+          ),
+        },
+      };
+    const layout = next.layout;
+    if (
+      returnStagedToTray &&
+      layout?.groups.some((group) => group.status === "unplaced")
+    ) {
+      const rank = Math.max(
+        -1,
+        ...layout.groups
+          .filter((group) => group.status === "tray")
+          .map((group) => group.position[0]),
+      );
+      next = {
+        ...next,
+        layout: {
+          ...layout,
+          groups: layout.groups.map((group, index) =>
+            group.status === "unplaced"
+              ? { ...group, status: "tray", position: [rank + index + 1, 0] }
+              : group,
+          ),
+        },
+      };
+    }
     attempt = next;
     placed = new Set(next.placed);
     members = new Map();
@@ -153,7 +192,9 @@ export function createTableGroups(
       (piece) => !placed.has(piece) && !members.has(piece),
     ),
   ];
-  const savedSnap = () => attempt.layout?.snap ?? defaultSnap(cut.grid);
+  const savedSnap = () =>
+    attempt.layout?.snap ??
+    defaultSnap({ mode: attempt.boardHelp?.mode ?? cut.grid.mode });
   const snap = effectiveSnap ?? savedSnap;
   const shelfRotation = (piece: number) =>
     turning
@@ -521,7 +562,14 @@ export function createTableGroups(
     );
     const target = point && areaAt(point);
     if (!next || !target || target === area) return next;
-    const transferred = createTableGroups(cut, next, effectiveSnap, advanced);
+    const transferred = createTableGroups(
+      cut,
+      next,
+      effectiveSnap,
+      advanced,
+      returnStagedToTray,
+      removeLocks,
+    );
     const destination = transferred.areas()[areas().indexOf(target)];
     return transferred.fileSelection(
       new Set([piece]),
@@ -633,6 +681,9 @@ export function createTableGroups(
   function fit(piece: number, target: number | GroupPoint, dragged: boolean) {
     if (placed.has(piece) || rotation(piece)) return;
     const onBoard = typeof target === "number";
+    const tolerance = snap();
+    const forgivingDrop =
+      dragged && tolerance === "Gentle" && cut.grid.count <= 48;
     if (onBoard && target !== piece) return;
     // An old tap-to-place attempt stays on its positional save path.
     if (!advanced && !attempt.layout && onBoard) {
@@ -642,12 +693,7 @@ export function createTableGroups(
       const source = ops().singleton(piece, target);
       if (
         !source ||
-        !ops().placeBySnap(
-          source,
-          piece,
-          snap(),
-          dragged && cut.grid.count <= 48,
-        )
+        !ops().placeBySnap(source, piece, tolerance, forgivingDrop)
       )
         return;
       return { ...attempt, placed: [...attempt.placed, piece] };
@@ -660,8 +706,8 @@ export function createTableGroups(
         ops().placeBySnap(
           moved,
           piece,
-          snap(),
-          dragged && cut.grid.count <= 48 && moved.members.length === 1,
+          tolerance,
+          forgivingDrop && moved.members.length === 1,
         );
       if (fitted) return changeGroup(fitted);
       return;
@@ -687,6 +733,7 @@ export function createTableGroups(
     if (
       !next ||
       !advanced ||
+      removeLocks ||
       !next.layout ||
       frame.every((id) => placed.has(id))
     )
@@ -759,10 +806,6 @@ export function createTableGroups(
       ops().memberPosition(group, piece)!,
     positions,
     staged,
-    setSnap: (snap: SnapStrength): SeededAttempt => ({
-      ...attempt,
-      layout: { ...extend(), snap },
-    }),
   };
   return api;
 }

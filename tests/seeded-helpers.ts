@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Pick an exact size in the open setup, expanding More options when it is not a quick size. */
 export async function chooseSetupSize(page: Page, count: number) {
@@ -37,34 +37,79 @@ export async function placeSeeded(
   });
 }
 
-/** Open the table tools when they are collapsed. */
+/** Open the Workshop selection controls. */
 export async function showMore(page: Page) {
   await expect(
     page.getByRole("button", { name: "Puzzle board", exact: true }),
   ).toBeEnabled();
-  const more = page.getByRole("button", { name: /^(More|Tools|Helpers)$/ });
+  const selection = page.getByRole("button", {
+    name: "Selection",
+    exact: true,
+  });
   if (
-    (await more.isVisible()) &&
-    (await more.getAttribute("aria-expanded")) !== "true"
+    (await selection.isVisible()) &&
+    (await selection.getAttribute("aria-expanded")) !== "true"
   ) {
-    const scroll = await page.evaluate(() => window.scrollY);
-    await more.click();
-    await expect(more).toHaveAttribute("aria-expanded", "true");
-    // Opening More reveals the tools; keep the table where the test left it.
-    await page.evaluate((y) => window.scrollTo(0, y), scroll);
+    await selection.click();
+    await expect(selection).toHaveAttribute("aria-expanded", "true");
   }
 }
 
-/** Close More so the board and tray take pointer input again. */
+/** Close Workshop selection so the board and tray take pointer input again. */
 export async function hideMore(page: Page) {
-  const more = page.getByRole("button", { name: /^(More|Tools|Helpers)$/ });
+  const selection = page.getByRole("button", {
+    name: "Selection",
+    exact: true,
+  });
   if (
-    (await more.isVisible()) &&
-    (await more.getAttribute("aria-expanded")) === "true"
+    (await selection.isVisible()) &&
+    (await selection.getAttribute("aria-expanded")) === "true"
   ) {
     await page
-      .getByRole("button", { name: /^(Close More|Close tools|Close Helpers)$/ })
+      .getByRole("button", { name: "Close selection", exact: true })
       .click();
-    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await expect(selection).toHaveAttribute("aria-expanded", "false");
   }
+}
+
+/** Tap a puzzle target away from the viewport edges reserved for system gestures. */
+export async function tapPuzzleAt(
+  target: Locator,
+  fraction = { x: 0.5, y: 0.5 },
+) {
+  await target.scrollIntoViewIfNeeded();
+  const point = await target.evaluate((node, fraction) => {
+    const viewport = window.visualViewport!;
+    const pointOnTarget = () => {
+      const rect = node.getBoundingClientRect();
+      return {
+        x: rect.left + rect.width * fraction.x,
+        y: rect.top + rect.height * fraction.y,
+      };
+    };
+    const { y } = pointOnTarget();
+    if (
+      y < viewport.offsetTop + 25 ||
+      y > viewport.offsetTop + viewport.height - 25
+    )
+      window.scrollBy({
+        top: y - viewport.offsetTop - viewport.height / 2,
+        behavior: "instant",
+      });
+    const point = pointOnTarget();
+    return {
+      ...point,
+      reachable:
+        point.x >= viewport.offsetLeft + 24 &&
+        point.x <= viewport.offsetLeft + viewport.width - 24 &&
+        point.y >= viewport.offsetTop + 24 &&
+        point.y <= viewport.offsetTop + viewport.height - 24,
+      targetAtPoint: node.contains(document.elementFromPoint(point.x, point.y)),
+    };
+  }, fraction);
+  expect(point, "Puzzle point should accept touch input").toMatchObject({
+    reachable: true,
+    targetAtPoint: true,
+  });
+  await target.page().touchscreen.tap(point.x, point.y);
 }

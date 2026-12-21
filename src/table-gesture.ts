@@ -3,8 +3,6 @@ const touchLift = 24;
 const edgeExclusion = 24;
 const pickupDelay = 120;
 const pickupDistance = 8;
-const twoFingerTapDuration = 220;
-const traySwipeDistance = 32;
 
 export type TablePoint = { x: number; y: number };
 
@@ -54,13 +52,7 @@ function eligibleContact(event: PointerEvent) {
 }
 
 export type NavigationArea =
-  | "board"
-  | "work"
-  | "tray"
-  | "resize"
-  | "navigator"
-  | "navigator-move"
-  | "focus-tray";
+  "board" | "work" | "tray" | "resize" | "navigator" | "navigator-move";
 
 type Hit = {
   piece: number;
@@ -83,11 +75,6 @@ type Gesture = {
   moved: boolean;
   area?: NavigationArea;
   partner?: { id: number; last: TablePoint };
-  tapStarted?: number;
-  twoFingerTap?: { start: TablePoint; released?: number };
-  additive: boolean;
-  loop?: TablePoint[];
-  startLoop?: boolean;
   edgeSince?: number;
   edgeFrame?: number;
 };
@@ -96,11 +83,6 @@ export function bindTableGesture(
   table: HTMLElement,
   actions: {
     changed?: () => void;
-    twoFingerTap?: {
-      eligible: (target: Element) => boolean;
-      finish: () => void;
-    };
-    swipeTray?: (open: boolean) => void;
     proxyMoved?: (canvas?: HTMLCanvasElement) => void;
     navigation?: {
       area: (target: Element) => NavigationArea | undefined;
@@ -114,11 +96,6 @@ export function bindTableGesture(
       finish: () => void;
       start?: (area: NavigationArea, at: TablePoint) => void;
     };
-    loop?: {
-      eligible: (target: Element, touch: boolean) => boolean;
-      preview: (points?: readonly TablePoint[]) => void;
-      finish: (points: readonly TablePoint[], additive: boolean) => void;
-    };
     available: () => boolean;
     hit: (target: Element, at: TablePoint, alt?: boolean) => Hit | undefined;
     destination: (target: Element) => boolean;
@@ -127,7 +104,6 @@ export function bindTableGesture(
       target: Element,
       at: TablePoint,
       piece?: number,
-      additive?: boolean,
       extract?: boolean,
     ) => void;
     drop: (
@@ -163,8 +139,6 @@ export function bindTableGesture(
     if (
       !current.hit ||
       current.hit.fixed ||
-      current.additive ||
-      current.loop ||
       current.carry ||
       !table.isConnected ||
       !actions.available()
@@ -201,7 +175,6 @@ export function bindTableGesture(
     window.clearTimeout(current.timer);
     if (current.edgeFrame !== undefined)
       cancelAnimationFrame(current.edgeFrame);
-    if (current.loop) actions.loop?.preview();
     current.carry?.canvas.remove();
     if (current.carry) actions.proxyMoved?.();
     current.carry?.restore();
@@ -280,28 +253,15 @@ export function bindTableGesture(
       if (event.pointerId === gesture.id) return;
       if (gesture.touch && touch && eligibleContact(event)) {
         touchContacts.add(event.pointerId);
-        if (gesture.partner) gesture.twoFingerTap = undefined;
         if (
           !gesture.carry &&
-          !gesture.loop &&
           !gesture.partner &&
           gesture.area !== "navigator" &&
-          gesture.area !== "navigator-move" &&
-          gesture.area !== "focus-tray"
+          gesture.area !== "navigator-move"
         ) {
-          const twoFingerTap =
-            !gesture.moved &&
-            touchContacts.size === 2 &&
-            gesture.tapStarted !== undefined &&
-            performance.now() - gesture.tapStarted <= 80 &&
-            actions.twoFingerTap?.eligible(target);
-          if (
-            twoFingerTap ||
-            (gesture.area && navigation?.area(target) === gesture.area)
-          ) {
+          if (gesture.area && navigation?.area(target) === gesture.area) {
             window.clearTimeout(gesture.timer);
             gesture.partner = { id: event.pointerId, last: point(event) };
-            if (twoFingerTap) gesture.twoFingerTap = { start: point(event) };
             gesture.hit = undefined;
             gesture.moved = true;
           } else if (!navigation) cancel();
@@ -340,13 +300,6 @@ export function bindTableGesture(
       hit,
       area,
       moved: false,
-      tapStarted:
-        touch && actions.twoFingerTap?.eligible(target)
-          ? performance.now()
-          : undefined,
-      additive:
-        !!actions.loop && (event.shiftKey || event.metaKey || event.ctrlKey),
-      startLoop: !panOnly && !hit && actions.loop?.eligible(target, touch),
     };
     if (area) navigation?.start?.(area, at);
     actions.changed?.();
@@ -355,11 +308,6 @@ export function bindTableGesture(
     table.setPointerCapture(event.pointerId);
     if (hit)
       current.timer = window.setTimeout(() => pickUp(current), pickupDelay);
-    else if (touch && current.startLoop)
-      current.timer = window.setTimeout(() => {
-        current.loop = [current.start];
-        actions.loop?.preview(current.loop);
-      }, 350);
   });
 
   function update(current: Gesture, event: PointerEvent) {
@@ -374,21 +322,7 @@ export function bindTableGesture(
         current.last.x - current.start.x,
         current.last.y - current.start.y,
       ) >= pickupDistance;
-    if (current.moved && current.startLoop && !current.touch)
-      current.loop ??= [current.start];
-    if (current.loop) {
-      if (
-        Math.hypot(current.last.x - before.x, current.last.y - before.y) >= 1
-      ) {
-        current.loop.push(current.last);
-        actions.loop?.preview(current.loop);
-      }
-      return;
-    }
-    if (current.moved) {
-      if (current.startLoop) window.clearTimeout(current.timer);
-      pickUp(current);
-    }
+    if (current.moved) pickUp(current);
     if (current.carry) moveProxy(current);
     else if (
       current.moved &&
@@ -414,16 +348,6 @@ export function bindTableGesture(
     }
     if (current.id !== event.pointerId && partner.id !== event.pointerId)
       return;
-    if (current.twoFingerTap?.released !== undefined) return;
-    if (current.twoFingerTap) {
-      const start =
-        current.id === event.pointerId
-          ? current.start
-          : current.twoFingerTap.start;
-      const at = point(event);
-      if (Math.hypot(at.x - start.x, at.y - start.y) < pickupDistance) return;
-      current.twoFingerTap = undefined;
-    }
     if (!current.area) return;
     const middle = () => ({
       x: (current.last.x + partner.last.x) / 2,
@@ -453,24 +377,6 @@ export function bindTableGesture(
       current?.partner &&
       (current.id === event.pointerId || current.partner.id === event.pointerId)
     ) {
-      const tap = current.twoFingerTap;
-      if (tap) {
-        const start =
-          current.id === event.pointerId ? current.start : tap.start;
-        const at = point(event);
-        if (
-          performance.now() - current.tapStarted! <= twoFingerTapDuration &&
-          Math.hypot(at.x - start.x, at.y - start.y) < pickupDistance
-        ) {
-          if (tap.released === undefined) {
-            tap.released = event.pointerId;
-            return;
-          }
-          cancel();
-          actions.twoFingerTap?.finish();
-          return;
-        }
-      }
       cancel();
       return;
     }
@@ -483,15 +389,7 @@ export function bindTableGesture(
       : null;
     cancel(!current.carry);
     const target = document.elementFromPoint(current.last.x, current.last.y);
-    if (current.area === "focus-tray" && current.touch && current.moved) {
-      const dx = current.last.x - current.start.x;
-      const dy = current.last.y - current.start.y;
-      if (Math.abs(dy) >= traySwipeDistance && Math.abs(dy) > Math.abs(dx))
-        actions.swipeTray?.(dy < 0);
-    } else if (current.loop) {
-      if (current.loop.length >= 3)
-        actions.loop?.finish(current.loop, current.additive);
-    } else if (!current.moved && !current.panOnly) {
+    if (!current.moved && !current.panOnly) {
       if (target) {
         const released = actions.hit(target, current.last);
         if (released?.piece === current.hit?.piece)
@@ -499,7 +397,6 @@ export function bindTableGesture(
             target,
             current.last,
             current.hit?.piece,
-            current.additive,
             current.hit?.extract,
           );
       }
@@ -516,7 +413,6 @@ export function bindTableGesture(
   for (const type of ["pointercancel", "lostpointercapture"] as const) {
     table.addEventListener(type, (event) => {
       touchContacts.delete(event.pointerId);
-      if (gesture?.twoFingerTap?.released === event.pointerId) return;
       if (
         gesture?.id === event.pointerId ||
         gesture?.partner?.id === event.pointerId
@@ -525,7 +421,7 @@ export function bindTableGesture(
     });
   }
   table.addEventListener("contextmenu", (event) => {
-    if (gesture?.hit || gesture?.startLoop) event.preventDefault();
+    if (gesture?.hit) event.preventDefault();
   });
   return { cancel, active: () => gesture !== undefined };
 }

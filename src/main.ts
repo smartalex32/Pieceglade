@@ -28,12 +28,14 @@ import "./attempt-library.css";
 import "./play-controls.css";
 import {
   bindCompactPlayroom,
+  applyTableColor,
   bindLiveHelp,
   boardChoices,
   boardException,
   boardHelpSnapshot,
   boardMode,
   liveHelpMarkup,
+  puzzleSettingsButton,
 } from "./play-controls";
 import {
   isPhotoId,
@@ -62,6 +64,7 @@ import {
   isPaused,
   paintPreviews,
 } from "./attempt-library";
+import { appearanceChoices } from "./appearance-form";
 import { defaultLook, nubbin, resolveLook } from "./appearance";
 import { navigation, type Destination } from "./appearance-shell";
 import { appearanceSettings } from "./appearance-settings";
@@ -154,20 +157,15 @@ import {
 import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
 import { chooseCut, gridLabel } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
-import { mixLooseOrder, mixUpButton, shelfCapacity } from "./loose-pieces";
-import { seededTable } from "./seeded-table";
+import { addToolbarIcons, seededTable } from "./seeded-table";
 import {
+  accessibilityFields,
   applyTableAccessibility,
-  readTableAccessibility,
+  readAccessibilityFields,
   resolveTableAccessibility,
   type TableAccessibility,
 } from "./table-accessibility";
-import {
-  bindPlayroomListen,
-  playroomListenControls,
-  resolveTableSound,
-  showPlacementCue,
-} from "./table-feedback";
+import { studioView, tableViewFields } from "./studio-tools";
 import "./table-accessibility.css";
 import { openBackupRestore } from "./backup-restore";
 import { openStoragePanel } from "./storage-panel";
@@ -178,8 +176,78 @@ import {
 } from "./history-controls";
 
 const app = document.querySelector<HTMLElement>("#app")!;
-const mark = `<svg aria-hidden="true" viewBox="0 0 48 48"><circle cx="24" cy="9" r="4.1" fill="#f47b3b" stroke="#1e2440" stroke-width="2.5"/><rect x="5" y="15" width="38" height="28" rx="8" fill="#1e2440"/><path fill="#6cbca5" d="M5 33q11-10 23-3 8 5 15 0v5a8 8 0 0 1-8 8H13a8 8 0 0 1-8-8Z"/><path fill="#157669" d="M5 38q11-8 23-3 8 4 15 1a8 8 0 0 1-8 7H13a8 8 0 0 1-8-5Z"/></svg>`;
-const brand = `<div class="brand">${mark}<span>Piece<span class="wordmark-end">glade</span></span></div>`;
+document.addEventListener(
+  "pointerdown",
+  () => document.documentElement.setAttribute("data-pointer-input", ""),
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "keydown",
+  () => document.documentElement.removeAttribute("data-pointer-input"),
+  { capture: true },
+);
+function backdropDialog({ target, clientX, clientY }: MouseEvent) {
+  if (
+    !(target instanceof HTMLDialogElement) ||
+    !target.matches("[data-dismiss-outside]:modal")
+  )
+    return;
+  const { left, top, right, bottom } = target.getBoundingClientRect();
+  if (clientX < left || clientX > right || clientY < top || clientY > bottom)
+    return target;
+}
+
+let pressedBackdrop: HTMLDialogElement | undefined;
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (event.isPrimary) pressedBackdrop = backdropDialog(event);
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "pointercancel",
+  () => {
+    pressedBackdrop = undefined;
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "click",
+  (event) => {
+    const startedOn = pressedBackdrop;
+    pressedBackdrop = undefined;
+    if (event.detail === 0 || !(event.target instanceof Element)) return;
+
+    if (document.querySelector("dialog:modal")) {
+      const dialog = backdropDialog(event);
+      if (
+        dialog &&
+        dialog === startedOn &&
+        dialog.dispatchEvent(new Event("cancel", { cancelable: true }))
+      )
+        dialog.close();
+      return;
+    }
+
+    for (const menu of app.querySelectorAll<HTMLDetailsElement>(
+      ".home-disclosure[open]",
+    ))
+      if (!menu.contains(event.target)) menu.open = false;
+
+    if (
+      filtersOpen &&
+      app.querySelector(".library") &&
+      !event.target.closest(
+        ".library-filters, [data-toggle-filters], .library-active-filters",
+      )
+    )
+      toggleLibraryFilters(false);
+  },
+  { capture: true },
+);
+
+const brand = `<div class="brand"><img src="/icons/pieceglade-192.png" alt="" /><span>Piece<span class="wordmark-end">glade</span></span></div>`;
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
@@ -204,23 +272,6 @@ function applyMotionPreference() {
     ?.toggleAttribute("data-table-reduced-motion", reduced);
 }
 systemMotion.addEventListener("change", applyMotionPreference);
-const defaultSound = () =>
-  readTableAccessibility(playerAccessibility()).soundDefault;
-const attemptSound = () =>
-  resolveTableSound(tableSave.currentAttempt?.sound, defaultSound());
-let soundContext: AudioContext | undefined;
-
-function unlockTableSound() {
-  if (!attemptSound()) return;
-  try {
-    if (typeof AudioContext !== "function") return;
-    soundContext ??= new AudioContext();
-    if (soundContext.state !== "running")
-      void soundContext.resume().catch(() => {});
-  } catch {
-    // The visible placement cue also works when audio is unavailable.
-  }
-}
 let destination: Destination = 0;
 let libraryView = "";
 let collectionStatus = "";
@@ -421,8 +472,6 @@ let studioSave:
 function clearStudioSave() {
   if (!studioSave) return;
   window.clearTimeout(studioSave.timeout);
-  const titleNote = app.querySelector(".studio-save-confirmation");
-  if (titleNote) titleNote.textContent = "";
   if (saveAnnouncements.textContent === studioSave.announced)
     saveAnnouncements.textContent = "";
   studioSave = undefined;
@@ -435,14 +484,9 @@ function syncStudioSave() {
     tableSave.notice
   )
     return;
-  const titleNote = app.querySelector(".studio-save-confirmation");
-  if (!titleNote || getComputedStyle(titleNote).display === "none") return;
-  const message = savedCopy();
-  if (titleNote.textContent !== message) titleNote.textContent = message;
-  if (!studioSave.announced) {
-    studioSave.announced = message;
-    saveAnnouncements.textContent = message;
-  }
+  if (studioSave.announced || !app.querySelector(".studio-fitted")) return;
+  studioSave.announced = savedCopy();
+  saveAnnouncements.textContent = studioSave.announced;
 }
 
 function announceSaveNotice() {
@@ -1338,6 +1382,14 @@ function renderLibraryResults() {
   watchThumbnails(html, feedback, filtering || libraryView === "favourites");
 }
 
+function toggleLibraryFilters(open: boolean) {
+  filtersOpen = open;
+  app
+    .querySelector("[data-toggle-filters]")!
+    .setAttribute("aria-expanded", String(open));
+  app.querySelector<HTMLElement>(".library-filters")!.hidden = !open;
+}
+
 function bindLibrary() {
   const section = app.querySelector<HTMLElement>(".library")!;
   const search = section.querySelector<HTMLInputElement>(
@@ -1348,19 +1400,12 @@ function bindLibrary() {
   const disclosure = section.querySelector<HTMLButtonElement>(
     "[data-toggle-filters]",
   )!;
-  const panel = section.querySelector<HTMLElement>(".library-filters")!;
   const active = section.querySelector<HTMLElement>(".library-active-filters")!;
   const controls = [
     ...section.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
       "[data-library-filter]",
     ),
   ];
-
-  function toggleFilters(open: boolean) {
-    filtersOpen = open;
-    disclosure.setAttribute("aria-expanded", String(open));
-    panel.hidden = !open;
-  }
 
   function syncControls() {
     active.replaceChildren();
@@ -1459,7 +1504,7 @@ function bindLibrary() {
     if (event.key === "Escape" && (filtersOpen || filters.query)) {
       event.preventDefault();
       if (filtersOpen) {
-        toggleFilters(false);
+        toggleLibraryFilters(false);
         disclosure.focus();
       } else {
         search.focus({ preventScroll: true });
@@ -1481,7 +1526,7 @@ function bindLibrary() {
       search.focus({ preventScroll: true });
       applyFilters({ ...filters, query: "" });
     } else if (button === disclosure) {
-      toggleFilters(!filtersOpen);
+      toggleLibraryFilters(!filtersOpen);
     } else if (
       button.dataset.removeFilter ||
       button.hasAttribute("data-clear-options")
@@ -1991,8 +2036,9 @@ function welcome(
         ${settingUp ? "" : `<button class="secondary paused-toggle" type="button">${viewingPaused ? "Back to Home" : `Paused${paused.length ? ` (${paused.length})` : ""}`}</button>`}
         <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
           <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
-          <div class="home-panel">
-            <div class="welcome-actions">
+          <div class="home-panel settings-panel">
+            <h2>Settings</h2>
+            <div class="settings-list">
               ${preferencesButton()}
               ${permissionsButton(true)}
               <button type="button" class="secondary" data-open-storage aria-describedby="settings-grown-up-check">Storage and backup${settingsLock}</button>
@@ -2010,7 +2056,6 @@ function welcome(
             }
             ${tableSave.revision !== undefined && (tableSave.needsClear || (tableSave.currentAttempt && (!activePlayer || isFinished(tableSave.currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
             </div>
-            ${hero ? "<p>A piece you were moving when you left returns to the shelf.</p>" : ""}
           </div>
         </details>
       </div>
@@ -2472,7 +2517,7 @@ async function start(
     cut,
     owner: playOwner,
     order,
-    sound: defaultSound(),
+    sound: false,
     photoColours: output?.colours,
   });
   const savePolicy = tableSave.newAttemptPolicy();
@@ -2517,91 +2562,88 @@ function pieceImage(piece: number, id: string) {
   return `<svg aria-hidden="true" viewBox="${x - 75} ${y - 75} ${pieceWidth + 150} ${pieceHeight + 150}">${clippedPiece(piece, id)}</svg>`;
 }
 
-async function mixUp(event: MouseEvent) {
-  if (tableSave.saving || !tableSave.currentAttempt) return;
-  const unavailable = tableSave.currentAttempt.layout
-    ? new Set([
-        ...placed,
-        ...tableSave.currentAttempt.layout.groups.flatMap(
-          (group) => group.members,
-        ),
-      ])
-    : placed;
-  const order = mixLooseOrder(tableSave.currentAttempt.order, unavailable);
-  if (!order) return;
-  let workshopTrayPage = 0;
-  if (boardMode(tableSave.currentAttempt) === "Workshop") {
-    const pinned =
-      tableSave.currentAttempt.layout?.groups.filter(
-        (group) => group.status === "tray",
-      ).length ?? 0;
-    const before = tableSave.currentAttempt.order.filter(
-      (piece) => !unavailable.has(piece),
-    );
-    const firstChanged = order
-      .filter((piece) => !unavailable.has(piece))
-      .findIndex((piece, index) => piece !== before[index]);
-    if (firstChanged >= 0)
-      workshopTrayPage = Math.floor((pinned + firstChanged) / shelfCapacity);
-  }
-  // Save the permutation with the same attempt and placement snapshot.
-  const next = { ...tableSave.currentAttempt, order, sound: attemptSound() };
-  tableSave.keepMove(next, await persist(next));
-  selected = undefined;
-  renderTable(workshopTrayPage);
-  if (event.detail === 0)
-    app.querySelector<HTMLButtonElement>(".mix-up")!.focus();
-}
-
 function bindTableAccessibility(mode: GridPreset["mode"]) {
   const table = app.querySelector<HTMLElement>(".table")!;
   const settings = tableAccessibility();
   applyTableAccessibility(table, mode, settings);
-  const tools = document.createElement("div");
-  tools.className = "table-feedback";
-  const cue = document.createElement("p");
-  cue.className = "placement-cue";
-  cue.setAttribute("role", "status");
-  // Fitted tables keep the cue in reserved space so a placement never scrolls the table.
-  const bar = table.querySelector(".playroom-bar");
-  const status = table.querySelector(".table-status");
-  if (bar) bar.after(cue);
-  else if (status) status.prepend(cue);
-  else table.querySelector(".seeded-play-area, .play-area")!.after(cue);
-  tools.innerHTML = `<div class="table-tools">
-      ${preferencesButton()}
-      <button type="button" class="secondary table-control table-sound" aria-pressed="${attemptSound()}">Table sound</button>
-    </div>
-    ${mode === "Playroom" ? playroomListenControls() : ""}`;
-  const more = table.querySelector("#table-more");
-  if (more && mode === "Studio")
-    tools.insertAdjacentHTML(
-      "afterbegin",
-      '<h3 class="studio-more-label">Player</h3>',
+  const dialog = table.querySelector<HTMLDialogElement>(".puzzle-settings")!;
+  const appearance = dialog.querySelector(".puzzle-look .preference-fields")!;
+  appearance.insertAdjacentHTML(
+    "beforeend",
+    appearanceChoices(look().appearance),
+  );
+  dialog
+    .querySelector(".puzzle-settings-message")!
+    .insertAdjacentHTML(
+      "beforebegin",
+      `<details class="preference-section" name="puzzle-settings-sections"><summary>Table accessibility</summary><form class="preference-fields puzzle-access-settings">${accessibilityFields(playerAccessibility())}</form></details>`,
     );
-  (more ?? table).append(tools);
+  dialog
+    .querySelector(".puzzle-access-settings")!
+    .addEventListener("submit", (event) => event.preventDefault());
+  dialog.addEventListener("change", async (event) => {
+    const input = event.target;
+    if (!(
+      input instanceof HTMLInputElement || input instanceof HTMLSelectElement
+    ))
+      return;
+    const access = input.closest<HTMLFormElement>(".puzzle-access-settings");
+    const lookChange = input.name === "appearance";
+    if (!access && !lookChange) return;
+    const initial = {
+      ...owner().preferences,
+      look: look(),
+      accessibility: playerAccessibility(),
+    };
+    const message = dialog.querySelector<HTMLElement>(
+      ".puzzle-settings-message",
+    )!;
+    const fields = input.closest("fieldset")!;
+    message.hidden = true;
+    fields.disabled = true;
+    try {
+      const result = await savePlayerPreferences(playerId(), initial, {
+        ...initial,
+        look: lookChange
+          ? {
+              ...initial.look,
+              appearance: input.value as typeof initial.look.appearance,
+            }
+          : initial.look,
+        accessibility: access
+          ? readAccessibilityFields(access)
+          : initial.accessibility,
+      });
+      if (result.player) acceptProfile(result.player);
+      else {
+        ++playRead;
+        guestLook = result.guestLook ?? defaultLook;
+        guestAccessibility = result.guestAccessibility;
+        playChannel.postMessage("changed");
+      }
+      applyAppearance();
+      applyTableAccessibility(table, mode, tableAccessibility());
+      if (table.isConnected) refreshOpenHelp?.();
+    } catch {
+      if (access) access.innerHTML = accessibilityFields(initial.accessibility);
+      else
+        dialog.querySelector<HTMLInputElement>(
+          `[name="appearance"][value="${initial.look.appearance}"]`,
+        )!.checked = true;
+      message.textContent = "Could not save your settings.";
+      message.hidden = false;
+    } finally {
+      fields.disabled = false;
+    }
+  });
 
-  bindPreferencesButton(() => {
-    selected = undefined;
-    renderTable();
-  });
-  bindPlayroomListen(table, settings.spokenLabels);
-  const sound = tools.querySelector<HTMLButtonElement>(".table-sound")!;
-  sound.addEventListener("click", async () => {
-    if (tableSave.saving || !tableSave.currentAttempt) return;
-    const focused = document.activeElement === sound;
-    const next = { ...tableSave.currentAttempt, sound: !attemptSound() };
-    tableSave.currentAttempt = next;
-    sound.setAttribute("aria-pressed", String(next.sound));
-    unlockTableSound();
-    tableSave.recordMoveResult(await persist(next));
-    syncSaveStatus();
-    refreshTableHistory?.();
-    if (focused && document.activeElement === document.body)
-      sound.focus({ preventScroll: true });
-  });
-  for (const type of ["pointerdown", "pointerup", "keydown"] as const)
-    table.addEventListener(type, unlockTableSound);
+  const cue = document.createElement("p");
+  cue.className =
+    mode === "Workshop" ? "placement-cue visually-hidden" : "placement-cue";
+  cue.setAttribute("role", "status");
+  const status = table.querySelector(".table-status");
+  if (status) status.prepend(cue);
+  else table.querySelector(".play-area")!.after(cue);
 }
 
 function reportPlacement(saved: boolean, cell?: string) {
@@ -2618,7 +2660,7 @@ function reportPlacement(saved: boolean, cell?: string) {
     ? `${result || voice().placed + " "}${progress}.${remaining}`
     : `${result}${progress} in this tab.${remaining} Changes are unsaved.`;
   cue.toggleAttribute("data-placement-saved", saved);
-  showPlacementCue(cue, message, saved && attemptSound(), soundContext);
+  cue.textContent = message;
   if (cell) status.textContent = message;
 }
 
@@ -2651,7 +2693,7 @@ async function playHistory(direction: HistoryDirection, id: string) {
   return tableSave.currentAttempt;
 }
 
-function renderTable(workshopTrayPage = 0) {
+function renderTable() {
   app.classList.remove("appearance-shell");
   clearGesture();
   refreshOpenHelp = undefined;
@@ -2682,14 +2724,15 @@ function renderTable(workshopTrayPage = 0) {
   const grid = findGrid(current.grid)!;
   const total = grid.count;
   status.textContent = `${placed.size} of ${total} pieces placed`;
-  if (current.engineVersion === seededEngineVersion) {
-    const mode = boardMode(current);
-    const title = `<h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>`;
-    const header = `<header class="table-header" role="region" aria-label="Toolbar"><button type="button" class="secondary home">Home</button>
-      ${mode === "Studio" ? `<div class="studio-title">${title}<p class="studio-save-confirmation" aria-hidden="true"></p></div>` : title}
-      <div class="table-player">${playerButton()}<p class="table-progress">${status.textContent}</p></div>
+  const mode = boardMode(current);
+  const header = `<header class="table-header puzzle-header" role="region" aria-label="Toolbar">
+      <button type="button" class="secondary home">Home</button>
+      <div class="puzzle-identity"><div class="puzzle-title">
+        <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
+      </div><div class="puzzle-progress"><p class="table-progress">${status.textContent}</p></div></div>
       ${quotaStatus()}
     </header>`;
+  if (current.engineVersion === seededEngineVersion) {
     const art = artOf(current);
     const table = seededTable(
       current,
@@ -2701,15 +2744,12 @@ function renderTable(workshopTrayPage = 0) {
       saveStatus(true),
       owner,
       saveTimer,
-      workshopTrayPage,
       activity,
     );
     app.innerHTML = table.markup;
-    bindPlayerButton();
     app.querySelector(".home")!.addEventListener("click", leaveTable);
-    activity.mount();
+    activity.mount((100 * placed.size) / total);
     bindTableAccessibility(mode);
-    syncStudioSave();
     const { refreshHelp, refreshHistory } = table.bind(
       app,
       async (change, fromKeyboard, cell) => {
@@ -2721,7 +2761,7 @@ function renderTable(workshopTrayPage = 0) {
           !(await saveBeforeNextMove())
         )
           return false;
-        const next = { ...change, sound: attemptSound() };
+        const next = change;
         const placedMore = next.placed.length > placed.size;
         const saved = await persist(next);
         tableSave.keepMove(next, saved);
@@ -2742,7 +2782,6 @@ function renderTable(workshopTrayPage = 0) {
         }
         return true;
       },
-      mixUp,
       {
         available: canStepHistory,
         step: async (direction) => {
@@ -2751,17 +2790,14 @@ function renderTable(workshopTrayPage = 0) {
         },
       },
     );
+    syncStudioSave();
     refreshOpenHelp = refreshHelp;
     refreshTableHistory = refreshHistory;
     if (mode === "Playroom") bindCompactPlayroom(app.querySelector(".table")!);
     return;
   }
-  app.innerHTML = `<section class="table">
-    <header class="table-header"><button type="button" class="secondary home">Home</button>
-      <h1 id="table-title" tabindex="-1">${artOf(tableSave.currentAttempt).title}</h1>
-      <div class="table-player">${playerButton()}<div class="progress">${progressDots()}</div></div>
-      ${quotaStatus()}
-    </header>
+  app.innerHTML = `<section class="table legacy-playroom">
+    ${header}
     <div class="play-area">
       <div class="board" role="group" aria-label="Puzzle board">
         <svg class="board-image" aria-hidden="true" viewBox="0 0 ${boardWidth} ${boardHeight}">
@@ -2774,18 +2810,14 @@ function renderTable(workshopTrayPage = 0) {
         ${tableSave.currentAttempt!.order.map((piece) => `<div class="shelf-cell">${placed.has(piece) ? "" : `<button class="piece" type="button" data-piece="${piece}" aria-label="${pieces[piece]} piece" aria-pressed="${piece === selected}">${pieceImage(piece, `loose-${piece}`)}</button>`}</div>`).join("")}
       </div>
     </div>
-    <div class="starter-table-tools">${historyControls}${mixUpButton(total - placed.size)}<p class="instruction">${voice().nubbin ? nubbin : ""} <span>Drag a piece, or tap it and then tap its space.</span></p>
-      ${liveHelpMarkup(artOf(tableSave.currentAttempt), current)}
-      ${saveStatus(true)}
-      ${pictureCredit(artOf(tableSave.currentAttempt))}
-    </div>
+    ${historyControls}
+    ${liveHelpMarkup(artOf(tableSave.currentAttempt), current, tableViewFields(false))}
+    ${puzzleSettingsButton}
+    ${saveStatus(true)}
+    ${pictureCredit(artOf(tableSave.currentAttempt))}
   </section>`;
-  bindPlayerButton();
   app.querySelector(".home")!.addEventListener("click", leaveTable);
-  activity.mount();
-  app
-    .querySelector<HTMLButtonElement>(".mix-up")!
-    .addEventListener("click", mixUp);
+  activity.mount((100 * placed.size) / total);
   app.querySelector(".board")!.addEventListener("click", (event) => {
     if (selected === undefined || !(event instanceof MouseEvent)) return;
     if (event.detail === 0) {
@@ -2824,19 +2856,66 @@ function renderTable(workshopTrayPage = 0) {
         selected ??
         tableSave.currentAttempt!.order.find((piece) => !placed.has(piece));
       hintTarget?.classList.remove("hint-target");
+      app
+        .querySelector("[data-hint-target]")
+        ?.removeAttribute("data-hint-target");
       if (piece === undefined) return;
       hintTarget = image.querySelector(`[data-shape="${piece}"]`);
       hintTarget?.classList.add("hint-target");
+      app
+        .querySelector(`[data-piece="${piece}"]`)
+        ?.setAttribute("data-hint-target", "");
       return `Try the ${pieces[piece].toLowerCase()} space.`;
     },
     (help) => {
       image.dataset.ghost = help.ghost;
       image.dataset.outlines = String(help.outlines);
-      if (!help.hints) hintTarget?.classList.remove("hint-target");
+      if (!help.hints) {
+        hintTarget?.classList.remove("hint-target");
+        app
+          .querySelector("[data-hint-target]")
+          ?.removeAttribute("data-hint-target");
+      }
     },
     activity,
   );
   bindTableAccessibility(boardMode(current));
+  const legacyHeader = app.querySelector(".table-header")!;
+  const legacyTools = document.createElement("div");
+  legacyTools.className = "playroom-toolbar puzzle-toolbar";
+  legacyTools.append(
+    app.querySelector(".history-controls")!,
+    ...app.querySelector(".board-help-actions")!.children,
+    app.querySelector(".puzzle-settings-toggle")!,
+  );
+  addToolbarIcons(
+    legacyHeader.querySelector(".home")!,
+    legacyTools,
+    legacyTools.querySelector(".picture-peek") ?? undefined,
+  );
+  const reference = app.querySelector("#board-reference");
+  if (reference) app.querySelector(".board")!.append(reference);
+  legacyHeader.append(legacyTools);
+  legacyHeader.after(app.querySelector(".board-hint")!);
+  const color = app.querySelector<HTMLInputElement>('[name="tableColor"]')!;
+  const table = legacyHeader.closest<HTMLElement>(".table")!;
+  const savedColor = studioView(current.studio).tableColor;
+  color.value = savedColor ?? "#efe6d3";
+  applyTableColor(table, savedColor);
+  color.addEventListener("input", () => applyTableColor(table, color.value));
+  color.addEventListener("change", async () => {
+    if (tableSave.saving || tableSave.currentAttempt?.id !== current.id) return;
+    const next = {
+      ...tableSave.currentAttempt,
+      studio: studioView({
+        ...tableSave.currentAttempt.studio,
+        tableColor: color.value,
+      }),
+    };
+    tableSave.keepMove(next, await persist(next));
+    syncSaveStatus();
+    refreshTableHistory?.();
+  });
   bindCompactPlayroom(app.querySelector(".table")!);
   refreshTableHistory = bindHistoryControls(
     app.querySelector<HTMLElement>(".table")!,
@@ -2850,7 +2929,7 @@ function renderTable(workshopTrayPage = 0) {
           if (value !== null)
             selector = `[${attribute}="${value}"]:not(:disabled)`;
         }
-        for (const name of ["home", "mix-up", "player-switch"])
+        for (const name of ["home", "player-switch"])
           if (focused.classList.contains(name)) selector = `.${name}`;
       }
       const stepping = playHistory(direction, current.id);
@@ -2895,7 +2974,6 @@ async function attempt(
   const attempt = {
     ...tableSave.currentAttempt,
     placed: [...next],
-    sound: attemptSound(),
   };
   const saved = await persist(attempt);
   tableSave.keepMove(attempt, saved);

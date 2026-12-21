@@ -10,11 +10,13 @@ import {
 export { defaultGrid as justPlayGrid };
 
 export type TableMode = GridPreset["mode"];
-export const ghostLevels = ["Off", "Faint", "Clear"] as const;
+export const ghostLevels = ["Off", "Faint"] as const;
+// Older snapshots and backups can still contain this value.
+export const savedGhostLevels = [...ghostLevels, "Clear"] as const;
 
 export type LiveHelp = Readonly<{
   snap: SnapStrength;
-  ghost: (typeof ghostLevels)[number];
+  ghost: (typeof savedGhostLevels)[number];
   outlines: boolean;
   hints: boolean;
   peek: boolean;
@@ -88,7 +90,7 @@ export function quickPlayGrid(
 function tableHelp(mode: TableMode): LiveHelp {
   return {
     snap: defaultSnap({ mode }),
-    ghost: mode === "Workshop" ? "Off" : "Faint",
+    ghost: "Faint",
     outlines: mode !== "Workshop",
     hints: true,
     peek: true,
@@ -101,11 +103,11 @@ export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
   const defaults = tableHelp(mode);
   const help = owner.preferences?.help;
   const choices: LiveHelp = {
-    snap: help?.snap ?? defaults.snap,
-    ghost: help?.ghost ?? "Faint",
-    outlines: help?.outlines ?? defaults.outlines,
-    hints: help?.hints ?? defaults.hints,
-    peek: help?.peek ?? defaults.peek,
+    snap: defaults.snap,
+    ghost: mode !== "Playroom" && help?.ghost === "Off" ? "Off" : "Faint",
+    outlines: mode === "Playroom" || (help?.outlines ?? defaults.outlines),
+    hints: mode === "Playroom",
+    peek: true,
   };
   return {
     mode,
@@ -115,42 +117,24 @@ export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
   };
 }
 
-// Ordered by how much assistance each existing engine strength provides.
-const snapByAssistance: Record<SnapStrength, number> = {
-  Precise: 0,
-  Normal: 1,
-  Gentle: 2,
-};
-
-/**
- * Resolve current help against current permissions. Pass the saved attempt mode
- * (or its grid mode for old saves) and optionally its legacy layout.snap.
- * Use the effective snap for gameplay and persist the player's underlying
- * choice. Any write to layout.snap goes through the snapshot writer because
- * it participates in the checksum.
- */
+// Snap follows the saved table mode. Historical snap fields remain readable.
 export function effectiveLiveHelp(
   owner: PlayOwner,
   mode: TableMode,
   choices?: Partial<LiveHelp>,
-  legacyLayoutSnap?: SnapStrength,
 ): LiveHelp {
   const defaults = tableHelp(mode);
   const rules = permissionsFor(owner);
-  const snap = choices?.snap ?? legacyLayoutSnap ?? defaults.snap;
   const ghost = choices?.ghost ?? defaults.ghost;
-  const minimumSnap = rules.minimumSnap;
   return {
-    snap:
-      minimumSnap && snapByAssistance[snap] < snapByAssistance[minimumSnap]
-        ? minimumSnap
-        : snap,
-    ghost: rules.requireGhost && ghost === "Off" ? "Faint" : ghost,
-    outlines: choices?.outlines ?? defaults.outlines,
-    hints: rules.hints
-      ? rules.hints === "required"
-      : (choices?.hints ?? defaults.hints),
-    peek: choices?.peek ?? defaults.peek,
+    snap: defaults.snap,
+    ghost:
+      mode !== "Playroom" && !rules.requireGhost && ghost === "Off"
+        ? "Off"
+        : "Faint",
+    outlines: mode === "Playroom" || (choices?.outlines ?? defaults.outlines),
+    hints: mode === "Playroom" && rules.hints !== "off",
+    peek: true,
   };
 }
 
@@ -158,7 +142,7 @@ export function effectiveLiveHelp(
 export function timerVisible(owner: PlayOwner): boolean {
   return (
     permissionsFor(owner).allowTimer !== false &&
-    (owner.preferences?.showTimer ?? false)
+    (owner.preferences?.showTimer ?? true)
   );
 }
 
@@ -181,8 +165,8 @@ export function existingPlayExceptions(
 
 /**
  * Recheck inside the new-attempt transaction with current permissions. Replay
- * and a fresh shuffle create new IDs and use this check. Resume and Mix up
- * keep the same attempt. Mix up only changes the loose shelf order.
+ * and a fresh shuffle create new IDs and use this check. Resume keeps the same
+ * attempt.
  */
 export function checkNewAttempt(
   owner: PlayOwner,

@@ -2,7 +2,6 @@ export const appearances = {
   playful: {
     name: "Playful",
     destinations: ["Home", "Pictures", "Make", "Stickers"],
-    description: "Bright collection colours and friendly words.",
     nubbin: true,
     rewards: true,
     celebrations: true,
@@ -15,7 +14,6 @@ export const appearances = {
   adventure: {
     name: "Adventure",
     destinations: ["Home", "Explore", "Create", "Badges"],
-    description: "Forest colours and bold outlines.",
     nubbin: false,
     rewards: true,
     celebrations: true,
@@ -28,7 +26,6 @@ export const appearances = {
   classic: {
     name: "Classic",
     destinations: ["Home", "Library", "Create", "Profile"],
-    description: "Quiet type and room for the artwork.",
     nubbin: false,
     rewards: false,
     celebrations: false,
@@ -54,9 +51,9 @@ export function resolveLook(look: Look) {
   const style = appearances[look.appearance];
   return {
     ...style,
-    nubbin: look.nubbin ?? style.nubbin,
-    rewards: look.rewards ?? style.rewards,
-    celebrations: look.celebrations ?? style.celebrations,
+    nubbin: true,
+    rewards: true,
+    celebrations: true,
   };
 }
 

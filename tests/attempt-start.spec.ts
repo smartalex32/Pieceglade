@@ -60,7 +60,7 @@ test("the seed, opening shuffle, and replay preserve the cut and its rules", () 
   const replay = createAttempt({
     id: "replay",
     artwork: source.artwork,
-    cut: source,
+    cut: { ...source, layout: emptyLayout(true, "Gentle") },
     owner: { kind: "guest", preferences: { pinnedMode: "Playroom" } },
     order: replayOrder(source),
     sound: true,
@@ -71,7 +71,7 @@ test("the seed, opening shuffle, and replay preserve the cut and its rules", () 
     boardHelp: source.boardHelp,
     sound: true,
     placed: [],
-    layout: emptyLayout(true, "Gentle"),
+    layout: emptyLayout(true, "Normal"),
   });
   expect(replay.order.at(-1)).toBe(order[0]);
   expect(attemptStartError(guest, replay)).toBeUndefined();

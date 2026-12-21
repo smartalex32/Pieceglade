@@ -1,4 +1,4 @@
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 import pictureLists from "../src/picture-lists";
 
@@ -60,6 +60,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   await page.goto("/");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await page.getByRole("dialog").getByText("Classic", { exact: true }).click();
   await page.getByRole("button", { name: "Save preferences" }).click();
   await pictures(page).click();
@@ -116,6 +117,8 @@ test("searches local metadata, combines filters, and recovers from no matches", 
     "aria-pressed",
     "true",
   );
+  await expect(toggleFilters(page)).toHaveAttribute("aria-expanded", "false");
+  await toggleFilters(page).click();
   await filter(page).check();
   await expect(titles).toHaveText(["Venetian Palace"]);
   await expect(
@@ -164,6 +167,8 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   await page.getByRole("button", { name: "Clear search and filters" }).click();
   await expect(query(page)).toHaveValue("");
   await expect(query(page)).toBeFocused();
+  await expect(toggleFilters(page)).toHaveAttribute("aria-expanded", "false");
+  await toggleFilters(page).click();
   await expect(filter(page)).not.toBeChecked();
   await expect(
     page.getByRole("navigation", { name: "Collections" }),
@@ -234,6 +239,7 @@ test("Guest and two named players can find and favourite pictures offline after 
   await createPlayer(page, "Leo");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await page
     .getByRole("dialog")
     .getByText("Adventure", { exact: true })

@@ -24,7 +24,7 @@ import {
   readPhotoPuzzles,
   type StoredPhoto,
 } from "./photo-puzzles";
-import { ghostLevels, type PlayPreferences } from "./play-rules";
+import { savedGhostLevels, type PlayPreferences } from "./play-rules";
 import { navigatorModes } from "./navigator-state";
 import { findGrid, tableModes } from "./puzzle-grids";
 import { seededEngineVersion } from "./seeded-cut";
@@ -115,7 +115,7 @@ const playFields = {
   help: (value: unknown) =>
     fields(value, {
       snap: inList(snapStrengths),
-      ghost: inList(ghostLevels),
+      ghost: inList(savedGhostLevels),
       outlines: boolean,
       hints: boolean,
       peek: boolean,

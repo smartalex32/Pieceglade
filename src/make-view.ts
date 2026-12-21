@@ -81,7 +81,7 @@ export function makeChoices(classic: boolean) {
       </div>
     </section>
     <input type="file" hidden>
-    <dialog class="photo-permission-actions" aria-labelledby="photo-picker-title">
+    <dialog data-dismiss-outside class="photo-permission-actions" aria-labelledby="photo-picker-title">
       <span class="make-chip make-approved">${check}A grown-up said yes</span>
       <span class="make-art"><img alt=""></span>
       <h2 id="photo-picker-title"></h2>

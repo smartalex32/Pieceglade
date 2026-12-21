@@ -1,4 +1,4 @@
-import { palette, pieceColours } from "./piece-colours";
+import { pieceColours } from "./piece-colours";
 import { drawArt } from "./cut-canvas";
 import {
   boardHeight,
@@ -6,33 +6,14 @@ import {
   pieceEdges,
   type SeededCut,
 } from "./seeded-cut";
-import type { TablePoint } from "./table-gesture";
 
 export const workshopOptions = {
-  Colour: palette.map(({ label, glyph }) => ({ label, glyph })),
-  Edge: [
-    { label: "Corner", glyph: "⌜" },
-    { label: "Edge", glyph: "━" },
-    { label: "Middle", glyph: "□" },
-  ],
-  Shape: [
-    "0 tabs",
-    "1 tab",
-    "2 opposite",
-    "2 adjacent",
-    "3 tabs",
-    "4 tabs",
-  ].map((label) => ({ label, glyph: "" })),
-  Status: ["Loose", "In a group", "In an area", "Placed"].map((label) => ({
-    label,
-    glyph: "",
-  })),
+  Shape: ["0 tabs", "1 tab", "2 opposite", "2 adjacent", "3 tabs", "4 tabs"],
+  Status: ["Loose", "In a group", "In an area"],
 };
 
-export type WorkshopCategory = keyof typeof workshopOptions;
-export const workshopCategories = Object.keys(
-  workshopOptions,
-) as WorkshopCategory[];
+export const workshopCategories = ["Edge", "Shape", "Status"] as const;
+export type WorkshopCategory = (typeof workshopCategories)[number];
 
 export function workshopShapes(cut: SeededCut, piece: number) {
   const edges = pieceEdges(cut, piece);
@@ -60,39 +41,23 @@ export function workshopColours(image: HTMLImageElement, cut: SeededCut) {
   return pieceColours(data, columns, count);
 }
 
-export function insideLoop({ x, y }: TablePoint, loop: readonly TablePoint[]) {
-  let inside = false;
-  for (let i = 0, previous = loop.length - 1; i < loop.length; previous = i++) {
-    const a = loop[i];
-    const b = loop[previous];
-    const spansY = a.y > y !== b.y > y;
-    if (spansY && x < a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y))
-      inside = !inside;
-  }
-  return inside;
-}
-
-export function workshopSelection(
+export function workshopFilters(
   count: number,
-  members: (piece: number) => readonly number[],
   status: (piece: number) => readonly number[],
   shape: (piece: number) => ReturnType<typeof workshopShapes>,
 ) {
-  const selected = new Set<number>();
   const filters = Object.fromEntries(
     workshopCategories.map((key) => [key, new Set<number>()]),
   ) as Record<WorkshopCategory, Set<number>>;
   const pieces = Array.from({ length: count }, (_, piece) => piece);
   const shapes = pieces.map(shape);
-  let colours: number[] = [];
   let matches = new Set<number>();
   function refresh() {
     matches = new Set(
       pieces.filter((piece) => {
         const states = status(piece);
-        if (!filters.Status.size && states.includes(3)) return false;
+        if (!states.length) return false;
         const values = {
-          Colour: [colours[piece]],
           Edge: [shapes[piece].Edge],
           Shape: [shapes[piece].Shape],
           Status: states,
@@ -105,32 +70,5 @@ export function workshopSelection(
       }),
     );
   }
-  function choose(pieces: Iterable<number>, add: boolean) {
-    if (!add) selected.clear();
-    for (const piece of pieces) {
-      if (selected.has(piece)) continue;
-      for (const member of members(piece)) selected.add(member);
-    }
-  }
-  return {
-    filters,
-    selected,
-    matches: () => matches,
-    refresh,
-    setColours(values: number[]) {
-      colours = values;
-      refresh();
-    },
-    choose,
-    toggle(piece: number, add: boolean) {
-      if (!add) choose([piece], false);
-      else if (selected.has(piece)) {
-        for (const member of members(piece)) selected.delete(member);
-      } else choose([piece], true);
-    },
-    reconcile() {
-      choose([...selected], false);
-      refresh();
-    },
-  };
+  return { filters, matches: () => matches, refresh };
 }

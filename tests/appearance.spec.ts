@@ -1,4 +1,4 @@
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
 
 const nav = (page: Page) =>
@@ -53,13 +53,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   );
   await expect(
     newPlayer.getByRole("checkbox", { name: "Show Nubbin" }),
-  ).toBeChecked();
-  await newPlayer
-    .getByRole("combobox", { name: "Snap" })
-    .selectOption("Precise");
-  await newPlayer.getByRole("combobox", { name: "Ghost" }).selectOption("Off");
-  await newPlayer.getByRole("checkbox", { name: "Show Nubbin" }).uncheck();
-  await newPlayer.getByRole("checkbox", { name: "Show stickers" }).uncheck();
+  ).toHaveCount(0);
   await newPlayer.getByRole("heading").scrollIntoViewIfNeeded();
   await page.screenshot({
     path: info.outputPath("new-player.png"),
@@ -77,12 +71,13 @@ test("age suggestions and appearance are editable without replacing a player’s
   });
   await nav(page).getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
-  await expect(page.getByRole("img", { name: "Nubbin" })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
   await place(page, "Top left", 1);
   await expect(page.getByText("Nice fit!")).toBeVisible();
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await expect(
     preferences(page).getByRole("heading", { name: "Player preferences" }),
   ).toBeFocused();
@@ -95,8 +90,8 @@ test("age suggestions and appearance are editable without replacing a player’s
     preferences(page).getByRole("radio", { name: /^Playful/ }),
   ).toBeChecked();
   await expect(
-    preferences(page).getByRole("combobox", { name: "Snap" }),
-  ).toHaveValue("Precise");
+    preferences(page).getByRole("switch", { name: "Forgiving snap" }),
+  ).toHaveCount(0);
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
@@ -123,18 +118,16 @@ test("age suggestions and appearance are editable without replacing a player’s
     page.getByText("1 of 4 pieces placed", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await expect(
     preferences(page).getByRole("radio", { name: "8–12" }),
   ).toBeChecked();
   await expect(
-    preferences(page).getByRole("combobox", { name: "Snap" }),
-  ).toHaveValue("Precise");
-  await expect(
-    preferences(page).getByRole("combobox", { name: "Ghost" }),
-  ).toHaveValue("Off");
+    preferences(page).getByRole("switch", { name: "Forgiving snap" }),
+  ).toHaveCount(0);
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show rewards" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await preferences(page).getByRole("button", { name: "Cancel" }).click();
 
   await nav(page).getByRole("button", { name: "Create" }).click();
@@ -165,7 +158,9 @@ test("age suggestions and appearance are editable without replacing a player’s
   await expect(
     page.locator(".finish-copy").getByText("4 pieces · 2 × 2", { exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".reward-stamp")).toHaveCount(0);
+  await expect(page.locator(".reward-stamp")).toContainText(
+    "New picture award",
+  );
   const earnedDate = await page.evaluate(() =>
     new Date().toLocaleDateString(undefined, {
       day: "numeric",
@@ -184,13 +179,11 @@ test("age suggestions and appearance are editable without replacing a player’s
   await nav(page).getByRole("button", { name: "Home" }).click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await chooseAppearance(page, "Adventure");
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show badges" }),
-  ).not.toBeChecked();
-  await preferences(page)
-    .getByRole("checkbox", { name: "Show badges" })
-    .check();
+  ).toHaveCount(0);
   await savePreferences(page);
   await nav(page).getByRole("button", { name: "Badges" }).click();
   const dinoReward = page.getByRole("button", {
@@ -247,23 +240,24 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await page.goto("/");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show Nubbin" }),
-  ).toBeChecked();
+  ).toHaveCount(0);
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show stickers" }),
-  ).toBeChecked();
+  ).toHaveCount(0);
   await chooseAppearance(page, "Classic");
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show Nubbin" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show rewards" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await chooseAppearance(page, "Adventure");
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show badges" }),
-  ).toBeChecked();
+  ).toHaveCount(0);
   await savePreferences(page);
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await context.setOffline(true);
@@ -281,6 +275,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   ] as const) {
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
+    await expandPreferenceFields(page);
     await chooseAppearance(page, theme);
     await savePreferences(page);
     expect(
@@ -318,6 +313,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await nav(page).getByRole("button", { name: "Home" }).click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await expect(
     preferences(page).getByRole("button", { name: "Save preferences" }),
   ).toBeVisible();
@@ -340,7 +336,6 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     document.documentElement.style.removeProperty("font-size"),
   );
   await page.getByRole("button", { name: "Just play" }).click();
-  await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
   for (const [index, name] of [
     "Top left",
     "Top right",
@@ -352,6 +347,9 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await expect(
     page.getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
+  await expect(
+    page.locator(".finish").getByRole("img", { name: "Nubbin" }),
+  ).toBeVisible();
   await expect(page.locator(".reward-stamp")).toContainText("New sticker");
   expect(violations).toEqual([]);
   await page.screenshot({
@@ -360,7 +358,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   });
 });
 
-test("saving a look from a stale tab preserves another tab's help and reward edits", async ({
+test("saving a look from a stale tab preserves another tab's age and snap edits", async ({
   page,
   context,
 }) => {
@@ -376,6 +374,7 @@ test("saving a look from a stale tab preserves another tab's help and reward edi
   await other.goto("/");
   await openHomeSettings(other);
   await other.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(other);
   await expect(
     page.getByRole("button", {
       name: "Switch player, current player Mia",
@@ -384,13 +383,8 @@ test("saving a look from a stale tab preserves another tab's help and reward edi
   ).toBeVisible();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await preferences(page).getByText("8–12", { exact: true }).click();
-  await preferences(page)
-    .getByRole("combobox", { name: "Snap" })
-    .selectOption("Precise");
-  await preferences(page)
-    .getByRole("checkbox", { name: "Show stickers" })
-    .uncheck();
   await savePreferences(page);
 
   await chooseAppearance(other, "Adventure");
@@ -401,15 +395,16 @@ test("saving a look from a stale tab preserves another tab's help and reward edi
   ).toBeVisible();
   await openHomeSettings(other);
   await other.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(other);
   await expect(
     preferences(other).getByRole("radio", { name: "8–12" }),
   ).toBeChecked();
   await expect(
-    preferences(other).getByRole("combobox", { name: "Snap" }),
-  ).toHaveValue("Precise");
+    preferences(other).getByRole("switch", { name: "Forgiving snap" }),
+  ).toHaveCount(0);
   await expect(
     preferences(other).getByRole("checkbox", { name: "Show badges" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
 });
 
 test("the new player form fits a narrow screen at 200 percent text", async ({
@@ -433,7 +428,7 @@ test("the new player form fits a narrow screen at 200 percent text", async ({
     clientWidth,
   }));
   expect(widths.scrollWidth).toBeLessThanOrEqual(widths.clientWidth + 1);
-  await expect(form.getByRole("combobox", { name: "Snap" })).toBeVisible();
+  await expect(form.getByRole("radio", { name: /^Playful/ })).toBeVisible();
   await expect(
     form.getByRole("button", { name: "Create player" }),
   ).toBeVisible();
@@ -455,6 +450,7 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
 
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
+  await expandPreferenceFields(page);
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
@@ -474,4 +470,62 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
   await expect(
     other.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
+});
+
+test("Home settings opens compact rows and preferences start collapsed", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await expect(page.locator(".brand img")).toHaveAttribute(
+    "src",
+    "/icons/pieceglade-192.png",
+  );
+  await openHomeSettings(page);
+  const gear = page.locator(".home-settings");
+  await expect(
+    gear.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+  await expect(
+    gear.getByRole("button", { name: "Offline collections" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("settings-rows.png"),
+    scale: "css",
+  });
+  await gear.getByRole("button", { name: "Player preferences" }).click();
+  const dialog = preferences(page);
+  await expect(dialog.locator(".preference-section summary")).toHaveText([
+    "Puzzle setup",
+    "Privacy",
+    "Look and feel",
+    "Table accessibility",
+  ]);
+  await expect(dialog.locator(".preference-section[open]")).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("preferences-sections.png"),
+    scale: "css",
+  });
+  await dialog.locator("summary").getByText("Look and feel").click();
+  await expect(dialog.locator(".appearance-choice")).toHaveText([
+    "Playful",
+    "Adventure",
+    "Classic",
+  ]);
+  await expect(dialog.locator(".appearance-swatch:visible")).toHaveCount(3);
+  await page.screenshot({
+    path: info.outputPath("preferences-look.png"),
+    scale: "css",
+  });
+  await dialog.locator("summary").getByText("Look and feel").click();
+  await dialog.locator("summary").getByText("Puzzle setup").click();
+  await expect(
+    dialog.getByRole("combobox", { name: "Table mode" }),
+  ).toBeVisible();
+  await savePreferences(page);
+  await openHomeSettings(page);
+  await gear.getByRole("button", { name: "Player preferences" }).click();
+  await dialog.locator("summary").getByText("Look and feel").click();
+  await expect(
+    dialog.getByRole("checkbox", { name: "Show Nubbin" }),
+  ).toHaveCount(0);
 });

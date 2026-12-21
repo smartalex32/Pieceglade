@@ -16,12 +16,9 @@ import {
 const boardInput =
   ".play-area, .seeded-play-area, .group-tools button, .work-details";
 const navigationInput =
-  "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .workshop-tools, .mix-up, [data-history], .playroom-listen";
-const referenceInput = ".board-reference, .picture-peek, .table-navigator";
-const visibleReference = [
-  ".board-reference:not([hidden])",
-  '.table-navigator:not([hidden]):not(.navigator-obscured) [data-navigator-mode="Picture"][aria-pressed="true"]',
-].join(",");
+  "[data-studio-view], .work-toggle, .staged-picker, .seeded-shelf-controls, .board-fit, [data-history]";
+const referenceInput = ".board-reference, .picture-peek";
+const visibleReference = ".board-reference:not([hidden])";
 const now = Date.now;
 
 export function bindTableActivity(
@@ -47,9 +44,6 @@ export function bindTableActivity(
   timerLabel.textContent = "Active time: ";
   const timerValue = document.createElement("span");
   timer.append(timerLabel, timerValue);
-  const navigatorTimer = timer.cloneNode(true) as HTMLElement;
-  navigatorTimer.className = "navigator-timer";
-  const navigatorTimerValue = navigatorTimer.lastElementChild!;
   let lastTick = now();
   let timeTrackingRevision = owner().preferences?.timeTrackingRevision ?? 0;
   let savedActivity = attempt.activity;
@@ -154,7 +148,7 @@ export function bindTableActivity(
       return;
     if (
       target.closest(
-        ".picture-peek, .piece-hint, .table-more-toggle, .table-more-close",
+        ".picture-peek, .piece-hint, .puzzle-settings-toggle, .table-more-toggle, .table-more-close",
       )
     )
       return;
@@ -226,7 +220,7 @@ export function bindTableActivity(
     const at = now();
     sync(at);
     const player = owner();
-    timer.hidden = navigatorTimer.hidden = !timerVisible(player);
+    timer.hidden = !timerVisible(player);
     if (!timer.hidden) {
       const activity = tracker.snapshot(at);
       const total = activeMilliseconds(activity);
@@ -238,7 +232,6 @@ export function bindTableActivity(
             : `${activeTimeLabel(total ?? 0)}${activity.fullyTimed ? "" : " · not fully timed"}`;
       if (timerValue.textContent !== label) {
         timerValue.textContent = label;
-        navigatorTimerValue.textContent = label;
       }
     }
     const minutes =
@@ -290,11 +283,10 @@ export function bindTableActivity(
 
   return {
     id: attempt.id,
-    mount() {
-      app.querySelector(".table-player")?.append(timer);
-      app
-        .querySelector(".table-navigator header strong")
-        ?.after(navigatorTimer);
+    mount(placedPercent: number) {
+      const progress = app.querySelector<HTMLElement>(".table-progress")!;
+      progress.style.setProperty("--placed-progress", `${placedPercent}%`);
+      progress.after(timer);
       tick();
     },
     reference: () => record("reference"),

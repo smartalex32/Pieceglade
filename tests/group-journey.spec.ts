@@ -1,10 +1,11 @@
+import type { BoardHelp } from "../src/guest-save";
 import { pinKey } from "../src/save-keys";
 import {
   readSaveRecord as readRecord,
   resetPinRecord,
   seedSaveRecord,
 } from "./save-fixtures";
-import { openHomeSettings } from "./home-settings";
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { PlayActivity } from "../src/active-play";
 import type { Completion } from "../src/completions";
@@ -20,7 +21,7 @@ import {
   units,
 } from "../src/seeded-cut";
 import { createGroupOperations } from "../src/piece-groups";
-import { showMore } from "./seeded-helpers";
+import { hideMore, showMore, tapPuzzleAt } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 
 type Snapshot = {
@@ -34,6 +35,7 @@ type Snapshot = {
   seed: number;
   layout?: AttemptLayout;
   checksum: string;
+  boardHelp?: BoardHelp;
   activity?: PlayActivity;
 };
 type Record = {
@@ -46,6 +48,18 @@ const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 const combobox = (scope: Page | Locator, name: string) =>
   scope.getByRole("combobox", { name, exact: true });
+async function openPuzzleSettings(page: Page) {
+  await button(page, "Settings").click();
+  return page.getByRole("dialog", { name: "Settings" });
+}
+
+async function expectNoSnapControl(page: Page) {
+  const dialog = await openPuzzleSettings(page);
+  await expect(
+    dialog.getByRole("switch", { name: "Forgiving snap" }),
+  ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Done" }).click();
+}
 const board = (page: Page) => button(page, "Puzzle board");
 const work = (page: Page) => button(page, "Work surface");
 const picker = (page: Page) => page.getByLabel("Piece in work area");
@@ -64,7 +78,41 @@ async function setup(page: Page, picture = "Fern Creek") {
   await button(page, `Play ${picture}`).click();
 }
 
-async function startTurning(page: Page) {
+function checksum(snapshot: Snapshot) {
+  const payload: unknown[] = [
+    snapshot.id,
+    snapshot.artwork,
+    snapshot.grid,
+    snapshot.engineVersion,
+    snapshot.placed,
+    snapshot.order,
+    snapshot.artworkVersion,
+    snapshot.seed,
+    layoutPayload(snapshot.layout!),
+  ];
+  if (snapshot.boardHelp) {
+    const { mode, snap, ghost, outlines, hints, peek } = snapshot.boardHelp;
+    payload.push([mode, snap, ghost, outlines, hints, peek]);
+  }
+  return hashText(JSON.stringify(payload)).toString(16);
+}
+
+// Pin a Studio rules snapshot on the existing 3×2 fixture so work-surface
+// geometry tests can keep their exact logical coordinates.
+async function resumeAsStudio(page: Page) {
+  const record = await readRecord<Record>(page, "table");
+  const current = {
+    ...record.current,
+    boardHelp: { ...record.current.boardHelp!, mode: "Studio" as const },
+    layout: { ...record.current.layout!, snap: "Normal" as const },
+  };
+  current.checksum = checksum(current);
+  await seedSaveRecord(page, "table", { ...record, current });
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+}
+
+async function startTurning(page: Page, studio = false) {
   await page.goto("/");
   await setup(page);
   await button(page, "6 pieces, 3 columns by 2 rows").click();
@@ -75,16 +123,21 @@ async function startTurning(page: Page) {
   await page.getByRole("checkbox", { name: /Turn pieces/ }).check();
   await button(page, "Play 6 pieces").click();
   await expect(board(page)).toBeEnabled();
+  if (studio) await resumeAsStudio(page);
   await showMore(page);
 }
 
 async function at(target: ReturnType<typeof work>, x: number, y: number) {
   const canvas = target.locator("canvas");
-  const box = (await canvas.boundingBox())!;
-  const position = { x: (x * box.width) / 1200, y: (y * box.height) / 900 };
+  const fraction = { x: x / 1200, y: y / 900 };
   if (await target.evaluate(() => navigator.maxTouchPoints > 0))
-    await canvas.tap({ position });
-  else await canvas.click({ position });
+    await tapPuzzleAt(canvas, fraction);
+  else {
+    const box = (await canvas.boundingBox())!;
+    await canvas.click({
+      position: { x: box.width * fraction.x, y: box.height * fraction.y },
+    });
+  }
 }
 
 async function selectShelf(page: Page, piece: number) {
@@ -100,7 +153,7 @@ async function turnShelfTo(page: Page, piece: number, rotation: number) {
     Number((await target.getAttribute("aria-label"))!.match(/(\d+)°/)![1]) / 90;
   for (let i = 0; i < (rotation - old + 4) % 4; i++) {
     const next = ((old + i + 1) % 4) * 90;
-    await button(page, "Turn right").click();
+    await target.press("e");
     await expect(target).toHaveAccessibleName(new RegExp(`· ${next}°$`));
   }
 }
@@ -108,15 +161,18 @@ async function turnShelfTo(page: Page, piece: number, rotation: number) {
 test("drag joins at the stationary transform and carries a whole group to its board cells", async ({
   page,
 }, info) => {
-  await startTurning(page);
-  await combobox(page, "Snap").selectOption("Precise");
+  // Keep the whole Studio tray and workspace in view for coordinate drags.
+  if (info.project.name !== "desktop")
+    await page.setViewportSize({ width: 820, height: 1180 });
+  await startTurning(page, true);
+
   await turnShelfTo(page, 1, 0);
   await button(page, "Work area").click();
   await at(work(page), 750, 450);
   await expect(picker(page).locator('option[value="1"]')).toHaveCount(1);
   const stationary = (await current(page)).layout!.groups[0];
   await turnShelfTo(page, 0, 0);
-  await button(page, "Clear selection").click();
+  await page.locator('[data-piece="0"]').press("Escape");
   await page.evaluate(() => window.scrollTo(0, 0));
 
   const workPoint = async (x: number, y: number) => {
@@ -147,7 +203,9 @@ test("drag joins at the stationary transform and carries a whole group to its bo
     await workPoint(363, 458),
   );
   await page.mouse.up();
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "2 connected off the board",
+  );
   await expect(page.locator(".group-feedback")).toHaveText("");
   const joined = (await current(page)).layout!.groups[0];
   const saved = await current(page);
@@ -296,7 +354,9 @@ test("drag joins at the stationary transform and carries a whole group to its bo
   expect(dragActivity?.highestHelp).toBeDefined();
   await button(page, "Undo").press("Enter");
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "2 connected off the board",
+  );
   await expect
     .poll(async () => (await current(page)).layout!.groups)
     .toEqual([moved]);
@@ -353,18 +413,20 @@ test("drag joins at the stationary transform and carries a whole group to its bo
 
 test("turned neighbours join off-board, survive archive/resume and place intact", async ({
   page,
-}) => {
-  await startTurning(page);
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 820, height: 1180 });
+  await startTurning(page, true);
   const original = await current(page);
   for (const piece of [0, 1, 2]) {
     await expect(page.locator(`[data-piece="${piece}"]`)).toHaveAccessibleName(
       new RegExp(`· ${openingRotation(original.seed, piece) * 90}°$`),
     );
   }
-  await combobox(page, "Snap").selectOption("Precise");
+
   await expect
     .poll(async () => (await current(page)).layout?.snap)
-    .toBe("Precise");
+    .toBe("Normal");
   await turnShelfTo(page, 0, 0);
   await button(page, "Work area").click();
   await at(work(page), 340, 450);
@@ -373,15 +435,19 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await turnShelfTo(page, 1, 1);
   await at(work(page), 740, 450);
   await expect(picker(page).locator("option")).toHaveCount(3);
-  await expect(page.getByText("0 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "0 connected off the board",
+  );
 
   await picker(page).selectOption("1");
   await work(page).press("q");
   await expect(picker(page).locator('option[value="1"]')).toHaveText(/· 0°/);
-  // 100 logical pixels is outside Precise range for a 400 px cell.
-  await at(work(page), 740, 550);
+  // A 125 px offset exceeds Normal snap for a 400 px cell.
+  await at(work(page), 740, 575);
   await expect(picker(page)).toHaveValue("");
-  await expect(page.getByText("0 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "0 connected off the board",
+  );
   await picker(page).selectOption("1");
   await work(page).press("Shift+ArrowUp");
   // Smaller arrow steps stay within the exact-coordinate cursor model.
@@ -392,7 +458,9 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await work(page).press("ArrowDown");
   await work(page).press("ArrowDown");
   await work(page).press("Enter");
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "2 connected off the board",
+  );
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
 
   await picker(page).selectOption("1");
@@ -426,7 +494,7 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await page.getByRole("button", { name: /Resume attempt/ }).click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
-  await expect(combobox(page, "Snap")).toHaveValue("Precise");
+  await expectNoSnapControl(page);
   await expect(picker(page).locator('option[value="1"]')).toHaveText(
     /90°.*group of 2/,
   );
@@ -452,31 +520,23 @@ test("turned neighbours join off-board, survive archive/resume and place intact"
   await board(page).press("ArrowRight");
   await board(page).press("Enter");
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
-  await expect(page.getByText("0 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "0 connected off the board",
+  );
   await page.reload();
   await button(page, "Continue Guest table").click();
   await expect(placed(page)).toHaveText("2 of 6 pieces placed");
 
   const record = await readRecord<Record>(page, "table");
   const malformed = { ...record.current, placed: [] };
-  malformed.checksum = hashText(
-    JSON.stringify([
-      malformed.id,
-      malformed.artwork,
-      malformed.grid,
-      malformed.engineVersion,
-      malformed.placed,
-      malformed.order,
-      malformed.artworkVersion,
-      malformed.seed,
-      layoutPayload(malformed.layout!),
-    ]),
-  ).toString(16);
+  malformed.checksum = checksum(malformed);
   await seedSaveRecord(page, "table", { ...record, current: malformed });
   await page.reload();
   await button(page, "Continue Guest table").click();
   await showMore(page);
-  await expect(page.getByText("2 connected off the board")).toBeVisible();
+  await expect(page.locator(".connected-count")).toHaveText(
+    "2 connected off the board",
+  );
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
 });
 
@@ -485,6 +545,7 @@ test("turn buttons commit one quarter or half turn and cancel a moving hold", as
   browserName,
 }) => {
   await startTurning(page);
+  await hideMore(page);
   await turnShelfTo(page, 0, 0);
   const piece = page.locator('[data-piece="0"]');
   const right = button(page, "Turn right");
@@ -538,7 +599,7 @@ test("turn buttons commit one quarter or half turn and cancel a moving hold", as
   await expect(piece).toHaveAccessibleName(/90°$/);
 });
 
-test("profile setup overrides and live snap changes survive replay; Just play stays fixed", async ({
+test("Playroom uses its mode snap and keeps turning rules through replay", async ({
   page,
 }) => {
   await page.goto("/");
@@ -561,15 +622,8 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
-  await expect(combobox(page, "Snap")).toHaveValue("Precise");
+  await expectNoSnapControl(page);
 
-  await combobox(page, "Snap").selectOption("Gentle");
-  await expect
-    .poll(
-      async () =>
-        (await readRecord<Record>(page, "table:mia")).current.layout?.snap,
-    )
-    .toBe("Gentle");
   for (const [piece, x, y] of [
     [0, 300, 225],
     [1, 900, 225],
@@ -585,7 +639,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toHaveCount(0);
-  await expect(combobox(page, "Snap")).toHaveValue("Gentle");
+  await expectNoSnapControl(page);
 
   // A fresh attempt can restore the profile's default-on rule.
   await button(page, "Home").click();
@@ -595,13 +649,11 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await button(page, "Play 4 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
-  await combobox(page, "Snap").selectOption("Normal");
+
   const key = "table:mia";
-  await expect
-    .poll(
-      async () => (await readRecord<Record>(page, key)).current.layout?.snap,
-    )
-    .toBe("Normal");
+  expect((await readRecord<Record>(page, key)).current.layout?.snap).toBe(
+    "Gentle",
+  );
   await seedSaveRecord(page, "players", {
     ...roster,
     profiles: [
@@ -613,7 +665,7 @@ test("profile setup overrides and live snap changes survive replay; Just play st
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toBeVisible();
-  await expect(combobox(page, "Snap")).toHaveValue("Normal");
+  await expectNoSnapControl(page);
 
   // With the profile active but no current attempt, the home starter still uses v1.
   await seedSaveRecord(page, "players", {
@@ -639,6 +691,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     if (appearance !== "Playful") {
       await openHomeSettings(page);
       await button(page, "Player preferences").click();
+      await expandPreferenceFields(page);
       await page
         .getByRole("dialog")
         .getByText(appearance, { exact: true })
@@ -674,6 +727,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     });
     await button(page, "Play 6 pieces").click();
     await expect(board(page)).toBeEnabled();
+    if (info.project.name === "tablet")
+      await page.setViewportSize({ width: 820, height: 1180 });
+    await resumeAsStudio(page);
     await showMore(page);
     await page.screenshot({
       path: info.outputPath("board-and-shelf.png"),
@@ -685,7 +741,9 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     await expect(picker(page)).toBeVisible();
     await turnShelfTo(page, 1, 0);
     await at(work(page), 740, 450);
-    await expect(page.getByText("2 connected off the board")).toBeVisible();
+    await expect(page.locator(".connected-count")).toHaveText(
+      "2 connected off the board",
+    );
     await picker(page).selectOption("1");
     await page.screenshot({
       path: info.outputPath("connected.png"),
@@ -698,6 +756,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    await showMore(page);
     await button(page, "Turn right").scrollIntoViewIfNeeded();
     await expect(button(page, "Turn right")).toBeInViewport();
     await button(page, "Turn right").click();
@@ -712,7 +771,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
   });
 }
 
-test("Studio and Workshop keep live snap and placed locks on the seeded table", async ({
+test("Studio and Workshop keep normal snap and placed pieces across reload", async ({
   page,
 }, info) => {
   test.slow();
@@ -730,7 +789,7 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
     await button(page, `Play ${count} pieces`).click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
-    await expect(combobox(page, "Snap")).toHaveValue("Normal");
+    await expectNoSnapControl(page);
     const first = page.locator("[data-piece]").first();
     const piece = Number(await first.getAttribute("data-piece"));
     async function aimAtPiece() {
@@ -744,28 +803,15 @@ test("Studio and Workshop keep live snap and placed locks on the seeded table", 
     await aimAtPiece();
     await board(page).press("Enter");
     await expect(placed(page)).toHaveText(`1 of ${count} pieces placed`);
-    const lock = button(
-      page,
-      mode === "Workshop" ? "Lock" : "Lock placed group",
-    );
-    const unlock = button(
-      page,
-      mode === "Workshop" ? "Unlock" : "Unlock placed group",
-    );
-    if (mode === "Workshop") await board(page).press("Enter");
-    await lock.click();
-    await expect(unlock).toBeEnabled();
-    expect((await current(page)).layout?.groups[0].status).toBe("locked");
+    await expect(button(page, "Lock placed group")).toHaveCount(0);
+    expect((await current(page)).layout?.groups[0].status).toBe("placed");
 
+    expect((await current(page)).layout?.snap).toBe("Normal");
     await page.reload();
     await button(page, "Continue Guest table").click();
     await expect(board(page)).toBeEnabled();
-    await showMore(page);
-    await aimAtPiece();
-    if (mode === "Workshop") await board(page).press("Enter");
-    await expect(unlock).toBeEnabled();
-    await board(page).press("l");
-    await expect(lock).toBeEnabled();
+    await expect(placed(page)).toHaveText(`1 of ${count} pieces placed`);
+    await expectNoSnapControl(page);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
@@ -834,7 +880,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toBeVisible();
-  await expect(button(page, "Hint")).toBeDisabled();
+  await expect(button(page, "Hint")).toHaveCount(0);
   const cut = await board(page).getAttribute("data-cut");
   const key = "table:mia";
   const original = (await readRecord<Record>(page, key)).current;
@@ -843,7 +889,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await combobox(permissions, "Maximum pieces").selectOption("4");
   await permissions.getByLabel("Allow turning on new puzzles").uncheck();
   await permissions.getByLabel("Allow timer display").uncheck();
-  await combobox(permissions, "Minimum snap").selectOption("Gentle");
+  await expect(combobox(permissions, "Minimum snap")).toHaveCount(0);
   await permissions.getByLabel("Keep at least a Faint ghost").check();
   await combobox(permissions, "Hints").selectOption("required");
   await button(parent, "Save permissions").click();
@@ -852,46 +898,32 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(
     page.getByText("Started before the piece limit.", { exact: false }),
   ).toBeVisible();
-  await expect(page.locator(".effective-help")).toContainText(
-    "Gentle snap · Faint ghost · hints on",
+  await expect(button(page, "Faint ghost")).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
-  await expect(combobox(page, "Snap")).toHaveValue("Precise");
-  await expect(button(page, "Hint")).toBeEnabled();
-  await button(page, "Hint").click();
-  await expect(page.locator(".board-hint")).toContainText("Try row");
+  await expect(button(page, "Faint ghost")).toBeDisabled();
+  await expect(button(page, "Hint")).toHaveCount(0);
   expect((await readRecord<Record>(page, key)).current).toEqual(original);
 
-  await button(page, "Hint").focus();
-  permissions = await openPlayPermissions(parent);
-  await combobox(permissions, "Hints").selectOption("off");
-  await button(parent, "Save permissions").click();
-  await expect(button(page, "Hint")).toBeDisabled();
-  await expect(page.getByText("Help settings", { exact: true })).toBeFocused();
-  await expect(page.locator(".board-hint")).toBeEmpty();
-  permissions = await openPlayPermissions(parent);
-  await combobox(permissions, "Hints").selectOption("required");
-  await button(parent, "Save permissions").click();
-  await expect(button(page, "Hint")).toBeEnabled();
-
-  await page.getByText("Help settings", { exact: true }).click();
-  await expect(page.getByLabel("Show timer")).toBeDisabled();
-  await combobox(page, "Ghost").selectOption("Clear");
-  await expect(page.locator(".effective-help")).toContainText("Clear ghost");
-  await page.getByLabel("Outlines", { exact: true }).uncheck();
-  await page.getByLabel("Reference picture available").uncheck();
-  await expect(button(page, "Reference picture")).toBeHidden();
-  await button(page, "Mix up").click();
-  await expect
-    .poll(async () => (await readRecord<Record>(page, key)).current.order)
-    .not.toEqual(original.order);
+  const settings = await openPuzzleSettings(page);
+  await expect(
+    settings.getByRole("switch", { name: "Show timer" }),
+  ).toBeDisabled();
+  await expect(
+    settings.getByRole("switch", { name: "Forgiving snap" }),
+  ).toHaveCount(0);
+  await settings.getByRole("button", { name: "Done" }).click();
+  await expect(button(page, "Reference picture")).toBeVisible();
 
   await page.reload();
   await button(page, "Continue puzzle").click();
   await expect(board(page)).toHaveAttribute("data-cut", cut!);
   await expect(button(page, "Turn right")).toBeVisible();
-  await expect(button(page, "Reference picture")).toBeHidden();
-  await expect(page.locator(".effective-help")).toContainText(
-    "Gentle snap · Clear ghost · hints on",
+  await expect(button(page, "Reference picture")).toBeVisible();
+  await expect(button(page, "Faint ghost")).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
   expect((await readRecord<Record>(page, key)).current.id).toBe(original.id);
 
@@ -917,6 +949,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
     .click();
   await expect(button(page, "Turn right")).toHaveCount(0);
 
+  await button(page, "Home").click();
   await page.getByRole("button", { name: /Switch player/ }).click();
   await page
     .getByRole("dialog")
@@ -926,13 +959,12 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await expect(button(page, "6 pieces, 3 columns by 2 rows")).toBeEnabled();
   await button(page, "6 pieces, 3 columns by 2 rows").click();
   await button(page, "Play 6 pieces").click();
-  await expect(page.locator(".effective-help")).toContainText(
-    "Gentle snap · Faint ghost · hints on",
-  );
+  await expectNoSnapControl(page);
+  await expect(button(page, "Hint")).toBeEnabled();
   expect((await readRecord<Record>(page, "table")).current.grid).toBe("3x2");
 });
 
-test("#20 keeps an explicit snap when the pinned mode and grid mode differ", async ({
+test("#20 uses the pinned mode snap when the grid belongs to another mode", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "Persists within a named profile");
@@ -957,22 +989,25 @@ test("#20 keeps an explicit snap when the pinned mode and grid mode differ", asy
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Reference picture")).toBeVisible();
-  await expect(combobox(page, "Snap")).toHaveValue("Gentle");
+  await expectNoSnapControl(page);
   const saved = (await readRecord<Record>(page, "table:mia")).current;
-  expect(saved.layout?.snap).toBe("Gentle");
+  expect(saved.boardHelp?.mode).toBe("Studio");
 
   await page.reload();
   await button(page, "Continue puzzle").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
-  await expect(combobox(page, "Snap")).toHaveValue("Gentle");
+  await expectNoSnapControl(page);
   await selectShelf(page, 0);
   await at(board(page), 200, 225);
   await expect(placed(page)).toHaveText("1 of 6 pieces placed");
-  await combobox(page, "Snap").selectOption("Precise");
+  expect(
+    (await readRecord<Record>(page, "table:mia")).current.layout?.snap,
+  ).toBe("Normal");
+
   await button(page, "Undo").click();
   await expect(placed(page)).toHaveText("0 of 6 pieces placed");
-  await expect(combobox(page, "Snap")).toHaveValue("Precise");
+  await expectNoSnapControl(page);
 });
 
 test("#20 rejects stale setup rules and a stale permissions PIN revision", async ({
@@ -1041,12 +1076,12 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
     await button(page, "Play 4,000 pieces").click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
-    await expect(page.locator("[data-piece]")).toHaveCount(8);
-    await expect(button(page, "Peek")).toBeVisible();
+    await expect(page.locator("[data-piece]")).toHaveCount(12);
+    await expect(button(page, "Peek")).toHaveCount(0);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "200%";
     });
-    await expect(page.locator(".effective-help")).toContainText("Gentle snap");
+    await expectNoSnapControl(page);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
@@ -1104,34 +1139,34 @@ test("#20 a finished board opens under its original rules while Again obeys curr
   );
 });
 
-test("a turned piece returned to the Playroom tray can be turned and placed by cell", async ({
+test("a turned piece returned to the Playroom tray can be turned and placed on the board", async ({
   page,
 }) => {
   await startTurning(page);
-  await turnShelfTo(page, 0, 1);
-  await button(page, "Work area").click();
-  await work(page).press("Enter");
-  await expect(picker(page).locator('option[value="0"]')).toHaveCount(1);
+  const record = await readRecord<Record>(page, "table");
+  const staged = {
+    ...record.current,
+    layout: {
+      ...record.current.layout!,
+      groups: [
+        {
+          members: [0],
+          rotation: 1,
+          position: [340 * units, 450 * units],
+          status: "unplaced",
+        },
+      ],
+    } satisfies AttemptLayout,
+  };
+  staged.checksum = checksum(staged);
+  await seedSaveRecord(page, "table", { ...record, current: staged });
+  await page.reload();
+  await button(page, "Continue Guest table").click();
+  await showMore(page);
+  await expect(page.locator('[data-piece="0"]')).toHaveAccessibleName(/90°$/);
 
-  await page.getByText("Explore and place by cell", { exact: true }).click();
-  const cells = page.getByRole("form", { name: "Place by cell" });
-  const details = cells.locator("#cell-piece-details");
-  const place = cells.getByRole("button", { name: "Place at this cell" });
-  await combobox(cells, "Piece").selectOption("0");
-  await combobox(cells, "Row").selectOption("1");
-  await combobox(cells, "Column").selectOption("1");
-  await place.click();
-  await expect(cells.getByRole("status")).toHaveText(
-    "Turn it upright before placing at row 1, column 1. Back in the tray.",
-  );
-  await expect(details).toContainText("In the tray. Turned 90 degrees.");
-  for (const angle of [180, 270, 0]) {
-    await cells.getByRole("button", { name: "Turn piece right" }).click();
-    await expect(details).toContainText(
-      `In the tray. Turned ${angle} degrees.`,
-    );
-  }
-  await place.click();
-  await expect(placed(page)).toContainText("Placed at row 1, column 1.");
+  await turnShelfTo(page, 0, 0);
+  await at(board(page), 200, 225);
+  await expect(placed(page)).toHaveText("1 of 6 pieces placed");
   await expect.poll(async () => (await current(page)).placed).toEqual([0]);
 });
