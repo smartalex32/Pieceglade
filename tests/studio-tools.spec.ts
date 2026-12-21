@@ -86,9 +86,6 @@ test("Guest preferences open at the heading from a fitted Studio table", async (
   hasTouch,
 }, info) => {
   await startStudio(page);
-  const zoom = button(page, "Zoom board");
-  if (await zoom.isVisible()) await zoom.click();
-  await button(page, "Fit board").click();
   await showMore(page);
   const opener = button(page, "Player preferences");
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
@@ -125,7 +122,7 @@ test("Guest preferences open at the heading from a fitted Studio table", async (
   await expect(opener).toBeFocused();
 });
 
-test("Studio keeps filter, felt, width, zooms, and fitted or restored board across reopening", async ({
+test("Studio keeps filter, felt, width, tray zoom, and the fitted board across reopening", async ({
   page,
 }, info) => {
   // The scroll position and inline range belong to Studio's stacked layout.
@@ -137,13 +134,13 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   const tray = page.locator("[data-zoom-value=trayZoom]");
   const width = page.getByRole("slider", { name: "Tray width" });
   const layer = page.locator(".board-layer");
-  await button(page, "Zoom in board").click();
-  await expect(zoom).toHaveText("125%");
+  await button(page, "Puzzle board").press("+");
+  await expect(zoom).toHaveText("110%");
   await expect(tray).toHaveText("100%");
   for (let step = 0; step < 6; step++)
     await button(page, "Zoom in tray").click();
   await expect(tray).toHaveText("250%");
-  await expect(zoom).toHaveText("125%");
+  await expect(zoom).toHaveText("110%");
   await width.press("End");
   await expect(width).toHaveValue("48");
   // Touch tablets keep the table colour behind More.
@@ -206,9 +203,6 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   const before = await visiblePieces();
   expect(before.length).toBeGreaterThan(0);
   expect(before.every((piece) => !edges.includes(piece))).toBe(true);
-  const restored = await layer.evaluate(
-    (element) => getComputedStyle(element).transform,
-  );
   await button(page, "Fit board").click();
   await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   // The camera and board stay interactive while the view saves.
@@ -221,13 +215,13 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
           request.onerror = () => reject(request.error);
         });
         try {
-          return await new Promise<boolean | undefined>((resolve, reject) => {
+          return await new Promise<number | undefined>((resolve, reject) => {
             const request = db
               .transaction("guest")
               .objectStore("guest")
               .get("table");
             request.onsuccess = () =>
-              resolve(request.result?.current?.studio?.fit);
+              resolve(request.result?.current?.studio?.boardZoom);
             request.onerror = () => reject(request.error);
           });
         } finally {
@@ -235,10 +229,10 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
         }
       }),
     )
-    .toBe(true);
+    .toBe(100);
   await page.reload();
   await button(page, "Continue Guest table").click();
-  await expect(button(page, "Restore view")).toBeEnabled();
+  await expect(button(page, "Fit board")).toBeDisabled();
   await expect(zoom).toHaveText("100%");
   await expect(tray).toHaveText("250%");
   await expect(width).toHaveValue("48");
@@ -247,8 +241,7 @@ test("Studio keeps filter, felt, width, zooms, and fitted or restored board acro
   await hideMore(page);
   expect(await visiblePieces()).toEqual(before);
   await expect.poll(trayScroll).toBe(scrollTarget);
-  await button(page, "Restore view").click();
-  await expect(layer).toHaveCSS("transform", restored!);
+  await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 0)");
   await button(page, "Puzzle board").scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath("studio.png"), scale: "css" });
 });
@@ -345,7 +338,7 @@ test("locked drag pans, locking can be undone, and a carry blocks zoom until edg
   await hideMore(page);
   await expect(progress).toHaveText("1 of 70 pieces placed");
   await button(page, "Fit board").click();
-  await expect(button(page, "Restore view")).toBeEnabled();
+  await expect(button(page, "Fit board")).toBeDisabled();
   const center = await dragFromPlacedPiece();
   await expect(page.locator(".held-piece")).toBeVisible();
   const carrying = await matrix();
@@ -478,6 +471,17 @@ test("two touch contacts zoom only the surface where they start", async ({
     "matrix(1, 0, 0, 1, 0, 0)",
   );
   await expect(tray).toHaveText("150%");
+  await expect(button(page, "Zoom board")).toHaveCount(0);
+  await expect(button(page, "Fit board")).toBeDisabled();
+  await pinch(".seeded-board");
+  await expect(zoom).toHaveText("150%");
+  await button(page, "Fit board").click();
+  await expect(zoom).toHaveText("100%");
+  await expect(page.locator(".board-layer")).toHaveCSS(
+    "transform",
+    "matrix(1, 0, 0, 1, 0, 0)",
+  );
+  await expect(tray).toHaveText("150%");
 });
 
 test("Studio layout shows the reference, tray controls and finished frame at each viewport", async ({
@@ -600,17 +604,12 @@ test("Space-drag pans the board and the mouse wheel zooms without moving pieces"
   await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
   await expect(board).toBeFocused();
   await page.keyboard.press("0");
-  await expect.poll(camera).toEqual(panned);
+  await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
   await expect(board).toBeFocused();
   await page.keyboard.press("-");
-  await expect
-    .poll(async () => (await camera()).scale)
-    .toBeLessThan(panned.scale);
-  const keyboardZoom = await camera();
+  await expect.poll(camera).toEqual({ scale: 1, x: 0, y: 0 });
   await page.keyboard.press("+");
-  await expect
-    .poll(async () => (await camera()).scale)
-    .toBeGreaterThan(keyboardZoom.scale);
+  await expect.poll(async () => (await camera()).scale).toBeGreaterThan(1);
   const beforeWheelOut = await camera();
   await page.mouse.move(x, y);
   await page.mouse.wheel(0, 100);

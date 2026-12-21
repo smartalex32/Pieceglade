@@ -108,6 +108,10 @@ export function addToolbarIcons(
       '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/><circle cx="12" cy="12" r="3"/>',
     ],
     [
+      tools.querySelector(".studio-fit"),
+      '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><rect x="8" y="8" width="8" height="8" rx="1"/>',
+    ],
+    [
       tools.querySelector(".work-toggle"),
       '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h3v3H8zM13 12h3v3h-3z"/>',
     ],
@@ -328,14 +332,14 @@ export function seededTable(
       }</section>
       <div class="seeded-surfaces">
       <div class="seeded-board-frame" role="region" aria-label="Board">
-        ${playroom ? "" : `<div class="studio-picture-toggle puzzle-toolbar">${navigatorChip}${workshop ? workshopFilterButton : ""}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}</div>`}
+        ${playroom ? "" : `<div class="studio-picture-toggle puzzle-toolbar">${navigatorChip}${fixedBoard ? "" : '<button type="button" class="secondary studio-fit" aria-disabled="true">Fit board</button><output class="visually-hidden" aria-label="Board zoom" data-zoom-value="boardZoom"></output>'}${workshop ? workshopFilterButton : ""}${toolsMore ? `${studio ? turnButtons : ""}${moreButton}` : ""}</div>`}
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
           <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${workshop ? `<canvas class="workshop-board-selection" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
         </button>
         ${playroom ? "" : '<p class="frame-status" role="status" hidden>Frame locked</p>'}
         </div>
-        ${studio ? studioChoices("board", !fixedBoard) : ""}
+        ${studio ? studioChoices("board", false) : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
       </div>
       <section id="group-work-area" aria-label="Work area" hidden>
@@ -369,7 +373,7 @@ export function seededTable(
     </div>
     ${cellPlacementMarkup(grid.rows, grid.columns, groups.turning, playroom || toolsMore)}
     ${studio && toolsMore ? "</section>" : ""}
-    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. Use Tab or arrows in the tray and Space or Enter to pick up. On the board, use arrows to aim and Space or Enter to place. Escape returns a held piece. H gives a hint.${playroom ? "" : " W opens the work area. G toggles the ghost picture."}${playroom ? "" : " Hold Space and drag to pan. Scroll to zoom, 0 to fit and N for Navigator."}${workshop ? " A adds a piece to the selection. Ctrl or Command + A adds matches, and adding Shift selects only matches. T sends the selection to the tray. L locks or unlocks." : ""}</p>
+    <div>${studio && toolsMore ? '<h3 class="studio-more-label">Help</h3>' : ""}<p id="board-instructions">Drag a piece or group to its space, or select it and tap its space. Use Tab or arrows in the tray and Space or Enter to pick up. On the board, use arrows to aim and Space or Enter to place. Escape returns a held piece. H gives a hint.${playroom ? "" : " W opens the work area. G toggles the ghost picture."}${fixedBoard ? "" : " Pinch or scroll to zoom, and press 0 to fit the board. Hold Space and drag to pan."}${playroom ? "" : " Press N for Navigator."}${workshop ? " A adds a piece to the selection. Ctrl or Command + A adds matches, and adding Shift selects only matches. T sends the selection to the tray. L locks or unlocks." : ""}</p>
       <p class="table-rule-summary">${gridLabel(grid)} · ${mode} · Turning ${groups.turning ? "on" : "off"}</p>
       ${liveHelpMarkup(art, attempt)}
       ${toolsMore ? "" : save}
@@ -455,9 +459,7 @@ export function seededTable(
     const layer = board.querySelector<HTMLElement>(".board-layer")!;
     const frameStatus = root.querySelector<HTMLElement>(".frame-status");
     const fit = root.querySelector<HTMLButtonElement>(".studio-fit");
-    const boardZoom = fit?.closest<HTMLElement>(".studio-controls");
     let simpleStudio = false;
-    let zoomBoard: HTMLButtonElement | undefined;
     const savedCamera = () =>
       view.boardZoom !== 100 || view.x !== 0 || view.y !== 0;
     const boardFits = () => view.fit || !savedCamera();
@@ -553,21 +555,7 @@ export function seededTable(
         );
       shelf.style.setProperty("--tray-zoom", String(view.trayZoom / 100));
       table.dataset.felt = view.felt;
-      if (fit) fit.textContent = view.fit ? "Restore view" : "Fit board";
-      if (zoomBoard) {
-        const fits = boardFits();
-        const label = view.fit && savedCamera() ? "Restore view" : "Zoom board";
-        if (zoomBoard.textContent !== label) zoomBoard.textContent = label;
-        const focused = document.activeElement;
-        zoomBoard.hidden = !simpleStudio || !fits;
-        boardZoom!.hidden = simpleStudio && fits;
-        if (simpleStudio && fits && boardZoom!.contains(focused))
-          zoomBoard.focus({ preventScroll: true });
-        if (simpleStudio && !fits && focused === zoomBoard)
-          boardZoom!
-            .querySelector<HTMLButtonElement>('[data-step="25"]')!
-            .focus({ preventScroll: true });
-      }
+      fit?.setAttribute("aria-disabled", String(boardFits()));
       if (trayWidth) trayWidth.value = String(view.trayWidth);
       if (trayGrip) {
         const width = Math.round(view.trayWidth);
@@ -594,14 +582,11 @@ export function seededTable(
     }
 
     function adjustView(next: Partial<StudioView>) {
-      const wasFitted = boardFits();
       view = studioView({ ...view, ...next, ...fixedCamera }, minimumBoardZoom);
       paintView();
       if (
         studio &&
-        (next.trayZoom !== undefined ||
-          next.trayWidth !== undefined ||
-          (simpleStudio && wasFitted !== boardFits()))
+        (next.trayZoom !== undefined || next.trayWidth !== undefined)
       )
         fitTray();
       paintNavigator();
@@ -699,9 +684,9 @@ export function seededTable(
       else if (viewDirty()) void apply({ ...attempt, studio: view }, false);
     }
 
-    function toggleFit() {
-      if (fixedBoard || gesture.active()) return;
-      adjustView({ fit: !view.fit });
+    function resetBoardView() {
+      if (fixedBoard || gesture.active() || boardFits()) return;
+      adjustView({ fit: false, boardZoom: 100, x: 0, y: 0 });
       saveView();
     }
 
@@ -725,7 +710,7 @@ export function seededTable(
         { passive: true, capture: true },
       );
     }
-    fit?.addEventListener("click", toggleFit);
+    fit?.addEventListener("click", resetBoardView);
     function reportTray() {
       if (!trayCount) return;
       const loose = attempt.order.filter(groups.onShelf);
@@ -787,21 +772,7 @@ export function seededTable(
       } else if (button.dataset.feltChoice) {
         adjustView({ felt: button.dataset.feltChoice as StudioView["felt"] });
       } else {
-        if (button === zoomBoard && view.fit && savedCamera()) {
-          toggleFit();
-          return;
-        }
-        const key = button.dataset.zoom as "boardZoom" | "trayZoom";
-        const current = key === "boardZoom" && view.fit ? 100 : view[key];
-        const zoom = current + Number(button.dataset.step);
-        if (key !== "boardZoom" || !zoomOutToFit(zoom))
-          adjustView({
-            [key]: zoom,
-            ...(key === "boardZoom" ? { fit: false } : {}),
-            ...(studio && key === "boardZoom" && view.fit
-              ? { x: 0, y: 0 }
-              : {}),
-          });
+        adjustView({ trayZoom: view.trayZoom + Number(button.dataset.step) });
       }
       saveView();
     });
@@ -2334,7 +2305,7 @@ export function seededTable(
               Math.hypot(at.x - lastTap.at.x, at.y - lastTap.at.y) < 20
             ) {
               lastTap = undefined;
-              toggleFit();
+              resetBoardView();
               return;
             }
             lastTap = { at, time: now };
@@ -2555,18 +2526,6 @@ export function seededTable(
         extraTools.className = "studio-controls studio-extra-tools";
         extraTools.innerHTML = '<h3 class="studio-more-label">View</h3>';
         playHelp.innerHTML = "<summary>How to play</summary>";
-        if (!fixedBoard) {
-          zoomBoard = document.createElement("button");
-          zoomBoard.type = "button";
-          zoomBoard.className = "secondary studio-start-zoom";
-          zoomBoard.textContent = "Zoom board";
-          zoomBoard.hidden = true;
-          zoomBoard.setAttribute("data-studio-view", "");
-          zoomBoard.setAttribute("data-zoom", "boardZoom");
-          zoomBoard.setAttribute("data-step", "25");
-          tools.insertBefore(zoomBoard, chip);
-        }
-
         function layoutStudio() {
           const compact =
             getComputedStyle(home).getPropertyValue("--studio-compact") === "1";
@@ -2993,7 +2952,7 @@ export function seededTable(
         const focused = event.target as Element;
         const area = studio && shelf.contains(focused) ? "tray" : "board";
         if (key === "0") {
-          if (area === "board") toggleFit();
+          if (area === "board") resetBoardView();
           else adjustView({ trayZoom: 100 });
         } else {
           const box = board.getBoundingClientRect();

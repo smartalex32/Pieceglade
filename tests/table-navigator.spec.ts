@@ -110,7 +110,7 @@ test("navigator tracks the board through zoom and pan and resumes exactly", asyn
     await map.press("Shift+ArrowDown");
     await idle(page);
     await checkViewport(page);
-    await button(page, "Zoom in board").or(button(page, "Zoom board")).click();
+    await button(page, "Puzzle board").press("+");
     await idle(page);
     await checkViewport(page);
     if (mode === "Workspace")

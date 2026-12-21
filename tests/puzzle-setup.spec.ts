@@ -1021,7 +1021,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
       board(page).boundingBox(),
       page.getByRole("region", { name: "Loose pieces" }).boundingBox(),
       status.boundingBox(),
-      control("Zoom board").boundingBox(),
+      control("Fit board").boundingBox(),
     ]);
   const confirm = async () => {
     await expect(titleNote).toHaveText("Guest table saved.");
@@ -1211,21 +1211,20 @@ test("Studio board zoom stops at the current viewport Fit", async ({
   await showMore(page);
   await control("Zoom out tray").click();
   await hideMore(page);
-  await control("Zoom board").click();
-  await expect(zoom).toHaveText("125%");
+  await board(page).press("+");
+  await expect(zoom).toHaveText("110%");
   await expect(board(page)).toBeEnabled();
   await capture("studio-108-zoomed.png");
-  await control("Zoom out board").click();
-  await expect(control("Zoom out board")).toBeHidden();
+  await board(page).press("-");
   await fitted();
   await expect(page.locator("[data-zoom-value=trayZoom]")).toHaveText("75%");
   await capture("studio-108-zoom-out-limit.png");
 
-  await control("Zoom board").click();
+  await board(page).press("+");
   await control("Fit board").click();
   await fitted();
-  await control("Restore view").click();
-  await expect(zoom).toHaveText("125%");
+  await board(page).press("+");
+  await expect(zoom).toHaveText("110%");
   await expect(board(page)).toBeEnabled();
   const box = (await board(page).boundingBox())!;
   await board(page).dispatchEvent("wheel", {
@@ -1300,7 +1299,6 @@ test("Studio board zoom stops at the current viewport Fit", async ({
   });
   await page.reload();
   await control("Continue Guest table").click();
-  await control("Restore view").click();
   await fitted();
   await expect(progress(page)).toHaveText("1 of 108 pieces placed");
   await expect(page.locator("[data-zoom-value=trayZoom]")).toHaveText("75%");
@@ -1408,9 +1406,9 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   await expect(board(page)).toBeInViewport({ ratio: 1 });
   await expect(work).toBeInViewport({ ratio: 1 });
   const open = await capture("open");
-  await expect(
-    page.getByRole("button", { name: /^(Zoom board|Restore view)$/ }),
-  ).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Fit board" })).toBeInViewport({
+    ratio: 1,
+  });
   await expect(status.locator(".connected-count")).toHaveCSS(
     "clip-path",
     "inset(50%)",
@@ -1596,7 +1594,6 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
   );
 
   const toolbar = page.getByRole("region", { name: "Toolbar" });
-  const statusRow = page.locator(".table-status");
   for (const [region, names] of [
     [
       toolbar,
@@ -1604,7 +1601,7 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
         "Home",
         "Undo",
         "Redo",
-        "Zoom board",
+        "Fit board",
         "Tools",
         "Reference picture",
         "Work area",
@@ -1629,14 +1626,14 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
     path: info.outputPath("ipad-mini-studio-108-board.png"),
     scale: "css",
   });
-  const zoom = statusRow.locator("[data-zoom-value=boardZoom]");
-  await toolbar.getByRole("button", { name: "Zoom board" }).click();
-  await expect(zoom).toHaveText("125%");
-  await statusRow.getByRole("button", { name: "Fit board" }).click();
+  const zoom = toolbar.locator("[data-zoom-value=boardZoom]");
+  await expect(toolbar.getByRole("button", { name: "Zoom board" })).toHaveCount(
+    0,
+  );
+  await board(page).press("+");
+  await expect(zoom).toHaveText("110%");
+  await toolbar.getByRole("button", { name: "Fit board" }).click();
   await expect(zoom).toHaveText("100%");
-  await toolbar.getByRole("button", { name: "Restore view" }).click();
-  await expect(zoom).toHaveText("125%");
-  await statusRow.getByRole("button", { name: "Fit board" }).click();
   await checkStudioWorkArea(page, info, "normal");
   const stagedOptions = page.locator("#staged-piece option");
   for (let index = 0; index < 4 && (await stagedOptions.count()) > 1; index++)

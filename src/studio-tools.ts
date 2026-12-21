@@ -62,21 +62,17 @@ export function studioTrayFilters() {
 }
 
 export function studioChoices(area: "board" | "tray", showZoom = true) {
-  const name = `${area}Zoom`;
-  const label = area === "board" ? "Board zoom" : "Tray zoom";
   const zoom = showZoom
-    ? `<div class="studio-zoom" role="group" aria-label="${label}">
-    ${area === "tray" ? '<span class="studio-tray-zoom-label">Tray zoom</span>' : ""}
-    <button type="button" data-studio-view data-zoom="${name}" data-step="-25" aria-label="Zoom out ${area}">−</button>
-    <output aria-label="${label}" data-zoom-value="${name}"></output>
-    <button type="button" data-studio-view data-zoom="${name}" data-step="25" aria-label="Zoom in ${area}">+</button>
-    ${area === "board" ? '<button type="button" class="studio-fit" data-studio-view>Fit board</button>' : ""}
+    ? `<div class="studio-zoom" role="group" aria-label="Tray zoom">
+    <span class="studio-tray-zoom-label">Tray zoom</span>
+    <button type="button" data-studio-view data-zoom="trayZoom" data-step="-25" aria-label="Zoom out tray">−</button>
+    <output aria-label="Tray zoom" data-zoom-value="trayZoom"></output>
+    <button type="button" data-studio-view data-zoom="trayZoom" data-step="25" aria-label="Zoom in tray">+</button>
   </div>`
     : "";
   return `<div class="studio-controls">${
     area === "board"
-      ? zoom +
-        `<div class="studio-felts" role="group" aria-label="Table colour"><span>Table</span>${felts
+      ? `<div class="studio-felts" role="group" aria-label="Table colour"><span>Table</span>${felts
           .map(
             (felt) =>
               `<button type="button" data-studio-view data-felt-choice="${felt}" aria-pressed="false" aria-label="${felt}" title="${felt}"></button>`,

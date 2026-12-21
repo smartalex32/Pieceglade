@@ -1281,12 +1281,6 @@
     );
     align-items: center;
   }
-  &:has(.studio-start-zoom[hidden]) .seeded-play-area {
-    --studio-board-height: calc(
-      100svh - 192px - var(--quota-warning-space, 0px) -
-        var(--studio-header-extra, 0px)
-    );
-  }
   .seeded-shelf {
     grid-template-rows: minmax(0, 1fr);
   }
@@ -1840,4 +1834,8 @@
     grid-row: 3;
     grid-column: 1 / -1;
   }
+}
+
+.puzzle-toolbar .studio-fit[aria-disabled="true"] {
+  opacity: 0.5;
 }
