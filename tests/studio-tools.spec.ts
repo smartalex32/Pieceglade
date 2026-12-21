@@ -94,7 +94,7 @@ test("Studio Settings opens at the heading and returns keyboard focus", async ({
   await expect(heading).toHaveCSS("outline-style", "none");
   await expect(
     dialog.getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("studio-settings.png") });
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

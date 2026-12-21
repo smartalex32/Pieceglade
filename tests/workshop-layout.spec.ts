@@ -1,6 +1,12 @@
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from "@playwright/test";
 
-const button = (page: Page, name: string) =>
+const button = (page: Page | Locator, name: string) =>
   page.getByRole("button", { name, exact: true });
 const idle = (page: Page) =>
   expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
@@ -54,11 +60,14 @@ for (const [mode, count] of [
     await start(page, count);
     const toolbar = page.getByRole("region", { name: "Toolbar" });
     const identity = toolbar.locator(".puzzle-identity");
-    await expect(
-      identity.getByRole("heading", { name: "Dino Valley" }),
-    ).toBeVisible();
+    const title = identity.getByRole("heading", { name: "Dino Valley" });
     const progress = identity.locator(".table-progress");
+    await expect(title).toBeVisible();
     await expect(progress).toHaveText(`0 of ${count} pieces placed`);
+    await expect(progress).toHaveCSS("font-size", "14px");
+    await expect(progress).toHaveCSS("min-block-size", "42px");
+    if (info.project.name === "tablet")
+      await expect(title).toHaveCSS("font-size", "22.4px");
     expect(
       await progress.evaluate((pill) => pill.scrollWidth <= pill.clientWidth),
     ).toBe(true);
@@ -212,6 +221,13 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   const initialWidth = (await card.boundingBox())!.width;
   const grip = tray.getByRole("separator", { name: "Resize tray" });
   if (await grip.isVisible()) {
+    for (const surface of [grip, board(page)])
+      await expect(surface).toHaveCSS(
+        "-webkit-tap-highlight-color",
+        "rgba(0, 0, 0, 0)",
+      );
+    await grip.tap();
+    await expect(grip).toHaveAttribute("aria-valuenow", "28");
     await grip.press("ArrowUp");
     await expect(grip).toHaveAttribute("aria-valuenow", "29");
   } else {
@@ -228,13 +244,12 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   await edges.click();
   await expect(edges).toHaveAttribute("aria-pressed", "true");
   await expect(tray.locator(".studio-tray-count")).toHaveText("256 left");
-  await button(page, "Filters").click();
+  const filterMenu = button(page, "Filters");
+  await expect(filterMenu).toHaveAccessibleDescription("No active filters");
+  await filterMenu.click();
   const dialog = page.getByRole("dialog", { name: "Filter pieces" });
-  for (const name of ["Corner", "Edge"]) {
-    await expect(
-      dialog.getByRole("button", { name, exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-  }
+  await expect(dialog.locator("legend")).toHaveText(["Shape", "Status"]);
+  await expect(button(dialog, "Clear filters")).toBeDisabled();
   // The tray-width slider press scrolls the page; an empty tray is shorter and
   // would clamp that scroll, so compare both states from the top of the page.
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -248,11 +263,15 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   await expect(
     dialog.getByRole("button", { name: "4 tabs", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
+  await button(dialog, "Clear filters").click();
+  await button(dialog, "Done").click();
   await expect(
-    dialog.getByRole("button", { name: "Middle", exact: true }),
+    filter.getByRole("button", { name: "Middle", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(tray.locator(".studio-tray-count")).toHaveText("3744 left");
   await capture(page, info, "workshop-4000-tray-filter");
+  await button(filter, "Middle").press("Escape");
+  await expect(button(filter, "All")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("Workshop header keeps its height as elapsed time gains digits", async ({
@@ -299,7 +318,7 @@ test("Workshop keeps history and Settings in the toolbar", async ({
     await page.setViewportSize({ width: 1133, height: 654 });
   await start(page);
   const toolbar = page.getByRole("region", { name: "Toolbar" });
-  await expect(toolbar.locator(".connected-count")).toHaveText("0 connected");
+  await expect(toolbar.locator(".connected-count")).toHaveCount(0);
   await expect(
     toolbar.getByRole("button", { name: "Work area" }),
   ).toBeVisible();
@@ -346,7 +365,7 @@ test("Workshop keeps history and Settings in the toolbar", async ({
   await expect(dialog.getByRole("heading", { name: "Settings" })).toBeFocused();
   await expect(
     dialog.getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await capture(page, info, "workshop-settings");
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -391,6 +410,38 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
   ).toBeVisible();
   await expect(
     toolbar.getByRole("button", { name: "Selection", exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  const titleBox = (await toolbar.getByRole("heading").boundingBox())!;
+  const progressBox = (await progress.boundingBox())!;
+  const timerBox = (await toolbar.locator(".table-timer").boundingBox())!;
+  expect(titleBox.x + titleBox.width).toBeLessThan(progressBox.x);
+  expect(progressBox.x + progressBox.width).toBeLessThan(timerBox.x);
+  expect(
+    Math.abs(
+      titleBox.y + titleBox.height / 2 - (timerBox.y + timerBox.height / 2),
+    ),
+  ).toBeLessThan(3);
   await capture(page, info, "workshop-4000-toolbar");
+
+  await toolbar.getByRole("button", { name: "Work area" }).click();
+  const work = button(page, "Work surface");
+  await expect(work).toBeVisible();
+  const workBox = (await work.boundingBox())!;
+  expect(workBox.height).toBeGreaterThan(460);
+  expect(workBox.y + workBox.height).toBeLessThanOrEqual(654);
+
+  const fit = button(page, "Fit board");
+  const minimap = page.locator(".board-minimap");
+  await expect(fit).toBeHidden();
+  await board(page).press("+");
+  await expect(minimap).toBeVisible();
+  await expect(fit).toBeVisible();
+  const mapBox = (await minimap.boundingBox())!;
+  const fitBox = (await fit.boundingBox())!;
+  expect(Math.abs(mapBox.x - fitBox.x)).toBeGreaterThan(100);
+  expect(Math.abs(mapBox.y - fitBox.y)).toBeGreaterThan(100);
+  await capture(page, info, "workshop-4000-work-area-and-reset");
+  await fit.click();
+  await expect(fit).toBeHidden();
+  await expect(minimap).toBeHidden();
 });

@@ -19,7 +19,6 @@ function suggest(age: PlayerPreferences["age"]) {
   const appearance: Appearance =
     index <= 3 ? "playful" : index === 4 ? "adventure" : "classic";
   const help = {
-    snap: index <= 3 ? "Gentle" : "Normal",
     ghost: "Faint",
     turning: false,
     pieces: sizes[index],
@@ -42,7 +41,6 @@ export function appearanceChoices(selected: Appearance) {
           <input type="radio" name="appearance" value="${id}" ${id === selected ? "checked" : ""} />
           <span class="appearance-swatch" aria-hidden="true"></span>
           <span class="appearance-name">${appearance.name}</span>
-          <small>${appearance.description}</small>
         </label>`,
           )
           .join("")}
@@ -84,7 +82,6 @@ export function preferencesFields(
       `<fieldset class="play-profile-options help-defaults" ${creating ? "hidden" : ""}>
       <legend>Starting help preferences</legend>
       <label>Table mode <select name="pinnedMode"><option value="">By puzzle size</option>${options(tableModes)}</select></label>
-      <label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="forgivingSnap"> Forgiving snap</label>
       <label>Turning <select name="turning" ${permissions?.allowTurning === false ? 'disabled aria-describedby="turning-limit"' : ""}><option>Off</option><option>On</option></select></label>
       ${permissions?.allowTurning === false ? '<small id="turning-limit">Turning is off for new puzzles.</small>' : ""}
       <label>Start at <select name="pieces" aria-label="Starting piece count" ${cap !== undefined ? 'aria-describedby="piece-default-limit"' : ""}><option value="">4 pieces</option>${gridPresets.map(({ count }) => `<option value="${count}" ${cap !== undefined && count > cap ? "disabled" : ""}>${count}${cap !== undefined && count > cap ? " · above limit" : ""}</option>`).join("")}</select></label>
@@ -141,8 +138,6 @@ export function bindPreferences(
   function showHelp() {
     if (!helpFields) return;
     helpFields.hidden = creating && !help;
-    form.querySelector<HTMLInputElement>('[name="forgivingSnap"]')!.checked =
-      help?.snap === "Gentle";
     field("turning").value =
       help?.turning && !field("turning").disabled ? "On" : "Off";
     field("pieces").value = help?.pieces?.toString() ?? "";
@@ -159,7 +154,7 @@ export function bindPreferences(
       (!creating && initial.help !== undefined && currentAge() === initial.age);
     if (!proposal || suggestion.hidden) return;
     suggestion.querySelector(".age-summary")!.textContent =
-      `Suggested for age ${currentAge()}: ${appearances[proposal.appearance].name}, ${proposal.help.snap.toLowerCase()} snap, ${proposal.help.ghost.toLowerCase()} ghost, turning off and ${proposal.help.pieces} pieces.`;
+      `Suggested for age ${currentAge()}: ${appearances[proposal.appearance].name}, ${proposal.help.ghost.toLowerCase()} ghost, turning off and ${proposal.help.pieces} pieces.`;
   }
 
   suggestion?.querySelector("button")!.addEventListener("click", () => {
@@ -192,10 +187,6 @@ export function bindPreferences(
       }
     }
     if (!(input instanceof HTMLInputElement)) return;
-    if (input.name === "forgivingSnap") {
-      helpEdited = true;
-      help = { ...help, snap: input.checked ? "Gentle" : "Normal" };
-    }
     if (input.name === "showTimer") showTimer = input.checked;
     if (input.name === "trackTime") trackTime = input.checked;
     if (input.name === "performanceAnalytics")

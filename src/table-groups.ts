@@ -192,7 +192,9 @@ export function createTableGroups(
       (piece) => !placed.has(piece) && !members.has(piece),
     ),
   ];
-  const savedSnap = () => attempt.layout?.snap ?? defaultSnap(cut.grid);
+  const savedSnap = () =>
+    attempt.layout?.snap ??
+    defaultSnap({ mode: attempt.boardHelp?.mode ?? cut.grid.mode });
   const snap = effectiveSnap ?? savedSnap;
   const shelfRotation = (piece: number) =>
     turning
@@ -679,6 +681,9 @@ export function createTableGroups(
   function fit(piece: number, target: number | GroupPoint, dragged: boolean) {
     if (placed.has(piece) || rotation(piece)) return;
     const onBoard = typeof target === "number";
+    const tolerance = snap();
+    const forgivingDrop =
+      dragged && tolerance === "Gentle" && cut.grid.count <= 48;
     if (onBoard && target !== piece) return;
     // An old tap-to-place attempt stays on its positional save path.
     if (!advanced && !attempt.layout && onBoard) {
@@ -688,12 +693,7 @@ export function createTableGroups(
       const source = ops().singleton(piece, target);
       if (
         !source ||
-        !ops().placeBySnap(
-          source,
-          piece,
-          snap(),
-          dragged && cut.grid.count <= 48,
-        )
+        !ops().placeBySnap(source, piece, tolerance, forgivingDrop)
       )
         return;
       return { ...attempt, placed: [...attempt.placed, piece] };
@@ -706,8 +706,8 @@ export function createTableGroups(
         ops().placeBySnap(
           moved,
           piece,
-          snap(),
-          dragged && cut.grid.count <= 48 && moved.members.length === 1,
+          tolerance,
+          forgivingDrop && moved.members.length === 1,
         );
       if (fitted) return changeGroup(fitted);
       return;
@@ -806,10 +806,6 @@ export function createTableGroups(
       ops().memberPosition(group, piece)!,
     positions,
     staged,
-    setSnap: (snap: SnapStrength): SeededAttempt => ({
-      ...attempt,
-      layout: { ...extend(), snap },
-    }),
   };
   return api;
 }

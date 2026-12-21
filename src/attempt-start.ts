@@ -109,15 +109,16 @@ export function createAttempt({
     order,
     sound,
   };
-  if (cut.engineVersion === seededEngineVersion) {
-    const snap = cut.layout?.snap ?? defaults.choices.snap;
-    if (cut.layout?.turning || snap !== defaultSnap({ mode: defaults.mode }))
-      attempt.layout = emptyLayout(cut.layout?.turning ?? false, snap);
-  }
+  const mode = cut.boardHelp?.mode ?? defaults.mode;
+  const snap = defaultSnap({ mode });
+  if (cut.engineVersion === seededEngineVersion && cut.layout?.turning)
+    attempt.layout = emptyLayout(true, snap);
   if (photoColours) attempt.photoColours = photoColours;
-  attempt.boardHelp =
-    cut.boardHelp ??
-    boardHelpSnapshot(attempt, defaults.choices, defaults.mode);
+  attempt.boardHelp = boardHelpSnapshot(
+    attempt,
+    { ...defaults.choices, ...cut.boardHelp, snap },
+    mode,
+  );
   return attempt;
 }
 

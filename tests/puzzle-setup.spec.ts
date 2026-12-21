@@ -863,7 +863,7 @@ test("Studio reference overlays the board and preserves focus", async ({
   await expect(pictureToggle).toBeFocused();
 });
 
-test("fitted Studio confirms committed saves briefly without moving the table", async ({
+test("fitted Studio announces committed saves briefly without a visible title note", async ({
   page,
 }, info) => {
   await page.clock.install();
@@ -892,8 +892,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
       control("Fit board").boundingBox(),
     ]);
   const confirm = async () => {
-    await expect(titleNote).toHaveText("Guest table saved.");
-    await expect(titleNote).toBeVisible();
+    await expect(titleNote).toHaveCount(0);
     await expect(live).toHaveText("Guest table saved.");
     await expect(footerNote).toBeHidden();
   };
@@ -904,7 +903,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   const initial = await boxes();
   await capture("landscape-success");
   await page.clock.fastForward(3100);
-  await expect(titleNote).toBeEmpty();
+  await expect(live).toBeEmpty();
   expect(await boxes()).toEqual(initial);
 
   const piece = Number(
@@ -941,7 +940,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
     await expect(live).toHaveText("Saving Guest table…");
     expect(await boxes()).toEqual(initial);
     await page.clock.fastForward(3100);
-    await expect(titleNote).toBeEmpty();
+    await expect(titleNote).toHaveCount(0);
   } finally {
     await page.evaluate(() =>
       document.dispatchEvent(new Event("release-studio-write")),
@@ -957,7 +956,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   await page.clock.fastForward(1100);
   await confirm();
   await page.clock.fastForward(2000);
-  await expect(titleNote).toBeEmpty();
+  await expect(live).toBeEmpty();
 
   await control("Redo").click();
   await confirm();
@@ -977,7 +976,7 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
     };
   });
   await control("Undo").click();
-  await expect(titleNote).toBeEmpty();
+  await expect(titleNote).toHaveCount(0);
   await expect(footerNote).toBeVisible();
   await expect(live).toContainText("Couldn’t save the history change.");
   expect((await tableRecord(page)).current.placed).toContain(piece);
@@ -1004,15 +1003,13 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   await mirrorFittedStudio(page);
   await control("Redo").click();
   await confirm();
-  await expect(titleNote).toHaveCSS("text-align", "right");
-  await expect(titleNote).toHaveCSS("direction", "ltr");
   await expect(page.locator(".table-timer")).toHaveCSS("direction", "ltr");
   await capture("landscape-mirrored");
 
   await control("Home").click();
   await control("Continue Guest table").click();
   await expect(board(page)).toBeEnabled();
-  await expect(titleNote).toBeEmpty();
+  await expect(titleNote).toHaveCount(0);
   await expect(footerNote).toBeHidden();
   await capture("landscape-resume");
 });
@@ -1174,7 +1171,7 @@ async function checkFittedTools(page: Page, touch: boolean) {
   await expect(dialog.getByRole("heading", { name: "Settings" })).toBeFocused();
   await expect(
     dialog.getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(settings).toBeFocused();

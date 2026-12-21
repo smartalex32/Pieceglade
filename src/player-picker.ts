@@ -65,6 +65,7 @@ export function playerPicker(
   }
 
   function list() {
+    dialog.setAttribute("data-dismiss-outside", "");
     dialog.innerHTML = `
       <h2 id="player-dialog-title">Who’s playing?</h2>
       <div class="player-list"></div>
@@ -117,6 +118,7 @@ export function playerPicker(
   }
 
   function form(converting: boolean, pinRevision: number) {
+    dialog.removeAttribute("data-dismiss-outside");
     const initial = {
       look: converting ? guestLook : defaultLook,
       accessibility: converting ? guestAccessibility : undefined,

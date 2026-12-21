@@ -1,4 +1,3 @@
-import { snapStrengths } from "./attempt-layout";
 import { savePlayPermissions, type Profile } from "./guest-save";
 import { gridPresets } from "./puzzle-grids";
 import type { PlayPermissions } from "./play-rules";
@@ -36,10 +35,6 @@ export function editPlayPermissions(
         <label>Break reminder <select name="breakAfterMinutes">
           <option value="">Off</option>
           ${[15, 30, 60].map((minutes) => `<option value="${minutes}">${minutes} active minutes</option>`).join("")}
-        </select></label>
-        <label>Minimum snap <select name="minimumSnap">
-          <option value="">Player choice</option>
-          ${snapStrengths.map((snap) => `<option>${snap}</option>`).join("")}
         </select></label>
         <label><input type="checkbox" name="requireGhost"> Keep at least a Faint ghost</label>
         <label>Hints <select name="hints">
@@ -94,7 +89,6 @@ export function editPlayPermissions(
   field("maxPieces").value = initial.maxPieces?.toString() ?? "";
   field("breakAfterMinutes").value =
     initial.breakAfterMinutes?.toString() ?? "";
-  field("minimumSnap").value = initial.minimumSnap ?? "";
   field("hints").value = initial.hints ?? "";
   field("allowTurning").checked = initial.allowTurning !== false;
   field("allowTimer").checked = initial.allowTimer !== false;
@@ -122,8 +116,6 @@ export function editPlayPermissions(
         .value as PlayPermissions["photoBackups"],
       keepPhotoOriginals: originals.checked,
       maxPieces: Number(field("maxPieces").value) || undefined,
-      minimumSnap: (field("minimumSnap").value ||
-        undefined) as PlayPermissions["minimumSnap"],
       hints: (field("hints").value || undefined) as PlayPermissions["hints"],
       allowTurning: field("allowTurning").checked ? undefined : false,
       allowTimer: field("allowTimer").checked ? undefined : false,

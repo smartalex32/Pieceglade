@@ -17,7 +17,6 @@ export function boardChoices(attempt: TableAttempt): LiveHelp {
     { kind: "guest" },
     boardMode(attempt),
     attempt.boardHelp,
-    attempt.layout?.snap,
   );
 }
 
@@ -33,6 +32,31 @@ export function boardException(owner: PlayOwner, attempt: TableAttempt) {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+export function applyTableColor(table: HTMLElement, color?: string) {
+  if (table.style.getPropertyValue("--puzzle-color") === (color ?? "")) return;
+  table.style.setProperty("--puzzle-color", color ?? "");
+  if (!color) {
+    table.style.removeProperty("--puzzle-text");
+    table.style.removeProperty("--puzzle-dot");
+    return;
+  }
+
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const channel = Number.parseInt(color.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  const lightBackground =
+    (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05);
+  table.style.setProperty("--puzzle-text", lightBackground ? "#000" : "#fff");
+  table.style.setProperty(
+    "--puzzle-dot",
+    lightBackground ? "#ffffff26" : "#00000026",
+  );
 }
 
 export const puzzleSettingsButton =
@@ -58,12 +82,11 @@ export function liveHelpMarkup(
     <div id="board-reference" class="board-reference" hidden>${pictureImage(art, "picture", false, art.title)}</div>
     <p class="board-hint visually-hidden" role="status"></p>
     <p class="rule-exception" hidden></p>
-    <dialog id="puzzle-settings" class="player-dialog appearance-dialog puzzle-settings" aria-labelledby="puzzle-settings-title">
+    <dialog data-dismiss-outside id="puzzle-settings" class="player-dialog appearance-dialog puzzle-settings" aria-labelledby="puzzle-settings-title">
       <h2 id="puzzle-settings-title" tabindex="-1" autofocus>Settings</h2>
-      <details class="preference-section" open>
+      <details class="preference-section" name="puzzle-settings-sections" open>
         <summary>Puzzle play</summary>
         <div class="preference-fields">
-          <label class="puzzle-setting-switch"><span>Snap</span><span>Normal</span><input type="checkbox" role="switch" name="forgivingSnap" aria-label="Forgiving snap"><span>Forgiving</span></label>
           <label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="showTimer"> Show timer</label>
         </div>
       </details>
@@ -120,9 +143,6 @@ export function bindLiveHelp(
   const hintButton = panel.querySelector<HTMLButtonElement>(".piece-hint");
   const hintText = panel.querySelector(".board-hint")!;
   const exception = panel.querySelector<HTMLElement>(".rule-exception")!;
-  const snap = settings.querySelector<HTMLInputElement>(
-    '[name="forgivingSnap"]',
-  )!;
   const timer = settings.querySelector<HTMLInputElement>('[name="showTimer"]')!;
   const message = settings.querySelector<HTMLElement>(
     ".puzzle-settings-message",
@@ -148,15 +168,10 @@ export function bindLiveHelp(
   });
 
   function refresh() {
-    const saved = boardChoices(attempt());
     const active = effective();
     const player = owner();
     const timerAllowed =
       player.kind !== "named" || player.permissions?.allowTimer !== false;
-    snap.checked = saved.snap === "Gentle";
-    snap.disabled =
-      pending ||
-      (player.kind === "named" && player.permissions?.minimumSnap === "Gentle");
     timer.checked = timerVisible(player);
     timer.disabled = pending || !timerAllowed;
     ghost?.setAttribute("aria-pressed", String(active.ghost !== "Off"));
@@ -229,10 +244,6 @@ export function bindLiveHelp(
   outlines?.addEventListener(
     "click",
     () => void saveChoice("outlines", !boardChoices(attempt()).outlines),
-  );
-  snap.addEventListener(
-    "change",
-    () => void saveChoice("snap", snap.checked ? "Gentle" : "Normal"),
   );
   timer.addEventListener(
     "change",

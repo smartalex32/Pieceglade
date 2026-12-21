@@ -91,10 +91,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   ).toBeChecked();
   await expect(
     preferences(page).getByRole("switch", { name: "Forgiving snap" }),
-  ).toBeChecked();
-  await preferences(page)
-    .getByRole("switch", { name: "Forgiving snap" })
-    .uncheck();
+  ).toHaveCount(0);
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
@@ -127,7 +124,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   ).toBeChecked();
   await expect(
     preferences(page).getByRole("switch", { name: "Forgiving snap" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show rewards" }),
   ).toHaveCount(0);
@@ -388,9 +385,6 @@ test("saving a look from a stale tab preserves another tab's age and snap edits"
   await page.getByRole("button", { name: "Player preferences" }).click();
   await expandPreferenceFields(page);
   await preferences(page).getByText("8–12", { exact: true }).click();
-  await preferences(page)
-    .getByRole("switch", { name: "Forgiving snap" })
-    .uncheck();
   await savePreferences(page);
 
   await chooseAppearance(other, "Adventure");
@@ -407,7 +401,7 @@ test("saving a look from a stale tab preserves another tab's age and snap edits"
   ).toBeChecked();
   await expect(
     preferences(other).getByRole("switch", { name: "Forgiving snap" }),
-  ).not.toBeChecked();
+  ).toHaveCount(0);
   await expect(
     preferences(other).getByRole("checkbox", { name: "Show badges" }),
   ).toHaveCount(0);
@@ -512,6 +506,12 @@ test("Home settings opens compact rows and preferences start collapsed", async (
     scale: "css",
   });
   await dialog.locator("summary").getByText("Look and feel").click();
+  await expect(dialog.locator(".appearance-choice")).toHaveText([
+    "Playful",
+    "Adventure",
+    "Classic",
+  ]);
+  await expect(dialog.locator(".appearance-swatch:visible")).toHaveCount(3);
   await page.screenshot({
     path: info.outputPath("preferences-look.png"),
     scale: "css",

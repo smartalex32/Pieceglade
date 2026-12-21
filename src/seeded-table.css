@@ -38,6 +38,11 @@
   background: #f9f4e7;
   touch-action: manipulation;
 }
+.seeded-board,
+.board .space,
+.studio-tray-grip {
+  -webkit-tap-highlight-color: transparent;
+}
 .seeded-board canvas {
   display: block;
   width: 100%;
@@ -638,7 +643,8 @@
   background: transparent;
 }
 .studio-tray-card {
-  background: #fffaf1;
+  --tray-surface: #fffaf1;
+  background: var(--tray-surface);
   border-radius: 1rem;
   padding: 0.75rem;
 }
@@ -888,6 +894,9 @@
 .studio-tray-grip {
   display: none;
 }
+:root[data-pointer-input] .table .studio-tray-grip:focus-visible {
+  outline: none;
+}
 .studio-picture-toggle {
   justify-content: space-between;
   flex-wrap: wrap;
@@ -937,10 +946,6 @@
   }
 }
 
-.studio-save-confirmation {
-  display: none;
-}
-
 .studio-table[data-table-mirrored]
   :is(.studio-tray-heading, .tray-pages)
   > span {
@@ -950,16 +955,6 @@
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
   @container seeded-table (min-width: 58rem) {
     .studio-table[data-table-mode]:not([data-table-scaled]) {
-      .studio-save-confirmation {
-        display: block;
-        position: absolute;
-        inset-block-start: 100%;
-        inset-inline: 0;
-        text-align: start;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
       .table-status .save-note[data-save-idle] {
         display: none;
       }
@@ -1269,23 +1264,36 @@
         display: grid;
         position: absolute;
         z-index: 3;
-        inset-inline-start: -25px;
-        top: 42%;
-        width: 32px;
-        height: 64px;
-        place-items: center;
-        border-radius: 14px;
+        inset-inline-start: -36px;
+        inset-block-start: 50%;
+        translate: 0 -50%;
+        inline-size: 44px;
+        block-size: 64px;
+        align-items: center;
+        justify-items: end;
+        border-radius: 12px;
         cursor: ew-resize;
         touch-action: none;
       }
+      .studio-tray-grip::before,
       .studio-tray-grip::after {
         content: "";
-        width: 10px;
-        height: 42px;
-        border: 2px solid #fffaf1;
-        border-radius: 12px;
-        background: #657185;
-        box-shadow: 0 2px 6px #40332240;
+        grid-area: 1 / 1;
+      }
+      .studio-tray-grip::before {
+        inline-size: 21px;
+        block-size: 42px;
+        margin-inline-end: 7px;
+        border-start-start-radius: 12px;
+        border-end-start-radius: 12px;
+        background: var(--tray-surface);
+      }
+      .studio-tray-grip::after {
+        inline-size: 7px;
+        block-size: 21px;
+        margin-inline-end: 14px;
+        background: radial-gradient(circle, var(--teal) 1.5px, transparent 2px)
+          0 0 / 100% 7px repeat-y;
       }
       .studio-tray-grip:focus-visible {
         outline: 3px solid var(--ink);
@@ -1309,6 +1317,10 @@
           calc(100% - 10px),
           calc((var(--fitted-tray-height) - 10px) * 4 / 3)
         );
+      }
+      .work-surface canvas {
+        --tall-work-surface: 1;
+        block-size: calc(var(--fitted-tray-height) - 4px);
       }
       .seeded-shelf {
         grid-template-rows: minmax(0, 1fr);
@@ -1432,69 +1444,6 @@
 .piece-tray-table .studio-tray-card .tray-pages button:disabled {
   opacity: 0.65;
 }
-.workshop-table .table-header .table-more:not([hidden]) {
-  position: absolute;
-  inset-block-start: calc(100% + 8px);
-  inset-inline-end: 0;
-  z-index: 10;
-  inline-size: min(26rem, 100%);
-  max-block-size: min(56dvh, 33rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  gap: 8px;
-  padding: 0 12px 12px;
-  border: 1px solid var(--table-line);
-  border-radius: 16px;
-  color: var(--ink);
-  background: #fffaf1;
-  box-shadow: 0 8px 32px #40332255;
-}
-
-.workshop-table .table-more .studio-more-heading {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-block: 8px;
-  background: #fffaf1;
-  border-block-end: 1px solid var(--table-line);
-}
-
-.workshop-table .table-more .studio-more-heading h2 {
-  display: block;
-  margin: 0;
-  font-size: 1.25em;
-}
-
-.workshop-quick-tools {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.workshop-table .table-more :is(button, summary) {
-  min-block-size: max(44px, var(--table-target, 44px));
-  padding: 0.35em 0.65em;
-  font-size: 1em;
-}
-
-@container seeded-table (min-width: 50rem) {
-  .workshop-table .table-header .table-more:not([hidden]) {
-    inline-size: min(26rem, calc(100vw - 4rem));
-  }
-}
-@media (pointer: coarse) and (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
-  .workshop-table:not([data-table-scaled])
-    .table-header
-    .table-more:not([hidden]) {
-    max-block-size: min(36rem, calc(100dvh - 96px));
-  }
-}
-
 .workshop-table .save-note[data-save-idle] {
   display: none;
 }
@@ -1534,11 +1483,11 @@
   .table-status:not(:has(.save-note[data-save-warning]:not([hidden]))) {
   display: contents;
 }
-.playroom-table .seeded-shelf [data-hint-target],
-.legacy-playroom .shelf [data-hint-target] {
-  outline: 3px solid var(--table-focus, #166c66);
-  outline-offset: -2px;
-  background-color: #ffecab;
+.playroom-table .seeded-shelf [data-hint-target] canvas,
+.legacy-playroom .shelf [data-hint-target] svg {
+  filter: drop-shadow(1px 0 #143e33) drop-shadow(-1px 0 #143e33)
+    drop-shadow(0 1px #143e33) drop-shadow(0 -1px #143e33)
+    drop-shadow(0 0 3px #ffc93c) drop-shadow(0 0 3px #ffc93c);
 }
 .playroom-paged .seeded-play-area {
   gap: 1rem;
@@ -1634,11 +1583,6 @@
   text-align: start;
   grid-area: auto;
 }
-.puzzle-title :is(.connected-count, .studio-save-confirmation) {
-  margin: 0;
-  font-size: 0.875em;
-  line-height: 1.15;
-}
 .puzzle-header .table-progress {
   position: relative;
   width: max-content;
@@ -1646,15 +1590,16 @@
   min-block-size: 42px;
   align-content: center;
   margin: 0;
-  padding: 8px 12px;
+  padding: 8px 8px;
+  font-size: 0.875em;
   border: 1px solid var(--table-line);
   border-radius: 100vw;
   line-height: 1.2;
   direction: ltr;
 }
 .table:not([data-table-contrast]) .puzzle-header .table-progress {
-  --progress-ring: 1.5rem;
-  --progress-padding: 12px;
+  --progress-ring: 1.25rem;
+  --progress-padding: 8px;
   padding-inline-start: calc(
     var(--progress-padding) * 2 - 4px + var(--progress-ring)
   );
@@ -1755,9 +1700,6 @@
   :is(.puzzle-title, .puzzle-progress) {
   direction: ltr;
 }
-.studio-table[data-table-mode][data-table-mirrored] .studio-save-confirmation {
-  text-align: right;
-}
 @container seeded-table (min-width: 50rem) {
   .table .table-header.puzzle-header {
     grid-template-areas: "home identity player tools";
@@ -1774,43 +1716,9 @@
     --puzzle-target: 56px;
   }
   .table:not([data-table-scaled]) .puzzle-header h1 {
-    font-size: 1.5rem;
-  }
-  .table:not([data-table-scaled]) .puzzle-header h1 {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-}
-@container seeded-table (min-width: 50rem) {
-  /* Keep the title and progress readable; the toolbar wraps instead. */
-  .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
-    grid-template-columns: auto minmax(13rem, 1fr) auto auto;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-identity {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-title {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 8px;
-    align-items: baseline;
-    max-inline-size: 100%;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-title .connected-count {
-    flex: none;
-    white-space: nowrap;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-header h1 {
-    font-size: 1.15rem;
-    max-inline-size: 100%;
-  }
-  .workshop-table:not([data-table-scaled]) .puzzle-header .table-progress {
-    min-block-size: 26px;
-    padding-block: 4px;
-    font-size: 0.875em;
   }
 }
 @container seeded-table (min-width: 50rem) and (max-width: 64rem) {
@@ -1819,22 +1727,31 @@
     align-items: flex-start;
     gap: 2px;
   }
-  .table:not([data-table-scaled]) .puzzle-header h1 {
-    font-size: 1.15rem;
+}
+.workshop-table:not([data-table-scaled]) .puzzle-identity {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px 10px;
+}
+@container seeded-table (min-width: 50rem) {
+  .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
+    grid-template-columns: auto minmax(31rem, 1fr) auto auto;
   }
-  .table:not([data-table-scaled]) .puzzle-header .table-progress {
-    min-block-size: 26px;
-    padding: 4px 8px;
-    font-size: 0.875em;
+  .workshop-table:not([data-table-scaled]) .puzzle-header .puzzle-toolbar,
+  .workshop-table:not([data-table-scaled]) .puzzle-header .history-controls {
+    gap: 4px;
   }
-  .table:not([data-table-contrast], [data-table-scaled])
-    .puzzle-header
-    .table-progress {
-    --progress-ring: 1rem;
-    --progress-padding: 8px;
-    padding-inline-start: calc(
-      var(--progress-padding) * 2 - 4px + var(--progress-ring)
-    );
+  .workshop-table:not([data-table-scaled]) .puzzle-identity,
+  .workshop-table:not([data-table-scaled]) .puzzle-progress {
+    flex-wrap: nowrap;
+  }
+  .workshop-table:not([data-table-scaled]) .puzzle-progress {
+    flex: none;
+  }
+}
+@container seeded-table (min-width: 50rem) and (max-width: 65rem) {
+  .workshop-table:not([data-table-scaled]) .table-header.puzzle-header {
+    --puzzle-target: 48px;
   }
 }
 @media (max-width: 600px) {
@@ -1844,13 +1761,8 @@
   .puzzle-header .puzzle-identity {
     column-gap: 6px;
   }
-  .puzzle-header .table-progress {
-    font-size: 0.875em;
-    padding: 6px 8px;
-  }
   .table:not([data-table-contrast]) .puzzle-header .table-progress {
     --progress-ring: 1rem;
-    --progress-padding: 8px;
   }
 }
 
@@ -1866,6 +1778,36 @@
 
 .board-viewport {
   position: relative;
+}
+.board-fit:not([hidden]) {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+.board-fit > span {
+  display: none;
+}
+.board-fit > svg {
+  width: 20px;
+  height: 20px;
+}
+.board-fit[data-corner^="top"] {
+  bottom: 8px;
+}
+.board-fit[data-corner^="bottom"] {
+  top: 8px;
+}
+.board-fit[data-corner$="left"] {
+  right: 8px;
+}
+.board-fit[data-corner$="right"] {
+  left: 8px;
 }
 .board-minimap:not([hidden]) {
   position: absolute;

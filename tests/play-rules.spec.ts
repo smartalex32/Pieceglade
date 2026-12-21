@@ -176,7 +176,7 @@ test("mandatory aids apply live and reveal the original choices when lifted", ()
   expect(
     effectiveLiveHelp(restricted, "Studio", { snap: "Gentle", ghost: "Clear" }),
   ).toEqual({
-    snap: "Gentle",
+    snap: "Normal",
     ghost: "Faint",
     outlines: true,
     hints: false,
@@ -194,7 +194,7 @@ test("mandatory aids apply live and reveal the original choices when lifted", ()
   });
 });
 
-test("legacy layout snap supplies a live choice without changing the saved payload", () => {
+test("the saved mode determines snap despite older preferences and permissions", () => {
   const layout = emptyLayout(true, "Precise");
   const owner: PlayOwner = {
     kind: "named",
@@ -204,7 +204,7 @@ test("legacy layout snap supplies a live choice without changing the saved paylo
     },
     permissions: { minimumSnap: "Normal", allowTurning: false },
   };
-  expect(effectiveLiveHelp(owner, "Workshop", undefined, layout.snap)).toEqual({
+  expect(effectiveLiveHelp(owner, "Workshop", { snap: layout.snap })).toEqual({
     snap: "Normal",
     ghost: "Faint",
     outlines: false,
@@ -213,8 +213,14 @@ test("legacy layout snap supplies a live choice without changing the saved paylo
   });
   expect(layoutPayload(layout)).toEqual([1, true, "Precise", [], []]);
   expect(
-    effectiveLiveHelp(named(), "Workshop", undefined, layout.snap).snap,
+    effectiveLiveHelp(named({ minimumSnap: "Gentle" }), "Workshop", {
+      snap: "Gentle",
+    }).snap,
   ).toBe("Normal");
+  expect(effectiveLiveHelp(owner, "Playroom", { snap: layout.snap }).snap).toBe(
+    "Gentle",
+  );
+  expect(newPlayDefaults(owner, findGrid("7x5")!).choices.snap).toBe("Gentle");
 });
 
 test("saved boards keep fixed rules while fresh starts are checked again", () => {

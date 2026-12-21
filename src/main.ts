@@ -28,6 +28,7 @@ import "./attempt-library.css";
 import "./play-controls.css";
 import {
   bindCompactPlayroom,
+  applyTableColor,
   bindLiveHelp,
   boardChoices,
   boardException,
@@ -185,6 +186,67 @@ document.addEventListener(
   () => document.documentElement.removeAttribute("data-pointer-input"),
   { capture: true },
 );
+function backdropDialog({ target, clientX, clientY }: MouseEvent) {
+  if (
+    !(target instanceof HTMLDialogElement) ||
+    !target.matches("[data-dismiss-outside]:modal")
+  )
+    return;
+  const { left, top, right, bottom } = target.getBoundingClientRect();
+  if (clientX < left || clientX > right || clientY < top || clientY > bottom)
+    return target;
+}
+
+let pressedBackdrop: HTMLDialogElement | undefined;
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (event.isPrimary) pressedBackdrop = backdropDialog(event);
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "pointercancel",
+  () => {
+    pressedBackdrop = undefined;
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "click",
+  (event) => {
+    const startedOn = pressedBackdrop;
+    pressedBackdrop = undefined;
+    if (event.detail === 0 || !(event.target instanceof Element)) return;
+
+    if (document.querySelector("dialog:modal")) {
+      const dialog = backdropDialog(event);
+      if (
+        dialog &&
+        dialog === startedOn &&
+        dialog.dispatchEvent(new Event("cancel", { cancelable: true }))
+      )
+        dialog.close();
+      return;
+    }
+
+    for (const menu of app.querySelectorAll<HTMLDetailsElement>(
+      ".home-disclosure[open]",
+    ))
+      if (!menu.contains(event.target)) menu.open = false;
+
+    if (
+      filtersOpen &&
+      app.querySelector(".library") &&
+      !event.target.closest(
+        ".library-filters, [data-toggle-filters], .library-active-filters",
+      )
+    )
+      toggleLibraryFilters(false);
+  },
+  { capture: true },
+);
+
 const brand = `<div class="brand"><img src="/icons/pieceglade-192.png" alt="" /><span>Piece<span class="wordmark-end">glade</span></span></div>`;
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
@@ -410,8 +472,6 @@ let studioSave:
 function clearStudioSave() {
   if (!studioSave) return;
   window.clearTimeout(studioSave.timeout);
-  const titleNote = app.querySelector(".studio-save-confirmation");
-  if (titleNote) titleNote.textContent = "";
   if (saveAnnouncements.textContent === studioSave.announced)
     saveAnnouncements.textContent = "";
   studioSave = undefined;
@@ -424,14 +484,9 @@ function syncStudioSave() {
     tableSave.notice
   )
     return;
-  const titleNote = app.querySelector(".studio-save-confirmation");
-  if (!titleNote || getComputedStyle(titleNote).display === "none") return;
-  const message = savedCopy();
-  if (titleNote.textContent !== message) titleNote.textContent = message;
-  if (!studioSave.announced) {
-    studioSave.announced = message;
-    saveAnnouncements.textContent = message;
-  }
+  if (studioSave.announced || !app.querySelector(".studio-fitted")) return;
+  studioSave.announced = savedCopy();
+  saveAnnouncements.textContent = studioSave.announced;
 }
 
 function announceSaveNotice() {
@@ -1327,6 +1382,14 @@ function renderLibraryResults() {
   watchThumbnails(html, feedback, filtering || libraryView === "favourites");
 }
 
+function toggleLibraryFilters(open: boolean) {
+  filtersOpen = open;
+  app
+    .querySelector("[data-toggle-filters]")!
+    .setAttribute("aria-expanded", String(open));
+  app.querySelector<HTMLElement>(".library-filters")!.hidden = !open;
+}
+
 function bindLibrary() {
   const section = app.querySelector<HTMLElement>(".library")!;
   const search = section.querySelector<HTMLInputElement>(
@@ -1337,19 +1400,12 @@ function bindLibrary() {
   const disclosure = section.querySelector<HTMLButtonElement>(
     "[data-toggle-filters]",
   )!;
-  const panel = section.querySelector<HTMLElement>(".library-filters")!;
   const active = section.querySelector<HTMLElement>(".library-active-filters")!;
   const controls = [
     ...section.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
       "[data-library-filter]",
     ),
   ];
-
-  function toggleFilters(open: boolean) {
-    filtersOpen = open;
-    disclosure.setAttribute("aria-expanded", String(open));
-    panel.hidden = !open;
-  }
 
   function syncControls() {
     active.replaceChildren();
@@ -1448,7 +1504,7 @@ function bindLibrary() {
     if (event.key === "Escape" && (filtersOpen || filters.query)) {
       event.preventDefault();
       if (filtersOpen) {
-        toggleFilters(false);
+        toggleLibraryFilters(false);
         disclosure.focus();
       } else {
         search.focus({ preventScroll: true });
@@ -1470,7 +1526,7 @@ function bindLibrary() {
       search.focus({ preventScroll: true });
       applyFilters({ ...filters, query: "" });
     } else if (button === disclosure) {
-      toggleFilters(!filtersOpen);
+      toggleLibraryFilters(!filtersOpen);
     } else if (
       button.dataset.removeFilter ||
       button.hasAttribute("data-clear-options")
@@ -2513,14 +2569,14 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   const dialog = table.querySelector<HTMLDialogElement>(".puzzle-settings")!;
   const appearance = dialog.querySelector(".puzzle-look .preference-fields")!;
   appearance.insertAdjacentHTML(
-    "afterbegin",
+    "beforeend",
     appearanceChoices(look().appearance),
   );
   dialog
     .querySelector(".puzzle-settings-message")!
     .insertAdjacentHTML(
       "beforebegin",
-      `<details class="preference-section"><summary>Table accessibility</summary><form class="preference-fields puzzle-access-settings">${accessibilityFields(playerAccessibility())}</form></details>`,
+      `<details class="preference-section" name="puzzle-settings-sections"><summary>Table accessibility</summary><form class="preference-fields puzzle-access-settings">${accessibilityFields(playerAccessibility())}</form></details>`,
     );
   dialog
     .querySelector(".puzzle-access-settings")!
@@ -2567,6 +2623,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
       }
       applyAppearance();
       applyTableAccessibility(table, mode, tableAccessibility());
+      if (table.isConnected) refreshOpenHelp?.();
     } catch {
       if (access) access.innerHTML = accessibilityFields(initial.accessibility);
       else
@@ -2672,7 +2729,6 @@ function renderTable() {
       <button type="button" class="secondary home">Home</button>
       <div class="puzzle-identity"><div class="puzzle-title">
         <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
-        ${mode === "Workshop" ? '<p class="connected-count" role="status" title="Pieces joined away from the board"></p>' : mode === "Studio" ? '<p class="studio-save-confirmation" aria-hidden="true"></p>' : ""}
       </div><div class="puzzle-progress"><p class="table-progress">${status.textContent}</p></div></div>
       ${quotaStatus()}
     </header>`;
@@ -2694,7 +2750,6 @@ function renderTable() {
     app.querySelector(".home")!.addEventListener("click", leaveTable);
     activity.mount((100 * placed.size) / total);
     bindTableAccessibility(mode);
-    syncStudioSave();
     const { refreshHelp, refreshHistory } = table.bind(
       app,
       async (change, fromKeyboard, cell) => {
@@ -2735,6 +2790,7 @@ function renderTable() {
         },
       },
     );
+    syncStudioSave();
     refreshOpenHelp = refreshHelp;
     refreshTableHistory = refreshHistory;
     if (mode === "Playroom") bindCompactPlayroom(app.querySelector(".table")!);
@@ -2845,10 +2901,8 @@ function renderTable() {
   const table = legacyHeader.closest<HTMLElement>(".table")!;
   const savedColor = studioView(current.studio).tableColor;
   color.value = savedColor ?? "#efe6d3";
-  if (savedColor) table.style.setProperty("--puzzle-color", savedColor);
-  color.addEventListener("input", () =>
-    table.style.setProperty("--puzzle-color", color.value),
-  );
+  applyTableColor(table, savedColor);
+  color.addEventListener("input", () => applyTableColor(table, color.value));
   color.addEventListener("change", async () => {
     if (tableSave.saving || tableSave.currentAttempt?.id !== current.id) return;
     const next = {
