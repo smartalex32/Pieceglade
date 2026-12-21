@@ -401,14 +401,14 @@ for (const count of [35, 750]) {
     );
     await page.mouse.down();
     const trayBounds = (await tray.boundingBox())!;
-    const trayX = trayBounds.x + trayBounds.width / 2;
-    if (trayBounds.y + 20 >= viewportHeight) {
+    const trayX = trayBounds.x + trayBounds.width * 0.12;
+    if (trayBounds.y + 64 >= viewportHeight) {
       await page.mouse.move(trayX, viewportHeight - 8, { steps: 8 });
       await expect(page.locator(".tray-scroll-hint")).toBeVisible();
       await capture(page, info, `board-${count}-tray-scroll-hint`);
       await expect
         .poll(async () => (await tray.boundingBox())!.y)
-        .toBeLessThan(viewportHeight - 28);
+        .toBeLessThan(viewportHeight - 64);
     }
     const trayY = Math.max(28, (await tray.boundingBox())!.y + 16);
     await page.mouse.move(trayX, trayY);
@@ -417,7 +417,7 @@ for (const count of [35, 750]) {
       "Drop here to return the piece to the tray",
       { exact: true },
     );
-    await expect(dropHint).toBeVisible();
+    await expect(dropHint).toBeInViewport({ ratio: 1 });
     await capture(page, info, `board-${count}-tray-drop-target`);
     await page.mouse.up();
     await expect(dropHint).toBeHidden();

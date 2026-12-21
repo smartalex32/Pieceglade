@@ -613,6 +613,16 @@
 .tray-return-hint > span {
   max-inline-size: 20ch;
 }
+@container seeded-table (max-width: 51.99rem) {
+  [data-returning-piece] .tray-return-hint {
+    align-items: start;
+    padding-block-start: 8px;
+  }
+  .tray-return-hint > span {
+    position: sticky;
+    inset-block-start: 8px;
+  }
+}
 .tray-scroll-hint {
   padding: 0.4em 0.75em;
   border-radius: 1rem;
