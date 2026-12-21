@@ -587,6 +587,7 @@
 }
 .studio-tray-card {
   --tray-surface: #fffaf1;
+  position: relative;
   background: var(--tray-surface);
   border-radius: 1rem;
   padding: 0.75rem;
@@ -595,26 +596,29 @@
 .tray-scroll-hint {
   display: none;
   pointer-events: none;
+  text-align: center;
+}
+[data-returning-piece] .tray-return-hint {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 16px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--tray-surface) 86%, transparent);
+  color: var(--ink);
+  font-weight: 700;
+}
+.tray-return-hint > span {
+  max-inline-size: 20ch;
+}
+.tray-scroll-hint {
   padding: 0.4em 0.75em;
   border-radius: 1rem;
   background: var(--ink);
   color: var(--paper);
   font-weight: 800;
-  text-align: center;
-}
-[data-returning-piece] .studio-tray-card {
-  outline: 3px solid var(--ink);
-  outline-offset: -3px;
-}
-[data-returning-piece] .tray-return-hint {
-  display: block;
-  position: absolute;
-  inset-block-start: 8px;
-  inset-inline-start: 50%;
-  translate: -50% 0;
-  z-index: 2;
-  width: max-content;
-  max-width: calc(100% - 16px);
 }
 [data-returning-piece][data-tray-out-of-view] .tray-scroll-hint {
   display: block;

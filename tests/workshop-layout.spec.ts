@@ -413,7 +413,10 @@ for (const count of [35, 750]) {
     const trayY = Math.max(28, (await tray.boundingBox())!.y + 16);
     await page.mouse.move(trayX, trayY);
     await expect(page.locator(".held-piece")).toBeVisible();
-    const dropHint = tray.getByText("Drop to return", { exact: true });
+    const dropHint = tray.getByText(
+      "Drop here to return the piece to the tray",
+      { exact: true },
+    );
     await expect(dropHint).toBeVisible();
     await capture(page, info, `board-${count}-tray-drop-target`);
     await page.mouse.up();

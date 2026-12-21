@@ -265,7 +265,7 @@ export function seededTable(
         ${studioTrayFilters()}
         <div class="shelf-content">${shelfMarkup()}</div>
         <button type="button" class="secondary return-loose" aria-disabled="true">Return loose pieces to tray</button>
-        <span class="tray-return-hint" aria-hidden="true">Drop to return</span>
+        <span class="tray-return-hint" aria-hidden="true"><span>Drop here to return the piece to the tray</span></span>
         <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
       </div>
       <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
