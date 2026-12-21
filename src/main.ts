@@ -2673,7 +2673,7 @@ function renderTable() {
       <div class="puzzle-identity"><div class="puzzle-title">
         <h1 id="table-title" tabindex="-1">${artOf(current).title}</h1>
         ${mode === "Workshop" ? '<p class="connected-count" role="status" title="Pieces joined away from the board"></p>' : mode === "Studio" ? '<p class="studio-save-confirmation" aria-hidden="true"></p>' : ""}
-      </div><div class="puzzle-progress"><p class="table-progress" style="--placed-progress:${(100 * placed.size) / total}%">${status.textContent}</p></div></div>
+      </div><div class="puzzle-progress"><p class="table-progress">${status.textContent}</p></div></div>
       ${quotaStatus()}
     </header>`;
   if (current.engineVersion === seededEngineVersion) {
@@ -2692,7 +2692,7 @@ function renderTable() {
     );
     app.innerHTML = table.markup;
     app.querySelector(".home")!.addEventListener("click", leaveTable);
-    activity.mount();
+    activity.mount((100 * placed.size) / total);
     bindTableAccessibility(mode);
     syncStudioSave();
     const { refreshHelp, refreshHistory } = table.bind(
@@ -2761,7 +2761,7 @@ function renderTable() {
     ${pictureCredit(artOf(tableSave.currentAttempt))}
   </section>`;
   app.querySelector(".home")!.addEventListener("click", leaveTable);
-  activity.mount();
+  activity.mount((100 * placed.size) / total);
   app.querySelector(".board")!.addEventListener("click", (event) => {
     if (selected === undefined || !(event instanceof MouseEvent)) return;
     if (event.detail === 0) {

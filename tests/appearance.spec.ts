@@ -161,7 +161,9 @@ test("age suggestions and appearance are editable without replacing a player’s
   await expect(
     page.locator(".finish-copy").getByText("4 pieces · 2 × 2", { exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".reward-stamp")).toHaveCount(0);
+  await expect(page.locator(".reward-stamp")).toContainText(
+    "New picture award",
+  );
   const earnedDate = await page.evaluate(() =>
     new Date().toLocaleDateString(undefined, {
       day: "numeric",

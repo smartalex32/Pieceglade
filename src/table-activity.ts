@@ -283,8 +283,10 @@ export function bindTableActivity(
 
   return {
     id: attempt.id,
-    mount() {
-      app.querySelector(".table-progress")?.after(timer);
+    mount(placedPercent: number) {
+      const progress = app.querySelector<HTMLElement>(".table-progress")!;
+      progress.style.setProperty("--placed-progress", `${placedPercent}%`);
+      progress.after(timer);
       tick();
     },
     reference: () => record("reference"),
