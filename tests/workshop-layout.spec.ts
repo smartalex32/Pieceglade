@@ -47,9 +47,11 @@ for (const [mode, count] of [
     await expect(
       identity.getByRole("heading", { name: "Dino Valley" }),
     ).toBeVisible();
-    await expect(identity.locator(".table-progress")).toHaveText(
-      `0 of ${count} pieces placed`,
-    );
+    const progress = identity.locator(".table-progress");
+    await expect(progress).toHaveText(`0 of ${count} pieces placed`);
+    expect(
+      await progress.evaluate((pill) => pill.scrollWidth <= pill.clientWidth),
+    ).toBe(true);
     for (const name of ["Home", "Undo", "Redo", "Work area"]) {
       const icon = toolbar.getByRole("button", { name, exact: true });
       await expect(icon.locator("svg")).toBeVisible();

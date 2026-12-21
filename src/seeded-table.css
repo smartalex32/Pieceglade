@@ -1575,26 +1575,35 @@
   line-height: 1.15;
 }
 .puzzle-header .table-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  position: relative;
+  width: max-content;
+  max-inline-size: 100%;
+  min-block-size: 42px;
+  align-content: center;
   margin: 0;
   padding: 8px 12px;
   border: 1px solid var(--table-line);
   border-radius: 100vw;
-  max-inline-size: 100%;
-  min-block-size: 42px;
   line-height: 1.2;
   direction: ltr;
 }
 .table:not([data-table-contrast]) .puzzle-header .table-progress {
+  --progress-ring: 1.5rem;
+  --progress-padding: 12px;
+  padding-inline-start: calc(
+    var(--progress-padding) * 2 - 4px + var(--progress-ring)
+  );
   background: #fffaf1;
   color: #272d48;
 }
 .table:not([data-table-contrast]) .puzzle-header .table-progress::before {
   content: "";
-  flex: 0 0 1.5rem;
-  block-size: 1.5rem;
+  position: absolute;
+  inset-inline-start: var(--progress-padding);
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inline-size: var(--progress-ring);
+  block-size: var(--progress-ring);
   border-radius: 50%;
   background:
     radial-gradient(circle, #fffaf1 45%, transparent 47%),
@@ -1648,6 +1657,16 @@
 .puzzle-header .studio-icon-button span {
   display: none;
 }
+.table[data-table-mode] .puzzle-header .studio-extra-tools .navigator-chip {
+  inline-size: auto;
+  padding-inline: 0.65em;
+}
+.puzzle-header .studio-extra-tools .navigator-chip svg {
+  display: none;
+}
+.puzzle-header .studio-extra-tools .navigator-chip span {
+  display: inline;
+}
 .table:not([data-table-contrast])
   .puzzle-header
   :is(.work-toggle, .navigator-chip, .picture-peek)[aria-expanded="true"] {
@@ -1696,9 +1715,9 @@
   }
   .table:not([data-table-contrast], [data-table-scaled])
     .puzzle-header
-    .table-progress::before {
-    flex-basis: 1rem;
-    block-size: 1rem;
+    .table-progress {
+    --progress-ring: 1rem;
+    --progress-padding: 8px;
   }
 }
 @media (max-width: 600px) {
@@ -1712,8 +1731,8 @@
     font-size: 0.875em;
     padding: 6px 8px;
   }
-  .table:not([data-table-contrast]) .puzzle-header .table-progress::before {
-    flex-basis: 1rem;
-    block-size: 1rem;
+  .table:not([data-table-contrast]) .puzzle-header .table-progress {
+    --progress-ring: 1rem;
+    --progress-padding: 8px;
   }
 }
