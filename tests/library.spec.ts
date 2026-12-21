@@ -444,9 +444,10 @@ test("a chosen picture stays with the board through resume, finish and replay", 
     "src",
     fern,
   );
-  await expect(
-    page.getByRole("link", { name: "Save as a picture" }),
-  ).toHaveAttribute("download", "fern-creek-1.webp");
+  await expect(page.locator(".download-finished-picture")).toHaveAttribute(
+    "download",
+    "fern-creek-1.webp",
+  );
   await page
     .locator(".finish")
     .getByRole("button", { name: "New", exact: true })

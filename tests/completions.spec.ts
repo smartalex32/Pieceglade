@@ -172,7 +172,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   });
   await favourite.click();
   await expect(favourite).toHaveAttribute("aria-pressed", "true");
-  const save = finish(page).getByRole("link", { name: "Save as a picture" });
+  const save = finish(page).locator(".download-finished-picture");
   await expect(save).toHaveAttribute("download", /dino/i);
 
   await home(page).click();
@@ -503,6 +503,24 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
   }, info) => {
     if (info.project.name === "tablet")
       await page.setViewportSize({ width: 1133, height: 654 });
+    const nativeShare =
+      appearance === "Playful" && info.project.name === "tablet";
+    await page.addInitScript((enabled) => {
+      Object.defineProperty(navigator, "canShare", {
+        value: enabled ? () => true : undefined,
+      });
+      Object.defineProperty(navigator, "share", {
+        value: enabled
+          ? async ({ files }: ShareData) => {
+              const file = files?.[0];
+              document.documentElement.dataset.sharedPicture = file?.type;
+              document.documentElement.dataset.shareCount = String(
+                Number(document.documentElement.dataset.shareCount ?? 0) + 1,
+              );
+            }
+          : undefined,
+      });
+    }, nativeShare);
     await page.goto("/");
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
@@ -523,9 +541,14 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     const favourite = result.getByRole("button", {
       name: "Favourite Dino Valley",
     });
-    const save = result.getByRole("link", { name: "Save as a picture" });
+    const save = result.getByRole("button", { name: "Share picture" });
     const actions = result.locator(".finish-actions");
-    await expect(actions.getByRole("button")).toHaveText(["New", "Again", ""]);
+    await expect(actions.getByRole("button")).toHaveText([
+      "New",
+      "Again",
+      "",
+      "",
+    ]);
     await expect(actions.getByRole("link")).toHaveCount(0);
     await expect(
       result.getByRole("button", { name: /Switch player/ }),
@@ -583,13 +606,6 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
       content: document.documentElement.scrollWidth,
     }));
     expect(width.content).toBeLessThanOrEqual(width.viewport + 1);
-    const [actionsBox, saveBox] = await Promise.all([
-      actions.boundingBox(),
-      save.boundingBox(),
-    ]);
-    expect(saveBox!.y - (actionsBox!.y + actionsBox!.height)).toBeGreaterThan(
-      4,
-    );
     for (const action of [browse, replay, favourite, save, home(page)]) {
       await action.scrollIntoViewIfNeeded();
       await expect(action).toBeInViewport();
@@ -625,19 +641,61 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     }
     await favourite.click();
     await expect(favourite).toHaveAttribute("aria-pressed", "true");
+    await page.evaluate(() =>
+      document.documentElement.style.removeProperty("font-size"),
+    );
+    await save.click();
+    const shareDialog = result.getByRole("dialog", { name: "Share picture" });
+    await expect(shareDialog).toBeVisible();
+    if (nativeShare) {
+      await shareDialog.getByRole("button", { name: "Save to Photos" }).click();
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-shared-picture",
+        "image/png",
+      );
+      await shareDialog
+        .getByRole("button", { name: "Share", exact: true })
+        .click();
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-share-count",
+        "2",
+      );
+    } else {
+      await expect(
+        shareDialog.getByRole("link", { name: "Download picture" }),
+      ).toBeVisible();
+    }
+    if (appearance === "Playful") {
+      await page.screenshot({
+        path: info.outputPath("share-dialog.png"),
+        fullPage: true,
+      });
+    }
     if (info.project.name === "desktop") {
       const [download] = await Promise.all([
         page.waitForEvent("download"),
-        save.click(),
+        shareDialog.getByRole("link", { name: "Download picture" }).click(),
       ]);
       expect(download.suggestedFilename()).toMatch(/dino/i);
       expect(await download.failure()).toBeNull();
     }
+    await shareDialog.getByRole("button", { name: "Close" }).click();
+    await expect(save).toBeFocused();
     await browse.click();
     await expect(result).toBeHidden();
     await home(page).click();
     await openGuestBoard(page);
     await expect(result).toBeVisible();
+    if (appearance === "Playful") {
+      await expect(result).toHaveCSS(
+        "background-image",
+        /repeating-conic-gradient/,
+      );
+      await page.screenshot({
+        path: info.outputPath("resumed.png"),
+        fullPage: true,
+      });
+    }
     await replay.click();
     await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   });

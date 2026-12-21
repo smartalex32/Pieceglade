@@ -279,6 +279,11 @@
   gap: 10px;
 }
 
+.finish-title .nubbin {
+  width: clamp(48px, 6vw, 64px);
+  height: auto;
+}
+
 .finish-copy h1 {
   flex: 1 1 min-content;
   min-inline-size: 0;
@@ -286,11 +291,11 @@
   text-wrap: balance;
 }
 
-[data-appearance="playful"] .finish.just-finished {
+[data-appearance="playful"] .finish {
   background: repeating-conic-gradient(
     from 9deg at 34% 50%,
-    #fbe6d4 0 12deg,
-    var(--paper) 12deg 26deg
+    #ffdfbe 0 12deg,
+    #fff8e9 12deg 26deg
   );
 }
 
@@ -337,6 +342,44 @@
 
 .finish-actions .secondary {
   margin: 0;
+}
+
+.finish-actions
+  > :is(
+    .finish-browse,
+    .again,
+    .finish-size,
+    .favourite-button,
+    .finish-share-button
+  ) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 48px;
+  min-width: 48px;
+  padding: 8px 14px;
+  border: 2px solid var(--ink);
+  border-radius: var(--surface-radius);
+  background: #fffdf9;
+}
+
+.finish-actions > :is(.favourite-button, .finish-share-button) {
+  padding-inline: 10px;
+}
+
+.finish-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.finish-share-actions .secondary {
+  margin: 0;
+}
+
+.finish-share [hidden] {
+  display: none;
 }
 
 .finish .save-note[data-save-idle] {
@@ -888,6 +931,7 @@
 }
 
 .finish :is(button, a):focus-visible,
+.finish .finish-actions > button:focus-visible,
 .appearance-shell:has(.finish) .appearance-nav button:focus-visible {
   outline: none;
   border-color: transparent;
@@ -909,18 +953,15 @@
   text-underline-offset: 0.15em;
 }
 
-.finish :is(.save-picture, .view-achievements) {
+.finish .view-achievements {
   margin-inline-start: -8px;
   padding-inline: 8px;
   border-radius: 12px;
 }
 
-.finish .save-picture {
-  margin-block-start: 0.375rem;
-}
-
 @media (forced-colors: active) {
   .finish :is(button, a):focus-visible,
+  .finish .finish-actions > button:focus-visible,
   .appearance-shell:has(.finish) .appearance-nav button:focus-visible {
     forced-color-adjust: none;
     background: Highlight;
