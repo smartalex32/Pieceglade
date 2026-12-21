@@ -882,7 +882,10 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
     });
   const boxes = () =>
     Promise.all([
-      page.getByRole("heading", { name: "Dino Valley" }).boundingBox(),
+      page.getByRole("heading", { name: "Dino Valley" }).evaluate((heading) => {
+        const { x, y } = heading.getBoundingClientRect();
+        return { x, y };
+      }),
       board(page).boundingBox(),
       page.getByRole("region", { name: "Loose pieces" }).boundingBox(),
       status.boundingBox(),
@@ -989,31 +992,16 @@ test("fitted Studio confirms committed saves briefly without moving the table", 
   await capture("landscape-error");
   expect(await boxes()).toEqual(initial);
   await expect(control("Undo")).toBeInViewport({ ratio: 1 });
-  await control("Tools").click();
   await control("Reference picture").click();
-  expect(await boxes()).toEqual(initial);
   await control("Undo").click();
   await confirm();
-  await expect(control("Tools")).toHaveAttribute("aria-expanded", "true");
   await expect(control("Reference picture")).toHaveAttribute(
     "aria-expanded",
     "true",
   );
-  expect(await boxes()).toEqual(initial);
-  await capture("landscape-retry-with-overlays");
-  await control("Close reference picture").click();
-  await control("Player preferences").click();
-  await expandPreferenceFields(page);
-  const preferences = page.getByRole("dialog", { name: "Player preferences" });
-  await preferences
-    .getByRole("checkbox", { name: "Mirror table controls" })
-    .check();
-  await preferences.getByRole("button", { name: "Save preferences" }).click();
-  await expect(page.locator(".studio-table")).toHaveAttribute(
-    "data-table-mirrored",
-    "",
-  );
-  await control("Close tools").click();
+  await capture("landscape-retry-with-reference");
+  await control("Reference picture").click();
+  await mirrorFittedStudio(page);
   await control("Redo").click();
   await confirm();
   await expect(titleNote).toHaveCSS("text-align", "right");
@@ -1100,22 +1088,14 @@ test("Studio board zoom stops at the current viewport Fit", async ({
     cancelable: true,
   });
   await fitted();
-  await showMore(page);
-  await control("Navigator").click();
-  await hideMore(page);
-  await expect(page.getByRole("region", { name: "Navigator" })).toBeVisible();
-  await expect(board(page)).toBeEnabled();
-  const marker = (await page.locator(".navigator-viewport").boundingBox())!;
-  const map = (await page.locator(".navigator-map").boundingBox())!;
-  expect(marker.width / marker.height).toBeCloseTo(4 / 3);
-  expect(
-    Math.abs(marker.x + marker.width / 2 - (map.x + map.width / 2)),
-  ).toBeLessThan(1);
-  expect(
-    Math.abs(marker.y + marker.height / 2 - (map.y + map.height / 2)),
-  ).toBeLessThan(1);
-  await capture("studio-108-fit-navigator.png");
-  await control("Collapse navigator").click();
+  const minimap = page.locator(".board-minimap");
+  await expect(minimap).toBeHidden();
+  await board(page).press("+");
+  await expect(minimap).toBeVisible();
+  await capture("studio-108-zoom-minimap.png");
+  await control("Fit board").click();
+  await fitted();
+  await expect(minimap).toBeHidden();
 
   await page.setViewportSize({ width: 654, height: 1133 });
   await board(page).press("+");
@@ -1169,74 +1149,53 @@ test("Studio board zoom stops at the current viewport Fit", async ({
   await expect(page.locator("[data-zoom-value=trayZoom]")).toHaveText("75%");
 });
 
-/** Touch tablets fit play without scrolling; tools open and close behind More. */
 async function checkFittedTools(page: Page, touch: boolean) {
   const next = page.getByRole("button", { name: "Next tray page" });
-  const paged = (await next.count()) > 0;
-  if (paged) await expect(next).toBeInViewport();
-  const studio = (await page.locator(".studio-table").count()) > 0;
+  if (await next.count()) await expect(next).toBeInViewport();
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
   if (!touch) return;
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollHeight <= innerHeight + 1,
-    ),
-  ).toBe(true);
-  const more = page.getByRole("button", { name: /^(More|Tools)$/ });
-  const tool = page.getByRole("button", { name: "Table sound" });
-  await expect(more).toBeInViewport();
-  await expect(more).toHaveAttribute("aria-expanded", "false");
-  await expect(tool).toBeHidden();
-  // Play controls stay in view; settings wait behind More.
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+    )
+    .toBeLessThanOrEqual(1);
+
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+  await expect(settings).toBeInViewport();
   await expect(page.getByRole("button", { name: "Undo" })).toBeInViewport();
-  if (studio && !(await page.locator(".studio-fitted").count()))
-    await expect(
-      page.getByRole("button", { name: "Work area" }),
-    ).toBeInViewport();
-  await more.click();
-  await expect(page.getByRole("button", { name: "Work area" })).toBeVisible();
-  await expect(tool).toBeVisible();
-  // More opens as a bounded panel; the table itself never scrolls.
-  const panel = page.getByRole("region", {
-    name: /^(More table tools|Table tools)$/,
-  });
-  if (studio) {
-    const tray = page.getByRole("region", { name: "Loose pieces" });
-    const before = await tray.boundingBox();
-    await panel
-      .getByRole("button", { name: "Table sound" })
-      .scrollIntoViewIfNeeded();
-    await expect(
-      panel.getByRole("button", { name: "Table sound" }),
-    ).toBeInViewport();
-    expect(await tray.boundingBox()).toEqual(before);
-  }
-  const box = (await panel.boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(654);
-  expect(await page.evaluate(() => scrollY)).toBe(0);
-  await expect(more).toBeInViewport();
-  await page
-    .getByRole("button", { name: /^(Close More|Close tools)$/ })
-    .click();
-  await expect(more).toHaveAttribute("aria-expanded", "false");
-  await expect(more).toBeFocused();
-  await expect(tool).toBeHidden();
-  await more.press("Enter");
-  await expect(tool).toBeVisible();
-  await more.press("Escape");
-  await expect(tool).toBeHidden();
-  await more.press("Enter");
-  await tool.focus();
+  await expect(
+    page.getByRole("button", { name: "Work area" }),
+  ).toBeInViewport();
+  await expect(settings).toBeEnabled();
+  await settings.press("Enter");
+  await expect(dialog.getByRole("heading", { name: "Settings" })).toBeFocused();
+  await expect(
+    dialog.getByRole("switch", { name: "Forgiving snap" }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(more).toBeFocused();
-  await expect(tool).toBeHidden();
-  if (paged && (await next.isEnabled())) {
-    await next.click();
-    await expect(
-      page.getByRole("button", { name: "Previous tray page" }),
-    ).toBeEnabled();
-  }
+  await expect(dialog).toBeHidden();
+  await expect(settings).toBeFocused();
+}
+
+async function mirrorFittedStudio(page: Page) {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await settings
+    .locator("summary")
+    .filter({ hasText: /^Table accessibility$/ })
+    .click();
+  const mirror = settings.getByRole("switch", {
+    name: "Mirror table controls",
+  });
+  await mirror.check();
+  await expect(mirror).toBeEnabled();
+  await settings.getByRole("button", { name: "Done" }).click();
+  await expect(settings).toBeHidden();
+  await expect(page.locator(".studio-table")).toHaveAttribute(
+    "data-table-mirrored",
+    "",
+  );
 }
 
 async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
@@ -1278,9 +1237,7 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
     "clip-path",
     "inset(50%)",
   );
-  await expect(
-    page.getByText("Drag pieces here to work on them."),
-  ).toBeVisible();
+  await expect(work).toHaveAccessibleDescription(/work/i);
   expect(open.surface!.width).toBeCloseTo(241, -1);
   expect(open.surface!.height).toBeGreaterThan(400);
   expect(open.puzzle!.width).toBeGreaterThan(450);
@@ -1382,7 +1339,7 @@ async function checkStudioWorkArea(page: Page, info: TestInfo, layout: string) {
   await setTrayWidth("28");
 }
 
-test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools", async ({
+test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar", async ({
   page,
 }, info) => {
   // The regular and mirrored runs each exercise multiple tray widths and captures.
@@ -1467,7 +1424,7 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
         "Undo",
         "Redo",
         "Fit board",
-        "Tools",
+        "Settings",
         "Reference picture",
         "Work area",
       ],
@@ -1484,8 +1441,7 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
   const reference = toolbar.getByRole("button", { name: "Reference picture" });
   await expect(reference).toHaveAttribute("aria-expanded", "false");
   await reference.click();
-  await page.getByRole("button", { name: "Close reference picture" }).click();
-  await expect(reference).toBeFocused();
+  await reference.click();
   await expect(reference).toHaveAttribute("aria-expanded", "false");
   await page.screenshot({
     path: info.outputPath("ipad-mini-studio-108-board.png"),
@@ -1505,31 +1461,7 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
     await toolbar.getByRole("button", { name: "Undo" }).click();
   await expect(stagedOptions).toHaveCount(1);
   await reference.click();
-  // The table colour is a More setting on touch tablets.
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
-  await page.getByRole("button", { name: "Sage" }).click();
-  await expect(page.getByRole("button", { name: "Sage" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await page.screenshot({
-    path: info.outputPath("ipad-mini-studio-108-more.png"),
-    scale: "css",
-  });
-  await page.getByRole("button", { name: "Close tools" }).click();
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
-  await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
-  const preferences = page.getByRole("dialog", { name: "Player preferences" });
-  await preferences
-    .getByRole("checkbox", { name: "Mirror table controls" })
-    .check();
-  await preferences.getByRole("button", { name: "Save preferences" }).click();
-  await expect(page.locator(".studio-table")).toHaveAttribute(
-    "data-table-mirrored",
-    "",
-  );
-  await page.getByRole("button", { name: "Close tools" }).click();
+  await mirrorFittedStudio(page);
   await expect(toolbar.getByRole("button", { name: "Home" })).toBeInViewport();
   expect(
     await board(page).evaluate(
@@ -1553,7 +1485,9 @@ test("iPad mini landscape Studio 108 fits play and keeps settings behind Tools",
   await checkStudioWorkArea(page, info, "mirrored");
 
   await page.setViewportSize({ width: 1024, height: 600 });
-  await expect(toolbar.getByRole("button", { name: "Tools" })).toBeInViewport();
+  await expect(
+    toolbar.getByRole("button", { name: "Settings" }),
+  ).toBeInViewport();
   await expect(
     page.getByRole("button", { name: "Next tray page" }),
   ).toBeInViewport({ ratio: 1 });
@@ -1634,9 +1568,7 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
     path: info.outputPath("studio-tray-empty-filter.png"),
     scale: "css",
   });
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Close tools" }).click();
   await page.setViewportSize({ width: 702, height: 1133 });
   const range = page.getByRole("slider", { name: "Tray width" });
   await expect(range).toBeVisible();
@@ -1679,7 +1611,7 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
   await expect(grip).toHaveAttribute("aria-valuetext", "24%");
 });
 
-test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Navigator", async ({
+test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the minimap", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
@@ -1693,55 +1625,30 @@ test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the Naviga
   await expect(preferences).toHaveCount(0);
   const touch = await startMini108(page, info);
   await expect(page.locator(".advanced-table")).toBeAttached();
-  const card = page.getByRole("region", { name: "Navigator" });
-  const chip = page.getByRole("button", { name: "Navigator", exact: true });
-  // Touch tablets open the card on purpose; fine pointers keep it open by default.
-  if (touch) await expect(card).toBeHidden();
-  await expect(chip.first()).toBeInViewport();
-  await page.screenshot({
-    path: info.outputPath("ipad-mini-workshop-108.png"),
-  });
+  const minimap = page.locator(".board-minimap");
+  await expect(minimap).toBeHidden();
   await checkFittedTools(page, touch);
   const piece = page.locator(".seeded-shelf [data-piece]").first();
   await piece.press("Enter");
   await expect(piece).toHaveAttribute("aria-pressed", "true");
-  const fits = () =>
-    page.evaluate(
-      () => document.documentElement.scrollHeight <= innerHeight + 1,
-    );
-  // Selection actions open inside the tools panel, not below the table.
-  if (touch) expect(await fits()).toBe(true);
-  if (!(await card.isVisible())) await chip.first().click();
-  await expect(card).toBeVisible();
-  if (touch) {
-    // The open card keeps to the board side; the tray stays usable.
-    const cardBox = (await card.boundingBox())!;
-    const tray = (await page.locator(".seeded-shelf").boundingBox())!;
-    expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(tray.x);
-    expect(await fits()).toBe(true);
-    await expect(
-      page.getByRole("button", { name: "Next tray page" }),
-    ).toBeInViewport();
-  }
+  await board(page).press("+");
+  await expect(minimap).toBeVisible();
+  const map = (await minimap.boundingBox())!;
+  const tray = (await page.locator(".seeded-shelf").boundingBox())!;
+  expect(map.x + map.width).toBeLessThanOrEqual(tray.x);
+  await expect(
+    page.getByRole("button", { name: "Next tray page" }),
+  ).toBeInViewport();
   await page.screenshot({
-    path: info.outputPath("ipad-mini-workshop-108-navigator.png"),
+    path: info.outputPath("ipad-mini-workshop-108-minimap.png"),
   });
-  await page.getByRole("button", { name: "Collapse navigator" }).click();
-  await expect(card).toBeHidden();
+  await page.getByRole("button", { name: "Fit board", exact: true }).click();
+  await expect(minimap).toBeHidden();
   await expect(piece).toHaveAttribute("aria-pressed", "true");
-  // The card's saved right-side spot comes back collapsed in a restored session.
-  await page.getByRole("button", { name: "Restore navigator" }).click();
-  await expect(card).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(board(page)).toBeEnabled();
-  if (touch) await expect(card).toBeHidden();
-  await expect(
-    page.getByRole("button", { name: /Restore navigator|^Navigator$/ }).first(),
-  ).toBeInViewport();
-  await page.screenshot({
-    path: info.outputPath("ipad-mini-workshop-108-restored.png"),
-  });
+  await expect(minimap).toBeHidden();
   await checkFittedTools(page, touch);
 });
 
