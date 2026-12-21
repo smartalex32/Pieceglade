@@ -403,9 +403,6 @@
   gap: 12px;
   padding-block: 16px;
 
-  .table-header {
-    grid-template-columns: auto minmax(0, 1fr) repeat(4, auto);
-  }
   .table-header .board-help-actions {
     gap: 8px;
   }

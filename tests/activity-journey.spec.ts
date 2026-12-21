@@ -86,11 +86,21 @@ test("saved active time matches an independently timed play and reference scenar
   page,
 }) => {
   await open(page);
+  await home(page).press("Enter");
+  await page
+    .getByRole("button", { name: "Choose a puzzle size" })
+    .press("Enter");
+  await page.getByText("More options", { exact: true }).press("Enter");
+  await page.getByRole("button", { name: /^48 pieces,/ }).press("Enter");
+  await page.getByRole("button", { name: "Play 48 pieces" }).press("Enter");
+  await expect(page.locator(".seeded-board")).toBeEnabled();
   expect(await activity(page)).toBeUndefined();
-  const piece = placement(page, "Top left");
-  await page.locator(".picture-peek").dispatchEvent("click");
+  const piece = page.locator(".seeded-shelf [data-piece]").first();
+  const reference = page.locator(".board-reference");
+  await expect(reference).toBeVisible();
+  await reference.dispatchEvent("wheel");
   await page.clock.runFor(20_000);
-  await prefs(page).press("Enter");
+  await page.locator(".preferences-button").dispatchEvent("click");
   await expandPreferenceFields(page);
   const menu = page.getByRole("dialog", { name: "Player preferences" });
   await expect(menu).toBeVisible();

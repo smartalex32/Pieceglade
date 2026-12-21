@@ -1881,13 +1881,13 @@ test("Playroom pages, refills and finishes 24 pieces across orientation changes"
   const previous = pager.getByRole("button", { name: "Previous tray page" });
 
   async function checkLayout(screenshot?: string) {
-    const { width } = page.viewportSize()!;
+    const { width, height } = page.viewportSize()!;
     const totalLoose = 24 - (await tableRecord(page)).current.placed.length;
     await expect(loose).toHaveCount(Math.min(12, totalLoose));
     await expect(pager).toBeVisible();
     const boardBounds = (await board(page).boundingBox())!;
     const shelfBounds = (await page.locator(".seeded-shelf").boundingBox())!;
-    if (width >= 700)
+    if (width >= 700 && width > height)
       expect(shelfBounds.x).toBeGreaterThanOrEqual(
         boardBounds.x + boardBounds.width,
       );
@@ -1926,6 +1926,20 @@ test("Playroom pages, refills and finishes 24 pieces across orientation changes"
 
   await expect(board(page)).toBeEnabled();
   await checkLayout("playroom-24.png");
+  if (
+    info.project.name === "tablet-portrait" ||
+    info.project.name === "phone"
+  ) {
+    await page.getByRole("button", { name: "Hint", exact: true }).click();
+    const hinted = page.locator(".seeded-shelf [data-hint-target]");
+    await expect(hinted).toHaveCount(1);
+    await hinted.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: info.outputPath("playroom-24-hint.png"),
+      fullPage: true,
+      scale: "css",
+    });
+  }
   const initialPage = await loose.evaluateAll((buttons) =>
     buttons.map((button) => (button as HTMLElement).dataset.piece),
   );

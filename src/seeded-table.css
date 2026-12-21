@@ -1854,7 +1854,7 @@
 .playroom-paged .tray-pages button:disabled {
   opacity: 0.5;
 }
-@media (min-width: 700px) {
+@media (min-width: 700px) and (orientation: landscape) {
   .playroom-paged .seeded-play-area {
     grid-template-columns: minmax(0, 1fr) minmax(12rem, 29%);
   }
@@ -1865,6 +1865,20 @@
     width: min(100%, max(12rem, calc((100svh - 150px) * 4 / 3)));
     margin-inline: auto;
   }
+}
+@media (min-width: 700px) and (orientation: portrait) {
+  .playroom-paged .seeded-play-area {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .playroom-paged .seeded-board-frame {
+    width: min(100%, clamp(17rem, calc((100svh - 590px) * 4 / 3), 40rem));
+    margin-inline: auto;
+  }
+}
+.playroom-paged .tray-pages {
+  display: flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 @container seeded-table (min-width: 48rem) {
   :is(.playroom-table, .legacy-playroom) .table-header {
@@ -1884,7 +1898,7 @@
 }
 @media (max-width: 600px) {
   :is(.playroom-table, .legacy-playroom) .table-player {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     grid-row: 2;
     justify-self: start;
     flex-wrap: wrap;
