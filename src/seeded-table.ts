@@ -1630,7 +1630,10 @@ export function seededTable(
       event.preventDefault();
     });
     reportBoard();
-    return { refreshHelp, refreshHistory };
+    function cancelGesture() {
+      if (table.isConnected) gesture.cancel();
+    }
+    return { refreshHelp, refreshHistory, cancelGesture };
   }
   return { markup, bind };
 }

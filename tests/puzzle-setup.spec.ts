@@ -773,22 +773,11 @@ for (const [count, columns, rows, minLandscapeBoard, minPiece] of [
     expect((await geometry()).boardWidth).toBeCloseTo(landscape.boardWidth, 0);
 
     await page.setViewportSize({ width: 810, height: 1080 });
-    await expect(page.locator(".seeded-playroom")).not.toHaveClass(
-      /playroom-compact/,
-    );
-    await expect
-      .poll(async () => (await geometry()).boardWidth)
-      .toBeGreaterThan(490);
-    expect(await geometry()).toMatchObject({
-      allInView: true,
-      noOverlap: true,
-      fixed: true,
-    });
+    await expect(
+      page.getByRole("dialog", { name: "Turn your device sideways" }),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 1133, height: 654 });
     await expect(progress(page)).toHaveText(`1 of ${count} pieces placed`);
-    await page.screenshot({
-      path: info.outputPath(`small-playroom-${count}-portrait.png`),
-      scale: "css",
-    });
   });
 }
 
@@ -1098,11 +1087,17 @@ test("Studio board zoom stops at the current viewport Fit", async ({
   await expect(minimap).toBeHidden();
 
   await page.setViewportSize({ width: 654, height: 1133 });
+  if (info.project.name === "tablet") {
+    await expect(
+      page.getByRole("dialog", { name: "Turn your device sideways" }),
+    ).toBeVisible();
+    await page.setViewportSize({ width: 1133, height: 654 });
+  }
   await board(page).press("+");
   await expect(zoom).toHaveText("110%");
   await board(page).press("-");
   await fitted();
-  await capture("studio-108-fit-portrait.png");
+  await capture("studio-108-fit-after-resize.png");
   const piece = Number(
     await page
       .locator(".seeded-shelf [data-piece]")
@@ -1421,13 +1416,8 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
     scale: "css",
   });
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
-  await page.setViewportSize({ width: 702, height: 1133 });
-  const range = page.getByRole("slider", { name: "Tray width" });
-  await expect(range).toBeVisible();
-  await range.press("End");
-  await expect(range).toHaveValue("48");
-  await page.setViewportSize({ width: 1133, height: 654 });
   const grip = tray.getByRole("separator", { name: "Resize tray" });
+  await grip.press("End");
   await expect(grip).toHaveAttribute("aria-valuetext", "48%");
 
   await grip.evaluate((divider) => {

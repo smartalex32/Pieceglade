@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Keep narrow-window regression coverage with desktop identity and touch input.
+const desktopUserAgent = devices["Desktop Chrome"].userAgent;
+
 export default defineConfig({
   testDir: "./tests",
   use: { baseURL: "http://127.0.0.1:4173", trace: "retain-on-failure" },
@@ -26,12 +29,12 @@ export default defineConfig({
     {
       name: "tablet-portrait",
       testIgnore: "**/guest-crash.spec.ts",
-      use: { ...devices["iPad (gen 7)"] },
+      use: { ...devices["iPad (gen 7)"], userAgent: desktopUserAgent },
     },
     {
       name: "phone",
       testIgnore: "**/guest-crash.spec.ts",
-      use: { ...devices["iPhone 13"] },
+      use: { ...devices["iPhone 13"], userAgent: desktopUserAgent },
     },
   ],
 });

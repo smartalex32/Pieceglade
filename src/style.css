@@ -631,3 +631,42 @@ dialog .secondary {
   opacity: 0.65;
   cursor: default;
 }
+
+.rotate-device {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+  overscroll-behavior: contain;
+}
+
+.rotate-device[open] {
+  display: flex;
+  text-align: center;
+}
+
+.rotate-device-content {
+  margin: auto;
+  max-width: 28rem;
+}
+
+.rotate-device svg {
+  color: var(--teal);
+  margin-block-end: 1rem;
+}
+
+.rotate-device h1 {
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
+  outline: none;
+}
+
+.rotate-device p {
+  margin-block: 1rem 0;
+}

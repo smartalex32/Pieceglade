@@ -166,7 +166,7 @@ test("pieces join on the board, move together, and finalize at their cells", asy
   page,
 }, info) => {
   if (info.project.name !== "desktop")
-    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.setViewportSize({ width: 1180, height: 820 });
   await startTurning(page, true);
 
   await turnShelfTo(page, 1, 0);
@@ -233,7 +233,7 @@ test("turned neighbours join on the board, survive archive/resume and place inta
   page,
 }, info) => {
   if (info.project.name === "tablet")
-    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.setViewportSize({ width: 1180, height: 820 });
   await startTurning(page, true);
   const original = await current(page);
   for (const piece of [0, 1, 2]) {
@@ -529,7 +529,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     await button(page, "Play 6 pieces").click();
     await expect(board(page)).toBeEnabled();
     if (info.project.name === "tablet")
-      await page.setViewportSize({ width: 820, height: 1180 });
+      await page.setViewportSize({ width: 1180, height: 820 });
     await resumeAsStudio(page);
     await showMore(page);
     await page.screenshot({

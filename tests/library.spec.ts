@@ -765,7 +765,7 @@ test("the Parent PIN still protects Clear after starting a second board", async 
 test("returns from collection and global search with the previous scroll, focus and collection status", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 390, height: 580 });
+  await page.setViewportSize({ width: 580, height: 390 });
   await page.goto("/");
   await picturesNav(page).click();
   await expect(collection(page, /.*/).first()).toHaveAccessibleName(
