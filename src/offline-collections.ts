@@ -182,10 +182,10 @@ export function confirmCollectionRemoval(id: string) {
 
 export function offlineCollections() {
   return `<section class="destination offline-collections" aria-label="Collection downloads">
-    <header class="offline-heading">
+    <header class="page-header offline-heading">
+      <h1 tabindex="-1">Offline collections</h1>
       <button type="button" class="secondary" data-offline-back aria-describedby="offline-back-destination">Back</button>
       <span class="visually-hidden" id="offline-back-destination"></span>
-      <h1 tabindex="-1">Offline collections</h1>
     </header>
     <p class="offline-intro">Keep pictures on this device to play without the internet.</p>
     <p class="collection-banner" role="status"></p>

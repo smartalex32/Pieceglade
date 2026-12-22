@@ -839,3 +839,49 @@ test("keyboard focus stays on the summary when the bulk control goes away", asyn
   });
   await expect(summary).toBeFocused();
 });
+
+test("installs the shell behind a host that redirects index.html to the root", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "Service worker check in Chromium",
+  );
+  // Cloudflare's static assets answer /index.html with a 307 to /.
+  const server = createServer(async (request, response) => {
+    try {
+      if (request.url === "/index.html") {
+        response.writeHead(307, { Location: "/" }).end();
+        return;
+      }
+      const upstream = await fetch(new URL(request.url!, baseURL));
+      response.statusCode = upstream.status;
+      const contentType = upstream.headers.get("content-type");
+      if (contentType) response.setHeader("Content-Type", contentType);
+      response.end(Buffer.from(await upstream.arrayBuffer()));
+    } catch {
+      response.writeHead(502).end();
+    }
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Expected a local server address");
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    await page.goto(origin);
+    await manage(page);
+    await expect(download(page)).toBeVisible();
+  } finally {
+    await new Promise<void>((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    });
+  }
+  // With the host gone, both shell addresses come from the cache.
+  for (const path of ["/", "/index.html"]) {
+    await page.goto(origin + path);
+    await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  }
+});

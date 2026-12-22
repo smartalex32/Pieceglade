@@ -78,18 +78,12 @@
 .storage-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
-  align-items: start;
-  gap: 1rem;
-}
-
-.storage-column {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
+  gap: 0.75rem;
 }
 
 .storage-card {
   display: grid;
+  align-content: start;
   gap: 0.5rem;
   min-width: 0;
   padding: 0.75rem 1rem;
@@ -109,8 +103,39 @@
   }
 }
 
+.storage-restore-card {
+  grid-column: 1 / -1;
+}
+
+.storage-manager:not(.restoring) .storage-restore-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+
+  .storage-restore-intro,
+  .storage-restore {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+
+  /* Nothing to confirm yet, so the empty action row takes no space. */
+  .storage-restore .player-actions,
+  .storage-restore .restore-status:empty {
+    display: none;
+  }
+}
+
+.storage-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+
 .storage-totals {
-  font-size: 1.5rem;
+  font-size: 1.25rem;
   font-weight: 900;
 }
 
@@ -125,7 +150,7 @@
   list-style: none;
   li {
     flex-wrap: nowrap;
-    padding-block: 0.25rem;
+    padding-block: 0.125rem;
   }
 
   li[hidden] {
@@ -189,13 +214,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .storage-backup-column,
+  .storage-saved-card,
   .storage-backup-card {
     display: none;
-  }
-
-  .storage-restore-column {
-    display: grid;
   }
 
   .player-actions {
@@ -263,10 +284,33 @@
   min-height: 44px;
 }
 
-.restore-file input {
+.restore-file input,
+.restore-proof input {
   display: block;
-  max-width: 100%;
-  margin-top: 0.5rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 0.25rem;
+  padding: 3px;
+  border: 1.5px dashed #b8ab8e;
+  border-radius: 999px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+
+  &::file-selector-button {
+    min-height: 42px;
+    margin-inline-end: 0.75rem;
+    padding: 0 1rem;
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    background: white;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 900;
+    cursor: pointer;
+  }
 }
 
 .restore-content {
@@ -313,4 +357,82 @@
 .storage-manager .backup-form {
   width: 100%;
   max-width: none;
+}
+
+/* Backup preview, framed like Storage and backup. */
+.backup-preview {
+  .backup-choices,
+  .backup-summary {
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid #e8dfcc;
+    border-radius: 20px;
+    background: white;
+  }
+
+  .backup-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 0.75rem;
+  }
+
+  .backup-summary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: white;
+  }
+
+  .backup-choices label {
+    display: grid;
+    gap: 0.25rem;
+    font-weight: 900;
+  }
+
+  .backup-choices label:has([type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+  }
+
+  .backup-choices label[hidden],
+  .backup-choices:not(:has(label:not([hidden]), p:not([hidden]))) {
+    display: none;
+  }
+
+  select {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 0.75rem;
+    border: 1.5px solid var(--ink);
+    border-radius: 12px;
+    background: white;
+    color: var(--ink);
+    font: inherit;
+  }
+
+  input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+    accent-color: var(--teal);
+  }
+
+  .backup-photos {
+    padding-inline-start: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  .backup-estimate {
+    overflow-wrap: anywhere;
+  }
+
+  .player-actions {
+    justify-content: flex-end;
+    margin: 0;
+  }
 }

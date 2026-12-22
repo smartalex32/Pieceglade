@@ -26,13 +26,17 @@ h1:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
-/* Safari can retain keyboard-style focus when a tap opens a modal. */
+/* Safari keeps keyboard-style focus when a tap moves focus for the player.
+   Any key press removes data-pointer-input, so keyboard rings stay. */
 :root[data-pointer-input]
   :is(
-    dialog button,
-    dialog summary,
-    .workshop-filter-toggle,
-    .home-settings button,
+    button,
+    summary,
+    a,
+    h1,
+    h2,
+    h3,
+    [tabindex="-1"],
     .home-settings > summary
   ):focus-visible {
   outline: none;

@@ -49,32 +49,32 @@ export async function openStoragePanel(
     <p class="storage-status" role="status">Checking storage…</p>
     <button type="button" class="secondary storage-undo" hidden>Undo</button>
     <div class="storage-grid">
-      <div class="storage-column storage-backup-column">
-        <section class="storage-card" aria-labelledby="storage-saved-title">
-          <h3 id="storage-saved-title">Saved on this device</h3>
+      <section class="storage-card storage-saved-card" aria-labelledby="storage-saved-title">
+        <h3 id="storage-saved-title">Saved on this device</h3>
+        <div class="storage-summary">
           <p class="storage-totals"></p>
           <p class="storage-estimate"></p>
-          <ul class="storage-players" id="storage-players"></ul>
-          <div class="storage-list-actions">
-            <button type="button" class="secondary storage-all" aria-controls="storage-players" aria-expanded="false" hidden>View all players</button>
-            <button type="button" class="secondary storage-details" data-manage="device">Storage details</button>
-          </div>
-        </section>
-      </div>
-      <div class="storage-column storage-restore-column">
-        <section class="storage-card storage-backup-card" aria-labelledby="storage-backup-title">
-          <h3 id="storage-backup-title">Back up</h3>
-          <p>Browsers can remove data. Keep a copy elsewhere.</p>
-          <p class="backup-status" role="status">Checking backup status…</p>
-          <button type="button" class="secondary open-backup" disabled>Make a backup file</button>
-        </section>
-        <section class="storage-card" aria-labelledby="storage-restore-title">
+        </div>
+        <ul class="storage-players" id="storage-players"></ul>
+        <div class="storage-list-actions">
+          <button type="button" class="secondary storage-all" aria-controls="storage-players" aria-expanded="false" hidden>View all players</button>
+          <button type="button" class="secondary storage-details" data-manage="device">Storage details</button>
+        </div>
+      </section>
+      <section class="storage-card storage-backup-card" aria-labelledby="storage-backup-title">
+        <h3 id="storage-backup-title">Back up</h3>
+        <p>Browsers can remove data. Keep a copy elsewhere.</p>
+        <p class="backup-status" role="status">Checking backup status…</p>
+        <button type="button" class="secondary open-backup" disabled>Make a backup file</button>
+      </section>
+      <section class="storage-card storage-restore-card" aria-labelledby="storage-restore-title">
+        <div class="storage-restore-intro">
           <h3 id="storage-restore-title">Restore from a backup</h3>
           <p>Checked first. Nothing changes until you confirm.</p>
-          <div class="storage-restore"></div>
-          <button type="button" class="secondary undo-restore" hidden>Undo last backup restore</button>
-        </section>
-      </div>
+        </div>
+        <div class="storage-restore"></div>
+        <button type="button" class="secondary undo-restore" hidden>Undo last backup restore</button>
+      </section>
     </div>
     <section class="storage-detail">
       <div class="storage-detail-heading">

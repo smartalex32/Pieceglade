@@ -1,8 +1,12 @@
+/* Same frame and header as the other main pages. */
 .offline-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  margin-bottom: 12px;
 }
 
 .offline-heading h1 {
@@ -40,12 +44,27 @@
 }
 
 .offline-collections.destination {
-  max-width: 1100px;
+  max-width: 1440px;
   margin-inline: auto;
+  padding: max(16px, env(safe-area-inset-top))
+    max(clamp(16px, 2.25vw, 24px), env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(clamp(16px, 2.25vw, 24px), env(safe-area-inset-left));
 }
 
-.offline-heading h1 {
+.offline-collections .offline-heading h1 {
+  display: flex;
+  align-items: center;
+  min-block-size: 56px;
   font-family: Fredoka, Nunito, sans-serif;
+  font-size: 2.25rem;
+  line-height: 1.1;
+}
+
+@media (max-width: 640px) {
+  .offline-collections .offline-heading h1 {
+    font-size: 1.875rem;
+  }
 }
 
 .offline-intro {
