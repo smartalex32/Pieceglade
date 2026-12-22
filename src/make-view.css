@@ -64,8 +64,8 @@
 }
 
 .make-step-line,
-.make-page:has([data-make-phase="crop"]) .make-steps,
-.make-page:has([data-make-phase="crop"]) .make-step-line {
+.make-page:has(:is([data-make-phase="crop"], [data-make-phase="saved"]))
+  :is(.make-steps, .make-step-line) {
   display: none;
 }
 

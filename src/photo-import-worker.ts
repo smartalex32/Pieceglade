@@ -25,16 +25,15 @@ const largeJpegWorkingEdge = 4608;
 
 export type PhotoRequest =
   | { file: File }
-  | { crop: Crop; turns: number; keepOriginal: boolean }
-  | { master: Blob; grid: GridPreset; thumbnails: boolean };
+  | { crop: Crop; turns: number; id: number }
+  | { master: Blob; grid: GridPreset };
 export type PhotoOutput = {
   board: Blob;
   colours: number[];
-  thumbnails?: [Blob, Blob];
 };
 export type PhotoResponse =
   | { width: number; height: number; preview: ImageBitmap; suggestion: Point }
-  | { jpeg: Blob; uncropped?: Blob }
+  | { jpeg: Blob; thumbnails: [Blob, Blob]; id: number }
   | { progress: number; stage: string }
   | { output: PhotoOutput }
   | { error: string };
@@ -211,6 +210,26 @@ async function strippedJpeg(canvas: OffscreenCanvas) {
     : jpeg;
 }
 
+async function rendition(
+  source: ImageBitmap | OffscreenCanvas,
+  width: number,
+  height: number,
+) {
+  const { canvas, context } = artwork(width, height);
+  try {
+    context.drawImage(source, 0, 0, width, height);
+    const encoded = await canvas.convertToBlob({
+      type: "image/webp",
+      quality: 0.85,
+    });
+    return encoded.type === "image/webp"
+      ? encoded
+      : await canvas.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+  } finally {
+    canvas.width = canvas.height = 1;
+  }
+}
+
 function suggest(image: ImageBitmap) {
   const size = image;
   const scale = 96 / Math.max(size.width, size.height);
@@ -311,30 +330,12 @@ worker.onmessage = async ({ data }: MessageEvent<PhotoRequest>) => {
       worker.postMessage({ progress: 20, stage: "Opening the master crop" });
       const bitmap = await createImageBitmap(master);
       try {
-        async function rendition(width: number, height: number) {
-          const { canvas, context } = artwork(width, height);
-          try {
-            context.drawImage(bitmap, 0, 0, width, height);
-            const encoded = await canvas.convertToBlob({
-              type: "image/webp",
-              quality: 0.85,
-            });
-            return encoded.type === "image/webp"
-              ? encoded
-              : await canvas.convertToBlob({
-                  type: "image/jpeg",
-                  quality: 0.85,
-                });
-          } finally {
-            canvas.width = canvas.height = 1;
-          }
-        }
         worker.postMessage({
           progress: 45,
           stage: "Preparing the puzzle picture",
         });
         const width = Math.min(bitmap.width, idealPhotoWidth(grid));
-        const board = await rendition(width, (width * 3) / 4);
+        const board = await rendition(bitmap, width, (width * 3) / 4);
         const sample = artwork(grid.columns * 3, grid.rows * 3);
         sample.context.drawImage(
           bitmap,
@@ -350,11 +351,7 @@ worker.onmessage = async ({ data }: MessageEvent<PhotoRequest>) => {
           sample.canvas.height,
         );
         const colours = pieceColours(pixels.data, grid.columns, grid.count);
-        worker.postMessage({ progress: 75, stage: "Preparing thumbnails" });
-        const thumbnails: PhotoOutput["thumbnails"] = data.thumbnails
-          ? [await rendition(480, 360), await rendition(160, 120)]
-          : undefined;
-        worker.postMessage({ output: { board, colours, thumbnails } });
+        worker.postMessage({ output: { board, colours } });
       } finally {
         bitmap.close();
       }
@@ -367,18 +364,16 @@ worker.onmessage = async ({ data }: MessageEvent<PhotoRequest>) => {
       context.translate(-crop.x, -crop.y);
       drawTurned(context, image, turnedSize(image, turns), turns);
       const jpeg = await strippedJpeg(canvas);
+      const thumbnails: [Blob, Blob] = [
+        await rendition(canvas, 480, 360),
+        await rendition(canvas, 160, 120),
+      ];
       canvas.width = canvas.height = 1;
-      let uncropped: Blob | undefined;
-      if (data.keepOriginal) {
-        const full = artwork(image.width, image.height);
-        try {
-          drawTurned(full.context, image, image, 0);
-          uncropped = await strippedJpeg(full.canvas);
-        } finally {
-          full.canvas.width = full.canvas.height = 1;
-        }
-      }
-      worker.postMessage({ jpeg, uncropped } satisfies PhotoResponse);
+      worker.postMessage({
+        jpeg,
+        thumbnails,
+        id: data.id,
+      } satisfies PhotoResponse);
     }
   } catch (error) {
     if ("file" in data) {

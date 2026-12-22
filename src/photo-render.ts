@@ -10,7 +10,6 @@ export function renderPhoto(
   master: Blob,
   grid: GridPreset,
   options: {
-    thumbnails?: boolean;
     signal?: AbortSignal;
     progress?: (value: number, stage: string) => void;
   } = {},
@@ -48,11 +47,7 @@ export function renderPhoto(
       } else fail();
     };
     try {
-      worker.postMessage({
-        master,
-        grid,
-        thumbnails: options.thumbnails ?? false,
-      } satisfies PhotoRequest);
+      worker.postMessage({ master, grid } satisfies PhotoRequest);
     } catch {
       fail();
     }

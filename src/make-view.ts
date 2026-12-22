@@ -20,8 +20,7 @@ export function makeSteps() {
   return `<ol class="make-steps" aria-label="Puzzle making steps">
     <li aria-current="step"><span>1</span>Choose</li>
     <li><span>2</span>Crop</li>
-    <li><span>3</span>Pieces</li>
-  </ol><p class="make-step-line">Step 1 of 3 · Choose a picture</p>`;
+  </ol><p class="make-step-line">Step 1 of 2 · Choose a picture</p>`;
 }
 
 export const sources = [

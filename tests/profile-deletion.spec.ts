@@ -415,7 +415,7 @@ async function checkProfileDeletion(
   });
   await expect(familyPhotos.getByRole("heading")).toBeVisible();
   await familyPhotos
-    .getByRole("button", { name: "Photo puzzle 2 · 4 pieces", exact: true })
+    .getByRole("button", { name: "Photo puzzle 2", exact: true })
     .click();
   await playSetup(page);
   await expect(button(page, "Puzzle board")).toBeEnabled();

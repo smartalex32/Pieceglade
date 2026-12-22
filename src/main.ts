@@ -1058,19 +1058,9 @@ function renderDestination() {
       appearance === "classic",
       playChannel,
       owner,
-      (id, fromKeyboard, grid, output) => {
+      (id, fromKeyboard) => {
         const entry = photoPuzzle(id);
-        if (!entry) return;
-        if (grid) {
-          const cut = seededAttemptCut(id, grid.id, randomWords);
-          void start(
-            entry.artwork,
-            fromKeyboard,
-            cut,
-            openingOrder(cut, randomWords),
-            output,
-          );
-        } else void openPicture(entry.artwork, fromKeyboard, "library");
+        if (entry) void openPicture(entry.artwork, fromKeyboard, "library");
       },
     );
     photoPanel.addEventListener("photo-settings", () => {
@@ -2552,7 +2542,6 @@ async function start(
   fromKeyboard: boolean,
   cut: AttemptCut,
   order: number[],
-  preparedPhoto?: PhotoOutput,
 ) {
   if (tableSave.saving || tableSave.needsClear) return;
   const page = app.firstElementChild;
@@ -2572,8 +2561,8 @@ async function start(
     releaseIdlePlayLock();
     return;
   }
-  let output = preparedPhoto;
-  if (photo && !output) {
+  let output: PhotoOutput | undefined;
+  if (photo) {
     try {
       output = await preparePhotoBoard(photo, grid);
     } catch {

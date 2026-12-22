@@ -15,7 +15,8 @@ export type PhotoPuzzle = {
   turns: number;
   master: Blob;
   thumbnails: [Blob, Blob];
-  grid: string;
+  // Only records saved before the size choice moved to play time have this.
+  grid?: string;
 };
 
 type EncodedImage = { bytes: ArrayBuffer; type: string };
@@ -78,8 +79,8 @@ export function readPhotoPuzzles(value: unknown): PhotoPuzzle[] {
       !entry ||
       typeof entry.id !== "string" ||
       !isPhotoId(entry.id) ||
-      typeof entry.grid !== "string" ||
-      !findGrid(entry.grid) ||
+      (entry.grid !== undefined &&
+        (typeof entry.grid !== "string" || !findGrid(entry.grid))) ||
       !validSize(entry.source) ||
       !validSize(entry.crop) ||
       !Number.isFinite(entry.crop.x) ||

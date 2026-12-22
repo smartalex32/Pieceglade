@@ -1305,19 +1305,6 @@ export async function savePhotoPuzzle(
         );
       if (photoPermissionVersion() !== version)
         throw new PhotoPermissionChanged();
-      const rules = checkNewAttempt(owner, {
-        grid: photo.grid,
-        turning: false,
-      });
-      if (!rules.ok) throw new PlayRuleError(rules.reasons);
-      if (
-        encoded.original &&
-        owner.kind === "named" &&
-        owner.permissions?.keepPhotoOriginals === false
-      )
-        throw new PhotoPermissionChanged(
-          "Keeping originals is off for this player. Return to the crop and clear the option.",
-        );
       const existing = photoRecords(stored);
       const number =
         Math.max(
