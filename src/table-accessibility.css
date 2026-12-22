@@ -102,56 +102,6 @@
   min-block-size: var(--table-target);
 }
 
-/* Reverse the inline layout inside each control region. Keep reading order
-   and the direction of board coordinates and natural-language content. */
-.table[data-table-mirrored]
-  :is(
-    .table-header,
-    .play-area,
-    .seeded-play-area,
-    .seeded-surfaces,
-    .shelf,
-    .seeded-shelf-pieces,
-    .seeded-shelf-controls,
-    .group-tools,
-    .table-tools,
-    .workshop-tools,
-    .playroom-listen,
-    .playroom-toolbar
-  ) {
-  direction: rtl;
-}
-
-.table[data-table-mirrored]
-  :is(
-    .table-header,
-    .seeded-play-area,
-    .seeded-surfaces,
-    .play-area,
-    .playroom-listen,
-    .seeded-shelf-controls
-  )
-  > :is(h1, p, label, .board, .seeded-board-frame) {
-  direction: ltr;
-}
-
-.table[data-table-mirrored]
-  .workshop-tools
-  :is(button, h2, legend, [role="status"]) {
-  direction: ltr;
-}
-
-.table[data-table-mirrored] .group-tools > p,
-.table[data-table-mirrored] .group-tools label {
-  direction: ltr;
-}
-
-.table[data-table-mirrored] .table-player {
-  direction: ltr;
-  justify-items: start;
-  text-align: start;
-}
-
 .table[data-table-contrast] {
   --table-line: #141414;
   --table-focus: #141414;
@@ -210,20 +160,8 @@
   outline-offset: 3px;
 }
 
-:root[data-table-reduced-motion]
-  :is(
-    .table-motion,
-    .table button,
-    .just-finished .reward-stamp,
-    .just-finished .picture,
-    .just-finished .picture-medal
-  ) {
-  animation: none;
-  transition: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .table[data-table-mode] :is(.table-motion, button) {
+  :is(.table-motion, .table button, .just-finished .reward-stamp) {
     animation: none;
     transition: none;
   }
@@ -313,7 +251,7 @@
   }
 }
 
-:is(.table-accessibility-fields, .table-display-fields) {
+.table-accessibility-fields {
   display: grid;
   gap: 12px;
   min-inline-size: 0;
@@ -322,7 +260,7 @@
   padding: 0;
 }
 
-:is(.table-accessibility-fields, .table-display-fields) label {
+.table-accessibility-fields label {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -563,8 +501,4 @@
       );
     }
   }
-}
-
-.look-preferences > .table-display-fields {
-  margin-block-start: 12px;
 }

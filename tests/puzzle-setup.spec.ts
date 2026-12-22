@@ -991,12 +991,6 @@ test("fitted Studio announces committed saves briefly without a visible title no
   );
   await capture("landscape-retry-with-reference");
   await control("Reference picture").click();
-  await mirrorFittedStudio(page);
-  await control("Redo").click();
-  await confirm();
-  await expect(page.locator(".table-timer")).toHaveCSS("direction", "ltr");
-  await capture("landscape-mirrored");
-
   await control("Home").click();
   await control("Continue Guest table").click();
   await expect(board(page)).toBeEnabled();
@@ -1166,31 +1160,7 @@ async function checkFittedTools(page: Page, touch: boolean) {
   await expect(settings).toBeFocused();
 }
 
-async function mirrorFittedStudio(page: Page) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
-  await settings
-    .locator("summary")
-    .filter({ hasText: /^Look and feel$/ })
-    .click();
-  const mirror = settings.getByRole("switch", {
-    name: "Mirror table controls",
-  });
-  await mirror.check();
-  await expect(mirror).toBeEnabled();
-  await settings.getByRole("button", { name: "Done" }).click();
-  await expect(settings).toBeHidden();
-  await expect(page.locator(".studio-table")).toHaveAttribute(
-    "data-table-mirrored",
-    "",
-  );
-}
-
-async function checkStudioTrayWidths(
-  page: Page,
-  info: TestInfo,
-  layout: string,
-) {
+async function checkStudioTrayWidths(page: Page, info: TestInfo) {
   const tray = page.getByRole("region", { name: "Loose pieces" });
   const grip = tray.getByRole("separator", { name: "Resize tray" });
   for (const width of ["24", "48", "28"]) {
@@ -1201,7 +1171,7 @@ async function checkStudioTrayWidths(
     for (const target of [board(page), tray.locator(".shelf-viewport")])
       await expect(target).toBeInViewport({ ratio: 1 });
     await page.screenshot({
-      path: info.outputPath(`studio-board-${layout}-tray-${width}.png`),
+      path: info.outputPath(`studio-board-tray-${width}.png`),
       scale: "css",
     });
   }
@@ -1210,7 +1180,6 @@ async function checkStudioTrayWidths(
 test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar", async ({
   page,
 }, info) => {
-  // The regular and mirrored runs each exercise multiple tray widths and captures.
   test.setTimeout(45_000);
   const touch = await startMini108(page, info);
   await expect(page.locator(".studio-table")).toBeAttached();
@@ -1315,29 +1284,7 @@ test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar
   await expect(zoom).toHaveText("110%");
   await toolbar.getByRole("button", { name: "Fit board" }).click();
   await expect(zoom).toHaveText("100%");
-  await checkStudioTrayWidths(page, info, "normal");
-  await reference.click();
-  await mirrorFittedStudio(page);
-  await expect(toolbar.getByRole("button", { name: "Home" })).toBeInViewport();
-  expect(
-    await board(page).evaluate(
-      (element) => getComputedStyle(element).direction,
-    ),
-  ).toBe("ltr");
-  const tray = page.getByRole("region", { name: "Loose pieces" });
-  expect((await tray.boundingBox())!.x).toBeLessThan(
-    (await board(page).boundingBox())!.x,
-  );
-  await expect(
-    tray.getByRole("button", { name: "All", exact: true }),
-  ).toHaveText("All · 108");
-  await expect(tray.locator(".tray-pages span")).toHaveCSS("direction", "ltr");
-  await page.screenshot({
-    path: info.outputPath("ipad-mini-studio-108-mirrored.png"),
-    scale: "css",
-  });
-
-  await checkStudioTrayWidths(page, info, "mirrored");
+  await checkStudioTrayWidths(page, info);
 
   await page.setViewportSize({ width: 1024, height: 600 });
   await expect(

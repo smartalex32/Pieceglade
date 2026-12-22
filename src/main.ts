@@ -168,8 +168,7 @@ import {
   accessibilityFields,
   applyTableAccessibility,
   readAccessibilityFields,
-  tableDisplayFields,
-  resolveTableAccessibility,
+  readTableAccessibility,
   type TableAccessibility,
 } from "./table-accessibility";
 import { studioView, tableViewFields } from "./studio-tools";
@@ -266,20 +265,7 @@ const playChannel = new BroadcastChannel("pieceglade-play-settings");
 let guestAccessibility: TableAccessibility | undefined;
 const playerAccessibility = () =>
   activePlayer ? activePlayer.accessibility : guestAccessibility;
-const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const tableAccessibility = () =>
-  resolveTableAccessibility(playerAccessibility(), systemMotion.matches);
-function applyMotionPreference() {
-  const reduced = tableAccessibility().reduceMotion;
-  document.documentElement.toggleAttribute(
-    "data-table-reduced-motion",
-    reduced,
-  );
-  app
-    .querySelector(".table")
-    ?.toggleAttribute("data-table-reduced-motion", reduced);
-}
-systemMotion.addEventListener("change", applyMotionPreference);
+const tableAccessibility = () => readTableAccessibility(playerAccessibility());
 let destination: Destination = 0;
 let libraryView = "";
 let collectionStatus = "";
@@ -982,7 +968,6 @@ async function openPlayPermissions(onSaved: () => void) {
 
 function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
-  applyMotionPreference();
 }
 
 let lastRewardPage = 0;
@@ -2586,8 +2571,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   const appearance = dialog.querySelector(".puzzle-look .preference-fields")!;
   appearance.insertAdjacentHTML(
     "beforeend",
-    appearanceChoices(look().appearance) +
-      tableDisplayFields(playerAccessibility()),
+    appearanceChoices(look().appearance),
   );
   dialog
     .querySelector(".puzzle-settings-message")!
@@ -2604,9 +2588,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
       input instanceof HTMLInputElement || input instanceof HTMLSelectElement
     ))
       return;
-    const access = input.closest<HTMLElement>(
-      ".puzzle-access-settings, .table-display-fields",
-    );
+    const access = input.closest<HTMLFormElement>(".puzzle-access-settings");
     const lookChange = input.name === "appearance";
     if (!access && !lookChange) return;
     const initial = {
@@ -2630,7 +2612,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
             }
           : initial.look,
         accessibility: access
-          ? readAccessibilityFields(dialog, initial.accessibility)
+          ? readAccessibilityFields(access, initial.accessibility)
           : initial.accessibility,
       });
       if (result.player) acceptProfile(result.player);
@@ -2644,10 +2626,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
       applyTableAccessibility(table, mode, tableAccessibility());
       if (table.isConnected) refreshOpenHelp?.();
     } catch {
-      if (access?.matches(".table-display-fields"))
-        access.outerHTML = tableDisplayFields(initial.accessibility);
-      else if (access)
-        access.innerHTML = accessibilityFields(initial.accessibility);
+      if (access) access.innerHTML = accessibilityFields(initial.accessibility);
       else
         dialog.querySelector<HTMLInputElement>(
           `[name="appearance"][value="${initial.look.appearance}"]`,

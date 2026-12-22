@@ -3,11 +3,9 @@ import type { GridPreset } from "./puzzle-grids";
 const maximumTableTextScale = 150;
 
 export type TableAccessibility = {
-  mirrored: boolean;
   textScale: number;
   highContrast: boolean;
   thickOutlines: boolean;
-  reduceMotion: boolean;
   spokenLabels: boolean;
   soundDefault: boolean;
 };
@@ -15,11 +13,9 @@ export type TableAccessibility = {
 // Guest and each named player start here. Store overrides with the player.
 export const defaultTableAccessibility: Readonly<TableAccessibility> =
   Object.freeze({
-    mirrored: false,
     textScale: 100,
     highContrast: false,
     thickOutlines: false,
-    reduceMotion: false,
     spokenLabels: true,
     soundDefault: false,
   });
@@ -32,8 +28,6 @@ export function readTableAccessibility(value: unknown): TableAccessibility {
   const textScale = saved.textScale;
 
   return {
-    mirrored:
-      typeof saved.mirrored === "boolean" ? saved.mirrored : defaults.mirrored,
     textScale:
       typeof textScale === "number" &&
       Number.isInteger(textScale) &&
@@ -49,10 +43,6 @@ export function readTableAccessibility(value: unknown): TableAccessibility {
       typeof saved.thickOutlines === "boolean"
         ? saved.thickOutlines
         : defaults.thickOutlines,
-    reduceMotion:
-      typeof saved.reduceMotion === "boolean"
-        ? saved.reduceMotion
-        : defaults.reduceMotion,
     spokenLabels:
       typeof saved.spokenLabels === "boolean"
         ? saved.spokenLabels
@@ -61,17 +51,6 @@ export function readTableAccessibility(value: unknown): TableAccessibility {
       typeof saved.soundDefault === "boolean"
         ? saved.soundDefault
         : defaults.soundDefault,
-  };
-}
-
-export function resolveTableAccessibility(
-  currentPlayer: unknown,
-  systemReducesMotion: boolean,
-): TableAccessibility {
-  const settings = readTableAccessibility(currentPlayer);
-  return {
-    ...settings,
-    reduceMotion: systemReducesMotion || settings.reduceMotion,
   };
 }
 
@@ -87,32 +66,19 @@ export function applyTableAccessibility(
     String(settings.textScale / 100),
   );
   table.toggleAttribute("data-table-scaled", settings.textScale > 100);
-  table.toggleAttribute("data-table-mirrored", settings.mirrored);
   table.toggleAttribute("data-table-contrast", settings.highContrast);
   table.toggleAttribute("data-table-thick-outlines", settings.thickOutlines);
-  table.toggleAttribute("data-table-reduced-motion", settings.reduceMotion);
 }
 
 const accessToggles = {
   highContrast: "High contrast",
   thickOutlines: "Thick outlines",
-  mirrored: "Mirror table controls",
-  reduceMotion: "Reduce motion",
 } as const;
 
 type TableToggle = keyof typeof accessToggles;
 
 function switchField(settings: TableAccessibility, key: TableToggle) {
   return `<label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="table-${key}" ${settings[key] ? "checked" : ""} /> ${accessToggles[key]}</label>`;
-}
-
-export function tableDisplayFields(value: unknown) {
-  const settings = readTableAccessibility(value);
-  return `<fieldset class="table-display-fields">
-    <legend>Table display</legend>
-    ${switchField(settings, "mirrored")}
-    ${switchField(settings, "reduceMotion")}
-  </fieldset>`;
 }
 
 export function accessibilityFields(value: unknown) {

@@ -805,7 +805,3 @@ body:has(.album-dialog[open]) {
     transform: none;
   }
 }
-
-[data-table-reduced-motion] .album-new {
-  transform: none;
-}

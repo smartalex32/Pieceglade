@@ -857,9 +857,6 @@
   outline-offset: 2px;
   box-shadow: 0 0 0 7px white;
 }
-.studio-table[data-table-mirrored] .studio-picture-close {
-  inset-inline: 4px auto;
-}
 .studio-more-pieces,
 .studio-more-heading {
   display: contents;
@@ -965,10 +962,6 @@
   }
 }
 
-.studio-table[data-table-mirrored] .tray-pages > span {
-  direction: ltr;
-}
-
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
   @container seeded-table (min-width: 58rem) {
     .studio-table[data-table-mode]:not([data-table-scaled]) {
@@ -1022,12 +1015,6 @@
       .table-status .group-feedback:empty {
         display: none;
       }
-      &[data-table-mirrored] .table-status {
-        direction: rtl;
-      }
-      &[data-table-mirrored] .table-status :is(p, button, output) {
-        direction: ltr;
-      }
       .board-reference {
         position: absolute;
         z-index: 2;
@@ -1037,13 +1024,8 @@
         margin: 0;
       }
       /* Keep the picture and its close control visible beside an open More. */
-      &[data-table-mirrored] .board-reference,
-      &:not([data-table-mirrored]):has(.table-more:not([hidden]))
-        .board-reference {
+      &:has(.table-more:not([hidden])) .board-reference {
         inset-inline: 12px auto;
-      }
-      &[data-table-mirrored]:has(.table-more:not([hidden])) .board-reference {
-        inset-inline: auto 12px;
       }
       .table-header .studio-picture-toggle {
         position: relative;
@@ -1065,9 +1047,6 @@
         border-radius: 16px;
         background: #fffaf1;
         box-shadow: 0 8px 32px #40332255;
-      }
-      &[data-table-mirrored] .table-more {
-        inset-inline: 0 auto;
       }
       .studio-more-heading {
         position: sticky;
@@ -1369,9 +1348,6 @@
     );
     inset-inline-end: var(--tools-tray-offset);
   }
-  &[data-table-mirrored] .table-more:not([hidden]) {
-    inset-inline: var(--tools-tray-offset) auto;
-  }
   .table-more .player-switch {
     min-block-size: 56px;
   }
@@ -1640,11 +1616,6 @@
     :is(.table-progress, .table-timer) {
     white-space: nowrap;
   }
-}
-.table[data-table-mirrored]
-  .puzzle-header
-  :is(.puzzle-title, .puzzle-progress) {
-  direction: ltr;
 }
 @container seeded-table (min-width: 50rem) {
   .table .table-header.puzzle-header {
