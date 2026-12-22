@@ -47,24 +47,6 @@
   margin: 0;
   background: none;
 }
-.appearance-shell:has(.sticker-album) {
-  grid-template-columns: 92px minmax(0, 1fr);
-}
-.appearance-shell:has(.sticker-album) .appearance-nav {
-  gap: 10px;
-  padding: 14px 8px;
-}
-.appearance-shell:has(.sticker-album) .appearance-nav button {
-  border-width: 2px;
-  min-height: 68px;
-  font-size: 15px;
-  font-weight: 800;
-}
-.appearance-shell:has(.sticker-album) .appearance-nav svg {
-  width: 26px;
-  height: 26px;
-}
-
 .album-count {
   display: inline-flex;
   align-items: center;
@@ -717,21 +699,6 @@ body:has(.album-dialog[open]) {
   }
 }
 @media (max-width: 640px) {
-  .appearance-shell:has(.sticker-album) .appearance-nav {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 6px 8px;
-    gap: 4px;
-  }
-  .appearance-shell:has(.sticker-album) .appearance-nav button {
-    min-height: 52px;
-    border-radius: 16px;
-    font-size: 13.5px;
-    white-space: normal;
-  }
-  .appearance-shell:has(.sticker-album) .appearance-nav svg {
-    width: 22px;
-    height: 22px;
-  }
   .sticker-album {
     --album-gutter: 16px;
     --sticker-size: min(92px, 100%);
