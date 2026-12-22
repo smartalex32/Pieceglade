@@ -646,7 +646,8 @@ test("captures clean collection list and per-picture management", async ({
   await expect(offlineBack(page)).toHaveAccessibleDescription("Return to Home");
   const heading = await offlineTitle(page).boundingBox();
   const back = await offlineBack(page).boundingBox();
-  expect(back!.x + back!.width).toBeLessThan(heading!.x);
+  // The title starts the header like the other pages; Back sits opposite.
+  expect(back!.x).toBeGreaterThan(heading!.x + heading!.width);
   expect(back!.y + back!.height / 2).toBeGreaterThan(heading!.y);
   expect(back!.y + back!.height / 2).toBeLessThan(heading!.y + heading!.height);
   const capture = (name: string) => captureOffline(page, info, name);
