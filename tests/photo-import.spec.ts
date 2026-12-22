@@ -995,13 +995,15 @@ for (const height of [606, 654]) {
     await fits("creating");
     await button(page, "Cancel").click();
 
+    // Patched on the prototype: WebKit can drop properties set on
+    // navigator.storage itself.
     await page.evaluate(() => {
+      const storage = StorageManager.prototype;
       Object.assign(window, {
         holdCrop: false,
-        realEstimate: navigator.storage.estimate,
+        realEstimate: storage.estimate,
       });
-      navigator.storage.estimate = () =>
-        Promise.resolve({ quota: 1, usage: 0 });
+      storage.estimate = () => Promise.resolve({ quota: 1, usage: 0 });
     });
     await button(page, "Create puzzle").click();
     await expect(page.getByText(/There is not enough storage/)).toBeInViewport({
@@ -1009,9 +1011,7 @@ for (const height of [606, 654]) {
     });
     await fits("quota");
     await page.evaluate(() => {
-      navigator.storage.estimate = (window as any).realEstimate.bind(
-        navigator.storage,
-      );
+      StorageManager.prototype.estimate = (window as any).realEstimate;
     });
     await createPuzzle(page);
     await page.screenshot({ path: info.outputPath(`ready-${height}.png`) });
