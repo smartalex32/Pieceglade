@@ -281,7 +281,7 @@
 }
 
 .finish-title .nubbin {
-  width: clamp(48px, 6vw, 64px);
+  width: clamp(64px, 8vw, 104px);
   height: auto;
 }
 
@@ -322,6 +322,12 @@
 
 [data-appearance="classic"] .finish {
   background: var(--paper);
+}
+
+.brand .nubbin {
+  display: block;
+  width: 1.3em;
+  height: 1.3em;
 }
 
 .nubbin {

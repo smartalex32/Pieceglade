@@ -514,10 +514,11 @@ test("Home settings opens compact rows and preferences start collapsed", async (
   page,
 }, info) => {
   await page.goto("/");
-  await expect(page.locator(".brand img")).toHaveAttribute(
-    "src",
-    "/icons/pieceglade-192.png",
+  await expect(page.locator(".brand svg.nubbin")).toHaveAttribute(
+    "viewBox",
+    "0 0 96 96",
   );
+  await page.screenshot({ path: info.outputPath("home-nubbin.png") });
   await openHomeSettings(page);
   const gear = page.locator(".home-settings");
   await expect(

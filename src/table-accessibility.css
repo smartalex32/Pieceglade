@@ -146,9 +146,29 @@
   stroke-opacity: 1;
 }
 
-.table[data-table-contrast] :is(.seeded-board, .board, .seeded-shelf, .shelf) {
+.table[data-table-contrast]
+  :is(
+    .seeded-board,
+    .board,
+    .shelf,
+    .seeded-shelf:not(:has(.studio-tray-card))
+  ) {
   outline: var(--table-outline-width) solid var(--table-line);
   outline-offset: 0;
+}
+
+/* The handle covers the adjoining edge so the tray reads as one shape. */
+.table:is([data-table-contrast], [data-table-thick-outlines])
+  .studio-tray-card {
+  outline: var(--table-outline-width) solid var(--table-line);
+}
+
+.table:is([data-table-contrast], [data-table-thick-outlines])
+  .studio-tray-grip::before {
+  box-sizing: border-box;
+  margin-inline-end: 8px;
+  border: var(--table-outline-width) solid var(--table-line);
+  border-inline-end: 0;
 }
 
 .table[data-table-mode] [aria-pressed="true"] {

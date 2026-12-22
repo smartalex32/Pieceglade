@@ -278,7 +278,6 @@ export function seededTable(
         <span class="tray-return-hint" aria-hidden="true"><span>Drop here to return the piece to the tray</span></span>
         <span class="studio-tray-grip" role="separator" tabindex="0" aria-label="Resize tray" aria-orientation="vertical" aria-valuemin="24" aria-valuemax="48"></span>
       </div>
-      <label class="studio-resize"><span>Tray width</span><input aria-label="Tray width" name="trayWidth" type="range" min="24" max="48" step="1"></label>
       <p class="visually-hidden studio-tray-page-status" role="status" aria-label="Tray page"></p>`
           : `<div class="shelf-content">${shelfMarkup()}</div>`
       }</section>
@@ -369,9 +368,10 @@ export function seededTable(
     const savedCamera = () =>
       view.boardZoom !== 100 || view.x !== 0 || view.y !== 0;
     const boardFits = () => view.fit || !savedCamera();
-    const trayWidth =
-      shelf.querySelector<HTMLInputElement>('[name="trayWidth"]');
     const trayGrip = shelf.querySelector<HTMLElement>(".studio-tray-grip");
+    const fittedTray = () =>
+      trayGrip &&
+      getComputedStyle(trayGrip).getPropertyValue("--fit-tray") === "1";
     const pageStatus = shelf.querySelector<HTMLElement>(
       ".studio-tray-page-status",
     );
@@ -438,7 +438,6 @@ export function seededTable(
       if (corner) corner.checked = true;
       paintZoomPreview();
       fit?.setAttribute("aria-disabled", String(boardFits()));
-      if (trayWidth) trayWidth.value = String(view.trayWidth);
       if (trayGrip) {
         const width = Math.round(view.trayWidth);
         trayGrip.setAttribute("aria-valuenow", String(width));
@@ -482,7 +481,7 @@ export function seededTable(
       const layout = getComputedStyle(
         viewport.querySelector(".seeded-shelf-pieces")!,
       );
-      const fitted = Boolean(trayGrip?.offsetWidth);
+      const fitted = Boolean(fittedTray());
       const base =
         Number.parseFloat(layout.getPropertyValue("--studio-tile")) || 56;
       const tile = Math.max(base, (base * view.trayZoom) / 100);
@@ -622,11 +621,6 @@ export function seededTable(
       if (pageStatus!.textContent !== page) pageStatus!.textContent = page;
     }
     if (hasPieceTray) reportTray();
-    trayWidth?.addEventListener("input", () => {
-      if (gesture.active()) paintView();
-      else adjustView({ trayWidth: trayWidth.valueAsNumber });
-    });
-    trayWidth?.addEventListener("change", saveView);
     const resizeDirection = () =>
       getComputedStyle(area).direction === "rtl" ? 1 : -1;
     trayGrip?.addEventListener("keydown", (event) => {
@@ -1243,11 +1237,14 @@ export function seededTable(
       at: TablePoint,
     ) {
       if (surface === "resize") {
-        const direction = resizeDirection();
+        const stacked =
+          getComputedStyle(shelf).getPropertyValue("--stacked-tray") === "1";
+        // A centred tray grows on both sides of the drag handle.
+        const widthChange = stacked
+          ? (200 * delta.x) / area.clientWidth
+          : (view.trayWidth * delta.x) / shelf.offsetWidth;
         adjustView({
-          trayWidth:
-            view.trayWidth +
-            (direction * view.trayWidth * delta.x) / shelf.offsetWidth,
+          trayWidth: view.trayWidth + resizeDirection() * widthChange,
         });
         return;
       }
@@ -1594,7 +1591,7 @@ export function seededTable(
     if (reference) root.querySelector(".board-viewport")!.append(reference);
     if (hasPieceTray) {
       function layoutTray() {
-        simpleStudio = studio && Boolean(trayGrip?.offsetWidth);
+        simpleStudio = studio && Boolean(fittedTray());
         table.classList.toggle("studio-fitted", simpleStudio);
         area.style.setProperty(
           "--studio-header-extra",
