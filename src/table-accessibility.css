@@ -564,3 +564,7 @@
     }
   }
 }
+
+.look-preferences > .table-display-fields {
+  margin-block-start: 12px;
+}
