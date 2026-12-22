@@ -774,18 +774,6 @@
   width: 100%;
   justify-content: space-between;
 }
-.studio-resize {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.studio-resize input {
-  width: 6rem;
-  max-width: 100%;
-  min-height: 56px;
-  accent-color: #147268;
-}
 .piece-tray-table .seeded-shelf-pieces {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: none;
@@ -888,6 +876,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .piece-tray-table .seeded-shelf {
+    --stacked-tray: 1;
     width: calc(52% + var(--tray-width, 28%));
     grid-column: 1 / -1;
     justify-self: center;
@@ -908,7 +897,7 @@
   inset-inline-end: 0;
 }
 .studio-tray-grip {
-  display: none;
+  display: grid;
   position: absolute;
   z-index: 3;
   inset-inline-start: -36px;
@@ -1151,7 +1140,11 @@
 
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
   @container seeded-table (min-width: 58rem) {
-    .piece-tray-table[data-table-mode]:not([data-table-scaled]) {
+    .piece-tray-table[data-table-mode] {
+      &.studio-table .board-viewport {
+        width: min(100%, calc(var(--studio-board-height) * 4 / 3));
+      }
+
       .seeded-shelf {
         display: grid;
         grid-template-rows: minmax(0, 1fr) auto;
@@ -1243,10 +1236,10 @@
         font-size: 0.875em;
       }
       .studio-tray-grip {
-        display: grid;
+        --fit-tray: 1;
       }
     }
-    .workshop-table:not([data-table-scaled]) {
+    .workshop-table {
       .seeded-play-area {
         --fitted-tray-height: calc(
           100svh - 120px - var(--quota-warning-space, 0px) -
@@ -1267,9 +1260,6 @@
       .seeded-shelf {
         grid-template-rows: minmax(0, 1fr);
       }
-      .studio-resize {
-        display: none;
-      }
     }
   }
 }
@@ -1277,7 +1267,6 @@
 .studio-table.studio-fitted[data-table-mode] {
   padding-block: 12px 8px;
   gap: 8px;
-  .studio-resize,
   .table-status .studio-controls[hidden] {
     display: none;
   }
@@ -1888,7 +1877,7 @@
     }
 
     .studio-tray-grip {
-      display: grid;
+      --fit-tray: 1;
     }
 
     &.workshop-table .seeded-shelf .seeded-shelf-pieces {
@@ -1912,10 +1901,6 @@
 
     &:has(.save-note[data-save-warning]:not([hidden])) {
       --desktop-status-height: 56px;
-    }
-
-    .studio-resize {
-      display: none;
     }
   }
 }

@@ -104,7 +104,7 @@ test("Studio Settings opens at the heading and returns keyboard focus", async ({
 test("Studio keeps filter, felt, width, tray zoom, and the fitted board across reopening", async ({
   page,
 }, info) => {
-  // The scroll position and inline range belong to Studio's stacked layout.
+  // The scroll position and tray handle belong to Studio's stacked layout.
   test.skip(
     info.project.name === "tablet",
     "Covered by the stacked layout projects",
@@ -115,7 +115,7 @@ test("Studio keeps filter, felt, width, tray zoom, and the fitted board across r
   await expect(page.locator("#board-reference")).toBeHidden();
   const zoom = page.locator("[data-zoom-value=boardZoom]");
   const tray = page.locator("[data-zoom-value=trayZoom]");
-  const width = page.getByRole("slider", { name: "Tray width" });
+  const width = page.getByRole("separator", { name: "Resize tray" });
   const layer = page.locator(".board-layer");
   await button(page, "Puzzle board").press("+");
   await expect(zoom).toHaveText("110%");
@@ -125,7 +125,7 @@ test("Studio keeps filter, felt, width, tray zoom, and the fitted board across r
   await expect(tray).toHaveText("250%");
   await expect(zoom).toHaveText("110%");
   await width.press("End");
-  await expect(width).toHaveValue("48");
+  await expect(width).toHaveAttribute("aria-valuenow", "48");
   // Touch tablets keep the table colour behind More.
   await showMore(page);
   await button(page, "Settings").click();
@@ -220,7 +220,7 @@ test("Studio keeps filter, felt, width, tray zoom, and the fitted board across r
   await expect(button(page, "Fit board")).toBeDisabled();
   await expect(zoom).toHaveText("100%");
   await expect(tray).toHaveText("250%");
-  await expect(width).toHaveValue("48");
+  await expect(width).toHaveAttribute("aria-valuenow", "48");
   await showMore(page);
   await expect(page.locator(".studio-table")).toHaveCSS(
     "background-color",

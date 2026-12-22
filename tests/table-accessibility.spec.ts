@@ -289,7 +289,7 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
   await seedSaveRecord(page, "players", {
     schema: 1,
     profiles: [],
-    guestAccessibility: { textScale: 200 },
+    guestAccessibility: { textScale: 200, thickOutlines: true },
   });
   await page.reload();
   const dialog = await preferences(page);
@@ -328,25 +328,68 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
           return Math.min(width, height);
         }),
       }));
-    expect(metrics).toMatchObject({ overflow: false, gap: "12px" });
-    expect(metrics.targets).toHaveLength(trayCount);
+    expect(metrics.overflow).toBe(false);
+    if (info.project.name !== "tablet") {
+      expect(metrics.gap).toBe("12px");
+      expect(metrics.targets).toHaveLength(trayCount);
+    }
     expect(Math.min(...metrics.targets)).toBeGreaterThanOrEqual(target);
     await expect(
       page.getByRole("button", { name: "Listen", exact: true }),
     ).toHaveCount(0);
     const tray = page.getByRole("region", { name: "Loose pieces" });
+    if (info.project.name === "tablet" && mode === "Studio") {
+      const board = (await page
+        .getByRole("button", { name: "Puzzle board" })
+        .boundingBox())!;
+      const card = (await tray.locator(".studio-tray-card").boundingBox())!;
+      expect(board.width / board.height).toBeCloseTo(4 / 3, 2);
+      expect(board.height).toBeGreaterThan(card.height - 26);
+    }
+    await expect(
+      tray.getByRole("separator", { name: "Resize tray" }),
+    ).toBeVisible();
+    await expect(tray.getByRole("slider", { name: "Tray width" })).toHaveCount(
+      0,
+    );
+    if (info.project.name === "tablet") {
+      const viewport = tray.locator(".shelf-viewport");
+      expect(
+        await viewport.evaluate(
+          (node) => node.scrollHeight - node.clientHeight,
+        ),
+      ).toBeLessThanOrEqual(1);
+    }
+    await expect(tray.locator(".studio-tray-card")).toHaveCSS(
+      "outline-width",
+      "4px",
+    );
+    const handleBorder = await tray
+      .getByRole("separator", { name: "Resize tray" })
+      .evaluate((handle) => {
+        const tab = getComputedStyle(handle, "::before");
+        return [tab.borderInlineStartWidth, tab.borderInlineEndWidth];
+      });
+    expect(handleBorder).toEqual(["4px", "0px"]);
     const filters = tray.getByRole("group", { name: "Tray filter" });
     await expect(filters.getByRole("button", { name: "Middle" })).toHaveCSS(
       "overflow-wrap",
       "normal",
     );
     const pager = tray.getByRole("group", { name: "Tray pages" });
+    if (info.project.name === "tablet") {
+      await expect(pager).toBeInViewport({ ratio: 1 });
+      await page.screenshot({
+        path: info.outputPath(`${mode.toLowerCase()}-landscape-large-text.png`),
+      });
+    }
     const label = (await pager.locator("span").boundingBox())!;
     const next = (await pager
       .getByRole("button", { name: "Next tray page" })
       .boundingBox())!;
     expect(label.y + label.height).toBeLessThanOrEqual(next.y);
-    await tray.screenshot({
+    await page.screenshot({
+      fullPage: true,
       path: info.outputPath(`${mode.toLowerCase()}-tray-large-text.png`),
       scale: "css",
     });

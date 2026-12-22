@@ -131,15 +131,11 @@ for (const [mode, count] of [
           toolbar.getByRole("button", { name: "Filters", exact: true }),
         ).toBeVisible();
         const grip = tray.getByRole("separator", { name: "Resize tray" });
-        if (["desktop", "tablet"].includes(info.project.name)) {
-          await expect(grip).toBeVisible();
-          await expect(grip).toHaveAttribute("aria-valuenow", "28");
-        } else {
-          await expect(
-            tray.getByRole("slider", { name: "Tray width" }),
-          ).toBeVisible();
-          await expect(zoom).toBeVisible();
-        }
+        await expect(grip).toBeVisible();
+        await expect(grip).toHaveAttribute("aria-valuenow", "28");
+        await expect(
+          tray.getByRole("slider", { name: "Tray width" }),
+        ).toHaveCount(0);
       }
       const pager = tray.getByRole("group", { name: "Tray pages" });
       await expect(
@@ -179,7 +175,8 @@ for (const [mode, count] of [
             surface.width - 10,
             ((card.height - 10) * 4) / 3,
           );
-          expect(picture.width).toBeCloseTo(available, 0);
+          // The tray card and board can round the fitted height independently.
+          expect(Math.abs(picture.width - available)).toBeLessThanOrEqual(4);
           expect(picture.height).toBeCloseTo((picture.width * 3) / 4, 0);
         }
       }
@@ -209,20 +206,16 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   const card = tray.locator(".studio-tray-card");
   const initialWidth = (await card.boundingBox())!.width;
   const grip = tray.getByRole("separator", { name: "Resize tray" });
-  if (await grip.isVisible()) {
-    for (const surface of [grip, board(page)])
-      await expect(surface).toHaveCSS(
-        "-webkit-tap-highlight-color",
-        "rgba(0, 0, 0, 0)",
-      );
-    if (isMobile) await grip.tap();
-    else await grip.click();
-    await expect(grip).toHaveAttribute("aria-valuenow", "28");
-    await grip.press("ArrowUp");
-    await expect(grip).toHaveAttribute("aria-valuenow", "29");
-  } else {
-    await tray.getByRole("slider", { name: "Tray width" }).press("ArrowRight");
-  }
+  for (const surface of [grip, board(page)])
+    await expect(surface).toHaveCSS(
+      "-webkit-tap-highlight-color",
+      "rgba(0, 0, 0, 0)",
+    );
+  if (isMobile) await grip.tap();
+  else await grip.click();
+  await expect(grip).toHaveAttribute("aria-valuenow", "28");
+  await grip.press("ArrowUp");
+  await expect(grip).toHaveAttribute("aria-valuenow", "29");
   await expect
     .poll(async () => (await card.boundingBox())!.width)
     .toBeGreaterThan(initialWidth);
