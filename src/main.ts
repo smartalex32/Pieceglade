@@ -2042,7 +2042,10 @@ function welcome(
         <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
           <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
           <div class="home-panel settings-panel">
-            <h2>Settings</h2>
+            <div class="settings-heading">
+              <h2>Settings</h2>
+              <button class="secondary offline-help-trigger" type="button" aria-label="Home Screen &amp; storage help"><span aria-hidden="true">?</span></button>
+            </div>
             <div class="settings-list">
               ${preferencesButton()}
               ${permissionsButton(true)}

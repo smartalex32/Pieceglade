@@ -64,6 +64,50 @@ test("outside taps close menus and leave the preferences form open", async ({
   });
 });
 
+test("Home settings restores keyboard focus without a lingering tap outline", async ({
+  page,
+  hasTouch,
+}, info) => {
+  await page.goto("/");
+  await openHomeSettings(page);
+  const help = button(page, "Home Screen & storage help");
+  const preferences = button(page, "Player preferences");
+  const helpDialog = page.getByRole("dialog", {
+    name: "Add to your Home Screen",
+  });
+  const preferencesDialog = page.getByRole("dialog", {
+    name: "Player preferences",
+  });
+  const box = (await help.boundingBox())!;
+  expect(box.width).toBeGreaterThanOrEqual(44);
+  expect(box.height).toBe(box.width);
+  await expect(help).toHaveCSS("border-radius", "50%");
+
+  for (const { opener, dialog, close } of [
+    { opener: help, dialog: helpDialog, close: "Done" },
+    { opener: preferences, dialog: preferencesDialog, close: "Cancel" },
+  ]) {
+    await opener.press("Enter");
+    await expect(dialog).toBeVisible();
+    await dialog.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+    await expect(opener).toHaveCSS("outline-style", "solid");
+
+    if (hasTouch) await opener.tap();
+    else await opener.click();
+    const dismiss = button(dialog, close);
+    if (hasTouch) await dismiss.tap();
+    else await dismiss.click();
+    await expect(dialog).toBeHidden();
+    await expect(opener).toHaveCSS("outline-style", "none");
+    await page.screenshot({
+      path: info.outputPath(`home-settings-after-${close.toLowerCase()}.png`),
+      scale: "css",
+    });
+  }
+});
+
 test("outside taps close puzzle Settings and Workshop filters without clearing choices", async ({
   page,
   hasTouch,
