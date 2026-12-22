@@ -661,6 +661,29 @@ body:has(.album-dialog[open]) {
   font: 900 17px Nunito;
 }
 
+@media (pointer: fine) and (min-width: 1440px) {
+  .sticker-album {
+    max-width: none;
+  }
+  .album-collections {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 34rem), 1fr));
+    align-items: start;
+    gap: 12px;
+  }
+  .album-collections .album-band {
+    --sticker-size: min(104px, 100%);
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+  }
+  .album-collections .album-empty {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .album-collections .album-empty .album-identity {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 960px) {
   .sticker-album {
     --album-gutter: 18px;

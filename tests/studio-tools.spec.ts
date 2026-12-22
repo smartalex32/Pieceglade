@@ -109,6 +109,8 @@ test("Studio keeps filter, felt, width, tray zoom, and the fitted board across r
     info.project.name === "tablet",
     "Covered by the stacked layout projects",
   );
+  if (info.project.name === "desktop")
+    await page.setViewportSize({ width: 1050, height: 720 });
   await startStudio(page);
   await expect(page.locator("#board-reference")).toBeHidden();
   const zoom = page.locator("[data-zoom-value=boardZoom]");

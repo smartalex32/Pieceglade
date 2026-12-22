@@ -420,7 +420,7 @@ export function seededTable(
         cursorLayer!.style.transform = layer.style.transform;
       }
       area.style.setProperty("--tray-width", `${view.trayWidth}%`);
-      if (studio)
+      if (hasPieceTray)
         table.style.setProperty(
           "--tray-fraction",
           String(view.trayWidth / 100),
@@ -1246,7 +1246,8 @@ export function seededTable(
         const direction = resizeDirection();
         adjustView({
           trayWidth:
-            view.trayWidth + (direction * 100 * delta.x) / area.clientWidth,
+            view.trayWidth +
+            (direction * view.trayWidth * delta.x) / shelf.offsetWidth,
         });
         return;
       }

@@ -711,3 +711,9 @@ button.favourite-button {
   border-radius: 0.75rem;
   background: var(--paper, #faf6ed);
 }
+
+@media (pointer: fine) and (min-width: 1440px) {
+  .destination:has(.library) {
+    max-width: none;
+  }
+}

@@ -111,7 +111,14 @@ for (const [mode, count] of [
             getComputedStyle(element).gridTemplateColumns.split(" ").length,
         );
       expect(columns).toBe(
-        info.project.name === "tablet" ? (mode === "Workshop" ? 5 : 4) : 3,
+        info.project.name === "tablet"
+          ? mode === "Workshop"
+            ? 5
+            : 4
+          : info.project.name === "desktop" &&
+              (count <= 48 || mode === "Workshop")
+            ? 4
+            : 3,
       );
       if (mode === "Workshop") {
         await expect(
@@ -124,7 +131,7 @@ for (const [mode, count] of [
           toolbar.getByRole("button", { name: "Filters", exact: true }),
         ).toBeVisible();
         const grip = tray.getByRole("separator", { name: "Resize tray" });
-        if (info.project.name === "tablet") {
+        if (["desktop", "tablet"].includes(info.project.name)) {
           await expect(grip).toBeVisible();
           await expect(grip).toHaveAttribute("aria-valuenow", "28");
         } else {
@@ -193,6 +200,7 @@ for (const [mode, count] of [
 
 test("Workshop tray zoom and width use the Studio controls", async ({
   page,
+  isMobile,
 }, info) => {
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 654 });
@@ -207,7 +215,8 @@ test("Workshop tray zoom and width use the Studio controls", async ({
         "-webkit-tap-highlight-color",
         "rgba(0, 0, 0, 0)",
       );
-    await grip.tap();
+    if (isMobile) await grip.tap();
+    else await grip.click();
     await expect(grip).toHaveAttribute("aria-valuenow", "28");
     await grip.press("ArrowUp");
     await expect(grip).toHaveAttribute("aria-valuenow", "29");
@@ -716,4 +725,118 @@ test("4,015-piece Workshop keeps its tools available in a fitted iPad view", asy
   await fit.click();
   await expect(fit).toBeHidden();
   await expect(minimap).toBeHidden();
+});
+
+for (const count of [48, 750, 4015]) {
+  test(`desktop ${count} fits the board and tray to the window`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "desktop");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await start(page, count);
+    const puzzle = board(page);
+    const card = page.locator(".studio-tray-card");
+    const pager = page.getByRole("group", { name: "Tray pages" });
+    const grip = page.getByRole("separator", { name: "Resize tray" });
+    const initial = (await puzzle.boundingBox())!;
+    const trayWidth = (await card.boundingBox())!.width;
+    await expect(page.getByRole("slider", { name: "Tray width" })).toBeHidden();
+    for (const [width, height] of [
+      [1440, 900],
+      [1920, 1080],
+      [2560, 1080],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const tray = (await card.boundingBox())!;
+      const picture = (await puzzle.boundingBox())!;
+      const toolbar = (await page
+        .getByRole("region", { name: "Toolbar" })
+        .boundingBox())!;
+      expect(toolbar.x).toBeCloseTo(24, 0);
+      expect(toolbar.x + toolbar.width).toBeCloseTo(width - 24, 0);
+      expect(tray.width).toBeCloseTo(trayWidth, 0);
+      expect(tray.y + tray.height).toBeCloseTo(height - 24, 0);
+      expect(picture.width).toBeGreaterThan(initial.width);
+      expect(picture.width / picture.height).toBeCloseTo(4 / 3, 2);
+      const boardColumn = (await page
+        .getByRole("region", { name: "Board", exact: true })
+        .boundingBox())!;
+      expect(
+        Math.abs(
+          picture.height -
+            Math.min(tray.height - 12, ((boardColumn.width - 12) * 3) / 4),
+        ),
+      ).toBeLessThan(1);
+
+      await expect(pager).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".save-note[data-save-idle]")).toBeHidden();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight),
+      ).toBeLessThanOrEqual(height);
+      await capture(page, info, `desktop-${count}-${width}`);
+    }
+    await grip.press("ArrowUp");
+    await expect(grip).toHaveAttribute("aria-valuenow", "29");
+    await idle(page);
+    const handle = (await grip.boundingBox())!;
+    await page.mouse.move(
+      handle.x + handle.width / 2,
+      handle.y + handle.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      handle.x + handle.width / 2 - 50,
+      handle.y + handle.height / 2,
+      { steps: 5 },
+    );
+    await page.mouse.up();
+    await expect(grip).toHaveAttribute("aria-valuenow", "33");
+  });
+}
+
+test("wide desktop Playroom and collection pages use the available space", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await start(page, 12);
+  const initialBoard = (await board(page).boundingBox())!;
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  expect((await board(page).boundingBox())!.width).toBeGreaterThan(
+    initialBoard.width,
+  );
+  await expect(board(page)).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("region", { name: "Loose pieces" }),
+  ).toBeInViewport({ ratio: 1 });
+  await capture(page, info, "desktop-playroom-12");
+  await button(page, "Home").click();
+  await button(page, "Pictures").click();
+  expect((await page.locator(".library").boundingBox())!.width).toBeGreaterThan(
+    1200,
+  );
+  await capture(page, info, "desktop-pictures");
+  await button(page, "Stickers").click();
+  const bands = page.locator(".album-collections .album-band");
+  await expect(bands.first()).toBeVisible();
+  const first = (await bands.nth(0).boundingBox())!;
+  const second = (await bands.nth(1).boundingBox())!;
+  expect(first.y).toBeCloseTo(second.y, 0);
+  expect(second.x).toBeGreaterThan(first.x + first.width);
+  await capture(page, info, "desktop-stickers");
+});
+
+test("the four-piece Just play layout fits a wide desktop", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop");
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/");
+  await button(page, "Just play").click();
+  const legacy = page.getByRole("group", { name: "Puzzle board" });
+  await expect(legacy).toBeInViewport({ ratio: 1 });
+  await expect(
+    page.getByRole("group", { name: "Loose pieces" }),
+  ).toBeInViewport({ ratio: 1 });
+  await capture(page, info, "desktop-playroom-4");
 });
