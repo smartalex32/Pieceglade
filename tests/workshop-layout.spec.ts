@@ -115,7 +115,8 @@ for (const [mode, count] of [
           ? mode === "Workshop"
             ? 5
             : 4
-          : info.project.name === "desktop" && count <= 48
+          : info.project.name === "desktop" &&
+              (count <= 48 || mode === "Workshop")
             ? 4
             : 3,
       );
@@ -768,6 +769,10 @@ for (const count of [48, 750, 4015]) {
       ).toBeLessThan(1);
 
       await expect(pager).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".save-note[data-save-idle]")).toBeHidden();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight),
+      ).toBeLessThanOrEqual(height);
       await capture(page, info, `desktop-${count}-${width}`);
     }
     await grip.press("ArrowUp");
@@ -818,8 +823,13 @@ test("wide desktop Playroom and collection pages use the available space", async
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop");
-  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   await start(page, 12);
+  const initialBoard = (await board(page).boundingBox())!;
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  expect((await board(page).boundingBox())!.width).toBeGreaterThan(
+    initialBoard.width,
+  );
   await expect(board(page)).toBeInViewport({ ratio: 1 });
   await expect(
     page.getByRole("region", { name: "Loose pieces" }),

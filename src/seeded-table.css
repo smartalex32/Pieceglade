@@ -1846,6 +1846,8 @@
   }
 
   .seeded-playroom .seeded-play-area {
+    --scatter-layout-width: 100cqw;
+    --scatter-reference-limit: 100cqw;
     justify-content: center;
   }
 
@@ -1856,8 +1858,8 @@
   .piece-tray-table[data-table-mode] {
     .seeded-play-area {
       --desktop-play-height: calc(
-        100svh - 116px - var(--quota-warning-space, 0px) -
-          var(--studio-header-extra, 0px)
+        100svh - 116px - var(--desktop-status-height, 0px) -
+          var(--quota-warning-space, 0px) - var(--studio-header-extra, 0px)
       );
       grid-template-columns: minmax(0, 1fr) calc(
           min(100cqw, 74rem) * var(--tray-fraction, 0.28)
@@ -1922,6 +1924,33 @@
 
     .studio-tray-grip {
       display: grid;
+    }
+
+    &.workshop-table .seeded-shelf .seeded-shelf-pieces {
+      --studio-tile: 64px;
+    }
+
+    .board-help-actions:not(:has(button)) {
+      display: none;
+    }
+
+    .table-status {
+      position: static;
+      max-block-size: 44px;
+      overflow: auto;
+      pointer-events: auto;
+    }
+
+    .table-status:not(:has(.save-note[data-save-warning]:not([hidden]))) {
+      display: contents;
+    }
+
+    .save-note[data-save-idle] {
+      display: none;
+    }
+
+    &:has(.save-note[data-save-warning]:not([hidden])) {
+      --desktop-status-height: 56px;
     }
 
     .studio-resize {

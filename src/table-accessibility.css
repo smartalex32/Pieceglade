@@ -430,9 +430,12 @@
   &.seeded-playroom
     .seeded-play-area:not(:has(#group-work-area:not([hidden]))) {
     --scatter-reference-size: min(
-      36rem,
+      var(--scatter-reference-limit, 36rem),
       calc(
-        (min(100cqw, 74rem) - var(--side-columns) * 24px) /
+        (
+            var(--scatter-layout-width, min(100cqw, 74rem)) -
+              var(--side-columns) * 24px
+          ) /
           (1 + 2 * var(--side-columns) * var(--piece-width))
       ),
       calc(
@@ -510,8 +513,8 @@
       var(--scatter-reference-size),
       min(
         calc(
-          min(100cqw, 74rem) - 2 * var(--side-columns) *
-            (var(--scatter-piece-width) + 12px) - 12px
+          var(--scatter-layout-width, min(100cqw, 74rem)) - 2 *
+            var(--side-columns) * (var(--scatter-piece-width) + 12px) - 12px
         ),
         calc(
           (
