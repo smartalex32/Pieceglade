@@ -221,6 +221,7 @@
 
 .library-photo-puzzles .manage-photo {
   justify-self: center;
+  align-content: center;
   padding-inline: 18px;
   border: 1.5px solid var(--stroke, #e8dfcc);
   border-radius: 999px;
