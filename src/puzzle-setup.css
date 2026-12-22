@@ -415,6 +415,6 @@
 .setup-options > .puzzle-offline {
   margin-block-start: auto;
 }
-.setup-options > .puzzle-offline + .setup-play {
+.puzzle-setup:not(.setup-expanded) .puzzle-offline + .setup-play {
   margin-block-start: 0;
 }
