@@ -1,6 +1,6 @@
 # Version exact grid cuts independently of the table save schema
 
-[Issue #14](https://github.com/smartalex32/Pieceglade/issues/14) adds a seeded cut for the size picker. Just play and existing engine v1 saves still use the fixed four-piece SVG cut. Engine v2 binds the catalogue artwork version (the versioned artwork ID), grid, and unsigned 32-bit seed. Both engines use a 1,200 × 900 board.
+[Issue #14](https://github.com/smartalex32/Pieceglade/issues/14) adds a seeded cut for the size picker. Just play opens the size picker. Starting the four-piece starter with turning off and reopening existing engine v1 saves still use the fixed four-piece SVG cut. Engine v2 binds the catalogue artwork version (the versioned artwork ID), grid, and unsigned 32-bit seed. Both engines use a 1,200 × 900 board.
 
 Engine v2 defines boundaries in integer units of 1/1024 board pixel. Each interior edge has one signed tab depth derived from its index and the versioned inputs. Adjacent pieces traverse the same path in opposite directions. The descriptor digest covers boundaries and shared edges before Canvas rendering. Keep the generator and its interpretation stable for this version when introducing future cut algorithms.
 

@@ -1877,7 +1877,8 @@ async function saveBeforeNextMove() {
 async function openPicture(
   art: Artwork,
   fromKeyboard: boolean,
-  entry: "continue" | "library" | "change-size" | "shuffle" = "continue",
+  entry:
+    "continue" | "starter" | "library" | "change-size" | "shuffle" = "continue",
   source?: TableAttempt,
   onCancel?: () => void,
 ) {
@@ -1973,7 +1974,12 @@ async function openPicture(
     }
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
-    cut = choice;
+    cut =
+      entry === "starter" &&
+      choice.grid === fixedCut.grid &&
+      !choice.layout?.turning
+        ? fixedCut
+        : choice;
   }
   await start(art, fromKeyboard, cut, openingOrder(cut, randomWords));
 }
@@ -2047,7 +2053,10 @@ function welcome(
         <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
           <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
           <div class="home-panel settings-panel">
-            <h2>Settings</h2>
+            <div class="settings-heading">
+              <h2>Settings</h2>
+              <button class="secondary offline-help-trigger" type="button" aria-label="Home Screen &amp; storage help"><span aria-hidden="true">?</span></button>
+            </div>
             <div class="settings-list">
               ${preferencesButton()}
               ${permissionsButton(true)}
@@ -2235,19 +2244,22 @@ function welcome(
         );
       });
     });
+  function openStarter(event: MouseEvent) {
+    if (event.currentTarget instanceof HTMLElement)
+      event.currentTarget.focus({ preventScroll: true });
+    void openPicture(starter, event.detail === 0, "starter");
+  }
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
       if (tableSave.saving || tableSave.needsClear) return;
       if (hero) void openSavedBoard(hero, event.detail === 0);
-      else if (settingUp) void openPicture(starter, event.detail === 0);
+      else if (settingUp) openStarter(event);
       else openDestination(1);
     });
   app
     .querySelector<HTMLButtonElement>(".starter-play")
-    ?.addEventListener("click", (event) => {
-      void openPicture(starter, event.detail === 0);
-    });
+    ?.addEventListener("click", openStarter);
   app
     .querySelector<HTMLButtonElement>(".home-history")
     ?.addEventListener("click", (event) => {

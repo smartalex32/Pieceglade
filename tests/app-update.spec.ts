@@ -1,4 +1,4 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { manageSpace } from "./offline-helpers";
 import { expect, test, type Page } from "./layout-test";
 import { createHash } from "node:crypto";
@@ -388,7 +388,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await seed(page);
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await expandPreferenceFields(page);
+    await openPreferenceSection(page, "Look and feel");
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });

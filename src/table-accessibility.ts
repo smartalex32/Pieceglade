@@ -92,7 +92,7 @@ export function accessibilityFields(value: unknown) {
   ]);
   return `<fieldset class="table-accessibility-fields">
     <legend>Table accessibility</legend>
-    <label>Table text size
+    <label class="table-text-size">Table text size
       <select name="table-text-scale">
         ${[...sizes]
           .sort((a, b) => a - b)
