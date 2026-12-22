@@ -7,7 +7,7 @@ import {
   type Locator,
   type Page,
   type TestInfo,
-} from "@playwright/test";
+} from "./layout-test";
 
 const button = (page: Page | Locator, name: string) =>
   page.getByRole("button", { name, exact: true });

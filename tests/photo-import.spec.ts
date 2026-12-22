@@ -1,6 +1,6 @@
 import { openHomeSettings } from "./home-settings";
 import { readFileSync, writeFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import { completionComparison } from "../src/completion-comparisons";
 import { decodeCompletions, type Completion } from "../src/completions";
 import { placeSeeded, playSetup } from "./seeded-helpers";

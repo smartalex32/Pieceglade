@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import { chooseSetupSize, playSetup } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import { recordAttemptMove, stepAttemptHistory } from "../src/attempt-history";
 import { findGrid } from "../src/puzzle-grids";
 import { createCut, seededEngineVersion } from "../src/seeded-cut";
@@ -105,8 +105,10 @@ test("Studio keeps filter, felt, width, tray zoom, and the fitted board across r
   page,
 }, info) => {
   // The scroll position and inline range belong to Studio's stacked layout.
-  if (info.project.name === "tablet")
-    await page.setViewportSize({ width: 768, height: 1024 });
+  test.skip(
+    info.project.name === "tablet",
+    "Covered by the stacked layout projects",
+  );
   await startStudio(page);
   await expect(page.locator("#board-reference")).toBeHidden();
   const zoom = page.locator("[data-zoom-value=boardZoom]");

@@ -2,7 +2,7 @@ import { readSaveRecord, seedSaveRecord } from "./save-fixtures";
 import { guestKey } from "../src/save-keys";
 import { saveDatabaseName, saveStoreName } from "../src/save-database";
 import { openHomeSettings } from "./home-settings";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 
 async function place(page: Page, name: string, count: number) {
   await page.getByRole("button", { name: `${name} piece` }).click();

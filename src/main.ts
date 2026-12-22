@@ -173,6 +173,7 @@ import {
 } from "./table-accessibility";
 import { studioView, tableViewFields } from "./studio-tools";
 import "./table-accessibility.css";
+import { requirePlayWidth } from "./orientation";
 import { openBackupRestore } from "./backup-restore";
 import { openStoragePanel } from "./storage-panel";
 import {
@@ -2669,6 +2670,7 @@ function reportPlacement(saved: boolean, cell?: string) {
 }
 
 let refreshTableHistory: (() => void) | undefined;
+let cancelTableGesture: (() => void) | undefined;
 
 function canStepHistory(direction: HistoryDirection) {
   return (
@@ -2702,6 +2704,7 @@ function renderTable() {
   clearGesture();
   refreshOpenHelp = undefined;
   refreshTableHistory = undefined;
+  cancelTableGesture = undefined;
   const current = tableSave.currentAttempt!;
   if (studioSave && studioSave.attemptId !== current.id) clearStudioSave();
   if (tableActivity?.id !== current.id) {
@@ -2754,7 +2757,7 @@ function renderTable() {
     app.querySelector(".home")!.addEventListener("click", leaveTable);
     activity.mount((100 * placed.size) / total);
     bindTableAccessibility(mode);
-    const { refreshHelp, refreshHistory } = table.bind(
+    const { refreshHelp, refreshHistory, cancelGesture } = table.bind(
       app,
       async (change, fromKeyboard, cell) => {
         if (tableSave.saving || tableSave.currentAttempt?.id !== current.id)
@@ -2793,6 +2796,7 @@ function renderTable() {
     syncStudioSave();
     refreshOpenHelp = refreshHelp;
     refreshTableHistory = refreshHistory;
+    cancelTableGesture = cancelGesture;
     if (mode === "Playroom") bindCompactPlayroom(app.querySelector(".table")!);
     return;
   }
@@ -3527,6 +3531,10 @@ window.addEventListener("storage", (event) => {
   }
 });
 
+requirePlayWidth(() => {
+  clearGesture();
+  cancelTableGesture?.();
+});
 void reopen();
 
 app.addEventListener("click", (event) => {

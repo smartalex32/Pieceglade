@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./layout-test";
 import { gridPresets } from "../src/puzzle-grids";
 
 test("the selectable puzzle sizes use the expected grids", () => {

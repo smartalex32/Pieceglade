@@ -1,4 +1,4 @@
-import { expect, test, webkit, type Page } from "@playwright/test";
+import { expect, test, webkit, type Page } from "./layout-test";
 import { readFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { findGrid, gridPresets } from "../src/puzzle-grids";

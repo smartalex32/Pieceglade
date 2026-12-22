@@ -30,6 +30,7 @@
 #app h1,
 #app h2,
 #app h3,
+.rotate-device h1,
 .player-dialog h2 {
   font-family: var(--heading);
   font-weight: var(--heading-weight);

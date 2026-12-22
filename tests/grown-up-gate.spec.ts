@@ -1,6 +1,6 @@
 import { saveRecords } from "./save-fixtures";
 import { openHomeSettings } from "./home-settings";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./layout-test";
 import { writeFile } from "node:fs/promises";
 
 const gate = (page: Page) => page.locator(".grown-up-dialog");

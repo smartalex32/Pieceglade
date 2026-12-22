@@ -1,6 +1,6 @@
 import { saveRecords } from "./save-fixtures";
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./layout-test";
 import { photoKey, playersKey } from "../src/save-keys";
 import { saveSchemaVersion } from "../src/save-database";
 
