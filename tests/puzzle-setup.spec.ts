@@ -1929,7 +1929,7 @@ test("Studio 108 board and tray reflow outside compact tablet landscape", async 
       .locator("summary")
       .filter({ hasText: /^Table accessibility$/ })
       .click();
-    await settings.getByLabel("Table text size").selectOption("200");
+    await settings.getByLabel("Table text size").selectOption("150");
     await settings.getByRole("button", { name: "Done" }).click();
     await expect(page.locator(".studio-table")).toHaveAttribute(
       "data-table-scaled",

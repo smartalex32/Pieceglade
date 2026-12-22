@@ -1,5 +1,6 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "@playwright/test";
+import { seedSaveRecord } from "./save-fixtures";
 import {
   chooseSetupSize,
   hideMore,
@@ -57,7 +58,7 @@ async function resumeGuest(page: Page) {
 const sound = (page: Page) => page.getByRole("button", { name: "Table sound" });
 const cue = (page: Page) => page.locator(".placement-cue");
 
-test("mirrored 200 percent Playroom reflows and places at unchanged board coordinates", async ({
+test("mirrored 150 percent Playroom reflows and places at unchanged board coordinates", async ({
   page,
   browserName,
 }, info) => {
@@ -66,7 +67,7 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
   await dialog.getByRole("switch", { name: "Mirror table controls" }).check();
   await dialog
     .getByRole("combobox", { name: "Table text size" })
-    .selectOption("200");
+    .selectOption("150");
   await dialog.getByRole("switch", { name: "High contrast" }).check();
   await dialog.getByRole("switch", { name: "Thick outlines" }).check();
   await savePreferences(page);
@@ -106,7 +107,7 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     overflow: false,
     rightHome: true,
     order: true,
-    type: "32px",
+    type: "24px",
     boardBackground: "rgb(255, 255, 255)",
     undersized: [],
   });
@@ -125,7 +126,7 @@ test("mirrored 200 percent Playroom reflows and places at unchanged board coordi
     page.getByRole("button", { name: /^Switch player/ }),
   ).toHaveCount(0);
   await page.screenshot({
-    path: info.outputPath("mirrored-playroom-200.png"),
+    path: info.outputPath("mirrored-playroom-150.png"),
     fullPage: true,
     scale: "css",
   });
@@ -299,7 +300,7 @@ test("legacy controls mirror without flipping board spaces", async ({
   await expect(cue(page)).toHaveText("Nice fit! 1 of 4 pieces placed.");
 });
 
-test("Studio and Workshop retain their target sizes at 200 percent", async ({
+test("Studio and Workshop retain their target sizes at 150 percent", async ({
   page,
 }, info) => {
   test.skip(
@@ -308,10 +309,16 @@ test("Studio and Workshop retain their target sizes at 200 percent", async ({
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
+  await seedSaveRecord(page, "players", {
+    schema: 1,
+    profiles: [],
+    guestAccessibility: { textScale: 200 },
+  });
+  await page.reload();
   const dialog = await preferences(page);
-  await dialog
-    .getByRole("combobox", { name: "Table text size" })
-    .selectOption("200");
+  const size = dialog.getByRole("combobox", { name: "Table text size" });
+  await expect(size).toHaveValue("150");
+  await expect(size.locator("option").last()).toHaveText("150%");
   await savePreferences(page);
   for (const { size, mode, target, trayCount, title } of [
     {

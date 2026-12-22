@@ -1,5 +1,7 @@
 import type { GridPreset } from "./puzzle-grids";
 
+const maximumTableTextScale = 150;
+
 export type TableAccessibility = {
   mirrored: boolean;
   textScale: number;
@@ -37,7 +39,7 @@ export function readTableAccessibility(value: unknown): TableAccessibility {
       Number.isInteger(textScale) &&
       textScale >= 100 &&
       textScale <= 200
-        ? textScale
+        ? Math.min(textScale, maximumTableTextScale)
         : defaults.textScale,
     highContrast:
       typeof saved.highContrast === "boolean"
@@ -102,7 +104,10 @@ export function accessibilityFields(value: unknown) {
   const settings = readTableAccessibility(value);
   const sizes = new Set([
     settings.textScale,
-    ...Array.from({ length: 11 }, (_, index) => 100 + index * 10),
+    ...Array.from(
+      { length: (maximumTableTextScale - 100) / 10 + 1 },
+      (_, index) => 100 + index * 10,
+    ),
   ]);
   return `<fieldset class="table-accessibility-fields">
     <legend>Table accessibility</legend>
