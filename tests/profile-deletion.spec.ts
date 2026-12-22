@@ -3,6 +3,7 @@ import { openHomeSettings } from "./home-settings";
 import { pbkdf2Sync } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
+  allowCompactLayout,
   expect,
   test,
   type Page,
@@ -364,6 +365,7 @@ async function checkProfileDeletion(
     expect(included[0].data.original).toBeUndefined();
     const clean = await browser.newPage();
     try {
+      await allowCompactLayout(clean.context());
       await clean.goto(page.url());
       await openHomeSettings(clean);
       await expect(button(clean, "Storage and backup")).toBeVisible();

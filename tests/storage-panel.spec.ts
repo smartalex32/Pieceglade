@@ -1,6 +1,6 @@
 import { openHomeSettings } from "./home-settings";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "./layout-test";
+import { allowCompactLayout, expect, test, type Page } from "./layout-test";
 import {
   achievementProgress,
   readAchievementEvidence,
@@ -966,6 +966,7 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
       deviceScaleFactor,
     });
     try {
+      await allowCompactLayout(clean);
       const restorePage = await clean.newPage();
       await restorePage.clock.install({ time: now });
       await restorePage.goto(page.url());
