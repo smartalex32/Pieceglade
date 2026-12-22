@@ -1152,10 +1152,10 @@ body:has(.appearance-dialog[open]) .settings-panel {
 /* Player preferences: every setting on one page. */
 .player-dialog.appearance-dialog:has(.preference-grid) {
   width: min(calc(100% - 24px), 920px);
-  padding-block-start: 16px;
+  padding-block-start: 12px;
 
   h2 {
-    margin-block: 0 12px;
+    margin-block: 0 8px;
     font-size: 1.75rem;
   }
 
@@ -1176,12 +1176,12 @@ body:has(.appearance-dialog[open]) .settings-panel {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
     align-items: start;
-    gap: 12px;
+    gap: 10px;
   }
 
   .preference-column {
     display: grid;
-    gap: 12px;
+    gap: 8px;
     min-width: 0;
   }
 
@@ -1225,5 +1225,30 @@ body:has(.appearance-dialog[open]) .settings-panel {
 
   .appearance-choice {
     flex-basis: 96px;
+  }
+
+  .player-actions {
+    padding-block: 8px;
+  }
+
+  .age-suggestions:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block: 4px 0;
+    padding: 6px 10px;
+
+    .age-summary {
+      flex: 1 1 11rem;
+      margin: 0;
+    }
+
+    button {
+      min-height: 44px;
+      margin: 0;
+      padding: 6px 14px;
+    }
   }
 }

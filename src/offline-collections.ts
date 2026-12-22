@@ -230,10 +230,17 @@ export function renderDownloads(panel: HTMLElement) {
     content
       .querySelector<HTMLElement>(`[data-pack="${pack}"]`)
       ?.focus({ preventScroll: true });
-  if (action === "download-all" || action === "stop-all") {
-    content
-      .querySelector<HTMLElement>(".offline-all button")
-      ?.focus({ preventScroll: true });
+  if (
+    action === "download-all" ||
+    action === "stop-all" ||
+    active?.matches(".offline-all")
+  ) {
+    // The control can be disabled or gone, so the summary holds focus then.
+    const all = content.querySelector<HTMLElement>(".offline-all");
+    (
+      (action && all?.querySelector<HTMLElement>("button:enabled")) ||
+      all
+    )?.focus({ preventScroll: true });
   } else if (row) {
     const replacement = content.querySelector<HTMLElement>(
       `[data-download-row="${row.dataset.downloadRow}"]`,
@@ -243,6 +250,9 @@ export function renderDownloads(panel: HTMLElement) {
       replacement?.querySelector<HTMLElement>(
         `[data-download-action="${action}"]`,
       ) ??
+      (active?.matches("[data-manage-pack]")
+        ? replacement?.querySelector<HTMLElement>("[data-manage-pack]")
+        : null) ??
       replacement?.querySelector<HTMLElement>("button") ??
       replacement ??
       content.querySelector<HTMLElement>("#offline-pack-title")
@@ -284,7 +294,11 @@ export function renderDownloads(panel: HTMLElement) {
             <strong>${title}</strong><small>${collectionDetails(id, total)}</small>
           </button>
           ${rows?.[id]?.failed ? '<small role="alert">Download did not finish. Check your connection or free up space, then try again.</small>' : ""}
-          ${actions(id, title)}
+          ${
+            available && rows?.[id]?.state === "ready"
+              ? `<div class="offline-collection-actions"><button type="button" class="secondary" data-manage-pack="${id}" aria-label="Manage downloads for ${title}">Manage downloads</button></div>`
+              : actions(id, title)
+          }
         </li>`;
       })
       .join("")}</ul>`;

@@ -30,7 +30,7 @@
 
 .storage-manager {
   width: min(62rem, calc(100% - 2rem));
-  padding: 1.25rem 1.5rem;
+  padding: 1rem 1.5rem;
   background: var(--paper);
 
   h2,
@@ -72,7 +72,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-bottom: 1rem;
+  margin-bottom: 0.75rem;
 }
 
 .storage-grid {
@@ -90,9 +90,9 @@
 
 .storage-card {
   display: grid;
-  gap: 0.6rem;
+  gap: 0.5rem;
   min-width: 0;
-  padding: 1rem;
+  padding: 0.75rem 1rem;
   border: 1px solid #e8dfcc;
   border-radius: 20px;
   background: white;
@@ -123,9 +123,24 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  /* Many players scroll here, so backup and restore stay on screen. */
+  max-height: max(9rem, 100vh - 23rem);
+  overflow-y: auto;
 
   li {
     flex-wrap: nowrap;
+    padding-block: 0.25rem;
+  }
+
+  button {
+    /* Keeps the focus ring inside the scrolling list. */
+    margin: 3px;
+  }
+
+  small {
+    display: block;
+    font-weight: 700;
+    color: #8a2f14;
   }
 
   li:last-child {

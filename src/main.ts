@@ -1284,11 +1284,11 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
-    const { pack, downloadAction, picture } = button.dataset;
+    const { pack, managePack, downloadAction, picture } = button.dataset;
     const id =
       button.closest<HTMLElement>("[data-card]")?.dataset.card ??
       panel.dataset.selected;
-    if (pack) view(pack);
+    if (pack || managePack) view(pack ?? managePack);
     else if (downloadAction === "download-all") void downloadAllCollections();
     else if (downloadAction === "stop-all") stopDownloadingAll();
     else if (downloadAction && id) {

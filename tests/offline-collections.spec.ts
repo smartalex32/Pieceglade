@@ -816,3 +816,26 @@ test("captures individual download progress on iPad landscape", async ({
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("keyboard focus stays on the summary when the bulk control goes away", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard check in Chromium");
+  await page.goto("/");
+  await offlineList(page);
+  const summary = page.locator(".offline-all");
+  const all = page.getByRole("button", { name: /^Download all collections/ });
+  await all.press("Enter");
+  const stop = page.getByRole("button", { name: "Stop after this one" });
+  await expect(stop).toBeFocused();
+  // Progress redraws replace the button, so press on whatever holds focus.
+  await page.keyboard.press("Enter");
+  await expect(summary).toBeFocused();
+  await expect(all).toBeVisible();
+  await expect(summary).toBeFocused();
+  await all.press("Enter");
+  await expect(summary).toContainText(/(\d+) of \1 collections/, {
+    timeout: 60_000,
+  });
+  await expect(summary).toBeFocused();
+});

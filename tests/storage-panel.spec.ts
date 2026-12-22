@@ -2515,3 +2515,38 @@ test("Journal erasure rolls back together and rejects pre-erasure writes and arc
     current: current.current,
   });
 });
+
+test("the overview flags unreadable saves and keeps device details one step away", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".home-settings")).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("pieceglade");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const write = open.result.transaction("guest", "readwrite");
+          write.objectStore("guest").put("broken", "table");
+          write.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await page.reload();
+  const panel = await storagePanel(page, "Storage and backup");
+  await panel
+    .getByRole("button", { name: "Review Guest’s unreadable saved items" })
+    .click();
+  await expect(panel.getByText("They have been left unchanged")).toBeVisible();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  const details = panel.getByRole("button", { name: "Storage details" });
+  await details.click();
+  await expect(panel.getByText("Keeping your data")).toBeVisible();
+  await expect(panel.getByText("Installed app", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(details).toBeFocused();
+});

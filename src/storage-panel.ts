@@ -54,18 +54,19 @@ export async function openStoragePanel(
           <p class="storage-totals"></p>
           <p class="storage-estimate"></p>
           <ul class="storage-players"></ul>
+          <button type="button" class="secondary storage-details" data-manage="device">Storage details</button>
         </section>
       </div>
       <div class="storage-column storage-restore-column">
         <section class="storage-card storage-backup-card" aria-labelledby="storage-backup-title">
           <h3 id="storage-backup-title">Back up</h3>
-          <p>The browser can remove website data. Keep a backup file somewhere else.</p>
+          <p>Browsers can remove data. Keep a copy elsewhere.</p>
           <p class="backup-status" role="status">Checking backup status…</p>
           <button type="button" class="secondary open-backup" disabled>Make a backup file</button>
         </section>
         <section class="storage-card" aria-labelledby="storage-restore-title">
           <h3 id="storage-restore-title">Restore from a backup</h3>
-          <p>The file is checked first. Nothing changes until you confirm.</p>
+          <p>Checked first. Nothing changes until you confirm.</p>
           <div class="storage-restore"></div>
           <button type="button" class="secondary undo-restore" hidden>Undo last backup restore</button>
         </section>
@@ -98,6 +99,8 @@ export async function openStoragePanel(
     dialog.close();
     restored();
   }
+  dialog.querySelector<HTMLElement>(".storage-details")!.onclick = () =>
+    showView("device");
   function resetRestore() {
     dialog.classList.remove("restoring");
     const root = document.createElement("div");
@@ -117,7 +120,7 @@ export async function openStoragePanel(
     void run(async () => {}).then(() => {
       if (view) heading.focus();
       else
-        players
+        dialog
           .querySelector<HTMLElement>(`[data-manage="${previous}"]`)
           ?.focus();
     });
@@ -318,9 +321,10 @@ export async function openStoragePanel(
 
   async function refresh() {
     const request = ++refreshId;
-    const [owners, estimate, , undoAvailable] = await Promise.all([
+    const [owners, estimate, persistent, , undoAvailable] = await Promise.all([
       readStorageUsage(),
       navigator.storage?.estimate?.().catch(() => undefined),
+      navigator.storage?.persisted?.().catch(() => undefined),
       refreshCollections(),
       backupUndoAvailable().catch(() => undefined),
     ]);
@@ -333,31 +337,51 @@ export async function openStoragePanel(
       (sum, owner) => sum + owner.progressBytes,
       0,
     );
+    const preferenceBytes = owners.reduce(
+      (sum, owner) => sum + owner.preferenceBytes,
+      0,
+    );
     const cacheBytes = packs.reduce((sum, pack) => sum + pack.bytes, 0);
     dialog.querySelector(".storage-totals")!.textContent =
-      `${sizeText(cacheBytes + photoBytes + progressBytes)} used`;
-    dialog.querySelector(".storage-estimate")!.textContent =
+      `${sizeText(cacheBytes + photoBytes + progressBytes + preferenceBytes)} used`;
+    dialog.querySelector(".storage-estimate")!.textContent = [
       estimate?.usage !== undefined && estimate.quota !== undefined
         ? `About ${sizeText(Math.max(0, estimate.quota - estimate.usage))} free`
-        : "";
+        : "",
+      `${owners.length} ${owners.length === 1 ? "player" : "players"}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
     const names = new Map(
       owners.flatMap(({ photos }) =>
         photos.map(({ id, name }) => [id, name] as const),
       ),
     );
     const ownerKey = (owner: Owner) => owner.id ?? "guest";
-    function manageRow(key: string, name: string, bytes: number) {
+    function manageRow(
+      key: string,
+      name: string,
+      bytes: number,
+      damaged = false,
+    ) {
       const item = row(name, sizeText(bytes));
+      if (damaged) {
+        const warning = document.createElement("small");
+        warning.textContent = "Some saved items can’t be read";
+        item.querySelector("strong")!.append(warning);
+      }
       const control = document.createElement("button");
       control.type = "button";
       control.className = "secondary";
-      control.textContent = "Manage";
+      control.textContent = damaged ? "Review" : "Manage";
       control.dataset.manage = key;
       control.setAttribute(
         "aria-label",
         key === "pictures"
           ? "Manage downloaded pictures"
-          : `Manage ${name}’s saved data`,
+          : damaged
+            ? `Review ${name}’s unreadable saved items`
+            : `Manage ${name}’s saved data`,
       );
       control.onclick = () => showView(key);
       item.append(control);
@@ -371,6 +395,7 @@ export async function openStoragePanel(
           owner.progressBytes +
             owner.preferenceBytes +
             owner.photos.reduce((sum, photo) => sum + photo.bytes, 0),
+          owner.damaged,
         ),
       ),
       ...(packs.length
@@ -378,19 +403,31 @@ export async function openStoragePanel(
         : []),
     );
     const selected = owners.find((owner) => ownerKey(owner) === view);
-    if (view && !selected && !(view === "pictures" && packs.length))
+    if (
+      view &&
+      view !== "device" &&
+      !selected &&
+      !(view === "pictures" && packs.length)
+    )
       view = undefined;
     dialog.dataset.view = view ? "detail" : "";
     heading.textContent = selected
       ? `${selected.name}’s saved data`
-      : "Downloaded pictures";
+      : view === "device"
+        ? "Storage details"
+        : "Downloaded pictures";
     const list = document.createElement("ul");
     for (const owner of selected ? [selected] : []) {
       const id = owner.id;
       if (owner.damaged)
-        list.append(row("Some saved items could not be read."));
-      const timing = row("Time and activity");
-      const journal = row("Finishes and awards");
+        list.append(
+          row(
+            "Some saved items can’t be read.",
+            "They have been left unchanged. If something is missing, restore it from a backup file.",
+          ),
+        );
+      const timing = row("Time and activity", sizeText(owner.timingBytes));
+      const journal = row("Finishes and awards", sizeText(owner.journalBytes));
       for (const [index, board] of owner.boards.entries()) {
         const name =
           names.get(board.artwork) ??
@@ -398,11 +435,13 @@ export async function openStoragePanel(
           "Photo puzzle (deleted)";
         const item = row(
           `${name} · ${board.grid} · Save ${index + 1}${board.date == null ? "" : ` · ${new Date(board.date).toLocaleDateString()}`}`,
-          board.board
-            ? board.finish
-              ? "Saved board and finish"
-              : "Saved board"
-            : "Finish",
+          `${
+            board.board
+              ? board.finish
+                ? "Saved board and finish"
+                : "Saved board"
+              : "Finish"
+          } · ${sizeText(board.bytes)}`,
         );
         list.append(item);
         if (owner.damaged || protects(owner, board)) continue;
@@ -439,7 +478,11 @@ export async function openStoragePanel(
       }
       for (const photo of owner.photos)
         list.append(row(photo.name, `Photo puzzle · ${sizeText(photo.bytes)}`));
-      list.append(timing, journal);
+      list.append(
+        row("Preferences and favourites", sizeText(owner.preferenceBytes)),
+        timing,
+        journal,
+      );
       if (!owner.damaged) {
         button(timing, "Delete time and activity", async () => {
           if (!canErase(owner.id)) {
@@ -509,6 +552,32 @@ export async function openStoragePanel(
         await retry();
       });
       list.append(item);
+    }
+    if (view === "device") {
+      const standalone =
+        matchMedia("(display-mode: standalone)").matches ||
+        matchMedia("(display-mode: fullscreen)").matches ||
+        (navigator as Navigator & { standalone?: boolean }).standalone === true;
+      list.append(
+        row("Downloaded pictures", `About ${sizeText(cacheBytes)}`),
+        row("Photos", `About ${sizeText(photoBytes)}`),
+        row("Saved puzzles and finishes", `About ${sizeText(progressBytes)}`),
+        row("Preferences and favourites", `About ${sizeText(preferenceBytes)}`),
+        row(
+          "Keeping your data",
+          persistent === undefined
+            ? "This browser can’t say whether it will keep saved data. Keep a backup file."
+            : persistent
+              ? "This browser has agreed to keep saved data when space runs low. Clearing website data still removes it."
+              : "This browser may remove saved data if the device runs low on space. Keep a backup file.",
+        ),
+        row(
+          "Installed app",
+          standalone
+            ? "Pieceglade is open as an installed app."
+            : "Pieceglade is open in a browser tab. It can’t tell from here whether it is also installed.",
+        ),
+      );
     }
     items.replaceChildren(list);
     undoRestoreId = undoAvailable;
