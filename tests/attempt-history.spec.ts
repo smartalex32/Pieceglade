@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "@playwright/test";
+import { test } from "./layout-test";
 import {
   attemptHistoryLimit,
   readAttemptHistory,

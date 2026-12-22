@@ -1,7 +1,7 @@
 import { saveRecords, seedSaveRecord } from "./save-fixtures";
 import { playersKey } from "../src/save-keys";
 import { openHomeSettings } from "./home-settings";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./layout-test";
 import type { Profile } from "../src/guest-save";
 
 const picker = (page: Page) => page.getByRole("dialog");

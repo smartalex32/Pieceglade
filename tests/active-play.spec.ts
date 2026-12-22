@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./layout-test";
 import { activePlay } from "../src/active-play";
 
 const unaided = { snap: "Normal", ghost: "Off", outlines: false } as const;

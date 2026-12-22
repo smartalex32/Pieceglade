@@ -1,4 +1,4 @@
-import { chromium, expect, test } from "@playwright/test";
+import { chromium, expect, test } from "./layout-test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -15,6 +15,7 @@ test("Guest progress survives a browser process killed during a drag", async ({
       "--headless",
       "--no-sandbox",
       "--no-first-run",
+      "--window-size=1280,900",
       "--remote-debugging-port=0",
       `--user-data-dir=${profile}`,
       "about:blank",
@@ -59,6 +60,7 @@ test("Guest progress survives a browser process killed during a drag", async ({
 
     const recovered = await chromium.launchPersistentContext(profile, {
       headless: true,
+      viewport: { width: 1280, height: 900 },
     });
     try {
       const reopened = await recovered.newPage();

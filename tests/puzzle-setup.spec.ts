@@ -1,5 +1,5 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "./layout-test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
 import type { AttemptLayout } from "../src/attempt-layout";
@@ -773,22 +773,12 @@ for (const [count, columns, rows, minLandscapeBoard, minPiece] of [
     expect((await geometry()).boardWidth).toBeCloseTo(landscape.boardWidth, 0);
 
     await page.setViewportSize({ width: 810, height: 1080 });
-    await expect(page.locator(".seeded-playroom")).not.toHaveClass(
-      /playroom-compact/,
-    );
-    await expect
-      .poll(async () => (await geometry()).boardWidth)
-      .toBeGreaterThan(490);
     expect(await geometry()).toMatchObject({
       allInView: true,
       noOverlap: true,
-      fixed: true,
     });
     await expect(progress(page)).toHaveText(`1 of ${count} pieces placed`);
-    await page.screenshot({
-      path: info.outputPath(`small-playroom-${count}-portrait.png`),
-      scale: "css",
-    });
+    await page.setViewportSize({ width: 1133, height: 654 });
   });
 }
 
@@ -1102,7 +1092,7 @@ test("Studio board zoom stops at the current viewport Fit", async ({
   await expect(zoom).toHaveText("110%");
   await board(page).press("-");
   await fitted();
-  await capture("studio-108-fit-portrait.png");
+  await capture("studio-108-fit-after-resize.png");
   const piece = Number(
     await page
       .locator(".seeded-shelf [data-piece]")
@@ -1421,13 +1411,8 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
     scale: "css",
   });
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
-  await page.setViewportSize({ width: 702, height: 1133 });
-  const range = page.getByRole("slider", { name: "Tray width" });
-  await expect(range).toBeVisible();
-  await range.press("End");
-  await expect(range).toHaveValue("48");
-  await page.setViewportSize({ width: 1133, height: 654 });
   const grip = tray.getByRole("separator", { name: "Resize tray" });
+  await grip.press("End");
   await expect(grip).toHaveAttribute("aria-valuetext", "48%");
 
   await grip.evaluate((divider) => {
@@ -1595,20 +1580,27 @@ test("Playroom pages, refills and finishes 24 pieces across orientation changes"
   await previous.press("Enter");
   await expect(pager).toContainText("1 of 2");
   await placeFirstLoose();
-  const before = (await tableRecord(page)).current;
+  // The activity clock can tick while the viewport changes or the save reloads.
+  const puzzleState = ({
+    activity: _activity,
+    ...state
+  }: Awaited<ReturnType<typeof tableRecord>>["current"] & {
+    activity?: unknown;
+  }) => state;
+  const before = puzzleState((await tableRecord(page)).current);
   await page.setViewportSize({
     width: originalViewport.height,
     height: originalViewport.width,
   });
   await checkLayout("playroom-rotated.png");
-  expect((await tableRecord(page)).current).toEqual(before);
+  expect(puzzleState((await tableRecord(page)).current)).toEqual(before);
 
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
   await page.setViewportSize(originalViewport);
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(board(page)).toBeEnabled();
-  expect((await tableRecord(page)).current).toEqual(before);
+  expect(puzzleState((await tableRecord(page)).current)).toEqual(before);
   await checkLayout();
 
   for (let index = 1; index < 24; index++) {

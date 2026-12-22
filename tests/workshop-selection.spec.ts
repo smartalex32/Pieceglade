@@ -4,7 +4,7 @@ import {
   type Page,
   type Locator,
   type TestInfo,
-} from "@playwright/test";
+} from "./layout-test";
 import {
   emptyLayout,
   layoutPayload,

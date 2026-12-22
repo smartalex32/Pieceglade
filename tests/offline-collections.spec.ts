@@ -16,7 +16,7 @@ import {
   test,
   type Page,
   type TestInfo,
-} from "@playwright/test";
+} from "./layout-test";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 

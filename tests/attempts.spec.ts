@@ -1,5 +1,5 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import { placeSeeded, playSetup } from "./seeded-helpers";
 
 const day = 86_400_000;

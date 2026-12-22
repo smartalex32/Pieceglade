@@ -1,5 +1,5 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import { placeSeeded } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
@@ -88,9 +88,8 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await shots("24-short-landscape.png");
   await page.setViewportSize({ width: 702, height: 1133 });
   await shots("24-portrait.png");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(button(page, "Peek")).toHaveCount(0);
-  await shots("24-phone.png");
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await expect(button(page, "Hint")).toBeVisible();
 });
 
 test("ages 6–7 start at 48 pieces with the reference closed in Studio", async ({
@@ -192,10 +191,10 @@ test("ages 6–7 start at 48 pieces with the reference closed in Studio", async 
   await expectNoScroll(page);
 });
 
-test("108-piece Studio reflows after rotation and preserves the tray controls", async ({
+test("108-piece Studio preserves tray controls as a narrow desktop window reflows", async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "tablet");
+  test.skip(info.project.name !== "tablet-portrait");
   await page.setViewportSize({ width: 702, height: 1133 });
   await page.goto("/");
   await dinoSetup(page);

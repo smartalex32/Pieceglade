@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./layout-test";
 import { CompletionError } from "../src/completions";
 import {
   type Snapshot,
