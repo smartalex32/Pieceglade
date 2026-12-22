@@ -510,6 +510,52 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
   ).toHaveText("1 of 4 pieces placed");
 });
 
+test("all catalog pages share the same navigation rail and active icon", async ({
+  page,
+}, info) => {
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  const rail = nav(page);
+  const expectedHeight = page.viewportSize()!.width <= 640 ? 56 : 68;
+  for (const destination of ["Home", "Pictures", "Make", "Stickers"]) {
+    const active = rail.getByRole("button", { name: destination, exact: true });
+    if (destination !== "Home") await active.click();
+    await expect(rail.locator("img")).toHaveCount(0);
+    await expect(rail.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(active).toHaveAttribute("aria-current", "page");
+    const links = await rail.getByRole("button").all();
+    for (const link of links) {
+      await expect(link).toHaveCSS("min-height", `${expectedHeight}px`);
+      await expect(link).toHaveCSS("border-radius", "18px");
+      const isCurrent = (await link.getAttribute("aria-current")) === "page";
+      await expect(link.locator("svg")).toHaveCSS(
+        "color",
+        isCurrent ? "rgb(183, 72, 23)" : "rgb(30, 36, 64)",
+      );
+      await expect(link).toHaveCSS(
+        "background-color",
+        isCurrent ? "rgb(255, 253, 249)" : "rgba(0, 0, 0, 0)",
+      );
+    }
+    await page.screenshot({
+      path: info.outputPath(`catalog-${destination.toLowerCase()}.png`),
+      scale: "css",
+    });
+    if (destination === "Pictures") {
+      await page.getByRole("button", { name: /^Dinosaurs/ }).click();
+      await expect(
+        page.getByRole("button", { name: "Play Dino Valley" }),
+      ).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath("catalog-pictures-collection.png"),
+        scale: "css",
+      });
+    }
+  }
+});
+
 test("Home settings opens compact rows and preferences start collapsed", async ({
   page,
 }, info) => {
