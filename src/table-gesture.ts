@@ -17,12 +17,12 @@ function distanceTo(point: TablePoint, box: DOMRect) {
   );
 }
 
-function hasRoundIPadSafariContact(event: PointerEvent) {
+function hasRoundIPadWebKitContact(event: PointerEvent) {
   if (event.width !== event.height) return false;
   const { userAgent, platform, maxTouchPoints } = navigator;
   return (
     userAgent.includes("AppleWebKit/") &&
-    userAgent.includes("Version/") &&
+    (userAgent.includes("Version/") || userAgent.includes("CriOS/")) &&
     userAgent.includes("Safari/") &&
     (userAgent.includes("iPad") ||
       (platform === "MacIntel" && maxTouchPoints > 1))
@@ -37,7 +37,7 @@ function eligibleContact(event: PointerEvent) {
   if (
     (Math.min(event.width, event.height) >= 28 ||
       Math.max(event.width, event.height) >= 44) &&
-    !hasRoundIPadSafariContact(event)
+    !hasRoundIPadWebKitContact(event)
   )
     return false;
   const viewport = window.visualViewport;
