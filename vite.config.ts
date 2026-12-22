@@ -37,6 +37,11 @@ const installFiles = [
   "icons/pieceglade-180.png",
   "icons/pieceglade-192.png",
   "icons/pieceglade-512.png",
+  "icons/pieceglade-wave-16.png",
+  "icons/pieceglade-wave-32.png",
+  "icons/pieceglade-wave-180.png",
+  "icons/pieceglade-wave-192.png",
+  "icons/pieceglade-wave-512.png",
 ];
 
 export default defineConfig(async (): Promise<UserConfig> => {

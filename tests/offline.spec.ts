@@ -52,6 +52,37 @@ test("a cached first visit can start, close and resume a Guest table offline", a
   await page.close();
   const offline = await context.newPage();
   await offline.goto("/");
+  const icons = await offline.evaluate(async () => {
+    const links = Array.from(
+      document.querySelectorAll<HTMLLinkElement>(
+        'link[rel="icon"], link[rel="apple-touch-icon"]',
+      ),
+      ({ href }) => href,
+    );
+    const manifest = await fetch("/manifest.webmanifest").then((response) =>
+      response.json(),
+    );
+    const urls = [
+      ...links,
+      ...manifest.icons.map(({ src }: { src: string }) => src),
+    ];
+    return Promise.all(
+      urls.map(async (url) => {
+        const response = await fetch(url);
+        const bitmap = await createImageBitmap(await response.blob());
+        const dimensions = [bitmap.width, bitmap.height];
+        bitmap.close();
+        return [new URL(url, location.origin).pathname, ...dimensions];
+      }),
+    );
+  });
+  expect(icons).toEqual(
+    [16, 32, 180, 192, 512].map((size) => [
+      `/icons/pieceglade-wave-${size}.png`,
+      size,
+      size,
+    ]),
+  );
   await expect(offline.getByRole("img", { name: "Dino Valley" })).toBeVisible();
   expect(
     await offline
@@ -108,7 +139,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
     expect(url.origin).toBe(origin);
     expect(url.search).toBe("");
     expect(url.pathname).toMatch(
-      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$|pictures\/[\w-]+-thumb\.webp$)/,
+      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-(?:wave-(?:16|32|180|192|512)|\d+)\.png$|assets\/[\w.-]+$|pictures\/[\w-]+-thumb\.webp$)/,
     );
     expect(request.method).toBe("GET");
     expect(request.hasBody).toBe(false);
@@ -269,10 +300,10 @@ test("an online visit restores a cleared offline app cache", async ({
   await page.goto(baseURL!);
   const help = page.getByRole("dialog", { name: "Add to your Home Screen" });
   await openHomeSettings(page);
-  const openHelp = page.getByRole("button", {
+  const helpButton = page.getByRole("button", {
     name: "Home Screen & storage help",
   });
-  await openHelp.click();
+  await helpButton.click();
   await expect(help.getByText(/ready to play offline/)).toBeVisible();
   await page.evaluate(async () => {
     for (const name of await caches.keys()) {
@@ -281,14 +312,17 @@ test("an online visit restores a cleared offline app cache", async ({
   });
   await context.setOffline(true);
   await help.getByRole("button", { name: "Done" }).click();
-  await openHelp.click();
+  await helpButton.click();
   await expect(help.getByText(/Offline setup did not finish/)).toBeVisible();
+  await page.close();
   await context.setOffline(false);
-  await page.reload();
-  await openHomeSettings(page);
-  await openHelp.click();
-  await expect(help.getByText(/ready to play offline/)).toBeVisible();
+  const reopened = await context.newPage();
+  await reopened.goto(baseURL!);
+  const restoredHelp = await openHelp(reopened);
+  await expect(restoredHelp.getByText(/ready to play offline/)).toBeVisible();
   await context.setOffline(true);
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  await reopened.reload();
+  await expect(
+    reopened.getByRole("button", { name: "Just play" }),
+  ).toBeVisible();
 });

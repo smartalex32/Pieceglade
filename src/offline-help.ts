@@ -86,7 +86,7 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
     <dialog data-dismiss-outside class="offline-help-dialog" aria-labelledby="offline-help-title">
       <form method="dialog">
         <div class="offline-help-heading">
-          <img src="/icons/pieceglade-180.png" alt="" width="44" height="44" />
+          <img src="/icons/pieceglade-wave-180.png" alt="" width="44" height="44" />
           <h2 id="offline-help-title" tabindex="-1" autofocus>Add to your Home Screen</h2>
         </div>
         <p>In Safari on iPad or iPhone:</p>

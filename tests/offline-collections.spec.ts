@@ -190,7 +190,7 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
     expect(request.origin).toBe(new URL(baseURL!).origin);
     expect(request.search).toBe("");
     expect(request.pathname).toMatch(
-      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-\d+\.png$|assets\/[\w.-]+$|pictures\/[\w-]+\.webp$)/,
+      /^\/(?:$|index\.html$|sw\.js$|manifest\.webmanifest$|icons\/pieceglade-(?:wave-(?:16|32|180|192|512)|\d+)\.png$|assets\/[\w.-]+$|pictures\/[\w-]+\.webp$)/,
     );
     expect(method).toBe("GET");
     expect(body).toBeNull();

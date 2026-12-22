@@ -1008,14 +1008,6 @@ test.describe("collection loading", () => {
     test(`reserves artwork space and explains a slow thumbnail load in ${appearance}`, async ({
       page,
     }, info) => {
-      let release!: () => void;
-      const stalled = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      await page.route("**/pictures/*-thumb.webp", async (route) => {
-        await stalled;
-        await route.continue();
-      });
       if (info.project.name === "tablet")
         await page.setViewportSize({ width: 1133, height: 654 });
       await page.goto("/");
@@ -1029,6 +1021,15 @@ test.describe("collection loading", () => {
           .click();
         await page.getByRole("button", { name: "Save preferences" }).click();
       }
+      await page.evaluate(() => document.fonts.ready);
+      let release!: () => void;
+      const stalled = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route("**/pictures/*-thumb.webp", async (route) => {
+        await stalled;
+        await route.continue();
+      });
       try {
         await picturesNav(page, label).click();
         await expect(
