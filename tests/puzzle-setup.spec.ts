@@ -1088,10 +1088,12 @@ test("Studio board zoom stops at the current viewport Fit", async ({
 
   await page.setViewportSize({ width: 654, height: 1133 });
   if (info.project.name === "tablet") {
-    await expect(
-      page.getByRole("dialog", { name: "Turn your device sideways" }),
-    ).toBeVisible();
+    const notice = page.getByRole("dialog", {
+      name: "Turn your device sideways",
+    });
+    await expect(notice).toBeVisible();
     await page.setViewportSize({ width: 1133, height: 654 });
+    await expect(notice).toBeHidden();
   }
   await board(page).press("+");
   await expect(zoom).toHaveText("110%");
