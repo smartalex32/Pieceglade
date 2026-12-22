@@ -166,6 +166,7 @@
 .table:is([data-table-contrast], [data-table-thick-outlines])
   .studio-tray-grip::before {
   box-sizing: border-box;
+  margin-inline-end: 8px;
   border: var(--table-outline-width) solid var(--table-line);
   border-inline-end: 0;
 }

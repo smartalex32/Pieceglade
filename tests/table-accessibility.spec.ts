@@ -380,7 +380,8 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
       .getByRole("button", { name: "Next tray page" })
       .boundingBox())!;
     expect(label.y + label.height).toBeLessThanOrEqual(next.y);
-    await tray.screenshot({
+    await page.screenshot({
+      fullPage: true,
       path: info.outputPath(`${mode.toLowerCase()}-tray-large-text.png`),
       scale: "css",
     });
