@@ -304,10 +304,15 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
   page,
 }, info) => {
   test.skip(
-    info.project.name !== "desktop",
-    "Mode-specific targets at narrow width",
+    !["desktop", "phone", "tablet", "tablet-portrait"].includes(
+      info.project.name,
+    ),
+    "Large-text review viewports",
   );
-  await page.setViewportSize({ width: 390, height: 844 });
+  if (info.project.name === "desktop")
+    await page.setViewportSize({ width: 390, height: 844 });
+  if (info.project.name === "tablet")
+    await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
   await seedSaveRecord(page, "players", {
     schema: 1,
@@ -329,7 +334,7 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
       title: "Fern Creek",
     },
     {
-      size: 750,
+      size: 4015,
       mode: "Workshop",
       target: 44,
       trayCount: 18,
@@ -357,11 +362,22 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
     await expect(
       page.getByRole("button", { name: "Listen", exact: true }),
     ).toHaveCount(0);
-    if (mode === "Workshop")
-      await page.locator(".seeded-shelf").screenshot({
-        path: info.outputPath("workshop-tray-large-text.png"),
-        scale: "css",
-      });
+    const tray = page.getByRole("region", { name: "Loose pieces" });
+    const filters = tray.getByRole("group", { name: "Tray filter" });
+    await expect(filters.getByRole("button", { name: "Middle" })).toHaveCSS(
+      "overflow-wrap",
+      "normal",
+    );
+    const pager = tray.getByRole("group", { name: "Tray pages" });
+    const label = (await pager.locator("span").boundingBox())!;
+    const next = (await pager
+      .getByRole("button", { name: "Next tray page" })
+      .boundingBox())!;
+    expect(label.y + label.height).toBeLessThanOrEqual(next.y);
+    await tray.screenshot({
+      path: info.outputPath(`${mode.toLowerCase()}-tray-large-text.png`),
+      scale: "css",
+    });
     await page.getByRole("button", { name: "Home", exact: true }).click();
   }
 });
