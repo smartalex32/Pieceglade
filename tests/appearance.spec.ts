@@ -72,6 +72,11 @@ test("age suggestions and appearance are editable without replacing a player’s
   });
   await nav(page).getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await expect(page.getByRole("dialog", { name: "Dino Valley" })).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("named-starter-size-picker.png"),
+    scale: "css",
+  });
   await page
     .getByRole("button", { name: "Play 4 pieces", exact: true })
     .click();
@@ -128,6 +133,10 @@ test("age suggestions and appearance are editable without replacing a player’s
   await expect(
     preferences(page).getByText(/Suggested for age 8–12/),
   ).toContainText("Adventure");
+  await page.screenshot({
+    path: info.outputPath("named-age-suggestions.png"),
+    scale: "css",
+  });
 
   await expect(
     preferences(page).getByRole("switch", { name: "Forgiving snap" }),
@@ -565,6 +574,10 @@ test("Home settings opens compact rows and preferences start collapsed", async (
   await expect(
     dialog.locator('select[name="pinnedMode"], select[name="pieces"]'),
   ).toHaveCount(0);
+  await page.screenshot({
+    path: info.outputPath("home-puzzle-setup-preferences.png"),
+    scale: "css",
+  });
   await openPreferenceSection(page, "Table accessibility");
   await expect(open).toHaveText(["Table accessibility"]);
   const homeScale = dialog.getByRole("combobox", { name: "Table text size" });
