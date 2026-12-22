@@ -666,7 +666,7 @@
 .workshop-table .studio-tray-card .studio-controls {
   margin-block-end: 4px;
 }
-.workshop-table .seeded-shelf .seeded-shelf-pieces {
+.workshop-table:not([data-table-scaled]) .seeded-shelf .seeded-shelf-pieces {
   gap: 2px;
 }
 .workshop-table .seeded-shelf-pieces > button {

@@ -350,6 +350,11 @@ test("Studio and Workshop retain their target sizes at 200 percent", async ({
     await expect(
       page.getByRole("button", { name: "Listen", exact: true }),
     ).toHaveCount(0);
+    if (mode === "Workshop")
+      await page.locator(".seeded-shelf").screenshot({
+        path: info.outputPath("workshop-tray-large-text.png"),
+        scale: "css",
+      });
     await page.getByRole("button", { name: "Home", exact: true }).click();
   }
 });
