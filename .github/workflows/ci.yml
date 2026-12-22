@@ -26,30 +26,28 @@ jobs:
       - run: npm run typecheck
 
   browser:
-    name: Playwright (${{ matrix.project }}, ${{ matrix.shard }})
+    name: Playwright (${{ matrix.lane.project }}, ${{ matrix.lane.shard }})
     runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v${{ matrix.playwright }}-resolute
+      options: --ipc=host
     strategy:
       fail-fast: false
       matrix:
-        include:
+        # Keep this version aligned with @playwright/test in package-lock.json.
+        playwright: ["1.66.1"]
+        lane:
           - project: desktop
-            # The cut digest test opens a second browser to compare engines.
-            browsers: chromium webkit
             shard: "1/2"
           - project: desktop
-            browsers: chromium webkit
             shard: "2/2"
           - project: compact-touch
-            browsers: chromium
             shard: "1/1"
           - project: tablet
-            browsers: webkit
             shard: "1/1"
           - project: tablet-portrait
-            browsers: webkit
             shard: "1/1"
           - project: phone
-            browsers: webkit
             shard: "1/1"
     steps:
       - uses: actions/checkout@v4
@@ -58,17 +56,20 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: |
-          read -r -a browsers <<< "$BROWSERS"
-          npx playwright install --with-deps "${browsers[@]}"
-        shell: bash
+      - name: Check Playwright image version
+        run: |
+          installed="$(node -p 'require("@playwright/test/package.json").version')"
+          if [ "$installed" != "$PLAYWRIGHT_IMAGE_VERSION" ]; then
+            echo "::error::Playwright image is $PLAYWRIGHT_IMAGE_VERSION but package-lock.json installs $installed. Update the image version in ci.yml."
+            exit 1
+          fi
         env:
-          BROWSERS: ${{ matrix.browsers }}
+          PLAYWRIGHT_IMAGE_VERSION: ${{ matrix.playwright }}
       # The Playwright web server builds the production app before serving it.
       - run: npm test -- --project="$PROJECT" --shard="$SHARD" --workers=1
         env:
-          PROJECT: ${{ matrix.project }}
-          SHARD: ${{ matrix.shard }}
+          PROJECT: ${{ matrix.lane.project }}
+          SHARD: ${{ matrix.lane.shard }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
