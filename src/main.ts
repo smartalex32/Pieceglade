@@ -2239,11 +2239,7 @@ function welcome(
   function openStarter(event: MouseEvent) {
     if (event.currentTarget instanceof HTMLElement)
       event.currentTarget.focus({ preventScroll: true });
-    void openPicture(
-      starter,
-      event.detail === 0,
-      activePlayer ? "continue" : "starter",
-    );
+    void openPicture(starter, event.detail === 0, "starter");
   }
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!

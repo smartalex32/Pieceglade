@@ -80,18 +80,8 @@ export function createAttempt({
   photoColours?: number[];
 }): TableAttempt {
   const grid = findGrid(cut.grid) ?? defaultGrid;
-  const defaults = newPlayDefaults(
-    "id" in cut
-      ? {
-          ...owner,
-          preferences: {
-            ...owner.preferences,
-            pinnedMode: cut.boardHelp?.mode ?? grid.mode,
-          },
-        }
-      : owner,
-    grid,
-  );
+  const mode = cut.boardHelp?.mode ?? grid.mode;
+  const defaults = newPlayDefaults(owner, grid, mode);
   const definition: TableCut =
     cut.engineVersion === seededEngineVersion
       ? {
@@ -109,7 +99,6 @@ export function createAttempt({
     order,
     sound,
   };
-  const mode = cut.boardHelp?.mode ?? defaults.mode;
   const snap = defaultSnap({ mode });
   if (cut.engineVersion === seededEngineVersion && cut.layout?.turning)
     attempt.layout = emptyLayout(true, snap);

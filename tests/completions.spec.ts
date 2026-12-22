@@ -1,4 +1,4 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import {
   completionHistory,
@@ -42,10 +42,11 @@ const chip = (page: Page, label: RegExp) =>
 
 async function editPreferences(
   page: Page,
+  section: string,
   edit: (dialog: ReturnType<Page["getByRole"]>) => Promise<void>,
 ) {
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, section);
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
   await edit(dialog);
   await dialog.getByRole("button", { name: "Save preferences" }).click();
@@ -251,7 +252,6 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   ).toBeVisible();
   await expect(page.getByText(/0 of 60 found/)).toBeVisible();
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
   const guestPreferences = page.getByRole("dialog", {
     name: "Player preferences",
   });
@@ -533,7 +533,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await page.goto("/");
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await expandPreferenceFields(page);
+    await openPreferenceSection(page, "Look and feel");
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });
@@ -970,7 +970,7 @@ test("reward books show the highest ring and its first qualifying finish across 
     path: info.outputPath("unavailable-pictures.png"),
     fullPage: true,
   });
-  await editPreferences(page, async (dialog) => {
+  await editPreferences(page, "Look and feel", async (dialog) => {
     await dialog.getByText("Adventure", { exact: true }).click();
   });
   await expect(page.getByRole("heading", { name: "Badges" })).toBeVisible();
@@ -998,7 +998,7 @@ test("reward books show the highest ring and its first qualifying finish across 
     path: info.outputPath("reward-picker-unavailable-200.png"),
   });
   await chip(page, /^Dinosaurs/).click();
-  await editPreferences(page, async (dialog) => {
+  await editPreferences(page, "Look and feel", async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
   });
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
@@ -1280,7 +1280,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
 }, info) => {
   await page.goto("/");
   await openHomeSettings(page);
-  await editPreferences(page, async (dialog) => {
+  await editPreferences(page, "Look and feel", async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
   });
   await startJustPlay(page);
@@ -1368,7 +1368,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
 
   await home(page).click();
   await openHomeSettings(page);
-  await editPreferences(page, async (dialog) => {
+  await editPreferences(page, "Privacy", async (dialog) => {
     const field = dialog.getByRole("checkbox", {
       name: "Performance analytics",
     });
@@ -1402,7 +1402,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
 
   await home(page).click();
   await openHomeSettings(page);
-  await editPreferences(page, async (dialog) => {
+  await editPreferences(page, "Privacy", async (dialog) => {
     await dialog
       .getByRole("checkbox", { name: "Performance analytics" })
       .check();
@@ -1754,7 +1754,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await home(page).click();
   await clear(page);
   await nav(page, "Stickers").click();
-  await editPreferences(page, async (dialog) => {
+  await editPreferences(page, "Privacy", async (dialog) => {
     await dialog
       .getByRole("checkbox", { name: "Performance analytics" })
       .uncheck();
@@ -1777,8 +1777,7 @@ test("finish shows picture rewards and keeps achievements in the Sticker book", 
 }, info) => {
   await page.goto("/");
   await openHomeSettings(page);
-  await editPreferences(page, async (dialog) => {
-    await dialog.getByLabel("Table mode").selectOption("Studio");
+  await editPreferences(page, "Table accessibility", async (dialog) => {
     await dialog.getByRole("switch", { name: "High contrast" }).check();
   });
   await startJustPlay(page);

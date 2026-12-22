@@ -108,10 +108,3 @@ export function currentGrid(grid: GridPreset) {
   const index = legacyWorkshopGrids.indexOf(grid);
   return index < 0 ? grid : workshopGrids[index];
 }
-
-export function suggestedGrid(count?: number) {
-  const grid = [...gridPresets, ...legacyWorkshopGrids].find(
-    (item) => item.count === count,
-  );
-  return grid && currentGrid(grid);
-}
