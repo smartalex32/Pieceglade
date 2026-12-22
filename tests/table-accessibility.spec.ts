@@ -373,6 +373,12 @@ test("table accessibility strengthens the piece shapes and board spots", async (
     home.getByText("Mirror table controls", { exact: true }),
   ).toHaveCount(0);
   await expect(home.getByText("Reduce motion", { exact: true })).toHaveCount(0);
+  const homeAccess = home.getByRole("group", { name: "Table accessibility" });
+  await homeAccess.scrollIntoViewIfNeeded();
+  await expect(homeAccess.getByRole("switch")).toHaveCount(2);
+  await expect(
+    homeAccess.getByRole("combobox", { name: "Table text size" }),
+  ).toBeInViewport({ ratio: 1 });
   await page.screenshot({
     path: info.outputPath("player-accessibility-controls.png"),
   });
