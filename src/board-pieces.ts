@@ -1,6 +1,7 @@
 import {
   groupPaths,
   paintPieceAt,
+  paintingAccess,
   pieceOutline,
   pieceStrokeScale,
 } from "./cut-canvas";
@@ -87,6 +88,7 @@ export function boardPieces(
       shapes?.outline,
       false,
       lineScale,
+      paintingAccess(canvas),
     );
   }
 

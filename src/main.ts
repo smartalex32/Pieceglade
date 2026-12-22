@@ -168,6 +168,7 @@ import {
   accessibilityFields,
   applyTableAccessibility,
   readAccessibilityFields,
+  tableDisplayFields,
   resolveTableAccessibility,
   type TableAccessibility,
 } from "./table-accessibility";
@@ -2585,7 +2586,8 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
   const appearance = dialog.querySelector(".puzzle-look .preference-fields")!;
   appearance.insertAdjacentHTML(
     "beforeend",
-    appearanceChoices(look().appearance),
+    appearanceChoices(look().appearance) +
+      tableDisplayFields(playerAccessibility()),
   );
   dialog
     .querySelector(".puzzle-settings-message")!
@@ -2602,7 +2604,9 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
       input instanceof HTMLInputElement || input instanceof HTMLSelectElement
     ))
       return;
-    const access = input.closest<HTMLFormElement>(".puzzle-access-settings");
+    const access = input.closest<HTMLElement>(
+      ".puzzle-access-settings, .table-display-fields",
+    );
     const lookChange = input.name === "appearance";
     if (!access && !lookChange) return;
     const initial = {
@@ -2626,7 +2630,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
             }
           : initial.look,
         accessibility: access
-          ? readAccessibilityFields(access)
+          ? readAccessibilityFields(dialog, initial.accessibility)
           : initial.accessibility,
       });
       if (result.player) acceptProfile(result.player);
@@ -2640,7 +2644,10 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
       applyTableAccessibility(table, mode, tableAccessibility());
       if (table.isConnected) refreshOpenHelp?.();
     } catch {
-      if (access) access.innerHTML = accessibilityFields(initial.accessibility);
+      if (access?.matches(".table-display-fields"))
+        access.outerHTML = tableDisplayFields(initial.accessibility);
+      else if (access)
+        access.innerHTML = accessibilityFields(initial.accessibility);
       else
         dialog.querySelector<HTMLInputElement>(
           `[name="appearance"][value="${initial.look.appearance}"]`,

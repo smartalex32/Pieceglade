@@ -1,6 +1,7 @@
 import {
   accessibilityFields,
   readAccessibilityFields,
+  tableDisplayFields,
 } from "./table-accessibility";
 import { appearances, type Appearance, type Look } from "./appearance";
 import {
@@ -104,6 +105,7 @@ export function preferencesFields(
       "Look and feel",
       `<div class="look-preferences">
       ${appearanceChoices(player.look.appearance)}
+      ${tableDisplayFields(player.accessibility)}
     </div>`,
     )}
     ${section("Table accessibility", accessibilityFields(player.accessibility))}`;
@@ -220,6 +222,6 @@ export function bindPreferences(
     showTimer,
     trackTime,
     performanceAnalytics,
-    accessibility: readAccessibilityFields(form),
+    accessibility: readAccessibilityFields(form, initial.accessibility),
   });
 }

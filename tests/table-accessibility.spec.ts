@@ -390,3 +390,62 @@ test("Playroom names pieces and announces placement", async ({ page }) => {
   await placeSeeded(page, Number(await tile.getAttribute("data-piece")), 6, 4);
   await expect(cue(page)).toHaveText("Nice fit! 1 of 24 pieces placed.");
 });
+
+test("table accessibility strengthens the piece shapes and board spots", async ({
+  page,
+}, info) => {
+  test.skip(!["desktop", "tablet"].includes(info.project.name));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings
+    .locator("summary")
+    .filter({ hasText: /^Table accessibility$/ })
+    .click();
+  const access = settings.getByRole("group", { name: "Table accessibility" });
+  await expect(
+    access.getByRole("combobox", { name: "Table text size" }),
+  ).toBeVisible();
+  await expect(access.getByRole("switch")).toHaveCount(2);
+  await expect(
+    access.getByRole("switch", { name: "High contrast" }),
+  ).toBeVisible();
+  await access.getByRole("switch", { name: "Thick outlines" }).check();
+  await expect(page.locator(".table")).toHaveAttribute(
+    "data-table-thick-outlines",
+    "",
+  );
+  await page.screenshot({ path: info.outputPath("table-accessibility.png") });
+  await settings.getByRole("button", { name: "Done", exact: true }).click();
+  const source = page.getByRole("button", { name: "Top left piece" });
+  await expect(source.locator(".piece-outline")).toHaveCSS(
+    "stroke-width",
+    "4px",
+  );
+  await expect(page.locator(".board .guide").first()).toHaveCSS(
+    "stroke-width",
+    "4px",
+  );
+  await expect(page.locator(".board .guide").first()).toHaveCSS(
+    "stroke-opacity",
+    "1",
+  );
+  const from = (await source.boundingBox())!;
+  const to = (await page
+    .getByRole("button", { name: "Top left space" })
+    .boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
+  await expect(page.locator(".held-piece .piece-outline")).toHaveCSS(
+    "stroke-width",
+    "4px",
+  );
+  await page.mouse.up();
+  await expect(page.locator(".board .piece-outline")).toHaveCSS(
+    "stroke-width",
+    "4px",
+  );
+  await page.screenshot({ path: info.outputPath("table-shape-outlines.png") });
+});

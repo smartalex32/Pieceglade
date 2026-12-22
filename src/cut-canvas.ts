@@ -166,7 +166,7 @@ function fillPiece(
   ctx.restore();
 }
 
-function paintingAccess(canvas: HTMLCanvasElement) {
+export function paintingAccess(canvas: HTMLCanvasElement) {
   const table = canvas.closest(".table");
   return {
     highContrast: table?.hasAttribute("data-table-contrast") ?? false,
@@ -179,8 +179,8 @@ function strokePieceOutline(
   path: Path2D,
   selected: boolean,
   lineScale: number,
+  access = paintingAccess(ctx.canvas),
 ) {
-  const access = paintingAccess(ctx.canvas);
   const weight = access.thickOutlines ? 7 : selected ? 5 : 3;
   ctx.lineWidth = accessibleStrokeWidth(weight * lineScale, access);
   ctx.strokeStyle = access.highContrast
@@ -255,7 +255,14 @@ export function paintBoard(
     drawArt(ctx, image);
   }
   ctx.globalAlpha = 1;
-  placed?.forEach((piece) => fillPiece(ctx, image, pieceOutline(cut, piece)));
+  const access = paintingAccess(canvas);
+  const lineScale = pieceStrokeScale(cut);
+  placed?.forEach((piece) => {
+    const path = pieceOutline(cut, piece);
+    fillPiece(ctx, image, path);
+    if (access.thickOutlines)
+      strokePieceOutline(ctx, path, false, lineScale, access);
+  });
   for (const members of help?.locked ?? []) {
     ctx.save();
     const { outline } = groupPaths(cut, members);
@@ -271,9 +278,8 @@ export function paintBoard(
   const vector = help?.vectorGuides;
   vector?.toggleAttribute("hidden", help?.outlines === false);
   if (help?.outlines !== false) {
-    const access = paintingAccess(canvas);
     const width = accessibleStrokeWidth(
-      pieceStrokeScale(cut) *
+      lineScale *
         (access.thickOutlines
           ? Math.max(7, lineWidth)
           : access.highContrast
@@ -373,6 +379,7 @@ export function paintPieceAt(
   outline = path,
   workshopSelected = false,
   lineScale = 1,
+  access?: ReturnType<typeof paintingAccess>,
 ) {
   const { left, top, right, bottom } = pieceBounds(cut, piece);
   ctx.save();
@@ -383,7 +390,7 @@ export function paintPieceAt(
     -Math.floor((top + bottom) / 2) / units,
   );
   fillPiece(ctx, image, path);
-  strokePieceOutline(ctx, outline, selected, lineScale);
+  strokePieceOutline(ctx, outline, selected, lineScale, access);
   if (workshopSelected) strokeWorkshopSelection(ctx, outline);
   ctx.restore();
 }

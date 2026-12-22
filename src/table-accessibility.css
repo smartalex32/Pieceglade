@@ -185,6 +185,8 @@
 }
 
 [data-table-thick-outlines] :is(.piece-outline, .guide) {
+  stroke: #283048;
+  stroke-opacity: 1;
   stroke-width: 4px;
   vector-effect: non-scaling-stroke;
 }
@@ -194,8 +196,7 @@
   stroke-opacity: 1;
 }
 
-.table:is([data-table-contrast], [data-table-thick-outlines])
-  :is(.seeded-board, .board, .seeded-shelf, .shelf) {
+.table[data-table-contrast] :is(.seeded-board, .board, .seeded-shelf, .shelf) {
   outline: var(--table-outline-width) solid var(--table-line);
   outline-offset: 0;
 }
@@ -312,12 +313,12 @@
   }
 }
 
-.table-accessibility-fields {
+:is(.table-accessibility-fields, .table-display-fields) {
   display: grid;
   gap: 12px;
 }
 
-.table-accessibility-fields label {
+:is(.table-accessibility-fields, .table-display-fields) label {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
