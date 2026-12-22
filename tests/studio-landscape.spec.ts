@@ -212,6 +212,30 @@ test("108-piece Studio preserves tray controls as a narrow desktop window reflow
     await expect(page.locator(".table-status")).toHaveCSS("position", "static");
   };
   await expectPortraitFlow();
+  const grip = page.getByRole("separator", { name: "Resize tray" });
+  await grip.scrollIntoViewIfNeeded();
+  const tray = page.locator(".studio-tray-card");
+  const before = (await tray.boundingBox())!;
+  const handle = (await grip.boundingBox())!;
+  const area = (await page.locator(".seeded-play-area").boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  const distance = area.width * 0.04;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - distance, y);
+  await page.mouse.up();
+  await expect(grip).toHaveAttribute("aria-valuenow", "36");
+  expect(
+    Math.abs((await tray.boundingBox())!.x - (before.x - distance)),
+  ).toBeLessThan(2);
+  await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
+  await grip.press("ArrowUp");
+  await expect(grip).toHaveAttribute("aria-valuenow", "37");
+  await grip.press("Home");
+  await expect(grip).toHaveAttribute("aria-valuenow", "24");
+  await page.evaluate(() => window.scrollTo(0, 0));
+
   await page.screenshot({
     path: info.outputPath("108-portrait-start.png"),
     fullPage: true,

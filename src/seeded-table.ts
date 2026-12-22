@@ -1237,11 +1237,14 @@ export function seededTable(
       at: TablePoint,
     ) {
       if (surface === "resize") {
-        const direction = resizeDirection();
+        const stacked =
+          getComputedStyle(shelf).getPropertyValue("--stacked-tray") === "1";
+        // A centred tray grows on both sides of the drag handle.
+        const widthChange = stacked
+          ? (200 * delta.x) / area.clientWidth
+          : (view.trayWidth * delta.x) / shelf.offsetWidth;
         adjustView({
-          trayWidth:
-            view.trayWidth +
-            (direction * view.trayWidth * delta.x) / shelf.offsetWidth,
+          trayWidth: view.trayWidth + resizeDirection() * widthChange,
         });
         return;
       }

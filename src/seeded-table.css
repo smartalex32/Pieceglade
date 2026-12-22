@@ -876,6 +876,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .piece-tray-table .seeded-shelf {
+    --stacked-tray: 1;
     width: calc(52% + var(--tray-width, 28%));
     grid-column: 1 / -1;
     justify-self: center;

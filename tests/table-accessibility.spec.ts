@@ -358,6 +358,12 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
       "normal",
     );
     const pager = tray.getByRole("group", { name: "Tray pages" });
+    if (info.project.name === "tablet") {
+      await expect(pager).toBeInViewport({ ratio: 1 });
+      await page.screenshot({
+        path: info.outputPath(`${mode.toLowerCase()}-landscape-large-text.png`),
+      });
+    }
     const label = (await pager.locator("span").boundingBox())!;
     const next = (await pager
       .getByRole("button", { name: "Next tray page" })
