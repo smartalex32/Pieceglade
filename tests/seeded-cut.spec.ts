@@ -1,7 +1,7 @@
 import { expect, test, webkit, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
-import { gridPresets } from "../src/puzzle-grids";
+import { findGrid, gridPresets } from "../src/puzzle-grids";
 import * as geometry from "../src/seeded-cut";
 
 function testInputs(grid: string, index: number): geometry.SeededCutInputs {
@@ -37,7 +37,9 @@ test("20 exact grids × 1,000 seeds tile the board with complementary bounded ed
       for (let piece = 0; piece < count; piece++) {
         const { left, top, right, bottom } = geometry.pieceBounds(cut, piece);
         const [n, e, s, w] = geometry.pieceEdges(cut, piece);
-        const limit = Math.min(right - left, bottom - top) * 0.24;
+        const limit =
+          Math.min(right - left, bottom - top) *
+          (grid.largerTabs ? 0.36 : 0.24);
         area += (right - left) * (bottom - top);
         if (
           right <= left ||
@@ -120,5 +122,28 @@ test("all 20,000 descriptor hashes agree between Node, Chromium and WebKit", asy
     expect(await digests(await webkitBrowser.newPage())).toEqual(expected);
   } finally {
     await webkitBrowser.close();
+  }
+});
+
+test("legacy Workshop cuts keep their digests while fresh Workshop tabs are deeper", ({}, info) => {
+  test.skip(info.project.name !== "desktop", "Pure Node geometry check");
+  for (const [id, digest] of [
+    ["30x25", "adfe96fb"],
+    ["80x50", "d0add954"],
+  ]) {
+    const legacy = geometry.createCut(findGrid(id)!, {
+      ...testInputs(id, 0),
+      seed: 7315,
+    });
+    expect(geometry.cutDigest(legacy)).toBe(digest);
+  }
+  for (const grid of gridPresets.filter(({ mode }) => mode === "Workshop")) {
+    const cut = geometry.createCut(grid, testInputs(grid.id, 0));
+    const ratio = cut.x[1] / cut.y[1];
+    expect(Math.max(ratio, 1 / ratio)).toBeLessThanOrEqual(1.12);
+    const shorter = Math.min(cut.x[1], cut.y[1]);
+    expect(Math.min(...cut.horizontal.map(Math.abs)) / shorter).toBeGreaterThan(
+      0.28,
+    );
   }
 });

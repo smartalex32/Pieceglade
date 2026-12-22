@@ -4,7 +4,7 @@ import {
   type AchievementCatalogue,
 } from "../src/achievements";
 import type { Completion } from "../src/completions";
-import { gridPresets } from "../src/puzzle-grids";
+import { findGrid, gridPresets } from "../src/puzzle-grids";
 import { seededEngineVersion } from "../src/seeded-cut";
 
 const library: AchievementCatalogue = Array.from(
@@ -20,8 +20,14 @@ const library: AchievementCatalogue = Array.from(
     })),
   }),
 );
+const recordGrids = [
+  ...gridPresets,
+  findGrid("40x25")!,
+  findGrid("80x50")!,
+].sort((a, b) => a.count - b.count);
+
 const gridFor = (size: number) =>
-  gridPresets.find(({ count }) => count === size)!;
+  recordGrids.find(({ count }) => count === size)!;
 function finish(
   index: number,
   pieces = 4,
@@ -64,14 +70,14 @@ test("size achievements use the largest eligible single finish at each threshold
         (tier) => tier.target === target,
       )!;
     for (const target of thresholds) {
-      const index = gridPresets.indexOf(gridFor(target));
-      expect(at(gridPresets[index - 1].count, target).earned).toBeUndefined();
+      const index = recordGrids.indexOf(gridFor(target));
+      expect(at(recordGrids[index - 1].count, target).earned).toBeUndefined();
       expect(at(target, target).earned).toMatchObject({
         id: "attempt-1",
         date: 1,
       });
-      if (gridPresets[index + 1])
-        expect(at(gridPresets[index + 1].count, target).earned).toBeDefined();
+      if (recordGrids[index + 1])
+        expect(at(recordGrids[index + 1].count, target).earned).toBeDefined();
     }
   }
   const assisted = finish(1, 4000, {

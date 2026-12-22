@@ -19,12 +19,13 @@ function traceEdge(
   end: Point,
   depth: number,
   reverse = false,
+  largerTabs = false,
 ) {
   if (depth === 0) {
     line(path, reverse ? start : end);
     return;
   }
-  const points = edgePoints(start, end, depth);
+  const points = edgePoints(start, end, depth, largerTabs);
   if (reverse) points.reverse();
   line(path, points[1]);
   const [a, b, c] = points.slice(2);
@@ -62,7 +63,7 @@ export function pieceOutline(cut: SeededCut, piece: number) {
   const [x, y] = edges[0][0];
   const path = new Path2D();
   path.moveTo(x / units, y / units);
-  for (const edge of edges) traceEdge(path, ...edge);
+  for (const edge of edges) traceEdge(path, ...edge, cut.grid.largerTabs);
   path.closePath();
   return path;
 }
@@ -85,7 +86,7 @@ export function groupPaths(cut: SeededCut, pieces: readonly number[]) {
       if (members.has(neighbours[index])) return;
       const [x, y] = edge[edge[3] ? 1 : 0];
       outline.moveTo(x / units, y / units);
-      traceEdge(outline, ...edge);
+      traceEdge(outline, ...edge, cut.grid.largerTabs);
     });
   }
   return { fill, outline };
@@ -102,6 +103,8 @@ function guides(cut: SeededCut) {
         [cut.x[column], cut.y[row]],
         [cut.x[column + 1], cut.y[row]],
         cut.horizontal[(row - 1) * columns + column],
+        false,
+        cut.grid.largerTabs,
       );
     }
   }
@@ -113,6 +116,8 @@ function guides(cut: SeededCut) {
         [cut.x[column], cut.y[row]],
         [cut.x[column], cut.y[row + 1]],
         cut.vertical[row * (columns - 1) + column - 1],
+        false,
+        cut.grid.largerTabs,
       );
     }
   }

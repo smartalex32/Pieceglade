@@ -66,10 +66,15 @@ const clamp = (value: number, min: number, max: number) =>
 export function studioView(
   saved?: Partial<StudioView>,
   minimumBoardZoom = 75,
+  maximumBoardZoom = 250,
 ): StudioView {
   const number = (value: number | undefined, fallback: number) =>
     value !== undefined && Number.isFinite(value) ? value : fallback;
-  const boardZoom = clamp(number(saved?.boardZoom, 100), minimumBoardZoom, 250);
+  const boardZoom = clamp(
+    number(saved?.boardZoom, 100),
+    minimumBoardZoom,
+    maximumBoardZoom,
+  );
   // A centered board can shift by half the extra size added by zooming.
   const panLimit = Math.max(0, (boardZoom - 100) / 200);
   const felt =

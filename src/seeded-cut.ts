@@ -39,10 +39,13 @@ export function createCut(grid: GridPreset, inputs: SeededCutInputs) {
       inputs.seed,
     ]),
   );
+  const [minDepth, range] = grid.largerTabs ? [290, 71] : [160, 81];
   function edges(length: number, offset: number) {
     return Int32Array.from({ length }, (_, index) => {
       const value = mix(key ^ (offset + index));
-      const depth = Math.floor((shorter * (160 + ((value >>> 1) % 81))) / 1000);
+      const depth = Math.floor(
+        (shorter * (minDepth + ((value >>> 1) % range))) / 1000,
+      );
       return value & 1 ? depth : -depth;
     });
   }
@@ -52,6 +55,13 @@ export function createCut(grid: GridPreset, inputs: SeededCutInputs) {
 }
 
 export type SeededCut = ReturnType<typeof createCut>;
+
+export function tabPadding(grid: GridPreset) {
+  return (
+    Math.min(boardWidth / grid.columns, boardHeight / grid.rows) *
+    (grid.largerTabs ? 0.36 : 0.24)
+  );
+}
 
 function boundaries(length: number, count: number) {
   return Int32Array.from({ length: count + 1 }, (_, index) =>
@@ -84,7 +94,12 @@ export function cutDigest(cut: SeededCut) {
 
 export type Point = [number, number];
 
-export function edgePoints(start: Point, end: Point, depth: number) {
+export function edgePoints(
+  start: Point,
+  end: Point,
+  depth: number,
+  largerTabs = false,
+) {
   const [x, y] = start;
   const dx = end[0] - x;
   const dy = end[1] - y;
@@ -92,6 +107,15 @@ export function edgePoints(start: Point, end: Point, depth: number) {
     x + Math.floor((dx * along) / 100) + Math.sign(dy) * offset,
     y + Math.floor((dy * along) / 100) - Math.sign(dx) * offset,
   ];
+  if (largerTabs)
+    return [
+      start,
+      point(36),
+      point(22, depth),
+      point(78, depth),
+      point(64),
+      end,
+    ];
   return [start, point(41), point(30, depth), point(70, depth), point(59), end];
 }
 

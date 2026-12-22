@@ -9,7 +9,7 @@ import {
   type PlayerPreferences,
 } from "./guest-save";
 
-import { gridPresets, tableModes } from "./puzzle-grids";
+import { gridPresets, suggestedGrid, tableModes } from "./puzzle-grids";
 import { type PlayPermissions, type TableMode } from "./play-rules";
 const sizes = [4, 12, 24, 48, 70, 108, 150] as const;
 
@@ -140,7 +140,7 @@ export function bindPreferences(
     helpFields.hidden = creating && !help;
     field("turning").value =
       help?.turning && !field("turning").disabled ? "On" : "Off";
-    field("pieces").value = help?.pieces?.toString() ?? "";
+    field("pieces").value = suggestedGrid(help?.pieces)?.count.toString() ?? "";
     field("pinnedMode").value = pinnedMode ?? "";
     const timer = form.querySelector<HTMLInputElement>('[name="showTimer"]')!;
     timer.checked = !timer.disabled && showTimer !== false;

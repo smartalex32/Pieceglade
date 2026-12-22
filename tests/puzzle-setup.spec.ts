@@ -236,7 +236,7 @@ async function tableRecord(page: Page) {
   }>;
 }
 
-test("exact size picker fits each viewport and opens a 4,000-piece cut with a bounded tray", async ({
+test("exact size picker fits each viewport and opens a 4,015-piece cut with a bounded tray", async ({
   page,
 }, info) => {
   await openSetup(page);
@@ -270,11 +270,11 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with a bo
     }
   } else {
     await dialog
-      .getByRole("button", { name: "4,000 pieces, 80 columns by 50 rows" })
+      .getByRole("button", { name: "4,015 pieces, 73 columns by 55 rows" })
       .click();
   }
   await expect(dialog.getByRole("status")).toHaveText(
-    /4,000 pieces · 80 columns × 50 rows · \d+ × \d+ px at preview fit/,
+    /4,015 pieces · 73 columns × 55 rows · \d+ × \d+ px at preview fit/,
   );
   await page.screenshot({
     path: info.outputPath("exact-setup.png"),
@@ -287,28 +287,28 @@ test("exact size picker fits each viewport and opens a 4,000-piece cut with a bo
     await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth),
   ).toBe(true);
   await dialog
-    .getByRole("button", { name: "4,000 pieces, 80 columns by 50 rows" })
+    .getByRole("button", { name: "4,015 pieces, 73 columns by 55 rows" })
     .scrollIntoViewIfNeeded();
   await page.screenshot({
     path: info.outputPath("exact-setup-200.png"),
     scale: "css",
   });
   await expect(
-    dialog.getByRole("button", { name: "Play 4,000 pieces" }),
+    dialog.getByRole("button", { name: "Play 4,015 pieces" }),
   ).toBeInViewport({ ratio: 1 });
   const previewDigest = await dialog
     .locator(".setup-preview canvas")
     .getAttribute("data-cut");
-  await dialog.getByRole("button", { name: "Play 4,000 pieces" }).click();
+  await dialog.getByRole("button", { name: "Play 4,015 pieces" }).click();
   await expect(board(page)).toBeEnabled();
-  await expect(progress(page)).toHaveText("0 of 4000 pieces placed");
+  await expect(progress(page)).toHaveText("0 of 4015 pieces placed");
   const record = await tableRecord(page);
   expect(record.schema).toBe(1);
-  expect(record.current.order).toHaveLength(4_000);
-  expect(new Set(record.current.order).size).toBe(4_000);
+  expect(record.current.order).toHaveLength(4_015);
+  expect(new Set(record.current.order).size).toBe(4_015);
   expect(record.current).toMatchObject({
     artworkVersion: "fern-creek-1",
-    grid: "80x50",
+    grid: "73x55-tabs",
     engineVersion: 2,
   });
   const digest = cutDigest(createCut(gridPresets.at(-1)!, record.current));

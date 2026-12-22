@@ -851,7 +851,7 @@ test("#20 rejects stale setup rules and a stale permissions PIN revision", async
 });
 
 for (const appearance of ["playful", "adventure", "classic"] as const) {
-  test(`#20 bounds a pinned Playroom shelf at 4,000 pieces at 200% text size in ${appearance}`, async ({
+  test(`#20 bounds a pinned Playroom shelf at 4,015 pieces at 200% text size in ${appearance}`, async ({
     page,
   }, info) => {
     test.skip(info.project.name !== "desktop", "Bounded desktop layout check");
@@ -867,13 +867,13 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
           avatar: "Rabbit",
           look: { appearance },
           pinnedMode: "Playroom",
-          help: { pieces: 4000 },
+          help: { pieces: 4015 },
         },
       ],
     });
     await page.reload();
     await setup(page);
-    await button(page, "Play 4,000 pieces").click();
+    await button(page, "Play 4,015 pieces").click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
     await expect(page.locator("[data-piece]")).toHaveCount(12);

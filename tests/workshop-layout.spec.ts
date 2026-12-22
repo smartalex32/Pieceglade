@@ -1,3 +1,5 @@
+import { findGrid } from "../src/puzzle-grids";
+import { tabPadding } from "../src/seeded-cut";
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import {
   expect,
@@ -46,12 +48,12 @@ for (const [mode, count] of [
   ["Studio", 150],
   ["Studio", 500],
   ["Workshop", 750],
-  ["Workshop", 1000],
+  ["Workshop", 1008],
   ["Workshop", 1200],
-  ["Workshop", 1500],
+  ["Workshop", 1530],
   ["Workshop", 2000],
-  ["Workshop", 3000],
-  ["Workshop", 4000],
+  ["Workshop", 3024],
+  ["Workshop", 4015],
 ] as const) {
   test(`${mode} ${count} shares the puzzle header and starts without a preview`, async ({
     page,
@@ -198,7 +200,7 @@ test("Workshop tray zoom and width use the Studio controls", async ({
 }, info) => {
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 654 });
-  await start(page, 4000);
+  await start(page, 4015);
   const tray = page.getByRole("region", { name: "Loose pieces" });
   const card = tray.locator(".studio-tray-card");
   const initialWidth = (await card.boundingBox())!.width;
@@ -221,7 +223,7 @@ test("Workshop tray zoom and width use the Studio controls", async ({
     .toBeGreaterThan(initialWidth);
   await button(page, "Zoom in tray").click();
   await expect(page.locator("[data-zoom-value=trayZoom]")).toHaveText("125%");
-  await capture(page, info, "workshop-4000-tray-zoom");
+  await capture(page, info, "workshop-4015-tray-zoom");
   const filter = tray.getByRole("group", { name: "Tray filter" });
   const edges = filter.getByRole("button", { name: "Edges", exact: true });
   await edges.click();
@@ -252,7 +254,7 @@ test("Workshop tray zoom and width use the Studio controls", async ({
     filter.getByRole("button", { name: "Middle", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(tray.locator(".studio-tray-count")).toHaveText("3744 left");
-  await capture(page, info, "workshop-4000-tray-filter");
+  await capture(page, info, "workshop-4015-tray-filter");
   await button(filter, "Middle").press("Escape");
   await expect(button(filter, "All")).toHaveAttribute("aria-pressed", "true");
 });
@@ -262,7 +264,7 @@ test("Workshop header keeps its height as elapsed time gains digits", async ({
 }, info) => {
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 654 });
-  await start(page, 4000);
+  await start(page, 4015);
   const timer = page.locator(".table-timer");
   const layout = () =>
     page.evaluate(() => {
@@ -468,7 +470,7 @@ for (const count of [35, 750]) {
   });
 }
 
-for (const count of [750, 4000]) {
+for (const count of [750, 4015]) {
   for (const mode of ["Default", "Thick outlines", "High contrast"]) {
     test(`Workshop ${count} outlines leave room for tabs with ${mode}`, async ({
       page,
@@ -515,7 +517,10 @@ for (const count of [750, 4000]) {
       if (mode === "Thick outlines") expect(width).toBeGreaterThanOrEqual(2);
       if (mode === "High contrast") expect(width).toBeGreaterThanOrEqual(1.5);
       await capture(page, info, `workshop-${count}-fit`);
-      for (let step = 0; step < 10; step++) await board(page).press("+");
+      for (let step = 0; step < 22; step++) await board(page).press("+");
+      await expect(page.locator("[data-zoom-value=boardZoom]")).toHaveText(
+        "600%",
+      );
       await capture(page, info, `workshop-${count}-tab-detail`);
     });
   }
@@ -548,7 +553,8 @@ test("a Workshop piece stays at board scale and snaps during a zoomed touch drag
 
   const trayBitmap = source.locator("canvas");
   const bitmapWidth = Number(await trayBitmap.getAttribute("width"));
-  const logicalWidth = 62; // 40-unit cell with 11 units of padding on each side.
+  const logicalWidth =
+    1200 / columns + 2 * Math.ceil(tabPadding(findGrid("30x25-tabs")!) + 2);
   expect(bitmapWidth).toBeGreaterThan(logicalWidth);
   const tray = (await source.boundingBox())!;
   const target = {
@@ -675,15 +681,15 @@ test("Workshop starts with a faint ghost and keeps pans inside the board", async
   await capture(page, info, "workshop-faint-fit");
 });
 
-test("4,000-piece Workshop keeps its tools available in a fitted iPad view", async ({
+test("4,015-piece Workshop keeps its tools available in a fitted iPad view", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "Fitted iPad layout");
   await page.setViewportSize({ width: 1133, height: 654 });
-  await start(page, 4000);
+  await start(page, 4015);
   const toolbar = page.getByRole("region", { name: "Toolbar" });
   const progress = toolbar.locator(".table-progress");
-  await expect(progress).toContainText("4000");
+  await expect(progress).toContainText("4015");
   expect(
     await progress.evaluate((pill) => pill.scrollWidth <= pill.clientWidth),
   ).toBe(true);
@@ -704,7 +710,7 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
       titleBox.y + titleBox.height / 2 - (timerBox.y + timerBox.height / 2),
     ),
   ).toBeLessThan(3);
-  await capture(page, info, "workshop-4000-toolbar");
+  await capture(page, info, "workshop-4015-toolbar");
 
   const fit = button(page, "Fit board");
   const minimap = page.locator(".board-minimap");
@@ -716,7 +722,7 @@ test("4,000-piece Workshop keeps its tools available in a fitted iPad view", asy
   const fitBox = (await fit.boundingBox())!;
   expect(Math.abs(mapBox.x - fitBox.x)).toBeGreaterThan(100);
   expect(Math.abs(mapBox.y - fitBox.y)).toBeGreaterThan(100);
-  await capture(page, info, "workshop-4000-board-reset");
+  await capture(page, info, "workshop-4015-board-reset");
   await fit.click();
   await expect(fit).toBeHidden();
   await expect(minimap).toBeHidden();

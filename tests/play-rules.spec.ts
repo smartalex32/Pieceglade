@@ -39,13 +39,13 @@ const exactGrids = [
   ["16x12", 192],
   ["20x15", 300],
   ["25x20", 500],
-  ["30x25", 750],
-  ["40x25", 1000],
-  ["40x30", 1200],
-  ["50x30", 1500],
-  ["50x40", 2000],
-  ["60x50", 3000],
-  ["80x50", 4000],
+  ["30x25-tabs", 750],
+  ["36x28-tabs", 1008],
+  ["40x30-tabs", 1200],
+  ["45x34-tabs", 1530],
+  ["50x40-tabs", 2000],
+  ["63x48-tabs", 3024],
+  ["73x55-tabs", 4015],
 ] as const;
 
 test("Guest and legacy named players can start every exact grid", () => {
@@ -130,7 +130,7 @@ test("Guest can save defaults and a table pin while Just play still starts at fo
     },
   };
   const grid = quickPlayGrid(owner)!;
-  expect(grid.id).toBe("30x25");
+  expect(grid.id).toBe("30x25-tabs");
   expect(newPlayDefaults(owner, grid)).toEqual({
     mode: "Studio",
     turning: true,

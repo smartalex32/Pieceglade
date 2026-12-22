@@ -10,6 +10,7 @@ import { paintBoard, paintPiece, pieceOutline } from "./cut-canvas";
 import { shelfCapacity } from "./loose-pieces";
 import { findGrid } from "./puzzle-grids";
 import {
+  tabPadding,
   boardHeight,
   boardWidth,
   createCut,
@@ -141,16 +142,16 @@ export function seededTable(
   );
   // The untransformed board already fits its responsive viewport.
   const minimumBoardZoom = playroom ? 75 : 100;
+  const maximumBoardZoom = workshop || grid.mode === "Workshop" ? 600 : 250;
   let view = studioView(
     { ...initial.studio, ...fixedCamera },
     minimumBoardZoom,
+    maximumBoardZoom,
   );
   const pagedPlayroom = playroom && grid.count >= 20;
   const scatter = playroom && !pagedPlayroom;
   const smallPlayroom = scatter && grid.count <= 12;
-  const padding = Math.ceil(
-    Math.min(boardWidth / grid.columns, boardHeight / grid.rows) * 0.24 + 2,
-  );
+  const padding = Math.ceil(tabPadding(grid) + 2);
   let pieceWidth = Math.ceil(boardWidth / grid.columns) + 2 * padding;
   let pieceHeight = Math.ceil(boardHeight / grid.rows) + 2 * padding;
   if (groups.turning)
@@ -427,7 +428,11 @@ export function seededTable(
     }
 
     function adjustView(next: Partial<StudioView>) {
-      view = studioView({ ...view, ...next, ...fixedCamera }, minimumBoardZoom);
+      view = studioView(
+        { ...view, ...next, ...fixedCamera },
+        minimumBoardZoom,
+        maximumBoardZoom,
+      );
       paintView();
       if (
         hasPieceTray &&
@@ -522,7 +527,10 @@ export function seededTable(
     }
 
     const viewDirty = () =>
-      JSON.stringify(view) !== JSON.stringify(studioView(attempt.studio));
+      JSON.stringify(view) !==
+      JSON.stringify(
+        studioView(attempt.studio, minimumBoardZoom, maximumBoardZoom),
+      );
     let queuedViewSave = false;
     function saveView() {
       if (gesture.active()) return;
@@ -550,6 +558,7 @@ export function seededTable(
           view = studioView(
             { ...view, trayScroll: trayViewport().scrollTop },
             minimumBoardZoom,
+            maximumBoardZoom,
           );
           saveView();
         },
@@ -1230,6 +1239,7 @@ export function seededTable(
       const next = studioView(
         { boardZoom: zoom * scale },
         minimumBoardZoom,
+        maximumBoardZoom,
       ).boardZoom;
       if (next === 100 && zoom === 100) return;
       const ratio = next / zoom;

@@ -698,8 +698,8 @@ test("saves before play, then replays a larger photo locally after reload", asyn
   });
   await button(page, "Preview crop").click();
   const sizes = page.getByLabel("All sizes");
-  await sizes.selectOption("80x50");
-  await expect(page.getByText(/^Soft at 4,000 pieces/)).toBeVisible();
+  await sizes.selectOption("73x55-tabs");
+  await expect(page.getByText(/^Soft at 4,015 pieces/)).toBeVisible();
   await shot("01-soft");
   await sizes.selectOption("2x2");
   await controls({ free: 1 });
