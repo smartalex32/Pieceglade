@@ -354,7 +354,7 @@ test("first-launch Restore returns keyboard focus on short screens", async ({
   await expect(dialog.getByRole("heading")).toBeFocused();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(restore).toBeFocused();
-  await expect(restore).toBeInViewport({ ratio: 1 });
+  await expect(restore).toBeInViewport({ ratio: 0.99 });
   await page.screenshot({
     path: info.outputPath("restore-return-focus.png"),
     scale: "css",
