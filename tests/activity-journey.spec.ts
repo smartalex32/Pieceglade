@@ -1,11 +1,9 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
-import { placeSeeded } from "./seeded-helpers";
+import { chooseSetupSize, startJustPlay, placeSeeded } from "./seeded-helpers";
 import type { PlayActivity } from "../src/active-play";
 
 const date = new Date("2026-12-20T12:00:00Z");
-const play = (page: Page) =>
-  page.getByRole("button", { name: "Just play", exact: true });
 const prefs = (page: Page) =>
   page.getByRole("button", { name: "Player preferences" });
 const time = (page: Page) => page.locator(".table-timer:visible");
@@ -47,7 +45,7 @@ async function pauseActivityClock(page: Page) {
 async function open(page: Page) {
   await page.clock.install({ time: date });
   await page.goto("/");
-  await play(page).press("Enter");
+  await startJustPlay(page, "keyboard");
   await expect(page.locator(".table")).toBeVisible();
   await pauseActivityClock(page);
 }
@@ -61,19 +59,18 @@ async function changePrivacy(
   await home(page).press("Enter");
   await openHomeSettings(page);
   await prefs(page).press("Enter");
-  await expandPreferenceFields(page);
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
-  for (const [label, checked] of [
-    ["Track active play time", enabled],
-    ["Show timer", timer],
-  ] as const) {
-    const field = dialog.getByLabel(label);
-    if ((await field.isChecked()) !== checked) await field.press("Space");
-  }
+  await openPreferenceSection(page, "Puzzle setup");
+  const showTimer = dialog.getByLabel("Show timer");
+  if ((await showTimer.isChecked()) !== timer) await showTimer.press("Space");
+  await openPreferenceSection(page, "Privacy");
+  const tracking = dialog.getByLabel("Track active play time");
+  if ((await tracking.isChecked()) !== enabled) await tracking.press("Space");
   await dialog.getByLabel("Track active play time").evaluate((input) => {
     input.scrollIntoView({ block: "center" });
   });
   await capture(page, project, "tracking-privacy");
+  await openPreferenceSection(page, "Look and feel");
   await dialog.getByRole("radio", { name: /^Classic/ }).press("Space");
   await dialog.getByRole("button", { name: "Save preferences" }).press("Enter");
   await expect(dialog).toBeHidden();
@@ -314,7 +311,7 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   await expect(permissions).toBeHidden();
   await openHomeSettings(page);
   await prefs(page).press("Enter");
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Puzzle setup");
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await expect(preferences.getByLabel("Show timer")).toBeChecked();
   await preferences
@@ -323,6 +320,9 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   await expect(preferences).toBeHidden();
   const { active: id } = await read<{ active: string }>(page, "players");
   await page.getByRole("button", { name: "Play Dino Valley" }).press("Enter");
+  await page
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
+    .press("Enter");
   await expect(page.locator(".table")).toBeVisible();
   await pauseActivityClock(page);
   for (let interval = 0; interval < 18; interval++) {
@@ -395,24 +395,11 @@ test("Studio's seeded table times an open reference without raising assistance",
 }, { project }) => {
   await page.clock.install({ time: date });
   await page.goto("/");
-  await openHomeSettings(page);
-  await prefs(page).press("Enter");
-  await expandPreferenceFields(page);
-  const preferences = page.getByRole("dialog", { name: "Player preferences" });
-  await preferences.getByLabel("Table mode").selectOption("Studio");
-  await preferences
-    .getByRole("button", { name: "Save preferences" })
-    .press("Enter");
-  await expect(preferences).toBeHidden();
-  await play(page).press("Enter");
-  await home(page).press("Enter");
   await page
-    .getByRole("button", { name: "Choose a puzzle size" })
+    .getByRole("button", { name: "Just play", exact: true })
     .press("Enter");
-  await page
-    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
-    .press("Enter");
-  await page.getByRole("button", { name: "Play 6 pieces" }).press("Enter");
+  await chooseSetupSize(page, 35);
+  await page.getByRole("button", { name: "Play 35 pieces" }).press("Enter");
   await expect(page.locator(".seeded-board")).toBeEnabled();
   await pauseActivityClock(page);
   const reference = page.locator(".board-reference");

@@ -6,13 +6,10 @@ export async function openHomeSettings(page: Page) {
   if (await closed.isVisible()) await closed.click();
 }
 
-export async function expandPreferenceFields(page: Page) {
+export async function openPreferenceSection(page: Page, title: string) {
   await page
     .getByRole("dialog", { name: "Player preferences" })
-    .evaluate((dialog) => {
-      for (const section of dialog.querySelectorAll<HTMLDetailsElement>(
-        ".preference-section",
-      ))
-        section.open = true;
-    });
+    .locator(".preference-section:not([open]) > summary")
+    .getByText(title, { exact: true })
+    .click();
 }

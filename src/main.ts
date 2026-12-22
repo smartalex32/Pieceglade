@@ -1842,7 +1842,8 @@ async function saveBeforeNextMove() {
 async function openPicture(
   art: Artwork,
   fromKeyboard: boolean,
-  entry: "continue" | "library" | "change-size" | "shuffle" = "continue",
+  entry:
+    "continue" | "starter" | "library" | "change-size" | "shuffle" = "continue",
   source?: TableAttempt,
   onCancel?: () => void,
 ) {
@@ -1938,7 +1939,12 @@ async function openPicture(
     }
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
-    cut = choice;
+    cut =
+      entry === "starter" &&
+      choice.grid === fixedCut.grid &&
+      !choice.layout?.turning
+        ? fixedCut
+        : choice;
   }
   await start(art, fromKeyboard, cut, openingOrder(cut, randomWords));
 }
@@ -2203,19 +2209,22 @@ function welcome(
         );
       });
     });
+  function openStarter(event: MouseEvent) {
+    if (event.currentTarget instanceof HTMLElement)
+      event.currentTarget.focus({ preventScroll: true });
+    void openPicture(starter, event.detail === 0, "starter");
+  }
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
       if (tableSave.saving || tableSave.needsClear) return;
       if (hero) void openSavedBoard(hero, event.detail === 0);
-      else if (settingUp) void openPicture(starter, event.detail === 0);
+      else if (settingUp) openStarter(event);
       else openDestination(1);
     });
   app
     .querySelector<HTMLButtonElement>(".starter-play")
-    ?.addEventListener("click", (event) => {
-      void openPicture(starter, event.detail === 0);
-    });
+    ?.addEventListener("click", openStarter);
   app
     .querySelector<HTMLButtonElement>(".home-history")
     ?.addEventListener("click", (event) => {

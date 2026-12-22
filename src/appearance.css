@@ -1075,7 +1075,7 @@
   flex: none;
 }
 
-.appearance-dialog .preference-section {
+.preference-section {
   min-width: 0;
   border: 1px solid var(--stroke, #ded6c6);
   border-radius: 0.85rem;
