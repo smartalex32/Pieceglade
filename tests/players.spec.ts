@@ -145,7 +145,7 @@ test("full roster reflows long names and keeps every player reachable at 200% te
     const card = cards.nth(index);
     if (index > 0) await page.keyboard.press("Tab");
     await expect(card).toBeFocused();
-    await expect(card).toBeInViewport();
+    await expect(card).toBeInViewport({ ratio: 0.99 });
     const geometry = await nameGeometry(card);
     expect(geometry.fits, name).toBe(true);
     if (index < 2) expect(geometry.firstWordLines, name).toBe(1);
@@ -182,6 +182,15 @@ test("shared player menu stays at the right and only the current page looks sele
   async function checkMenu(header: Locator, screenshot: string) {
     const opener = header.locator(".player-switch");
     await expect(opener).toHaveCSS("border-radius", "999px");
+    if (
+      (await opener.locator(".player-switch-label").textContent()) ===
+      "Set up players"
+    )
+      expect(
+        await opener
+          .locator(".player-switch-label")
+          .evaluate((label) => label.scrollWidth <= label.clientWidth),
+      ).toBe(true);
     const headerBox = (await header.boundingBox())!;
     const openerBox = (await opener.boundingBox())!;
     expect(openerBox.x + openerBox.width).toBeCloseTo(
@@ -195,7 +204,19 @@ test("shared player menu stays at the right and only the current page looks sele
     await expect(opener).toHaveAttribute("aria-expanded", "true");
     await expect(opener).toHaveCSS("background-color", "rgb(255, 255, 255)");
     const menuBox = (await menu.boundingBox())!;
-    expect(menuBox.y - openerBox.y - openerBox.height).toBeCloseTo(8, 0);
+    const openOpener = (await opener.boundingBox())!;
+    expect(menuBox.y - openOpener.y - openOpener.height).toBeCloseTo(8, 0);
+    expect(
+      await menu.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return element.contains(
+          document.elementFromPoint(
+            rect.x + rect.width / 2,
+            Math.min(rect.bottom - 8, innerHeight - 8),
+          ),
+        );
+      }),
+    ).toBe(true);
     expect(await menu.evaluate((element) => element.matches(":modal"))).toBe(
       false,
     );
@@ -231,6 +252,24 @@ test("shared player menu stays at the right and only the current page looks sele
   await checkMenu(
     page.locator(".journal .destination-header"),
     "player-menu-journal.png",
+  );
+  await seedSaveRecord(page, playersKey, {
+    schema: 1,
+    profiles: [],
+    active: null,
+    guestLook: { appearance: "adventure" },
+  });
+  await page.goto("/");
+  await nav.getByRole("button", { name: "Explore", exact: true }).click();
+  await expect(
+    nav.getByRole("button", { name: "Explore", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    nav.getByRole("button", { name: "Create", exact: true }),
+  ).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await checkMenu(
+    page.locator(".library-controls"),
+    "player-menu-adventure.png",
   );
 });
 

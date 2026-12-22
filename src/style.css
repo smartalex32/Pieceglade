@@ -428,8 +428,12 @@ dialog .secondary {
   align-self: center;
   flex: 0 1 auto;
   min-inline-size: 0;
-  max-inline-size: min(13rem, 44vw);
+  max-inline-size: min(13rem, 60vw);
   margin-inline-start: auto;
+}
+
+.player-menu-anchor.setup-player {
+  max-inline-size: 100%;
 }
 
 .player-menu-anchor .current-player {
@@ -444,6 +448,7 @@ dialog .secondary {
   border-radius: 999px;
   background: white;
   color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
 }
 
 .current-player .player-avatar,
@@ -465,6 +470,10 @@ dialog .secondary {
   white-space: nowrap;
 }
 
+.setup-player .player-switch-label {
+  white-space: normal;
+}
+
 .player-switch-chevron {
   flex: none;
 }
@@ -473,7 +482,11 @@ dialog .secondary {
   inset-inline-start: auto;
   inset-block-end: auto;
   inline-size: min(320px, calc(100vw - 32px));
-  max-block-size: min(28rem, max(140px, var(--player-menu-room)));
+  max-block-size: min(
+    32rem,
+    max(min(320px, var(--player-menu-preferred)), var(--player-menu-room))
+  );
+  z-index: 4;
   margin: 0;
   padding: 12px;
 }
@@ -537,6 +550,23 @@ dialog .secondary {
   border: 0;
   background: none;
   font-size: 0.875rem;
+}
+
+@media (min-width: 800px) and (min-height: 550px) {
+  .player-menu.home-panel[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .player-menu .player-list {
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: 3px;
+  }
+
+  .player-menu .player-actions {
+    flex: none;
+  }
 }
 
 .player-dialog .secondary {

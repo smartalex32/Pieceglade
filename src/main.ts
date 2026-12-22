@@ -229,9 +229,22 @@ document.addEventListener(
   (event) => {
     const startedOn = pressedBackdrop;
     pressedBackdrop = undefined;
-    if (event.detail === 0 || !(event.target instanceof Element)) return;
+    if (!(event.target instanceof Element)) return;
+    const modalOpen = Boolean(document.querySelector("dialog:modal"));
+    const players = app.querySelector<HTMLDialogElement>(".player-menu[open]");
+    if (
+      !modalOpen &&
+      players &&
+      !players.parentElement!.contains(event.target) &&
+      !dismissPlayerMenu(players)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (event.detail === 0) return;
 
-    if (document.querySelector("dialog:modal")) {
+    if (modalOpen) {
       const dialog = backdropDialog(event);
       if (
         dialog &&
@@ -241,10 +254,6 @@ document.addEventListener(
         dialog.close();
       return;
     }
-
-    const players = app.querySelector<HTMLDialogElement>(".player-menu[open]");
-    if (players && !players.parentElement!.contains(event.target))
-      dismissPlayerMenu(players);
 
     for (const menu of app.querySelectorAll<HTMLDetailsElement>(
       ".home-disclosure[open]",
@@ -3269,7 +3278,7 @@ function bindFinishShare(art: Artwork) {
 }
 
 function playerButton(setup = false) {
-  return `<div class="player-menu-anchor"><button class="player-switch current-player" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="player-picker">
+  return `<div class="player-menu-anchor${setup ? " setup-player" : ""}"><button class="player-switch current-player" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="player-picker">
     ${activePlayer ? avatar(activePlayer.avatar) : guestAvatar}
     <span class="player-switch-label">${setup ? "Set up players" : ""}</span>
     <span class="player-switch-chevron" aria-hidden="true">▾</span>

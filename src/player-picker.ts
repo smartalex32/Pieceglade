@@ -15,8 +15,10 @@ export const guestAvatar =
   '<span class="player-avatar guest-avatar" aria-hidden="true">👤</span>';
 
 export function dismissPlayerMenu(menu: HTMLDialogElement) {
-  if (menu.dispatchEvent(new Event("cancel", { cancelable: true })))
-    menu.close();
+  if (!menu.dispatchEvent(new Event("cancel", { cancelable: true })))
+    return false;
+  menu.close();
+  return true;
 }
 
 export function playerPicker(
@@ -154,12 +156,21 @@ export function playerPicker(
       .querySelector(".close-players")!
       .addEventListener("click", () => dismissPlayerMenu(dialog));
     anchor.append(dialog);
-    const available =
-      window.innerHeight - opener.getBoundingClientRect().bottom - 16;
+    const page = anchor.closest(".appearance-page");
+    const scrollport =
+      page && getComputedStyle(page).overflowY === "auto"
+        ? page.getBoundingClientRect()
+        : undefined;
+    const bottom = Math.min(window.innerHeight, scrollport?.bottom ?? Infinity);
+    const height = bottom - Math.max(0, scrollport?.top ?? 0);
+    const available = bottom - opener.getBoundingClientRect().bottom - 16;
     dialog.style.setProperty("--player-menu-room", `${available}px`);
+    dialog.style.setProperty("--player-menu-preferred", `${height * 0.75}px`);
     opener.focus({ preventScroll: true });
     dialog.show();
     opener.setAttribute("aria-expanded", "true");
+    if (dialog.getBoundingClientRect().bottom > bottom)
+      dialog.scrollIntoView({ block: "nearest" });
     dialog
       .querySelector<HTMLButtonElement>(".player-card")!
       .focus({ preventScroll: true });
