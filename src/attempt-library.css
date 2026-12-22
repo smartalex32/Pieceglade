@@ -267,34 +267,26 @@
 }
 
 @media (min-width: 45rem) {
-  .appearance-page .first-launch .welcome-copy {
+  .appearance-page .welcome:not(.paused-home) .welcome-copy {
     align-self: stretch;
     align-content: center;
-    padding: clamp(12px, 1.5vw, 20px);
+    padding: 16px;
     border: 2px solid var(--card-line);
     border-radius: var(--surface-radius);
     background: linear-gradient(120deg, var(--collection), #fff 70%);
   }
 
-  .appearance-page .first-launch .welcome-copy > h1 {
+  .appearance-page .first-launch .welcome-copy {
+    padding: 20px;
+  }
+
+  .appearance-page .welcome:not(.paused-home) .welcome-copy > :first-child {
     margin-block-start: 0;
   }
 }
 
 @media (min-width: 45rem) and (min-height: 48.01rem) {
   .appearance-page .welcome:not(.paused-home, .first-launch) .welcome-copy {
-    align-self: stretch;
-    align-content: center;
     padding: clamp(16px, 2vw, 28px);
-    border: 2px solid var(--card-line);
-    border-radius: var(--surface-radius);
-    background: linear-gradient(120deg, var(--collection), #fff 70%);
-  }
-
-  .appearance-page
-    .welcome:not(.paused-home, .first-launch)
-    .welcome-copy
-    > :first-child {
-    margin-block-start: 0;
   }
 }

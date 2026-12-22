@@ -881,6 +881,14 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+    const heading = page.locator("#library-title");
+    expect(
+      await heading.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects().length;
+      }),
+    ).toBe(1);
     await capture("grid-200", true);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = "";
