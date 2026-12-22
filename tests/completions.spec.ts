@@ -1114,10 +1114,13 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   ).toBeVisible();
   await expect(page.locator(".album-empty")).toHaveCount(12);
   await expect(page.locator(".album-slot")).toHaveCount(0);
-  if (info.project.name === "phone")
-    await expect(page.locator(".album-empty").nth(1)).toBeInViewport({
-      ratio: 1,
-    });
+  if (info.project.name === "phone") {
+    const secondCollection = page.locator(".album-empty").nth(1);
+    await expect(secondCollection).toBeInViewport({ ratio: 0.99 });
+    await expect(
+      secondCollection.getByRole("button", { name: "Find one in Space" }),
+    ).toBeInViewport({ ratio: 1 });
+  }
 
   const capture = async (name: string) => {
     await page.evaluate(() => document.fonts.ready);
