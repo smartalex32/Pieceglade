@@ -823,6 +823,12 @@ button.favourite-button {
   }
 }
 
+@media (max-width: 540px) and (min-height: 521px) {
+  .library > :not(.library-top) :is(a, button, input, select, summary, h2) {
+    scroll-margin-block-start: 13.5rem;
+  }
+}
+
 .collection-shortcuts {
   grid-column: 1 / -1;
   display: flex;
