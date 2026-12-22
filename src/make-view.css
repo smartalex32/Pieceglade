@@ -11,22 +11,6 @@
   --make-control-radius: 8px;
 }
 
-.appearance-nav .make-mark {
-  width: 40px;
-  height: 40px;
-  margin: 2px auto 4px;
-}
-
-.appearance-nav:has(.make-mark) button {
-  min-height: 68px;
-  border-radius: 18px;
-  font-size: 0.9375rem;
-}
-
-.appearance-nav:has(.make-mark) [aria-current] svg {
-  color: var(--orange);
-}
-
 .make-page.destination {
   display: flex;
   flex-direction: column;
@@ -48,26 +32,6 @@
 
 [data-appearance="classic"] .make-page .destination-header h1 {
   font-size: 2.25rem;
-}
-
-.make-page .current-player {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-inline-start: auto;
-  padding: 4px 14px 4px 6px;
-  min-width: 0;
-  border: 1.5px solid var(--make-line);
-  border-radius: 999px;
-  background: white;
-}
-
-.make-page .current-player .player-avatar {
-  width: 32px;
-  height: 32px;
-  flex: none;
-  background: #cdebd8;
-  font-size: 0.9375rem;
 }
 
 .make-steps {
@@ -536,15 +500,6 @@
 }
 
 @media (max-width: 640px) {
-  .appearance-nav .make-mark {
-    display: none;
-  }
-
-  .appearance-nav:has(.make-mark) button {
-    min-height: 56px;
-    font-size: 0.8125rem;
-  }
-
   .make-page.destination {
     min-height: auto;
     padding: 16px;

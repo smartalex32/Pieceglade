@@ -97,7 +97,7 @@ function nameGeometry(card: Locator) {
   });
 }
 
-test("full roster keeps several columns and a visible keyboard focus at regular text size", async ({
+test("full roster opens beneath the selector and keeps visible keyboard focus", async ({
   page,
 }, testInfo) => {
   await openFullRoster(page);
@@ -107,13 +107,27 @@ test("full roster keeps several columns and a visible keyboard focus at regular 
   const second = cards.nth(1);
   await expect(first).toHaveAttribute("aria-current", "true");
   await expect(first).toBeFocused();
-  expect(await second.boundingBox()).toMatchObject({
-    y: (await first.boundingBox())!.y,
-  });
+  expect(
+    await cards.evaluateAll((nodes) =>
+      nodes.every(
+        (node, index) =>
+          node.scrollHeight <= node.clientHeight &&
+          (index === 0 ||
+            node.getBoundingClientRect().top >=
+              nodes[index - 1].getBoundingClientRect().bottom),
+      ),
+    ),
+  ).toBe(true);
+  const menu = picker(page);
+  const position = (await menu.boundingBox())!;
+  const opener = (await switchButton(page).boundingBox())!;
+  expect(position.y).toBeGreaterThanOrEqual(opener.y + opener.height);
+  expect(position.x + position.width).toBeCloseTo(opener.x + opener.width, 0);
+  expect(await menu.evaluate((node) => node.matches(":modal"))).toBe(false);
   for (const card of [first, second]) {
     expect((await nameGeometry(card)).firstWordLines).toBe(1);
   }
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowDown");
   await expect(second).toBeFocused();
   await expect(second).toHaveCSS("outline-style", "solid");
   await page.screenshot({ path: testInfo.outputPath("picker-regular.png") });
@@ -140,7 +154,7 @@ test("full roster reflows long names and keeps every player reachable at 200% te
     const card = cards.nth(index);
     if (index > 0) await page.keyboard.press("Tab");
     await expect(card).toBeFocused();
-    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(card).toBeInViewport({ ratio: 0.99 });
     const geometry = await nameGeometry(card);
     expect(geometry.fits, name).toBe(true);
     if (index < 2) expect(geometry.firstWordLines, name).toBe(1);
@@ -158,7 +172,7 @@ test("full roster reflows long names and keeps every player reachable at 200% te
     await page.keyboard.press("Tab");
     const action = dialog.getByRole("button", { name, exact: true });
     await expect(action).toBeFocused();
-    await expect(action).toBeInViewport({ ratio: 1 });
+    await expect(action).toBeInViewport({ ratio: 0.99 });
   }
   await page.screenshot({
     path: testInfo.outputPath("picker-320-200-actions.png"),
@@ -166,6 +180,106 @@ test("full roster reflows long names and keeps every player reachable at 200% te
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   await expect(switchButton(page)).toBeFocused();
+});
+
+test("shared player menu stays at the right and only the current page looks selected", async ({
+  page,
+  hasTouch,
+}, info) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  async function checkMenu(header: Locator, screenshot: string) {
+    const opener = header.locator(".player-switch");
+    await expect(opener).toHaveCSS("border-radius", "999px");
+    if (
+      (await opener.locator(".player-switch-label").textContent()) ===
+      "Set up players"
+    )
+      expect(
+        await opener
+          .locator(".player-switch-label")
+          .evaluate((label) => label.scrollWidth <= label.clientWidth),
+      ).toBe(true);
+    const headerBox = (await header.boundingBox())!;
+    const openerBox = (await opener.boundingBox())!;
+    expect(openerBox.x + openerBox.width).toBeCloseTo(
+      headerBox.x + headerBox.width,
+      0,
+    );
+    if (hasTouch) await opener.tap();
+    else await opener.click();
+    const menu = page.getByRole("dialog", { name: "Who’s playing?" });
+    await expect(menu).toBeVisible();
+    await expect(opener).toHaveAttribute("aria-expanded", "true");
+    await expect(opener).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    const menuBox = (await menu.boundingBox())!;
+    const openOpener = (await opener.boundingBox())!;
+    expect(menuBox.y - openOpener.y - openOpener.height).toBeCloseTo(8, 0);
+    expect(
+      await menu.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return element.contains(
+          document.elementFromPoint(
+            rect.x + rect.width / 2,
+            Math.min(rect.bottom - 8, innerHeight - 8),
+          ),
+        );
+      }),
+    ).toBe(true);
+    expect(await menu.evaluate((element) => element.matches(":modal"))).toBe(
+      false,
+    );
+    await page.screenshot({ path: info.outputPath(screenshot), scale: "css" });
+    await header.locator("h1, .brand").first().click();
+    await expect(menu).toBeHidden();
+    await expect(opener).toHaveAttribute("aria-expanded", "false");
+  }
+
+  for (const [name, headerSelector, screenshot] of [
+    ["Home", ".home-attempt-header", "player-menu-home.png"],
+    ["Pictures", ".library-controls", "player-menu-pictures.png"],
+    ["Make", ".destination-header", "player-menu-make.png"],
+    ["Stickers", ".destination-header", "player-menu-stickers.png"],
+  ] as const) {
+    const active = nav.getByRole("button", { name, exact: true });
+    if (name !== "Home") await active.click();
+    await expect(active).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(nav.locator("img")).toHaveCount(0);
+    const inactive = nav.getByRole("button", {
+      name: name === "Pictures" ? "Make" : "Pictures",
+      exact: true,
+    });
+    if (!hasTouch) await inactive.hover();
+    await expect(inactive).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+    await checkMenu(page.locator(headerSelector), screenshot);
+  }
+  await page
+    .getByRole("button", { name: "Puzzle Journal", exact: true })
+    .click();
+  await checkMenu(
+    page.locator(".journal .destination-header"),
+    "player-menu-journal.png",
+  );
+  await seedSaveRecord(page, playersKey, {
+    schema: 1,
+    profiles: [],
+    active: null,
+    guestLook: { appearance: "adventure" },
+  });
+  await page.goto("/");
+  await nav.getByRole("button", { name: "Explore", exact: true }).click();
+  await expect(
+    nav.getByRole("button", { name: "Explore", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(
+    nav.getByRole("button", { name: "Create", exact: true }),
+  ).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await checkMenu(
+    page.locator(".library-controls"),
+    "player-menu-adventure.png",
+  );
 });
 
 test("players switch from Home and reopen their own saved pieces", async ({

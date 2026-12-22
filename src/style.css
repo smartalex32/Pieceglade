@@ -402,11 +402,6 @@ dialog .secondary {
   padding: clamp(16px, 4vw, 40px);
 }
 
-.player-dialog:has(.player-list) {
-  /* The browser's default dialog cap subtracts text-sized side margins. */
-  max-width: 100%;
-}
-
 .player-dialog:has(.player-form) {
   width: min(calc(100% - 32px), 650px);
 }
@@ -423,39 +418,154 @@ dialog .secondary {
   outline: none;
 }
 
-.player-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
-  gap: 12px;
+.player-menu-anchor {
+  position: relative;
+  align-self: center;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: min(13rem, 60vw);
+  margin-inline-start: auto;
 }
 
-.player-card {
-  display: grid;
-  justify-items: center;
-  align-content: start;
+.player-menu-anchor.setup-player {
+  max-inline-size: 100%;
+}
+
+.player-menu-anchor .current-player {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  padding: 16px 8px;
-  min-height: 132px;
-  border: 1px solid #ded2b6;
-  border-radius: 20px;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  max-inline-size: 100%;
+  padding: 4px 14px 4px 6px;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
   background: white;
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.current-player .player-avatar,
+.player-menu .player-avatar {
+  inline-size: 32px;
+  block-size: 32px;
+  flex: none;
+  font-size: 0.9375rem;
+}
+
+.current-player .guest-avatar,
+.player-menu .guest-avatar {
+  background: #cdebd8;
+}
+
+.player-switch-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setup-player .player-switch-label {
+  white-space: normal;
+}
+
+.player-switch-chevron {
+  flex: none;
+}
+
+.player-menu.home-panel {
+  inset-inline-start: auto;
+  inset-block-end: auto;
+  inline-size: min(320px, calc(100vw - 32px));
+  max-block-size: min(
+    32rem,
+    max(min(320px, var(--player-menu-preferred)), var(--player-menu-room))
+  );
+  z-index: 4;
+  margin: 0;
+  padding: 12px;
+}
+
+.player-menu.home-panel h2 {
+  margin: 0 0 8px;
+  text-align: start;
+  font-size: 1.2rem;
+}
+
+.player-menu .player-list {
+  display: grid;
+  gap: 4px;
+}
+
+.player-menu .player-card {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 8px;
+  min-block-size: 56px;
+  padding: 6px 8px;
+  border: 1px solid var(--stroke, #ded2b6);
+  border-radius: 10px;
+  background: #fffdf9;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 
-.player-card strong {
-  font-size: 1.125rem;
-  font-weight: 900;
-  max-width: 100%;
+.player-menu .player-card .player-avatar {
+  grid-row: 1 / span 2;
 }
 
-.guest-card {
-  background: var(--paper);
-  border-style: dashed;
+.player-menu .player-card small {
+  grid-column: 2;
 }
 
-.player-card[aria-current="true"] {
+.player-menu .player-card[aria-current="true"] {
   border-color: var(--teal);
-  box-shadow: inset 0 0 0 1px var(--teal);
+  background: #eaf5ee;
+}
+
+.player-menu .player-actions {
+  justify-content: start;
+  gap: 6px;
+  margin-block-start: 8px;
+}
+
+.player-menu .player-actions button {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--stroke, #ded2b6);
+  border-radius: 8px;
+  font: inherit;
+}
+
+.player-menu .player-privacy {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.875rem;
+}
+
+@media (min-width: 800px) and (min-height: 550px) {
+  .player-menu.home-panel[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .player-menu .player-list {
+    min-block-size: 0;
+    overflow-y: auto;
+    /* Rows must not shrink to the card minimum; the list scrolls instead. */
+    grid-auto-rows: max-content;
+    /* Room for the 3px focus ring at its 3px offset. */
+    padding: 6px;
+    scroll-padding-block: 6px;
+  }
+
+  .player-menu .player-actions {
+    flex: none;
+  }
 }
 
 .player-dialog .secondary {
@@ -599,15 +709,6 @@ dialog .secondary {
 }
 
 @media (max-width: 470px) {
-  .player-list {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
-  }
-
-  .player-card {
-    min-height: 112px;
-    padding: 12px 4px;
-  }
-
   .table-header .current-player {
     font-size: 0.875rem;
     padding-inline: 8px;
