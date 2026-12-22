@@ -840,8 +840,12 @@ test("saves one crop, then plays two sizes and resumes", async ({
       .getByRole("navigation")
       .getByRole("button", { name: "Puzzles", exact: true })
       .click();
-    await page.locator('[data-collection="custom"]').click();
-    await button(page, "Photo puzzle").click();
+    // Puzzles reopens on Custom if that is where the player left it.
+    const tile = page.locator('[data-collection="custom"]');
+    const photo = button(page, "Photo puzzle");
+    await expect(tile.or(photo)).toBeVisible();
+    if (await tile.isVisible()) await tile.click();
+    await photo.click();
   };
   const board = page.getByRole("button", { name: "Puzzle board" });
   const boards = () =>
@@ -852,7 +856,9 @@ test("saves one crop, then plays two sizes and resumes", async ({
   await shot("03-size-picker");
   await controls({ fail: true });
   await playSetup(page);
-  await expect(page.getByText(/Couldn’t prepare the photo/)).toBeVisible();
+  await expect(page.locator(".picture-feedback")).toContainText(
+    "Couldn’t prepare the photo",
+  );
   await controls({ fail: false });
   await button(page, "Photo puzzle").click();
   await chooseSetupSize(page, 750);
@@ -1103,7 +1109,8 @@ test("shares only after consent and removes photo bytes across profiles and stal
     const image = await createImageBitmap(
       new Blob([photo.original.bytes], { type: photo.original.type }),
     );
-    const text = new TextDecoder().decode(photo.original.bytes);
+    // The seeded original is raw canvas output; the app wrote the master.
+    const text = new TextDecoder().decode(photo.master.bytes);
     const size = [image.width, image.height];
     image.close();
     return {
@@ -1145,6 +1152,21 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await expect(
     page.getByRole("heading", { name: "Family photos" }),
   ).toBeVisible();
+  // A shared photo offers no delete action to anyone but its owner.
+  await switchTo(page, "Noah");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Puzzles", exact: true })
+    .click();
+  await page.locator('[data-collection="custom"]').click();
+  await photoButton(page).click();
+  const offline = page.locator(".puzzle-setup[open] .puzzle-offline");
+  await expect(offline).toContainText("On this device");
+  await expect(offline.getByRole("button")).toHaveCount(0);
+  await button(page, "Back").click();
+  await switchTo(page, "Mia");
+  await openCreate(page);
+  await button(page, "See all").click();
   await startPhoto(page);
   for (let piece = 0; piece < 4; piece++) await placeSeeded(page, piece);
   await expect(page.locator(".finish")).toBeVisible();
@@ -1597,4 +1619,42 @@ test("Photos accepts a compact JPEG from a 48-megapixel camera", async ({
   });
   await createPuzzle(page);
   expect((await storedPhotos(page))[0].images[0]).toEqual([4032, 3024]);
+});
+
+test("the owner deletes a photo and its save from the puzzle screen", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await openCreate(page);
+  await (await openPicker(page, "Photos")).setFiles(await taggedPortrait(page));
+  await createPuzzle(page);
+  await button(page, "Play now").click();
+  await playSetup(page);
+  await expect(
+    page.getByRole("button", { name: "Puzzle board" }),
+  ).toBeEnabled();
+  await button(page, "Home").click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Puzzles", exact: true })
+    .click();
+  await page.locator('[data-collection="custom"]').click();
+  await button(page, "Photo puzzle").click();
+  const trash = button(page, "Delete photo puzzle: Photo puzzle");
+  const confirm = page.getByRole("dialog", { name: "Delete photo puzzle?" });
+  await trash.click();
+  await page.screenshot({ path: info.outputPath("delete-confirm.png") });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(trash).toBeFocused();
+  expect(await storedPhotos(page)).toHaveLength(1);
+  await trash.click();
+  await confirm.getByRole("button", { name: "Delete photo puzzle" }).click();
+  await readingCheck(page);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator('[data-collection="custom"]')).toHaveCount(0);
+  expect(await storedPhotos(page)).toEqual([]);
+  // Only the anonymous "photo-deleted" achievement marker may remain.
+  expect(JSON.stringify(await databaseRecords(page))).not.toMatch(
+    /photo-[a-f0-9]{32}/,
+  );
 });

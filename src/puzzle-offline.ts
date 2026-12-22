@@ -113,10 +113,13 @@ export function mountPuzzleOffline(
   }
 
   panel.addEventListener("click", async (event) => {
-    const action = (event.target as Element).closest<HTMLElement>(
+    const clicked = (event.target as Element).closest<HTMLElement>(
       "[data-offline]",
-    )?.dataset.offline;
+    );
+    const action = clicked?.dataset.offline;
     if (!action) return;
+    // WebKit leaves a tapped button unfocused, so a closing dialog can't return.
+    clicked.focus({ preventScroll: true });
     if (custom) return deletePhoto?.();
     const { id, status } = pictureDownload(art);
     // Removing a finished download takes the same check as Offline collections.
