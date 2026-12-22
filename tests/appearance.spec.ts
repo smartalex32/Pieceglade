@@ -1,5 +1,5 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 
 const nav = (page: Page) =>
   page.getByRole("navigation", { name: "Main navigation" });

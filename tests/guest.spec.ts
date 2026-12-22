@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./layout-test";
 import { reshuffleFinishedPicture } from "./seeded-helpers";
 
 test("a guest solves a puzzle by drag and tap, then plays again", async ({

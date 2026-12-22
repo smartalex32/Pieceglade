@@ -168,7 +168,7 @@ import {
 } from "./table-accessibility";
 import { studioView, tableViewFields } from "./studio-tools";
 import "./table-accessibility.css";
-import { requireMobileLandscape } from "./orientation";
+import { requirePlayWidth } from "./orientation";
 import { openBackupRestore } from "./backup-restore";
 import { openStoragePanel } from "./storage-panel";
 import {
@@ -3523,7 +3523,7 @@ window.addEventListener("storage", (event) => {
   }
 });
 
-requireMobileLandscape(() => {
+requirePlayWidth(() => {
   clearGesture();
   cancelTableGesture?.();
 });

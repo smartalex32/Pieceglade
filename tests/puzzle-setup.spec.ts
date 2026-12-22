@@ -1,5 +1,5 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
-import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "./layout-test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
 import type { AttemptLayout } from "../src/attempt-layout";
@@ -773,9 +773,6 @@ for (const [count, columns, rows, minLandscapeBoard, minPiece] of [
     expect((await geometry()).boardWidth).toBeCloseTo(landscape.boardWidth, 0);
 
     await page.setViewportSize({ width: 810, height: 1080 });
-    await expect(
-      page.getByRole("dialog", { name: "Turn your device sideways" }),
-    ).toBeHidden();
     expect(await geometry()).toMatchObject({
       allInView: true,
       noOverlap: true,
@@ -1091,14 +1088,6 @@ test("Studio board zoom stops at the current viewport Fit", async ({
   await expect(minimap).toBeHidden();
 
   await page.setViewportSize({ width: 654, height: 1133 });
-  if (info.project.name === "tablet") {
-    const notice = page.getByRole("dialog", {
-      name: "Turn your device sideways",
-    });
-    await expect(notice).toBeVisible();
-    await page.setViewportSize({ width: 1133, height: 654 });
-    await expect(notice).toBeHidden();
-  }
   await board(page).press("+");
   await expect(zoom).toHaveText("110%");
   await board(page).press("-");
@@ -1603,11 +1592,7 @@ test("Playroom pages, refills and finishes 24 pieces across orientation changes"
     width: originalViewport.height,
     height: originalViewport.width,
   });
-  const notice = page.getByRole("dialog", {
-    name: "Turn your device sideways",
-  });
-  if (info.project.name === "compact-touch") await expect(notice).toBeVisible();
-  else await checkLayout("playroom-rotated.png");
+  await checkLayout("playroom-rotated.png");
   expect(puzzleState((await tableRecord(page)).current)).toEqual(before);
 
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);

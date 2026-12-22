@@ -9,7 +9,7 @@ import {
   type Browser,
   type BrowserContext,
   type TestInfo,
-} from "@playwright/test";
+} from "./layout-test";
 import { playSetup } from "./seeded-helpers";
 
 const leo = "a".repeat(32);

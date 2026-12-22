@@ -6,7 +6,7 @@ import {
   seedSaveRecord,
 } from "./save-fixtures";
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./layout-test";
 import type { PlayActivity } from "../src/active-play";
 import type { Completion } from "../src/completions";
 import {

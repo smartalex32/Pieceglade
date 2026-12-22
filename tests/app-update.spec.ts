@@ -1,6 +1,6 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { manageSpace } from "./offline-helpers";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";

@@ -1,6 +1,6 @@
 import { openHomeSettings } from "./home-settings";
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import {
   achievementProgress,
   readAchievementEvidence,

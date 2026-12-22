@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import { recordAttemptMove, stepAttemptHistory } from "../src/attempt-history";
 import { findGrid } from "../src/puzzle-grids";
 import { createCut, seededEngineVersion } from "../src/seeded-cut";

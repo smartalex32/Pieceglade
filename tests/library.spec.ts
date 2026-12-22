@@ -1,5 +1,5 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import pictures from "../src/picture-lists";
 import { readdir } from "node:fs/promises";
 import { placeSeeded, playSetup } from "./seeded-helpers";

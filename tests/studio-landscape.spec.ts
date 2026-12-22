@@ -1,5 +1,5 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./layout-test";
 import { placeSeeded } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
@@ -87,9 +87,6 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await expectNoScroll(page);
   await shots("24-short-landscape.png");
   await page.setViewportSize({ width: 702, height: 1133 });
-  await expect(
-    page.getByRole("dialog", { name: "Turn your device sideways" }),
-  ).toBeHidden();
   await shots("24-portrait.png");
   await page.setViewportSize({ width: 1133, height: 606 });
   await expect(button(page, "Hint")).toBeVisible();
