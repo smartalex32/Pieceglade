@@ -1,11 +1,9 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
-import { placeSeeded } from "./seeded-helpers";
+import { startJustPlay, placeSeeded } from "./seeded-helpers";
 import type { PlayActivity } from "../src/active-play";
 
 const date = new Date("2026-12-20T12:00:00Z");
-const play = (page: Page) =>
-  page.getByRole("button", { name: "Just play", exact: true });
 const prefs = (page: Page) =>
   page.getByRole("button", { name: "Player preferences" });
 const time = (page: Page) => page.locator(".table-timer:visible");
@@ -47,7 +45,7 @@ async function pauseActivityClock(page: Page) {
 async function open(page: Page) {
   await page.clock.install({ time: date });
   await page.goto("/");
-  await play(page).press("Enter");
+  await startJustPlay(page, "keyboard");
   await expect(page.locator(".table")).toBeVisible();
   await pauseActivityClock(page);
 }
@@ -402,7 +400,7 @@ test("Studio's seeded table times an open reference without raising assistance",
     .getByRole("button", { name: "Save preferences" })
     .press("Enter");
   await expect(preferences).toBeHidden();
-  await play(page).press("Enter");
+  await startJustPlay(page, "keyboard");
   await home(page).press("Enter");
   await page
     .getByRole("button", { name: "Choose a puzzle size" })

@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 
@@ -373,7 +374,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await page.evaluate(() =>
     document.documentElement.style.removeProperty("font-size"),
   );
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   for (const [index, name] of [
     "Top left",
     "Top right",
@@ -477,7 +478,7 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, "Top left", 1);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   const other = await context.newPage();

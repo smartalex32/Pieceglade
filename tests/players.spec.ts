@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { saveRecords, seedSaveRecord } from "./save-fixtures";
 import { playersKey } from "../src/save-keys";
 import { openHomeSettings } from "./home-settings";
@@ -172,7 +173,7 @@ test("players switch from Home and reopen their own saved pieces", async ({
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, "Top left", 1);
   await expect(switchButton(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Home", exact: true }).click();
@@ -284,7 +285,7 @@ test("keeping Guest moves both saves atomically and blocks a stale Guest writer"
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, "Top left", 1);
   await place(page, "Bottom right", 2);
   const stale = await context.newPage();
@@ -339,7 +340,7 @@ test("keeping Guest moves both saves atomically and blocks a stale Guest writer"
   await progress(page, 1);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await switchTo(page, "Guest");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await progress(page, 0);
 });
 
@@ -461,7 +462,7 @@ test("keeping Guest never creates an empty profile when a retry finds a conflict
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, "Top left", 1);
   const other = await context.newPage();
   await other.goto("/");

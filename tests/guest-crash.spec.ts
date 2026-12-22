@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { chromium, expect, test } from "./layout-test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -39,7 +40,7 @@ test("Guest progress survives a browser process killed during a drag", async ({
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
     const page = browser.contexts()[0].pages()[0];
     await page.goto(baseURL!);
-    await page.getByRole("button", { name: "Just play" }).click();
+    await startJustPlay(page);
     const lastPlacement = Date.now();
     await page.getByRole("button", { name: "Top left piece" }).click();
     await page.getByRole("button", { name: "Top left space" }).click();

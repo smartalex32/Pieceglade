@@ -1,6 +1,6 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
-import { placeSeeded } from "./seeded-helpers";
+import { startJustPlay, placeSeeded } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -40,7 +40,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   test.skip(info.project.name !== "tablet");
   await page.setViewportSize({ width: 1133, height: 702 });
   await page.goto("/");
-  await button(page, "Just play").click();
+  await startJustPlay(page);
 
   const shots = (name: string) =>
     page.screenshot({ path: info.outputPath(name), scale: "css" });

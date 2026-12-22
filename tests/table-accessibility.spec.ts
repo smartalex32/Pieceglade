@@ -2,6 +2,7 @@ import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import { seedSaveRecord } from "./save-fixtures";
 import {
+  startJustPlay,
   chooseSetupSize,
   hideMore,
   placeSeeded,
@@ -256,7 +257,7 @@ test("legacy outlines follow board spaces and preserve keyboard placement", asyn
   await dialog.getByRole("switch", { name: "Thick outlines" }).check();
   await dialog.getByRole("switch", { name: "High contrast" }).check();
   await savePreferences(page);
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   const left = page.getByRole("button", { name: "Top left space" });
   const right = page.getByRole("button", { name: "Top right space" });
   expect((await left.boundingBox())!.x).toBeLessThan(
@@ -426,7 +427,7 @@ test("table accessibility strengthens the piece shapes and board spots", async (
     path: info.outputPath("player-accessibility-controls.png"),
   });
   await savePreferences(page);
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
   await settings.locator(".puzzle-look summary").click();

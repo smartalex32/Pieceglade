@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import pictureLists from "../src/picture-lists";
@@ -292,7 +293,7 @@ test("favouriting on finish updates another tab, with status based on the curren
   context,
 }, info) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   const other = await context.newPage();
   await other.goto("/");
   await pictures(other).click();

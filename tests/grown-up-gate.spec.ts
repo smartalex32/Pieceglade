@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { saveRecords } from "./save-fixtures";
 import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "./layout-test";
@@ -129,7 +130,7 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
   await page.getByRole("button", { name: "Done" }).click();
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Top left piece" }).click();
   await page.getByRole("button", { name: "Top left space" }).click();
   await expect(
@@ -296,7 +297,7 @@ test("a PIN change invalidates an already open player form and stale settings", 
 
   const third = await context.newPage();
   await third.goto("/");
-  await third.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(third);
   const firstPiece = third.getByRole("button", { name: "Top left piece" });
   await expect(firstPiece).toBeVisible();
   await third.evaluate(() => {
