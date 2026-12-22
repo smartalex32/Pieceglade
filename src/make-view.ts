@@ -2,7 +2,6 @@ import cameraArt from "./art/make/camera.svg";
 import filesArt from "./art/make/files.svg";
 import photosArt from "./art/make/photos.svg";
 import restingArt from "./art/make/resting.svg";
-import mark from "./art/make/mark.svg";
 import { pictureIcon } from "./appearance-shell";
 
 const icon = (path: string) =>
@@ -16,8 +15,6 @@ const shield = icon(
 );
 const check = icon('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
 const chevron = icon('<path d="M9.5 5.5L16 12l-6.5 6.5"/>');
-
-export const makeMark = `<img class="make-mark" src="${mark}" alt="">`;
 
 export function makeSteps() {
   return `<ol class="make-steps" aria-label="Puzzle making steps">

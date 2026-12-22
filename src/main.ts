@@ -140,8 +140,13 @@ import { grownUpGate } from "./grown-up-gate";
 import { readPin } from "./household-pin";
 import { pinKey } from "./save-keys";
 import { readOrWrite } from "./save-transaction";
-import { avatar, playerPicker } from "./player-picker";
-import { makeMark, makeSteps } from "./make-view";
+import {
+  avatar,
+  dismissPlayerMenu,
+  guestAvatar,
+  playerPicker,
+} from "./player-picker";
+import { makeSteps } from "./make-view";
 import {
   boardHeight,
   boardWidth,
@@ -236,6 +241,10 @@ document.addEventListener(
         dialog.close();
       return;
     }
+
+    const players = app.querySelector<HTMLDialogElement>(".player-menu[open]");
+    if (players && !players.parentElement!.contains(event.target))
+      dismissPlayerMenu(players);
 
     for (const menu of app.querySelectorAll<HTMLDetailsElement>(
       ".home-disclosure[open]",
@@ -1044,9 +1053,6 @@ function renderDestination() {
   );
   const photoPanel = app.querySelector<HTMLElement>(".photo-import");
   if (photoPanel) {
-    app
-      .querySelector(".appearance-nav")!
-      .insertAdjacentHTML("afterbegin", makeMark);
     closePhotoImport = mountPhotoImport(
       photoPanel,
       playerId(),
@@ -1079,15 +1085,6 @@ function renderDestination() {
     });
   }
   bindPlayerButton();
-  if (make)
-    app
-      .querySelector(".current-player")
-      ?.insertAdjacentHTML(
-        "afterbegin",
-        activePlayer
-          ? avatar(activePlayer.avatar)
-          : '<span class="player-avatar" aria-hidden="true">👤</span>',
-      );
   if (showBook) {
     const book = app.querySelector<HTMLElement>(".reward-book")!;
     const progress = achievementProgress(
@@ -2032,8 +2029,7 @@ function welcome(
       <div>${
         settingUp
           ? brand
-          : `${playerButton()}
-        <h1 tabindex="-1">${viewingPaused ? "Paused" : look().appearance === "adventure" ? "Ready to explore?" : look().appearance === "classic" ? "Your puzzles" : "Let’s puzzle!"}</h1>`
+          : `<h1 tabindex="-1">${viewingPaused ? "Paused" : look().appearance === "adventure" ? "Ready to explore?" : look().appearance === "classic" ? "Your puzzles" : "Let’s puzzle!"}</h1>`
       }
       </div>
       <div class="home-header-actions">
@@ -2063,6 +2059,7 @@ function welcome(
             </div>
           </div>
         </details>
+        ${playerButton(settingUp)}
       </div>
     </header>
     <div class="welcome-copy">
@@ -2084,7 +2081,6 @@ function welcome(
       <div class="welcome-actions">
         <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : hero.attempt.id === tableSave.currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
         ${hero ? puzzleActions : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
-        ${settingUp ? playerButton(true) : ""}
       </div>
       <p class="picture-feedback" role="status"></p>
       ${viewingPaused ? "" : saveStatus()}
@@ -3273,21 +3269,29 @@ function bindFinishShare(art: Artwork) {
 }
 
 function playerButton(setup = false) {
-  return setup
-    ? '<button class="secondary player-switch" type="button">Set up players</button>'
-    : '<button class="player-switch current-player" type="button"></button>';
+  return `<div class="player-menu-anchor"><button class="player-switch current-player" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="player-picker">
+    ${activePlayer ? avatar(activePlayer.avatar) : guestAvatar}
+    <span class="player-switch-label">${setup ? "Set up players" : ""}</span>
+    <span class="player-switch-chevron" aria-hidden="true">▾</span>
+  </button></div>`;
 }
 
 function bindPlayerButton() {
   const button = app.querySelector<HTMLButtonElement>(".player-switch")!;
-  if (button.classList.contains("current-player")) {
-    button.textContent = `${activePlayer?.name ?? "Guest"} ▾`;
-    button.setAttribute(
-      "aria-label",
-      `Switch player, current player ${activePlayer?.name ?? "Guest"}`,
-    );
+  const label = button.querySelector(".player-switch-label")!;
+  if (!label.textContent) {
+    const name = activePlayer?.name ?? "Guest";
+    label.textContent = name;
+    button.setAttribute("aria-label", `Switch player, current player ${name}`);
   }
-  button.addEventListener("click", () => void openPlayers());
+  button.addEventListener("click", () => {
+    const menu =
+      button.parentElement!.querySelector<HTMLDialogElement>(
+        ".player-menu[open]",
+      );
+    if (menu) dismissPlayerMenu(menu);
+    else void openPlayers();
+  });
 }
 
 function applyTable(loaded: SavedTableState) {
@@ -3303,7 +3307,7 @@ function applyTable(loaded: SavedTableState) {
 
 async function openPlayers(keepGuest = false) {
   if (tableSave.saving) return;
-  const opener = app.querySelector(
+  const opener = app.querySelector<HTMLButtonElement>(
     keepGuest ? ".keep-guest" : ".player-switch",
   );
   clearGesture();
@@ -3324,6 +3328,7 @@ async function openPlayers(keepGuest = false) {
   )
     return;
   playerPicker(
+    opener,
     profiles,
     activePlayer?.id ?? null,
     {

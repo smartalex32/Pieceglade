@@ -74,13 +74,9 @@
   line-height: 1.2;
 }
 
-.appearance-nav button[aria-current],
-.appearance-nav button:hover {
+.appearance-nav button[aria-current="page"] {
   background: #fffdf9;
   color: var(--ink);
-}
-
-.appearance-nav button[aria-current] {
   border-color: currentColor;
 }
 
@@ -128,6 +124,8 @@
 
 .home-header-actions {
   display: flex;
+  flex-wrap: wrap;
+  max-inline-size: 100%;
   align-items: center;
   justify-content: end;
   gap: 0.75rem;
@@ -211,10 +209,6 @@
     gap: 0.75rem;
   }
 
-  .home-attempt-header .current-player {
-    margin: 0;
-  }
-
   .welcome .preview {
     width: min(100%, 21rem);
     justify-self: center;
@@ -253,8 +247,7 @@
   box-shadow: 0 10px 24px #29201c24;
 }
 
-[data-appearance="classic"] :is(.primary, .secondary),
-[data-appearance="classic"] .current-player {
+[data-appearance="classic"] :is(.primary, .secondary) {
   border-radius: 8px;
 }
 

@@ -42,12 +42,6 @@
 .sticker-album .destination-header h1 {
   font-size: 34px;
 }
-.sticker-album .current-player {
-  margin-inline-start: auto;
-  min-height: 48px;
-  padding-inline: 16px;
-  border-color: var(--line);
-}
 .sticker-album .destination-panel {
   padding: 0;
   margin: 0;
@@ -748,9 +742,6 @@ body:has(.album-dialog[open]) {
   }
   .sticker-album .destination-header h1 {
     font-size: 30px;
-  }
-  .sticker-album .current-player {
-    padding-inline: 8px;
   }
   .album-chips {
     padding-block: 6px 8px;

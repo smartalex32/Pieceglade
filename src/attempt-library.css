@@ -18,10 +18,6 @@
   display: none;
 }
 
-.home-attempt-header .current-player {
-  margin-bottom: 0.75rem;
-}
-
 .welcome:not(.first-launch) h2 {
   margin: 0;
 }

@@ -11,7 +11,16 @@ export function avatar(name: Profile["avatar"]) {
   return `<span class="player-avatar avatar-${index}" aria-hidden="true">${avatarIcons[index]}</span>`;
 }
 
+export const guestAvatar =
+  '<span class="player-avatar guest-avatar" aria-hidden="true">👤</span>';
+
+export function dismissPlayerMenu(menu: HTMLDialogElement) {
+  if (menu.dispatchEvent(new Event("cancel", { cancelable: true })))
+    menu.close();
+}
+
 export function playerPicker(
+  opener: HTMLButtonElement,
   profiles: Profile[],
   active: string | null,
   actions: {
@@ -27,9 +36,46 @@ export function playerPicker(
   guestAccessibility?: TableAccessibility,
 ) {
   const dialog = document.createElement("dialog");
-  dialog.className = "player-dialog";
+  const anchor = opener.closest(".player-menu-anchor");
+  dialog.id = "player-picker";
   dialog.setAttribute("aria-labelledby", "player-dialog-title");
-  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("close", () => {
+    // Changing between the menu and form reopens the same dialog.
+    if (!dialog.open) {
+      opener.setAttribute("aria-expanded", "false");
+      dialog.remove();
+    }
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (!dialog.classList.contains("player-menu")) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dismissPlayerMenu(dialog);
+      if (!dialog.open) opener.focus({ preventScroll: true });
+    } else if (
+      (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+      event.target instanceof HTMLButtonElement &&
+      event.target.matches(".player-card")
+    ) {
+      const adjacent =
+        event.key === "ArrowDown"
+          ? event.target.nextElementSibling
+          : event.target.previousElementSibling;
+      if (adjacent instanceof HTMLButtonElement) {
+        event.preventDefault();
+        adjacent.focus();
+      }
+    }
+  });
+  dialog.addEventListener("focusout", (event) => {
+    if (
+      dialog.classList.contains("player-menu") &&
+      event.relatedTarget instanceof HTMLElement &&
+      !anchor?.contains(event.relatedTarget) &&
+      !document.querySelector("dialog:modal")
+    )
+      dismissPlayerMenu(dialog);
+  });
   let pending = false;
   dialog.addEventListener("cancel", (event) => {
     if (pending) event.preventDefault();
@@ -65,7 +111,9 @@ export function playerPicker(
   }
 
   function list() {
-    dialog.setAttribute("data-dismiss-outside", "");
+    if (!anchor) return;
+    if (dialog.open) dialog.close();
+    dialog.className = "player-dialog player-menu home-panel";
     dialog.innerHTML = `
       <h2 id="player-dialog-title">Who’s playing?</h2>
       <div class="player-list"></div>
@@ -83,8 +131,8 @@ export function playerPicker(
       const button = document.createElement("button");
       button.className = player ? "player-card" : "player-card guest-card";
       if (isCurrent) button.setAttribute("aria-current", "true");
-      button.innerHTML = `${player ? avatar(player.avatar) : '<span class="player-avatar" aria-hidden="true">▷</span>'}
-        <strong></strong><small>${player ? appearances[player.look?.appearance ?? defaultLook.appearance].name : "Play without a profile"}${isCurrent ? " · Current player" : ""}</small>`;
+      button.innerHTML = `${player ? avatar(player.avatar) : guestAvatar}
+        <strong></strong><small>${isCurrent ? "Current player" : player ? appearances[player.look?.appearance ?? defaultLook.appearance].name : "Play without a profile"}</small>`;
       button.querySelector("strong")!.textContent = player?.name ?? "Guest";
       button.addEventListener("click", () => {
         if (isCurrent) dialog.close();
@@ -104,7 +152,14 @@ export function playerPicker(
       .addEventListener("click", () => void grownUpGate("settings"));
     dialog
       .querySelector(".close-players")!
-      .addEventListener("click", () => dialog.close());
+      .addEventListener("click", () => dismissPlayerMenu(dialog));
+    anchor.append(dialog);
+    const available =
+      window.innerHeight - opener.getBoundingClientRect().bottom - 16;
+    dialog.style.setProperty("--player-menu-room", `${available}px`);
+    opener.focus({ preventScroll: true });
+    dialog.show();
+    opener.setAttribute("aria-expanded", "true");
     dialog
       .querySelector<HTMLButtonElement>(".player-card")!
       .focus({ preventScroll: true });
@@ -112,13 +167,15 @@ export function playerPicker(
 
   async function openForm(converting: boolean) {
     const pinRevision = await grownUpGate("add");
-    if (!dialog.open) return;
+    if (!opener.isConnected || (!converting && !dialog.open)) return;
     if (pinRevision !== undefined) form(converting, pinRevision);
-    else if (converting) dialog.close();
   }
 
   function form(converting: boolean, pinRevision: number) {
-    dialog.removeAttribute("data-dismiss-outside");
+    if (dialog.open) dialog.close();
+    opener.setAttribute("aria-expanded", "false");
+    dialog.className = "player-dialog";
+    document.body.append(dialog);
     const initial = {
       look: converting ? guestLook : defaultLook,
       accessibility: converting ? guestAccessibility : undefined,
@@ -162,11 +219,12 @@ export function playerPicker(
         "Saving player…",
       );
     });
+    opener.focus({ preventScroll: true });
+    dialog.showModal();
     nameInput.focus();
   }
 
-  document.body.append(dialog);
-  dialog.showModal();
-  list();
-  if (keepGuest && profiles.length < profileLimit) void openForm(true);
+  if (keepGuest) {
+    if (profiles.length < profileLimit) void openForm(true);
+  } else list();
 }
