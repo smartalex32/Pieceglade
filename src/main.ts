@@ -1630,7 +1630,7 @@ function refreshHomeCollections() {
     : undefined;
   grid.dataset.rendered = html;
   grid.innerHTML = html;
-  grid.classList.toggle("sparse", shown.length < 5);
+  grid.classList.toggle("five-across", shown.length !== 5);
   if (focused)
     (
       grid.querySelector<HTMLElement>(`[data-collection="${focused}"]`) ??
