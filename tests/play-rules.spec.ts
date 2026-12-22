@@ -87,7 +87,6 @@ test("named limits are inclusive and quick Play clamps to an exact permitted gri
 test("three table defaults work without saved preferences or permissions", () => {
   expect(newPlayDefaults(named(), findGrid("2x2")!)).toEqual({
     mode: "Playroom",
-    turning: false,
     choices: {
       snap: "Gentle",
       ghost: "Faint",
@@ -98,7 +97,6 @@ test("three table defaults work without saved preferences or permissions", () =>
   });
   expect(newPlayDefaults(named(), findGrid("7x5")!)).toEqual({
     mode: "Studio",
-    turning: false,
     choices: {
       snap: "Normal",
       ghost: "Faint",
@@ -109,7 +107,6 @@ test("three table defaults work without saved preferences or permissions", () =>
   });
   expect(newPlayDefaults(named(), findGrid("30x25")!)).toEqual({
     mode: "Workshop",
-    turning: false,
     choices: {
       snap: "Normal",
       ghost: "Faint",
@@ -132,7 +129,6 @@ test("Legacy size and mode preferences do not affect new puzzles", () => {
   const grid = findGrid("30x25-tabs")!;
   expect(newPlayDefaults(owner, grid)).toEqual({
     mode: "Workshop",
-    turning: true,
     choices: {
       snap: "Normal",
       ghost: "Faint",
@@ -242,16 +238,6 @@ test("saved boards keep fixed rules while fresh starts are checked again", () =>
     reasons: ["turning-forbidden"],
   });
   expect(checkNewAttempt(now, { grid: "6x4", turning: false }).ok).toBe(true);
-  expect(
-    newPlayDefaults(
-      {
-        kind: "named",
-        preferences: { help: { turning: true } },
-        permissions: { allowTurning: false },
-      },
-      findGrid("6x4")!,
-    ).turning,
-  ).toBe(false);
 });
 
 test("timer permission and player visibility are independent of turning and each other", () => {

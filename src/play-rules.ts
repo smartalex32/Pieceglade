@@ -108,12 +108,7 @@ export function newPlayDefaults(
     hints: mode === "Playroom",
     peek: true,
   };
-  return {
-    mode,
-    turning:
-      permissionsFor(owner).allowTurning !== false && (help?.turning ?? false),
-    choices,
-  };
+  return { mode, choices };
 }
 
 // Snap follows the saved table mode. Historical snap fields remain readable.

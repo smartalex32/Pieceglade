@@ -6,7 +6,7 @@ import {
   resetPinRecord,
   seedSaveRecord,
 } from "./save-fixtures";
-import { openPreferenceSection, openHomeSettings } from "./home-settings";
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "./layout-test";
 import type { PlayActivity } from "../src/active-play";
 import type { Completion } from "../src/completions";
@@ -418,8 +418,8 @@ test("Playroom uses its mode snap and keeps turning rules through replay", async
   await setup(page);
   await page.getByText("More options", { exact: true }).click();
   const turning = page.getByRole("checkbox", { name: /Turn pieces/ });
-  await expect(turning).toBeChecked();
-  await turning.uncheck();
+  // A stored legacy Turning preference no longer pre-selects the setup control.
+  await expect(turning).not.toBeChecked();
   await button(page, "Play 4 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
@@ -443,11 +443,11 @@ test("Playroom uses its mode snap and keeps turning rules through replay", async
   await expect(button(page, "Turn right")).toHaveCount(0);
   await expectNoSnapControl(page);
 
-  // A fresh attempt can restore the profile's default-on rule.
+  // A fresh attempt turns pieces when the player chooses it.
   await button(page, "Home").click();
   await setup(page, "Dino Valley");
   await page.getByText("More options", { exact: true }).click();
-  await expect(turning).toBeChecked();
+  await turning.check();
   await button(page, "Play 4 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
@@ -497,7 +497,6 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     if (appearance !== "Playful") {
       await openHomeSettings(page);
       await button(page, "Player preferences").click();
-      await openPreferenceSection(page, "Look and feel");
       await page
         .getByRole("dialog")
         .getByText(appearance, { exact: true })

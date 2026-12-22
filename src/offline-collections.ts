@@ -1,4 +1,4 @@
-import { collections, starter, type Artwork } from "./catalogue";
+import { collections, pictureImage, starter, type Artwork } from "./catalogue";
 import "./offline-collections.css";
 
 declare const __COLLECTION_SIZES__: Record<string, number>;
@@ -23,6 +23,9 @@ let rows: Status | null = null;
 let checking: Promise<void> | undefined;
 let checkAgain = false;
 const removeErrors = new Set<string>();
+// Collections still waiting for "Download all collections".
+let queue: string[] | undefined;
+let stopping = false;
 
 export function isDownloaded(art: Artwork) {
   return (
@@ -118,6 +121,34 @@ export async function changeDownload(
   return result === true;
 }
 
+function missingCollections() {
+  return collections.filter(({ id }) => rows?.[id]?.state !== "ready");
+}
+
+/** One at a time, and stops at the first failure or cancelled collection. */
+export async function downloadAllCollections() {
+  if (queue) return;
+  stopping = false;
+  queue = missingCollections().map(({ id }) => id);
+  update();
+  try {
+    while (queue.length && navigator.onLine) {
+      const id = queue.shift()!;
+      if (rows?.[id]?.state === "ready") continue;
+      if (!(await changeDownload(id, "download"))) break;
+    }
+  } finally {
+    queue = undefined;
+    update();
+  }
+}
+
+export function stopDownloadingAll() {
+  queue?.splice(0);
+  stopping = true;
+  update();
+}
+
 export function cachedCollections() {
   return collections.flatMap(({ id, title }) => {
     const status = rows?.[id];
@@ -128,11 +159,13 @@ export function cachedCollections() {
 }
 
 export function sizeText(bytes: number) {
-  return (
-    new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(
-      bytes >= 1_000_000 ? bytes / 1_000_000 : bytes / 1_000,
-    ) + (bytes >= 1_000_000 ? " MB" : " KB")
-  );
+  const [unit, divisor] =
+    bytes >= 1_000_000_000
+      ? ["GB", 1_000_000_000]
+      : bytes >= 1_000_000
+        ? ["MB", 1_000_000]
+        : ["KB", 1_000];
+  return `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(bytes / divisor)} ${unit}`;
 }
 
 export function confirmCollectionRemoval(id: string) {
@@ -154,6 +187,7 @@ export function offlineCollections() {
       <span class="visually-hidden" id="offline-back-destination"></span>
       <h1 tabindex="-1">Offline collections</h1>
     </header>
+    <p class="offline-intro">Keep pictures on this device to play without the internet.</p>
     <p class="collection-banner" role="status"></p>
     <div class="offline-content"></div>
   </section>`;
@@ -183,14 +217,7 @@ export function renderDownloads(panel: HTMLElement) {
   panel.querySelector("#offline-back-destination")!.textContent = selected
     ? "Return to the collection list"
     : "Return to Home";
-  const html = selected
-    ? detail()
-    : `<ul class="offline-collection-list">${collections
-        .map(
-          ({ id, title, pictures }) =>
-            `<li><button type="button" class="secondary" data-pack="${id}"><strong>${title}</strong><small>${collectionDetails(id, pictures.length - (id === "dinosaurs" ? 1 : 0))}</small></button></li>`,
-        )
-        .join("")}</ul>`;
+  const html = selected ? detail() : overview();
   if (content.dataset.rendered === html) return;
   const active = document.activeElement;
   const row = active?.closest<HTMLElement>("[data-download-row]");
@@ -203,7 +230,11 @@ export function renderDownloads(panel: HTMLElement) {
     content
       .querySelector<HTMLElement>(`[data-pack="${pack}"]`)
       ?.focus({ preventScroll: true });
-  if (row) {
+  if (action === "download-all" || action === "stop-all") {
+    content
+      .querySelector<HTMLElement>(".offline-all button")
+      ?.focus({ preventScroll: true });
+  } else if (row) {
     const replacement = content.querySelector<HTMLElement>(
       `[data-download-row="${row.dataset.downloadRow}"]`,
     );
@@ -216,6 +247,47 @@ export function renderDownloads(panel: HTMLElement) {
       replacement ??
       content.querySelector<HTMLElement>("#offline-pack-title")
     )?.focus({ preventScroll: true });
+  }
+
+  function overview() {
+    const missing = missingCollections();
+    const ready = collections.length - missing.length;
+    const size = missing.reduce(
+      (sum, { id }) =>
+        sum + __COLLECTION_SIZES__[id] - (rows?.[id]?.bytes ?? 0),
+      0,
+    );
+    const control = !available
+      ? ""
+      : queue
+        ? `<button type="button" class="secondary" data-download-action="stop-all"${stopping ? " disabled" : ""}>${stopping ? "Stopping after this one…" : "Stop after this one"}</button>`
+        : missing.length && online
+          ? `<button type="button" class="primary" data-download-action="download-all">Download all collections <small>${sizeText(size)}</small></button>`
+          : "";
+    return `${
+      available
+        ? `<div class="offline-all" data-download-row="all" tabindex="-1">
+      <strong>${ready} of ${collections.length} collections on this device</strong>
+      ${control}
+    </div>`
+        : ""
+    }
+    <ul class="offline-collection-grid">${collections
+      .map((collection) => {
+        const { id, title, pictures } = collection;
+        const cover = pictures.find((art) => art !== starter)!;
+        const shown = online || rows?.[id]?.pictures.includes(cover.src);
+        const total = pictures.filter((art) => art !== starter).length;
+        return `<li class="offline-card" data-card="${id}" data-download-row="${id}" tabindex="-1">
+          <button type="button" class="offline-card-open" data-pack="${id}">
+            ${shown ? pictureImage(cover, "offline-thumb", true, "") : '<span class="offline-thumb" aria-hidden="true"></span>'}
+            <strong>${title}</strong><small>${collectionDetails(id, total)}</small>
+          </button>
+          ${rows?.[id]?.failed ? '<small role="alert">Download did not finish. Check your connection or free up space, then try again.</small>' : ""}
+          ${actions(id, title)}
+        </li>`;
+      })
+      .join("")}</ul>`;
   }
 
   function collectionDetails(id: string, total: number) {
@@ -287,6 +359,7 @@ export function renderDownloads(panel: HTMLElement) {
                             ? "Not downloaded"
                             : "Needs a connection";
             return `<li class="offline-download-row" data-download-row="${art.id}" tabindex="-1">
+            ${online || ready ? pictureImage(art, "offline-thumb", true, "") : '<span class="offline-thumb" aria-hidden="true"></span>'}
             <div class="offline-collection-description">
               <strong>${art.title}</strong>${label ? `<small role="status">${label}</small>` : ""}
               ${removeErrors.has(art.src) && (ready || incomplete) ? '<small role="alert">Couldn’t remove this download. Try again.</small>' : ""}
@@ -342,8 +415,8 @@ export function renderDownloads(panel: HTMLElement) {
         : `${sizeText(remaining)} remaining`;
     return `<div class="offline-collection-actions">
       ${cancel ? `<label class="offline-progress">Download progress<progress aria-label="${title} download progress"${picture ? "" : ` value="${Math.min(percent, 99)}" max="100"`}></progress></label>` : ""}
-      ${download ? `<button type="button" class="${wholeDownload ? "primary" : "secondary"}" data-download-action="download"${scope} aria-label="${downloadLabel} ${name}"${wholeDownload ? ' aria-describedby="offline-download-size"' : ""}>${downloadLabel}</button>` : ""}
-      ${wholeDownload ? `<small id="offline-download-size">${cost}</small>` : ""}
+      ${download ? `<button type="button" class="${wholeDownload && selected ? "primary" : "secondary"}" data-download-action="download"${scope} aria-label="${downloadLabel} ${name}"${wholeDownload ? ` aria-describedby="offline-size-${id}"` : ""}>${downloadLabel}</button>` : ""}
+      ${wholeDownload ? `<small id="offline-size-${id}">${cost}</small>` : ""}
       ${remove ? `<button type="button" class="secondary" data-download-action="remove"${scope} aria-label="${removeLabel} ${name}">${removeLabel}</button>` : ""}
     </div>`;
   }

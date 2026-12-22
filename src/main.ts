@@ -76,6 +76,8 @@ import {
   offlineCollections,
   refreshCollections,
   renderDownloads,
+  downloadAllCollections,
+  stopDownloadingAll,
 } from "./offline-collections";
 import { addOfflineHelp } from "./offline-help";
 import {
@@ -1246,12 +1248,12 @@ async function replayJournalFinish(
     document.querySelector("dialog[open]")
   )
     return;
-  const { turning, choices } = newPlayDefaults(playOwner, grid);
+  const { choices } = newPlayDefaults(playOwner, grid);
   const cut = seededAttemptCut(art.id, grid.id, randomWords);
   await start(
     art,
     fromKeyboard,
-    { ...cut, layout: emptyLayout(turning, choices.snap) },
+    { ...cut, layout: emptyLayout(false, choices.snap) },
     openingOrder(cut, randomWords),
   );
 }
@@ -1283,15 +1285,20 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
     const { pack, downloadAction, picture } = button.dataset;
+    const id =
+      button.closest<HTMLElement>("[data-card]")?.dataset.card ??
+      panel.dataset.selected;
     if (pack) view(pack);
-    else if (downloadAction && panel.dataset.selected) {
+    else if (downloadAction === "download-all") void downloadAllCollections();
+    else if (downloadAction === "stop-all") stopDownloadingAll();
+    else if (downloadAction && id) {
       if (
         button.hasAttribute("data-remove-all") &&
-        !confirmCollectionRemoval(panel.dataset.selected)
+        !confirmCollectionRemoval(id)
       )
         return;
       void changeDownload(
-        panel.dataset.selected,
+        id,
         downloadAction === "download" ? "download" : "remove",
         picture,
       );

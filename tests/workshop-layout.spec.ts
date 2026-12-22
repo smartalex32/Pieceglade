@@ -1,7 +1,7 @@
 import { startJustPlay } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 import { tabPadding } from "../src/seeded-cut";
-import { openPreferenceSection, openHomeSettings } from "./home-settings";
+import { openHomeSettings } from "./home-settings";
 import {
   expect,
   test,
@@ -483,7 +483,6 @@ for (const count of [750, 4015]) {
         await page.goto("/");
         await openHomeSettings(page);
         await button(page, "Player preferences").click();
-        await openPreferenceSection(page, "Table accessibility");
         const preferences = page.getByRole("dialog", {
           name: "Player preferences",
         });

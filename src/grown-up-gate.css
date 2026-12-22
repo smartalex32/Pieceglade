@@ -12,18 +12,35 @@
   font-weight: 900;
 }
 
+#gate-question:focus {
+  outline: none;
+}
+
+.gate-pin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .gate-card {
   background: white;
   border: 1px solid #ded2b6;
-  border-radius: 20px;
-  padding: 16px;
-  margin-top: 12px;
+  border-radius: 16px;
+  padding: 8px 12px;
+  margin-block: 12px;
 }
 
 .gate-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
+}
+
+.gate-note {
+  margin: 0;
+  font-size: 0.875rem;
 }
 
 .grown-up-dialog .secondary {
