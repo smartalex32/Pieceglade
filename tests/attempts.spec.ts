@@ -1,6 +1,6 @@
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import { startJustPlay, placeSeeded, playSetup } from "./seeded-helpers";
 
 const day = 86_400_000;
 const openedAt = Date.parse("2026-12-18T18:00:00Z");
@@ -450,7 +450,7 @@ test("stale swaps fail and unknown or damaged archives leave active progress wri
   await dialog(page)
     .getByRole("button", { name: "Clear table", exact: true })
     .click();
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   expect(await storage(page, { key: "table" })).toMatchObject({
     current: { placed: [] },

@@ -9,8 +9,6 @@ import {
   type GridPreset,
 } from "./puzzle-grids";
 
-export { defaultGrid as justPlayGrid };
-
 export type TableMode = GridPreset["mode"];
 export const ghostLevels = ["Off", "Faint"] as const;
 // Older snapshots and backups can still contain this value.

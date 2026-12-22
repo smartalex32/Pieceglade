@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 import { tabPadding } from "../src/seeded-cut";
 import { expandPreferenceFields, openHomeSettings } from "./home-settings";
@@ -832,7 +833,7 @@ test("the four-piece Just play layout fits a wide desktop", async ({
   test.skip(info.project.name !== "desktop");
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/");
-  await button(page, "Just play").click();
+  await startJustPlay(page);
   const legacy = page.getByRole("group", { name: "Puzzle board" });
   await expect(legacy).toBeInViewport({ ratio: 1 });
   await expect(

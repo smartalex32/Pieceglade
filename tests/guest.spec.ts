@@ -1,5 +1,5 @@
 import { expect, test } from "./layout-test";
-import { reshuffleFinishedPicture } from "./seeded-helpers";
+import { startJustPlay, reshuffleFinishedPicture } from "./seeded-helpers";
 
 test("a guest solves a puzzle by drag and tap, then plays again", async ({
   page,
@@ -9,7 +9,7 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
   await page.goto("/");
   await expect(page.getByText("Pieceglade", { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath("welcome.png") });
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.screenshot({ path: info.outputPath("table.png") });
 
   const progress = page.getByRole("status", { name: "Puzzle progress" });
@@ -153,7 +153,7 @@ test("the first Just play drag shows only the held piece", async ({
   page,
 }, info) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   const source = page.getByRole("button", { name: "Top left piece" });
   await source.scrollIntoViewIfNeeded();
   const from = (await source.boundingBox())!;

@@ -2,7 +2,7 @@ import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import pictures from "../src/picture-lists";
 import { readdir } from "node:fs/promises";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import { startJustPlay, placeSeeded, playSetup } from "./seeded-helpers";
 
 const collection = (page: Page, name: RegExp) =>
   page
@@ -69,7 +69,7 @@ for (const height of [606, 654]) {
       .press("Escape");
     await expect(settings).toBeFocused();
 
-    await page.getByRole("button", { name: "Just play", exact: true }).click();
+    await startJustPlay(page);
     await page.getByRole("button", { name: "Home", exact: true }).click();
     await page.reload();
     await expect(
@@ -222,7 +222,7 @@ test("Home and Pictures omit cover credits and setup credits the chosen artwork"
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play", exact: true }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   const homeCollections = page.getByRole("region", {
     name: "Picture collections",
@@ -526,7 +526,7 @@ test.describe("when a picture request stalls", () => {
     context,
   }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Just play" }).click();
+    await startJustPlay(page);
     await page.getByRole("button", { name: "Top left piece" }).press("Enter");
     await page.getByRole("button", { name: "Top left space" }).press("Enter");
     await expect(
@@ -672,7 +672,7 @@ test("the library reconciles connectivity once a prompt closes", async ({
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await picturesNav(page).click();
   await collection(page, /^Space/).click();
@@ -700,7 +700,7 @@ test("the Parent PIN still protects Clear after starting a second board", async 
     "Desktop keyboard hold and Clear gate.",
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Top left piece" }).press("Enter");
   await page.getByRole("button", { name: "Top left space" }).press("Enter");
   await expect(

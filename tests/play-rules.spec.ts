@@ -4,7 +4,6 @@ import {
   checkNewAttempt,
   effectiveLiveHelp,
   existingPlayExceptions,
-  justPlayGrid,
   newPlayDefaults,
   permittedGrids,
   quickPlayGrid,
@@ -121,7 +120,7 @@ test("three table defaults work without saved preferences or permissions", () =>
   });
 });
 
-test("Guest can save defaults and a table pin while Just play still starts at four", () => {
+test("Guest can save a default size and a table pin", () => {
   const owner: PlayOwner = {
     kind: "guest",
     preferences: {
@@ -142,8 +141,7 @@ test("Guest can save defaults and a table pin while Just play still starts at fo
       peek: true,
     },
   });
-  expect(justPlayGrid.id).toBe("2x2");
-  expect(justPlayGrid.count).toBe(4);
+  expect(quickPlayGrid({ kind: "guest" })?.count).toBe(4);
   expect(
     quickPlayGrid({
       kind: "named",

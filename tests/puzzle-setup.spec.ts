@@ -20,6 +20,33 @@ const progress = (page: Page) =>
 const board = (page: Page) =>
   page.getByRole("button", { name: "Puzzle board", exact: true });
 
+test("Just play lets a new guest pick a size before starting", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const starter = page.getByRole("button", { name: "Just play", exact: true });
+  const setup = page.getByRole("dialog", { name: "Dino Valley" });
+  await starter.click();
+  await expect(
+    setup.getByRole("button", { name: "Play 4 pieces" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("just-play-picker.png") });
+
+  await setup.getByRole("button", { name: "Back" }).click();
+  await expect(setup).toHaveCount(0);
+  await expect(starter).toBeVisible();
+  await expect(page.locator(".table")).toHaveCount(0);
+
+  await starter.click();
+  await chooseSetupSize(page, 48);
+  await expect(
+    setup.getByRole("button", { name: "Play 48 pieces" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("just-play-48-pieces.png") });
+  await playSetup(page);
+  await expect(progress(page)).toHaveText("0 of 48 pieces placed");
+});
+
 async function openSetup(page: Page, title = "Fern Creek", action = "Play") {
   await page.goto("/");
   await page.getByRole("button", { name: "See all 12 collections" }).click();
