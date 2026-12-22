@@ -1042,8 +1042,16 @@
   margin-block-start: 10px;
 }
 
-.settings-panel h2 {
-  margin: 0 0 0.55rem;
+.settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.55rem;
+}
+
+.settings-heading h2 {
+  margin: 0;
   font-size: 1.3rem;
 }
 

@@ -74,7 +74,6 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
   const help = document.createElement("div");
   help.className = "offline-help";
   help.innerHTML = `
-    <button class="offline-help-trigger" type="button">Home Screen &amp; storage help</button>
     ${
       empty
         ? `<section class="offline-recovery" aria-labelledby="offline-recovery-title">
@@ -103,7 +102,9 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
     </dialog>`;
   help.querySelector(".offline-status")!.textContent = offlineStatus;
   home.append(help);
-  const trigger = help.querySelector("button")!;
+  const trigger = home.querySelector<HTMLButtonElement>(
+    ".offline-help-trigger",
+  )!;
   trigger.addEventListener("click", () => {
     checkOfflineShell();
     trigger.focus();
