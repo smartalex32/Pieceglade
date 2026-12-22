@@ -425,7 +425,14 @@ async function retryQuotaSave() {
 }
 
 let gesture:
-  { id: number; x: number; y: number; proxy?: HTMLElement } | undefined;
+  | {
+      id: number;
+      x: number;
+      y: number;
+      source: HTMLButtonElement;
+      proxy?: HTMLElement;
+    }
+  | undefined;
 
 const status = document.createElement("div");
 status.className = "visually-hidden";
@@ -453,6 +460,7 @@ app.before(
 
 function clearGesture() {
   gesture?.proxy?.remove();
+  gesture?.source.classList.remove("carrying");
   gesture = undefined;
   refreshTableHistory?.();
 }
@@ -3014,7 +3022,12 @@ function bindPiece(button: HTMLButtonElement) {
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || !event.isPrimary || gesture || tableSave.saving)
       return;
-    gesture = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    gesture = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      source: button,
+    };
     refreshTableHistory?.();
     button.setPointerCapture(event.pointerId);
   });
@@ -3030,10 +3043,12 @@ function bindPiece(button: HTMLButtonElement) {
       const proxy = document.createElement("div");
       const board = app.querySelector(".board")!.getBoundingClientRect();
       proxy.className = "held-piece";
+      proxy.setAttribute("aria-hidden", "true");
       applyTableAccessibility(proxy, "Playroom", tableAccessibility());
       proxy.style.width = `${(board.width * (pieceWidth + 150)) / boardWidth}px`;
       proxy.innerHTML = pieceImage(piece, `held-${piece}`);
       document.body.append(proxy);
+      button.classList.add("carrying");
       gesture.proxy = proxy;
     }
     gesture.proxy.style.left = `${event.clientX}px`;
