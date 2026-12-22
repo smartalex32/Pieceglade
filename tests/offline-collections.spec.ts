@@ -833,6 +833,12 @@ test("downloads and removes one picture from its puzzle screen", async ({
     "Not downloaded",
   );
   await captureOffline(page, info, "puzzle-not-downloaded");
+  // The expanded size list keeps its room; the action returns with Fewer.
+  const more = page.locator(".puzzle-setup[open] .setup-more");
+  await more.press("Enter");
+  await expect(panel).toBeHidden();
+  await more.press("Enter");
+  await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Download for offline" }).click();
   await expect(panel.locator(".puzzle-offline-state")).toHaveText("Downloaded");
   await captureOffline(page, info, "puzzle-downloaded");

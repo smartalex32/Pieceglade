@@ -408,6 +408,10 @@
   min-width: 48px;
   min-height: 48px;
 }
+/* More options needs the whole column on a short screen; Fewer brings it back. */
+.setup-expanded .puzzle-offline {
+  display: none;
+}
 .setup-options > .puzzle-offline {
   margin-block-start: auto;
 }
