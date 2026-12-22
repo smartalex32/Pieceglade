@@ -776,8 +776,12 @@ for (const [count, columns, rows, minLandscapeBoard, minPiece] of [
     await expect(
       page.getByRole("dialog", { name: "Turn your device sideways" }),
     ).toBeHidden();
-    await page.setViewportSize({ width: 1133, height: 654 });
+    expect(await geometry()).toMatchObject({
+      allInView: true,
+      noOverlap: true,
+    });
     await expect(progress(page)).toHaveText(`1 of ${count} pieces placed`);
+    await page.setViewportSize({ width: 1133, height: 654 });
   });
 }
 
@@ -1587,20 +1591,31 @@ test("Playroom pages, refills and finishes 24 pieces across orientation changes"
   await previous.press("Enter");
   await expect(pager).toContainText("1 of 2");
   await placeFirstLoose();
-  const before = (await tableRecord(page)).current;
+  // The activity clock can tick while the viewport changes or the save reloads.
+  const puzzleState = ({
+    activity: _activity,
+    ...state
+  }: Awaited<ReturnType<typeof tableRecord>>["current"] & {
+    activity?: unknown;
+  }) => state;
+  const before = puzzleState((await tableRecord(page)).current);
   await page.setViewportSize({
     width: originalViewport.height,
     height: originalViewport.width,
   });
-  await checkLayout("playroom-rotated.png");
-  expect((await tableRecord(page)).current).toEqual(before);
+  const notice = page.getByRole("dialog", {
+    name: "Turn your device sideways",
+  });
+  if (info.project.name === "compact-touch") await expect(notice).toBeVisible();
+  else await checkLayout("playroom-rotated.png");
+  expect(puzzleState((await tableRecord(page)).current)).toEqual(before);
 
   await expect(page.getByRole("button", { name: "Mix up" })).toHaveCount(0);
   await page.setViewportSize(originalViewport);
   await page.reload();
   await page.getByRole("button", { name: "Continue Guest table" }).click();
   await expect(board(page)).toBeEnabled();
-  expect((await tableRecord(page)).current).toEqual(before);
+  expect(puzzleState((await tableRecord(page)).current)).toEqual(before);
   await checkLayout();
 
   for (let index = 1; index < 24; index++) {
