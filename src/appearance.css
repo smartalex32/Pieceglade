@@ -1227,6 +1227,11 @@ body:has(.appearance-dialog[open]) .settings-panel {
     --page-title: 1.875rem;
   }
 
+  /* The menu reaches into the gear slot so it stays on screen. */
+  #app .page-header .player-menu.home-panel {
+    inset-inline-end: -60px;
+  }
+
   /* The title takes its own line, so the player menu lands in one place. */
   #app .page-header > :first-child {
     flex-basis: 100%;

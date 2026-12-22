@@ -561,6 +561,11 @@ dialog .secondary {
     scroll-padding-block: 6px;
   }
 
+  /* Large text must not squeeze the list below one tall card; the menu scrolls. */
+  .player-menu .player-list:has(> :nth-child(2)) {
+    min-block-size: 8rem;
+  }
+
   .player-menu .player-actions {
     flex: none;
   }

@@ -120,7 +120,12 @@ test("full roster opens beneath the selector and keeps visible keyboard focus", 
   const position = (await menu.boundingBox())!;
   const opener = (await switchButton(page).boundingBox())!;
   expect(position.y).toBeGreaterThanOrEqual(opener.y + opener.height);
-  expect(position.x + position.width).toBeCloseTo(opener.x + opener.width, 0);
+  // On narrow screens the menu also covers the gear slot beside the opener.
+  const overhang = page.viewportSize()!.width <= 640 ? 60 : 0;
+  expect(position.x + position.width).toBeCloseTo(
+    opener.x + opener.width + overhang,
+    0,
+  );
   expect(await menu.evaluate((node) => node.matches(":modal"))).toBe(false);
   for (const card of [first, second]) {
     expect((await nameGeometry(card)).firstWordLines).toBe(1);
@@ -179,6 +184,32 @@ test("full roster reflows long names and keeps every player reachable at 200% te
   await expect(dialog).toBeHidden();
   await expect(switchButton(page)).toBeFocused();
 });
+
+for (const height of [606, 654]) {
+  test(`full roster stays visible to the keyboard at 1133x${height} and 150% text`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      !["desktop", "tablet"].includes(testInfo.project.name),
+      "iPad Safari sizes",
+    );
+    await page.setViewportSize({ width: 1133, height });
+    await openFullRoster(page, "150%");
+    const cards = picker(page).locator(".player-card");
+    await expect(cards).toHaveCount(9);
+    for (let index = 0; index < 9; index++) {
+      // WebKit needs Option+Tab to move between buttons.
+      const webkit = testInfo.project.name === "tablet";
+      if (index) await page.keyboard.press(webkit ? "Alt+Tab" : "Tab");
+      await expect(cards.nth(index)).toBeFocused();
+      await expect(cards.nth(index)).toBeInViewport({ ratio: 0.99 });
+      if (!index)
+        await page.screenshot({
+          path: testInfo.outputPath(`picker-${height}-150.png`),
+        });
+    }
+  });
+}
 
 test("shared player menu stays at the right and only the current page looks selected", async ({
   page,
