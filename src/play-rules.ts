@@ -5,7 +5,6 @@ import {
   findGrid,
   currentGrid,
   gridPresets,
-  suggestedGrid,
   type GridPreset,
 } from "./puzzle-grids";
 
@@ -70,7 +69,7 @@ export function permittedGrids(owner: PlayOwner): readonly GridPreset[] {
 }
 
 /**
- * Prefer the last exact grid, then the profile suggestion, then the starter.
+ * Prefer the last exact grid, then the starter.
  * Clamp an over-limit preference to the largest permitted preset. Returns
  * undefined if the cap leaves no preset.
  */
@@ -80,8 +79,7 @@ export function quickPlayGrid(
 ): GridPreset | undefined {
   const allowed = permittedGrids(owner);
   const last = lastGridId === undefined ? undefined : findGrid(lastGridId);
-  const suggested = suggestedGrid(owner.preferences?.help?.pieces);
-  const preferred = last ? currentGrid(last) : (suggested ?? defaultGrid);
+  const preferred = last ? currentGrid(last) : defaultGrid;
   return allowed.includes(preferred) ? preferred : allowed.at(-1);
 }
 
@@ -96,8 +94,11 @@ function tableHelp(mode: TableMode): LiveHelp {
 }
 
 /** Starting choices to seed a new attempt. Persist the selected mode and help. */
-export function newPlayDefaults(owner: PlayOwner, grid: GridPreset) {
-  const mode = owner.preferences?.pinnedMode ?? grid.mode;
+export function newPlayDefaults(
+  owner: PlayOwner,
+  grid: GridPreset,
+  mode = grid.mode,
+) {
   const defaults = tableHelp(mode);
   const help = owner.preferences?.help;
   const choices: LiveHelp = {

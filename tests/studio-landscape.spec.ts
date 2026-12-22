@@ -1,4 +1,3 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import { startJustPlay, placeSeeded } from "./seeded-helpers";
 
@@ -92,7 +91,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await expect(button(page, "Hint")).toBeVisible();
 });
 
-test("ages 6–7 start at 48 pieces with the reference closed in Studio", async ({
+test("ages 6–7 can choose 48 pieces with the reference closed in Studio", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet");
@@ -109,6 +108,7 @@ test("ages 6–7 start at 48 pieces with the reference closed in Studio", async 
   await button(page, "Create player").click();
   await expect(players).toBeHidden();
   await dinoSetup(page);
+  await chooseSize(page, 48);
   await button(page, "Play 48 pieces").click();
 
   const board = button(page, "Puzzle board");
@@ -247,7 +247,7 @@ test("108-piece Studio preserves tray controls as a narrow desktop window reflow
   await expectNoScroll(page);
 });
 
-test("high-count Studio and a low-count table pinned to Playroom keep their layouts", async ({
+test("high-count Studio and Playroom keep their layouts", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet");
@@ -268,14 +268,9 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   });
 
   await button(page, "Home").click();
-  await openHomeSettings(page);
-  await button(page, "Player preferences").click();
-  await expandPreferenceFields(page);
-  await page.getByLabel("Table mode").selectOption("Playroom");
-  await button(page, "Save preferences").click();
   await dinoSetup(page, "Fern Creek");
-  await chooseSize(page, 48);
-  await button(page, "Play 48 pieces").click();
+  await chooseSize(page, 24);
+  await button(page, "Play 24 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(page.locator(".seeded-table")).toHaveAttribute(
     "data-table-mode",

@@ -183,6 +183,9 @@ test("players switch from Home and reopen their own saved pieces", async ({
   await picker(page).getByRole("radio", { name: "6–7" }).press("Space");
   await namePlayer(page, "Mia");
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await page
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
+    .click();
   await progress(page, 0);
   await place(page, "Bottom right", 1);
 
@@ -350,6 +353,9 @@ test("switching waits for unsaved moves to reach storage", async ({ page }) => {
   await newPlayer(page);
   await namePlayer(page, "Mia");
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await page
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
+    .click();
   await progress(page, 0);
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
@@ -399,6 +405,9 @@ test("a player can reopen even when their table record cannot be read", async ({
   const name = "W".repeat(40);
   await namePlayer(page, name);
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await page
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
+    .click();
   await expect(switchButton(page)).toHaveCount(0);
   await place(page, "Top left", 1);
   await page.getByRole("button", { name: "Home", exact: true }).click();
@@ -438,6 +447,9 @@ test("a player can reopen even when their table record cannot be read", async ({
   ).toContainText("could not open the saved puzzle");
 
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await page
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
+    .click();
   await place(page, "Bottom left", 1);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await switchButton(page).click();

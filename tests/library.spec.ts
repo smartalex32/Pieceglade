@@ -1,4 +1,4 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import pictures from "../src/picture-lists";
 import { readdir } from "node:fs/promises";
@@ -188,7 +188,7 @@ test("Home offers younger players fewer primary actions using their saved age", 
 
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Age suggestions");
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByText("8–12", { exact: true }).click();
   await preferences.getByRole("button", { name: "Save preferences" }).click();
@@ -482,7 +482,7 @@ test("Surprise me stays in the selected collection in Adventure and Classic", as
   ]) {
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await expandPreferenceFields(page);
+    await openPreferenceSection(page, "Look and feel");
     await page
       .getByRole("dialog")
       .getByText(appearance, { exact: true })
@@ -843,7 +843,7 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     if (appearance !== "Playful") {
       await openHomeSettings(page);
       await page.getByRole("button", { name: "Player preferences" }).click();
-      await expandPreferenceFields(page);
+      await openPreferenceSection(page, "Look and feel");
       await page
         .getByRole("dialog")
         .getByText(appearance, { exact: true })
@@ -1014,7 +1014,7 @@ test.describe("collection loading", () => {
       if (appearance !== "Playful") {
         await openHomeSettings(page);
         await page.getByRole("button", { name: "Player preferences" }).click();
-        await expandPreferenceFields(page);
+        await openPreferenceSection(page, "Look and feel");
         await page
           .getByRole("dialog")
           .getByText(appearance, { exact: true })

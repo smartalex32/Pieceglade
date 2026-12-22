@@ -1,5 +1,5 @@
 import { startJustPlay } from "./seeded-helpers";
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import pictureLists from "../src/picture-lists";
 
@@ -61,7 +61,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   await page.goto("/");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Look and feel");
   await page.getByRole("dialog").getByText("Classic", { exact: true }).click();
   await page.getByRole("button", { name: "Save preferences" }).click();
   await pictures(page).click();
@@ -240,7 +240,7 @@ test("Guest and two named players can find and favourite pictures offline after 
   await createPlayer(page, "Leo");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Look and feel");
   await page
     .getByRole("dialog")
     .getByText("Adventure", { exact: true })

@@ -120,7 +120,7 @@ test("three table defaults work without saved preferences or permissions", () =>
   });
 });
 
-test("Guest can save a default size and a table pin", () => {
+test("Legacy size and mode preferences do not affect new puzzles", () => {
   const owner: PlayOwner = {
     kind: "guest",
     preferences: {
@@ -128,15 +128,15 @@ test("Guest can save a default size and a table pin", () => {
       help: { pieces: 750, snap: "Precise", ghost: "Clear", turning: true },
     },
   };
-  const grid = quickPlayGrid(owner)!;
-  expect(grid.id).toBe("30x25-tabs");
+  expect(quickPlayGrid(owner)?.id).toBe("2x2");
+  const grid = findGrid("30x25-tabs")!;
   expect(newPlayDefaults(owner, grid)).toEqual({
-    mode: "Studio",
+    mode: "Workshop",
     turning: true,
     choices: {
       snap: "Normal",
       ghost: "Faint",
-      outlines: true,
+      outlines: false,
       hints: false,
       peek: true,
     },
@@ -148,7 +148,7 @@ test("Guest can save a default size and a table pin", () => {
       preferences: owner.preferences,
       permissions: { maxPieces: 75 },
     })?.id,
-  ).toBe("10x7");
+  ).toBe("2x2");
 });
 
 test("mandatory aids apply live and reveal the original choices when lifted", () => {
@@ -218,7 +218,7 @@ test("the saved mode determines snap despite older preferences and permissions",
   expect(effectiveLiveHelp(owner, "Playroom", { snap: layout.snap }).snap).toBe(
     "Gentle",
   );
-  expect(newPlayDefaults(owner, findGrid("7x5")!).choices.snap).toBe("Gentle");
+  expect(newPlayDefaults(owner, findGrid("7x5")!).choices.snap).toBe("Normal");
 });
 
 test("saved boards keep fixed rules while fresh starts are checked again", () => {

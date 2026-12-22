@@ -1,5 +1,5 @@
 import { startJustPlay } from "./seeded-helpers";
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 
 const nav = (page: Page) =>
@@ -50,7 +50,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   await newPlayer.getByRole("textbox", { name: "Name" }).fill("Rosie");
   await newPlayer.getByText("5", { exact: true }).click();
   await expect(newPlayer.getByText(/Suggested for age 5/)).toContainText(
-    "24 pieces",
+    "Playful",
   );
   await expect(
     newPlayer.getByRole("checkbox", { name: "Show Nubbin" }),
@@ -72,6 +72,9 @@ test("age suggestions and appearance are editable without replacing a player’s
   });
   await nav(page).getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await page
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
+    .click();
   await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
   const saveNote = page.locator('[data-table-mode="Playroom"] .save-note');
   await expect(saveNote).toHaveAttribute("data-save-idle", "");
@@ -116,21 +119,23 @@ test("age suggestions and appearance are editable without replacing a player’s
   });
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
   await expect(
     preferences(page).getByRole("heading", { name: "Player preferences" }),
   ).toBeFocused();
+  await openPreferenceSection(page, "Age suggestions");
   await page.screenshot({ path: info.outputPath("named-preferences.png") });
   await preferences(page).getByText("8–12", { exact: true }).click();
   await expect(
     preferences(page).getByText(/Suggested for age 8–12/),
   ).toContainText("Adventure");
-  await expect(
-    preferences(page).getByRole("radio", { name: /^Playful/ }),
-  ).toBeChecked();
+
   await expect(
     preferences(page).getByRole("switch", { name: "Forgiving snap" }),
   ).toHaveCount(0);
+  await openPreferenceSection(page, "Look and feel");
+  await expect(
+    preferences(page).getByRole("radio", { name: /^Playful/ }),
+  ).toBeChecked();
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
@@ -157,7 +162,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     page.getByText("1 of 4 pieces placed", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Age suggestions");
   await expect(
     preferences(page).getByRole("radio", { name: "8–12" }),
   ).toBeChecked();
@@ -218,7 +223,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   await page.locator(".finish").getByRole("button", { name: "Home" }).click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Look and feel");
   await chooseAppearance(page, "Adventure");
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show badges" }),
@@ -279,7 +284,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await page.goto("/");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Look and feel");
   await expect(
     preferences(page).getByRole("checkbox", { name: "Show Nubbin" }),
   ).toHaveCount(0);
@@ -314,7 +319,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   ] as const) {
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await expandPreferenceFields(page);
+    await openPreferenceSection(page, "Look and feel");
     await chooseAppearance(page, theme);
     await savePreferences(page);
     expect(
@@ -352,7 +357,6 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await nav(page).getByRole("button", { name: "Home" }).click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
   await expect(
     preferences(page).getByRole("button", { name: "Save preferences" }),
   ).toBeVisible();
@@ -413,7 +417,7 @@ test("saving a look from a stale tab preserves another tab's age and snap edits"
   await other.goto("/");
   await openHomeSettings(other);
   await other.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(other);
+  await openPreferenceSection(other, "Look and feel");
   await expect(
     page.getByRole("button", {
       name: "Switch player, current player Mia",
@@ -422,7 +426,7 @@ test("saving a look from a stale tab preserves another tab's age and snap edits"
   ).toBeVisible();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Age suggestions");
   await preferences(page).getByText("8–12", { exact: true }).click();
   await savePreferences(page);
 
@@ -434,7 +438,7 @@ test("saving a look from a stale tab preserves another tab's age and snap edits"
   ).toBeVisible();
   await openHomeSettings(other);
   await other.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(other);
+  await openPreferenceSection(other, "Age suggestions");
   await expect(
     preferences(other).getByRole("radio", { name: "8–12" }),
   ).toBeChecked();
@@ -489,7 +493,7 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
 
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Look and feel");
   await chooseAppearance(page, "Classic");
   await savePreferences(page);
 
@@ -555,11 +559,22 @@ test("Home settings opens compact rows and preferences start collapsed", async (
     path: info.outputPath("preferences-look.png"),
     scale: "css",
   });
-  await dialog.locator("summary").getByText("Look and feel").click();
-  await dialog.locator("summary").getByText("Puzzle setup").click();
+  await openPreferenceSection(page, "Puzzle setup");
+  const open = dialog.locator(".preference-section[open] > summary");
+  await expect(open).toHaveText(["Puzzle setup"]);
   await expect(
-    dialog.getByRole("combobox", { name: "Table mode" }),
-  ).toBeVisible();
+    dialog.locator('select[name="pinnedMode"], select[name="pieces"]'),
+  ).toHaveCount(0);
+  await openPreferenceSection(page, "Table accessibility");
+  await expect(open).toHaveText(["Table accessibility"]);
+  const homeScale = dialog.getByRole("combobox", { name: "Table text size" });
+  await homeScale.scrollIntoViewIfNeeded();
+  const homeScaleHeight = (await homeScale.boundingBox())!.height;
+  expect(homeScaleHeight).toBeGreaterThanOrEqual(44);
+  await page.screenshot({
+    path: info.outputPath("home-table-accessibility.png"),
+    scale: "css",
+  });
   await savePreferences(page);
   await openHomeSettings(page);
   await gear.getByRole("button", { name: "Player preferences" }).click();
@@ -567,4 +582,23 @@ test("Home settings opens compact rows and preferences start collapsed", async (
   await expect(
     dialog.getByRole("checkbox", { name: "Show Nubbin" }),
   ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await gear.locator("summary").click();
+  await startJustPlay(page);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings
+    .locator("summary")
+    .getByText("Table accessibility", { exact: true })
+    .click();
+  const puzzleScale = settings.getByRole("combobox", {
+    name: "Table text size",
+  });
+  await puzzleScale.scrollIntoViewIfNeeded();
+  await expect(puzzleScale).toBeInViewport();
+  expect((await puzzleScale.boundingBox())!.height).toBe(homeScaleHeight);
+  await page.screenshot({
+    path: info.outputPath("puzzle-table-accessibility.png"),
+    scale: "css",
+  });
 });

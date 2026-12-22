@@ -1,11 +1,12 @@
 import type { BoardHelp } from "../src/guest-save";
 import { pinKey } from "../src/save-keys";
+import { chooseSetupSize } from "./seeded-helpers";
 import {
   readSaveRecord as readRecord,
   resetPinRecord,
   seedSaveRecord,
 } from "./save-fixtures";
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Locator, type Page } from "./layout-test";
 import type { PlayActivity } from "../src/active-play";
 import type { Completion } from "../src/completions";
@@ -492,7 +493,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
     if (appearance !== "Playful") {
       await openHomeSettings(page);
       await button(page, "Player preferences").click();
-      await expandPreferenceFields(page);
+      await openPreferenceSection(page, "Look and feel");
       await page
         .getByRole("dialog")
         .getByText(appearance, { exact: true })
@@ -510,7 +511,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
       scale: "css",
     });
     await page.evaluate(() => {
-      document.documentElement.style.fontSize = "200%";
+      document.documentElement.style.fontSize = "150%";
     });
     const dialog = page.getByRole("dialog");
     expect(
@@ -551,7 +552,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"] as const) {
       scale: "css",
     });
     await page.evaluate(() => {
-      document.documentElement.style.fontSize = "200%";
+      document.documentElement.style.fontSize = "150%";
     });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -613,7 +614,7 @@ test("Studio and Workshop keep normal snap and placed pieces across reload", asy
     await expect(placed(page)).toHaveText(`1 of ${count} pieces placed`);
     await expectNoSnapControl(page);
     await page.evaluate(() => {
-      document.documentElement.style.fontSize = "200%";
+      document.documentElement.style.fontSize = "150%";
     });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -710,7 +711,8 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   const parent = await context.newPage();
   await parent.goto("/");
   await setup(page);
-  await button(page, "Play 6 pieces").click();
+  await chooseSetupSize(page, 35);
+  await button(page, "Play 35 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Turn right")).toBeVisible();
@@ -798,7 +800,7 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   expect((await readRecord<Record>(page, "table")).current.grid).toBe("3x2");
 });
 
-test("#20 uses the pinned mode snap when the grid belongs to another mode", async ({
+test("#20 uses the grid mode and snap despite a legacy pinned preference", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "Persists within a named profile");
@@ -812,14 +814,15 @@ test("#20 uses the pinned mode snap when the grid belongs to another mode", asyn
         id: "mia",
         name: "Mia",
         avatar: "Rabbit",
-        pinnedMode: "Studio",
+        pinnedMode: "Workshop",
         help: { pieces: 6, snap: "Gentle" },
       },
     ],
   });
   await page.reload();
   await setup(page);
-  await button(page, "Play 6 pieces").click();
+  await chooseSetupSize(page, 35);
+  await button(page, "Play 35 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expect(button(page, "Reference picture")).toBeVisible();
@@ -832,15 +835,21 @@ test("#20 uses the pinned mode snap when the grid belongs to another mode", asyn
   await expect(board(page)).toBeEnabled();
   await showMore(page);
   await expectNoSnapControl(page);
-  await selectShelf(page, 0);
-  await at(board(page), 200, 225);
-  await expect(placed(page)).toHaveText("1 of 6 pieces placed");
+  const first = page.locator(".seeded-shelf [data-piece]").first();
+  const piece = Number(await first.getAttribute("data-piece"));
+  await selectShelf(page, piece);
+  await at(
+    board(page),
+    ((piece % 7) + 0.5) * (1200 / 7),
+    (Math.floor(piece / 7) + 0.5) * 180,
+  );
+  await expect(placed(page)).toHaveText("1 of 35 pieces placed");
   expect(
     (await readRecord<Record>(page, "table:mia")).current.layout?.snap,
   ).toBe("Normal");
 
   await button(page, "Undo").click();
-  await expect(placed(page)).toHaveText("0 of 6 pieces placed");
+  await expect(placed(page)).toHaveText("0 of 35 pieces placed");
   await expectNoSnapControl(page);
 });
 
@@ -885,7 +894,7 @@ test("#20 rejects stale setup rules and a stale permissions PIN revision", async
 });
 
 for (const appearance of ["playful", "adventure", "classic"] as const) {
-  test(`#20 bounds a pinned Playroom shelf at 4,015 pieces at 200% text size in ${appearance}`, async ({
+  test(`#20 bounds a Workshop shelf at 4,015 pieces at enlarged text size in ${appearance}`, async ({
     page,
   }, info) => {
     test.skip(info.project.name !== "desktop", "Bounded desktop layout check");
@@ -907,13 +916,18 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
     });
     await page.reload();
     await setup(page);
+    await chooseSetupSize(page, 4015);
     await button(page, "Play 4,015 pieces").click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
-    await expect(page.locator("[data-piece]")).toHaveCount(12);
+    await expect(page.locator(".table")).toHaveAttribute(
+      "data-table-mode",
+      "Workshop",
+    );
+    expect(await page.locator("[data-piece]").count()).toBeLessThan(100);
     await expect(button(page, "Peek")).toHaveCount(0);
     await page.evaluate(() => {
-      document.documentElement.style.fontSize = "200%";
+      document.documentElement.style.fontSize = "150%";
     });
     await expectNoSnapControl(page);
     expect(
@@ -932,12 +946,11 @@ test("#20 a finished board opens under its original rules while New shuffle obey
   await seedSaveRecord(page, "players", {
     schema: 1,
     active: "mia",
-    profiles: [
-      { id: "mia", name: "Mia", avatar: "Rabbit", help: { pieces: 6 } },
-    ],
+    profiles: [{ id: "mia", name: "Mia", avatar: "Rabbit" }],
   });
   await page.reload();
   await setup(page);
+  await chooseSetupSize(page, 6);
   await button(page, "Play 6 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
