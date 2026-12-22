@@ -168,7 +168,7 @@ import {
   accessibilityFields,
   applyTableAccessibility,
   readAccessibilityFields,
-  resolveTableAccessibility,
+  readTableAccessibility,
   type TableAccessibility,
 } from "./table-accessibility";
 import { studioView, tableViewFields } from "./studio-tools";
@@ -265,20 +265,7 @@ const playChannel = new BroadcastChannel("pieceglade-play-settings");
 let guestAccessibility: TableAccessibility | undefined;
 const playerAccessibility = () =>
   activePlayer ? activePlayer.accessibility : guestAccessibility;
-const systemMotion = matchMedia("(prefers-reduced-motion: reduce)");
-const tableAccessibility = () =>
-  resolveTableAccessibility(playerAccessibility(), systemMotion.matches);
-function applyMotionPreference() {
-  const reduced = tableAccessibility().reduceMotion;
-  document.documentElement.toggleAttribute(
-    "data-table-reduced-motion",
-    reduced,
-  );
-  app
-    .querySelector(".table")
-    ?.toggleAttribute("data-table-reduced-motion", reduced);
-}
-systemMotion.addEventListener("change", applyMotionPreference);
+const tableAccessibility = () => readTableAccessibility(playerAccessibility());
 let destination: Destination = 0;
 let libraryView = "";
 let collectionStatus = "";
@@ -981,7 +968,6 @@ async function openPlayPermissions(onSaved: () => void) {
 
 function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
-  applyMotionPreference();
 }
 
 let lastRewardPage = 0;
@@ -2626,7 +2612,7 @@ function bindTableAccessibility(mode: GridPreset["mode"]) {
             }
           : initial.look,
         accessibility: access
-          ? readAccessibilityFields(access)
+          ? readAccessibilityFields(access, initial.accessibility)
           : initial.accessibility,
       });
       if (result.player) acceptProfile(result.player);

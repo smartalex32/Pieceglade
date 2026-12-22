@@ -3,11 +3,9 @@ import type { GridPreset } from "./puzzle-grids";
 const maximumTableTextScale = 150;
 
 export type TableAccessibility = {
-  mirrored: boolean;
   textScale: number;
   highContrast: boolean;
   thickOutlines: boolean;
-  reduceMotion: boolean;
   spokenLabels: boolean;
   soundDefault: boolean;
 };
@@ -15,11 +13,9 @@ export type TableAccessibility = {
 // Guest and each named player start here. Store overrides with the player.
 export const defaultTableAccessibility: Readonly<TableAccessibility> =
   Object.freeze({
-    mirrored: false,
     textScale: 100,
     highContrast: false,
     thickOutlines: false,
-    reduceMotion: false,
     spokenLabels: true,
     soundDefault: false,
   });
@@ -32,8 +28,6 @@ export function readTableAccessibility(value: unknown): TableAccessibility {
   const textScale = saved.textScale;
 
   return {
-    mirrored:
-      typeof saved.mirrored === "boolean" ? saved.mirrored : defaults.mirrored,
     textScale:
       typeof textScale === "number" &&
       Number.isInteger(textScale) &&
@@ -49,10 +43,6 @@ export function readTableAccessibility(value: unknown): TableAccessibility {
       typeof saved.thickOutlines === "boolean"
         ? saved.thickOutlines
         : defaults.thickOutlines,
-    reduceMotion:
-      typeof saved.reduceMotion === "boolean"
-        ? saved.reduceMotion
-        : defaults.reduceMotion,
     spokenLabels:
       typeof saved.spokenLabels === "boolean"
         ? saved.spokenLabels
@@ -61,17 +51,6 @@ export function readTableAccessibility(value: unknown): TableAccessibility {
       typeof saved.soundDefault === "boolean"
         ? saved.soundDefault
         : defaults.soundDefault,
-  };
-}
-
-export function resolveTableAccessibility(
-  currentPlayer: unknown,
-  systemReducesMotion: boolean,
-): TableAccessibility {
-  const settings = readTableAccessibility(currentPlayer);
-  return {
-    ...settings,
-    reduceMotion: systemReducesMotion || settings.reduceMotion,
   };
 }
 
@@ -87,18 +66,20 @@ export function applyTableAccessibility(
     String(settings.textScale / 100),
   );
   table.toggleAttribute("data-table-scaled", settings.textScale > 100);
-  table.toggleAttribute("data-table-mirrored", settings.mirrored);
   table.toggleAttribute("data-table-contrast", settings.highContrast);
   table.toggleAttribute("data-table-thick-outlines", settings.thickOutlines);
-  table.toggleAttribute("data-table-reduced-motion", settings.reduceMotion);
 }
 
 const accessToggles = {
-  mirrored: "Mirror table controls",
   highContrast: "High contrast",
   thickOutlines: "Thick outlines",
-  reduceMotion: "Reduce motion",
 } as const;
+
+type TableToggle = keyof typeof accessToggles;
+
+function switchField(settings: TableAccessibility, key: TableToggle) {
+  return `<label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="table-${key}" ${settings[key] ? "checked" : ""} /> ${accessToggles[key]}</label>`;
+}
 
 export function accessibilityFields(value: unknown) {
   const settings = readTableAccessibility(value);
@@ -122,26 +103,22 @@ export function accessibilityFields(value: unknown) {
           .join("")}
       </select>
     </label>
-    ${(Object.keys(accessToggles) as (keyof typeof accessToggles)[])
-      .map(
-        (key) =>
-          `<label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="table-${key}" ${settings[key] ? "checked" : ""} /> ${accessToggles[key]}</label>`,
-      )
-      .join("")}
+    ${switchField(settings, "highContrast")}
+    ${switchField(settings, "thickOutlines")}
   </fieldset>`;
 }
 
-export function readAccessibilityFields(form: HTMLFormElement) {
-  const settings = readTableAccessibility(undefined);
-  settings.textScale = Number(
-    (form.elements.namedItem("table-text-scale") as HTMLSelectElement).value,
+export function readAccessibilityFields(root: ParentNode, previous: unknown) {
+  const settings = readTableAccessibility(previous);
+  const scale = root.querySelector<HTMLSelectElement>(
+    '[name="table-text-scale"]',
   );
-  for (const key of Object.keys(
-    accessToggles,
-  ) as (keyof typeof accessToggles)[]) {
-    settings[key] = (
-      form.elements.namedItem(`table-${key}`) as HTMLInputElement
-    ).checked;
+  if (scale) settings.textScale = Number(scale.value);
+  for (const key of Object.keys(accessToggles) as TableToggle[]) {
+    const toggle = root.querySelector<HTMLInputElement>(
+      `[name="table-${key}"]`,
+    );
+    if (toggle) settings[key] = toggle.checked;
   }
   return settings;
 }

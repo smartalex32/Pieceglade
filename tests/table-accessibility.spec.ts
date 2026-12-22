@@ -43,28 +43,15 @@ async function seeded(page: Page, size = 4, title = "Fern Creek") {
   ).toBeEnabled();
 }
 
-async function leaveForPreferences(page: Page) {
-  await page
-    .locator(".table")
-    .getByRole("button", { name: "Home", exact: true })
-    .click();
-  return preferences(page);
-}
-
-async function resumeGuest(page: Page) {
-  await page.getByRole("button", { name: "Continue Guest table" }).click();
-}
-
 const sound = (page: Page) => page.getByRole("button", { name: "Table sound" });
 const cue = (page: Page) => page.locator(".placement-cue");
 
-test("mirrored 150 percent Playroom reflows and places at unchanged board coordinates", async ({
+test("150 percent Playroom reflows and places at unchanged board coordinates", async ({
   page,
   browserName,
 }, info) => {
   await page.goto("/");
   const dialog = await preferences(page);
-  await dialog.getByRole("switch", { name: "Mirror table controls" }).check();
   await dialog
     .getByRole("combobox", { name: "Table text size" })
     .selectOption("150");
@@ -89,9 +76,9 @@ test("mirrored 150 percent Playroom reflows and places at unchanged board coordi
     const [first, second] = shelf.map((piece) => piece.getBoundingClientRect());
     return {
       overflow: document.documentElement.scrollWidth > width,
-      rightHome: bounds(".home").left > bounds("h1").left,
-      order: first.left > second.left,
-      gap: first.left - second.right,
+      leftHome: bounds(".home").left < bounds("h1").left,
+      order: first.left < second.left,
+      gap: second.left - first.right,
       type: getComputedStyle(root).fontSize,
       boardBackground: getComputedStyle(root.querySelector(".seeded-board")!)
         .backgroundColor,
@@ -105,7 +92,7 @@ test("mirrored 150 percent Playroom reflows and places at unchanged board coordi
   });
   expect(result).toMatchObject({
     overflow: false,
-    rightHome: true,
+    leftHome: true,
     order: true,
     type: "24px",
     boardBackground: "rgb(255, 255, 255)",
@@ -126,7 +113,7 @@ test("mirrored 150 percent Playroom reflows and places at unchanged board coordi
     page.getByRole("button", { name: /^Switch player/ }),
   ).toHaveCount(0);
   await page.screenshot({
-    path: info.outputPath("mirrored-playroom-150.png"),
+    path: info.outputPath("playroom-150.png"),
     fullPage: true,
     scale: "css",
   });
@@ -172,7 +159,7 @@ test("profile access and Guest access survive independent appearance and access 
   await expect(
     current.getByRole("switch", { name: "Thick outlines" }),
   ).not.toBeChecked();
-  await current.getByRole("switch", { name: "Mirror table controls" }).check();
+  await current.getByRole("switch", { name: "Thick outlines" }).check();
   await savePreferences(page);
   await stale.getByText("Classic", { exact: true }).click();
   await stale.getByRole("switch", { name: "High contrast" }).check();
@@ -184,7 +171,7 @@ test("profile access and Guest access survive independent appearance and access 
     merged.locator('[name="appearance"][value="classic"]'),
   ).toBeChecked();
   await expect(
-    merged.getByRole("switch", { name: "Mirror table controls" }),
+    merged.getByRole("switch", { name: "Thick outlines" }),
   ).toBeChecked();
   await expect(
     merged.getByRole("switch", { name: "High contrast" }),
@@ -207,9 +194,6 @@ test("profile access and Guest access survive independent appearance and access 
     guest.getByRole("switch", { name: "Thick outlines" }),
   ).toBeChecked();
   await expect(
-    guest.getByRole("switch", { name: "Mirror table controls" }),
-  ).not.toBeChecked();
-  await expect(
     guest.getByRole("switch", { name: "High contrast" }),
   ).not.toBeChecked();
 });
@@ -231,56 +215,44 @@ test("Playroom announces placement without showing a notification", async ({
   });
 });
 
-test("system reduced motion remains authoritative across preference changes", async ({
+test("legacy layout and motion preferences are ignored without losing text size", async ({
   page,
 }, info) => {
-  test.skip(
-    info.project.name !== "desktop",
-    "Pointer, keyboard and speech service probes",
-  );
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  test.skip(info.project.name !== "desktop");
   await page.goto("/");
-  await seeded(page);
-  await expect(page.locator(".table")).toHaveAttribute(
-    "data-table-reduced-motion",
-    "",
+  await seedSaveRecord(page, "players", {
+    schema: 1,
+    profiles: [],
+    guestAccessibility: { mirrored: true, reduceMotion: true, textScale: 130 },
+  });
+  await page.reload();
+  const dialog = await preferences(page);
+  await expect(
+    dialog.getByText("Mirror table controls", { exact: true }),
+  ).toHaveCount(0);
+  await expect(dialog.getByText("Reduce motion", { exact: true })).toHaveCount(
+    0,
   );
-  await (
-    await leaveForPreferences(page)
-  )
-    .getByRole("switch", { name: "Reduce motion" })
-    .check();
+  await expect(
+    dialog.getByRole("combobox", { name: "Table text size" }),
+  ).toHaveValue("130");
   await savePreferences(page);
-  await resumeGuest(page);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(page.locator(".table")).toHaveAttribute(
-    "data-table-reduced-motion",
-    "",
-  );
-  await (
-    await leaveForPreferences(page)
-  )
-    .getByRole("switch", { name: "Reduce motion" })
-    .uncheck();
-  await savePreferences(page);
-  await resumeGuest(page);
-  await expect(page.locator(".table")).not.toHaveAttribute(
-    "data-table-reduced-motion",
-  );
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(page.locator(".table")).toHaveAttribute(
-    "data-table-reduced-motion",
-    "",
-  );
+  await seeded(page, 48);
+  const tray = (await page
+    .getByRole("region", { name: "Loose pieces" })
+    .boundingBox())!;
+  const board = (await page
+    .getByRole("button", { name: "Puzzle board" })
+    .boundingBox())!;
+  expect(tray.x).toBeGreaterThan(board.x);
 });
 
-test("legacy controls mirror without flipping board spaces", async ({
+test("legacy outlines follow board spaces and preserve keyboard placement", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "Legacy SVG layout and placement");
   await page.goto("/");
   const dialog = await preferences(page);
-  await dialog.getByRole("switch", { name: "Mirror table controls" }).check();
   await dialog.getByRole("switch", { name: "Thick outlines" }).check();
   await dialog.getByRole("switch", { name: "High contrast" }).check();
   await savePreferences(page);
@@ -389,4 +361,89 @@ test("Playroom names pieces and announces placement", async ({ page }) => {
   await expect(tile).toHaveAccessibleName(/Row \d+, column \d+ piece/i);
   await placeSeeded(page, Number(await tile.getAttribute("data-piece")), 6, 4);
   await expect(cue(page)).toHaveText("Nice fit! 1 of 24 pieces placed.");
+});
+
+test("table accessibility strengthens the piece shapes and board spots", async ({
+  page,
+}, info) => {
+  test.skip(!["desktop", "tablet"].includes(info.project.name));
+  await page.goto("/");
+  const home = await preferences(page);
+  await expect(
+    home.getByText("Mirror table controls", { exact: true }),
+  ).toHaveCount(0);
+  await expect(home.getByText("Reduce motion", { exact: true })).toHaveCount(0);
+  const homeAccess = home.getByRole("group", { name: "Table accessibility" });
+  await homeAccess.scrollIntoViewIfNeeded();
+  await expect(homeAccess.getByRole("switch")).toHaveCount(2);
+  await expect(
+    homeAccess.getByRole("combobox", { name: "Table text size" }),
+  ).toBeInViewport({ ratio: 1 });
+  await page.screenshot({
+    path: info.outputPath("player-accessibility-controls.png"),
+  });
+  await savePreferences(page);
+  await page.getByRole("button", { name: "Just play" }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.locator(".puzzle-look summary").click();
+  await expect(
+    settings.getByText("Mirror table controls", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    settings.getByText("Reduce motion", { exact: true }),
+  ).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("table-look-and-feel.png") });
+  await settings
+    .locator("summary")
+    .filter({ hasText: /^Table accessibility$/ })
+    .click();
+  const access = settings.getByRole("group", { name: "Table accessibility" });
+  await expect(
+    access.getByRole("combobox", { name: "Table text size" }),
+  ).toBeVisible();
+  await expect(access.getByRole("switch")).toHaveCount(2);
+  await expect(
+    access.getByRole("switch", { name: "High contrast" }),
+  ).toBeVisible();
+  await access.getByRole("switch", { name: "Thick outlines" }).check();
+  await expect(page.locator(".table")).toHaveAttribute(
+    "data-table-thick-outlines",
+    "",
+  );
+  await page.screenshot({ path: info.outputPath("table-accessibility.png") });
+  await settings.getByRole("button", { name: "Done", exact: true }).click();
+  const source = page.getByRole("button", { name: "Top left piece" });
+  await expect(source.locator(".piece-outline")).toHaveCSS(
+    "stroke-width",
+    "4px",
+  );
+  await expect(page.locator(".board .guide").first()).toHaveCSS(
+    "stroke-width",
+    "4px",
+  );
+  await expect(page.locator(".board .guide").first()).toHaveCSS(
+    "stroke-opacity",
+    "1",
+  );
+  const from = (await source.boundingBox())!;
+  const to = (await page
+    .getByRole("button", { name: "Top left space" })
+    .boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
+  await expect(page.locator(".held-piece .piece-outline")).toHaveCSS(
+    "stroke-width",
+    "4px",
+  );
+  await page.screenshot({
+    path: info.outputPath("table-held-piece-outline.png"),
+  });
+  await page.mouse.up();
+  await expect(page.locator(".board .piece-outline")).toHaveCSS(
+    "stroke-width",
+    "4px",
+  );
+  await page.screenshot({ path: info.outputPath("table-shape-outlines.png") });
 });

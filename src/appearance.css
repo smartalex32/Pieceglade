@@ -622,14 +622,11 @@
     animation: reveal 300ms ease-out both;
   }
 
-  [data-appearance="playful"]:not([data-table-reduced-motion])
-    .just-finished
-    .preview {
+  [data-appearance="playful"] .just-finished .preview {
     animation: finish-picture 540ms cubic-bezier(0.45, 0, 0.55, 1) both;
   }
 
-  [data-appearance="playful"]:not([data-table-reduced-motion])
-    .just-finished::before {
+  [data-appearance="playful"] .just-finished::before {
     animation: finish-burst 440ms linear 540ms both;
   }
 }

@@ -97,6 +97,9 @@ const access = (value: unknown) =>
     ...Object.fromEntries(
       Object.keys(defaultTableAccessibility).map((key) => [key, boolean]),
     ),
+    // Older backups may contain these retired settings.
+    mirrored: boolean,
+    reduceMotion: boolean,
     textScale: (n) => integer(n) && Number(n) >= 100 && Number(n) <= 200,
   });
 const look = (value: unknown) =>

@@ -220,6 +220,6 @@ export function bindPreferences(
     showTimer,
     trackTime,
     performanceAnalytics,
-    accessibility: readAccessibilityFields(form),
+    accessibility: readAccessibilityFields(form, initial.accessibility),
   });
 }
