@@ -469,7 +469,7 @@ test("Playroom uses its mode snap and keeps turning rules through replay", async
   await expect(button(page, "Turn right")).toBeVisible();
   await expectNoSnapControl(page);
 
-  // With the profile active but no current attempt, the home starter still uses v1.
+  // The home starter uses v1 when the player selects four pieces with turning off.
   await seedSaveRecord(page, "players", {
     ...roster,
     profiles: [{ ...profile, id: "new" }],
@@ -477,6 +477,10 @@ test("Playroom uses its mode snap and keeps turning rules through replay", async
   });
   await page.reload();
   await button(page, "Play Dino Valley").click();
+  await chooseSetupSize(page, 4);
+  await page.getByText("More options", { exact: true }).click();
+  await turning.uncheck();
+  await button(page, "Play 4 pieces").click();
   await expect(button(page, "Top left space")).toBeVisible();
   expect((await readRecord<Record>(page, "table:new")).current).toMatchObject({
     engineVersion: 1,
