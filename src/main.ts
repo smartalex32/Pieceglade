@@ -1,4 +1,4 @@
-import celebrationNubbin from "./nubbin-celebration.svg?url";
+import nubbin from "./nubbin-celebration.svg?raw";
 import {
   attemptStartError,
   createAttempt,
@@ -66,7 +66,7 @@ import {
   paintPreviews,
 } from "./attempt-library";
 import { appearanceChoices } from "./appearance-form";
-import { defaultLook, nubbin, resolveLook } from "./appearance";
+import { defaultLook, resolveLook } from "./appearance";
 import { navigation, type Destination } from "./appearance-shell";
 import { appearanceSettings } from "./appearance-settings";
 import {
@@ -254,7 +254,7 @@ document.addEventListener(
   { capture: true },
 );
 
-const brand = `<div class="brand"><img src="/icons/pieceglade-192.png" alt="" /><span>Piece<span class="wordmark-end">glade</span></span></div>`;
+const brand = `<div class="brand"><span aria-hidden="true">${nubbin}</span><span>Piece<span class="wordmark-end">glade</span></span></div>`;
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
@@ -445,9 +445,9 @@ app.before(
   favouriteMessage,
 );
 
-function clearGesture() {
+function clearGesture(restoreSource = true) {
   gesture?.proxy?.remove();
-  gesture?.source.classList.remove("carrying");
+  if (restoreSource) gesture?.source.classList.remove("carrying");
   gesture = undefined;
   refreshTableHistory?.();
 }
@@ -1871,7 +1871,8 @@ async function saveBeforeNextMove() {
 async function openPicture(
   art: Artwork,
   fromKeyboard: boolean,
-  entry: "continue" | "library" | "change-size" | "shuffle" = "continue",
+  entry:
+    "continue" | "starter" | "library" | "change-size" | "shuffle" = "continue",
   source?: TableAttempt,
   onCancel?: () => void,
 ) {
@@ -1967,7 +1968,12 @@ async function openPicture(
     }
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
-    cut = choice;
+    cut =
+      entry === "starter" &&
+      choice.grid === fixedCut.grid &&
+      !choice.layout?.turning
+        ? fixedCut
+        : choice;
   }
   await start(art, fromKeyboard, cut, openingOrder(cut, randomWords));
 }
@@ -2233,19 +2239,22 @@ function welcome(
         );
       });
     });
+  function openStarter(event: MouseEvent) {
+    if (event.currentTarget instanceof HTMLElement)
+      event.currentTarget.focus({ preventScroll: true });
+    void openPicture(starter, event.detail === 0, "starter");
+  }
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
       if (tableSave.saving || tableSave.needsClear) return;
       if (hero) void openSavedBoard(hero, event.detail === 0);
-      else if (settingUp) void openPicture(starter, event.detail === 0);
+      else if (settingUp) openStarter(event);
       else openDestination(1);
     });
   app
     .querySelector<HTMLButtonElement>(".starter-play")
-    ?.addEventListener("click", (event) => {
-      void openPicture(starter, event.detail === 0);
-    });
+    ?.addEventListener("click", openStarter);
   app
     .querySelector<HTMLButtonElement>(".home-history")
     ?.addEventListener("click", (event) => {
@@ -3050,9 +3059,8 @@ function bindPiece(button: HTMLButtonElement) {
 
   button.addEventListener("pointerup", (event) => {
     if (!gesture || event.pointerId !== gesture.id) return;
-    const dragged = Boolean(gesture.proxy);
-    clearGesture();
-    if (!dragged) {
+    if (!gesture.proxy) {
+      clearGesture();
       const box = button.getBoundingClientRect();
       if (
         event.clientX >= box.left &&
@@ -3071,8 +3079,12 @@ function bindPiece(button: HTMLButtonElement) {
       boardMode(current),
       boardChoices(current),
     ).snap;
-    if (point && fitsDrop(piece, point.x, point.y, snap)) {
-      attempt(piece, piece, false, true);
+    const snapped = Boolean(point && fitsDrop(piece, point.x, point.y, snap));
+    clearGesture(!snapped);
+    if (snapped) {
+      void attempt(piece, piece, false, true).finally(() =>
+        button.classList.remove("carrying"),
+      );
     }
   });
 
@@ -3123,7 +3135,7 @@ function finish(newFinish?: Completion) {
     <div class="finish-copy">
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
       <div class="finish-title">
-        ${style.nubbin ? `<img class="nubbin" src="${celebrationNubbin}" alt="Nubbin" width="64" height="64">` : ""}
+        ${style.nubbin ? nubbin : ""}
         <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       </div>
       <p>${classic ? "" : `${art.title} · `}${grid.count.toLocaleString()} pieces</p>

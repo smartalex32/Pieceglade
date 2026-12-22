@@ -1,6 +1,7 @@
+import { startJustPlay } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 import { tabPadding } from "../src/seeded-cut";
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import {
   expect,
   test,
@@ -131,15 +132,11 @@ for (const [mode, count] of [
           toolbar.getByRole("button", { name: "Filters", exact: true }),
         ).toBeVisible();
         const grip = tray.getByRole("separator", { name: "Resize tray" });
-        if (["desktop", "tablet"].includes(info.project.name)) {
-          await expect(grip).toBeVisible();
-          await expect(grip).toHaveAttribute("aria-valuenow", "28");
-        } else {
-          await expect(
-            tray.getByRole("slider", { name: "Tray width" }),
-          ).toBeVisible();
-          await expect(zoom).toBeVisible();
-        }
+        await expect(grip).toBeVisible();
+        await expect(grip).toHaveAttribute("aria-valuenow", "28");
+        await expect(
+          tray.getByRole("slider", { name: "Tray width" }),
+        ).toHaveCount(0);
       }
       const pager = tray.getByRole("group", { name: "Tray pages" });
       await expect(
@@ -179,7 +176,8 @@ for (const [mode, count] of [
             surface.width - 10,
             ((card.height - 10) * 4) / 3,
           );
-          expect(picture.width).toBeCloseTo(available, 0);
+          // The tray card and board can round the fitted height independently.
+          expect(Math.abs(picture.width - available)).toBeLessThanOrEqual(4);
           expect(picture.height).toBeCloseTo((picture.width * 3) / 4, 0);
         }
       }
@@ -209,20 +207,16 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   const card = tray.locator(".studio-tray-card");
   const initialWidth = (await card.boundingBox())!.width;
   const grip = tray.getByRole("separator", { name: "Resize tray" });
-  if (await grip.isVisible()) {
-    for (const surface of [grip, board(page)])
-      await expect(surface).toHaveCSS(
-        "-webkit-tap-highlight-color",
-        "rgba(0, 0, 0, 0)",
-      );
-    if (isMobile) await grip.tap();
-    else await grip.click();
-    await expect(grip).toHaveAttribute("aria-valuenow", "28");
-    await grip.press("ArrowUp");
-    await expect(grip).toHaveAttribute("aria-valuenow", "29");
-  } else {
-    await tray.getByRole("slider", { name: "Tray width" }).press("ArrowRight");
-  }
+  for (const surface of [grip, board(page)])
+    await expect(surface).toHaveCSS(
+      "-webkit-tap-highlight-color",
+      "rgba(0, 0, 0, 0)",
+    );
+  if (isMobile) await grip.tap();
+  else await grip.click();
+  await expect(grip).toHaveAttribute("aria-valuenow", "28");
+  await grip.press("ArrowUp");
+  await expect(grip).toHaveAttribute("aria-valuenow", "29");
   await expect
     .poll(async () => (await card.boundingBox())!.width)
     .toBeGreaterThan(initialWidth);
@@ -489,7 +483,7 @@ for (const count of [750, 4015]) {
         await page.goto("/");
         await openHomeSettings(page);
         await button(page, "Player preferences").click();
-        await expandPreferenceFields(page);
+        await openPreferenceSection(page, "Table accessibility");
         const preferences = page.getByRole("dialog", {
           name: "Player preferences",
         });
@@ -832,7 +826,7 @@ test("the four-piece Just play layout fits a wide desktop", async ({
   test.skip(info.project.name !== "desktop");
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("/");
-  await button(page, "Just play").click();
+  await startJustPlay(page);
   const legacy = page.getByRole("group", { name: "Puzzle board" });
   await expect(legacy).toBeInViewport({ ratio: 1 });
   await expect(

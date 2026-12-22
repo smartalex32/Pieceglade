@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { readSaveRecord, seedSaveRecord } from "./save-fixtures";
 import { guestKey } from "../src/save-keys";
 import { saveDatabaseName, saveStoreName } from "../src/save-database";
@@ -17,7 +18,7 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, "Top left", 1);
   await place(page, "Bottom right", 2);
   await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
@@ -135,7 +136,7 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   }
   await expect(dialog).not.toBeVisible();
   await reopened.reload();
-  await reopened.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(reopened);
   await expect(
     reopened.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("0 of 4 pieces placed");
@@ -146,7 +147,7 @@ test("a stale Guest tab cannot overwrite the table saved in another tab", async 
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
     "Guest table saved.",
   );
@@ -177,7 +178,7 @@ test("failed clear and restore leave the last saved Guest table available", asyn
   page,
 }, info) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, "Top left", 1);
   await page.getByRole("button", { name: "Home" }).click();
 
@@ -240,7 +241,7 @@ test("legacy placements keep their history cursor across reload and branch from 
   const redo = page.getByRole("button", { name: "Redo", exact: true });
   const progress = page.getByRole("status", { name: "Puzzle progress" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await expect(undo).toBeDisabled();
   await place(page, "Top left", 1);
   await place(page, "Bottom right", 2);

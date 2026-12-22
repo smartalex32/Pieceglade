@@ -1,4 +1,3 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page, type TestInfo } from "./layout-test";
 import { writeFile } from "node:fs/promises";
 import type { AttemptHistory } from "../src/attempt-history";
@@ -19,6 +18,33 @@ const progress = (page: Page) =>
   page.getByRole("status", { name: "Puzzle progress" });
 const board = (page: Page) =>
   page.getByRole("button", { name: "Puzzle board", exact: true });
+
+test("Just play lets a new guest pick a size before starting", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  const starter = page.getByRole("button", { name: "Just play", exact: true });
+  const setup = page.getByRole("dialog", { name: "Dino Valley" });
+  await starter.click();
+  await expect(
+    setup.getByRole("button", { name: "Play 4 pieces" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("just-play-picker.png") });
+
+  await setup.getByRole("button", { name: "Back" }).click();
+  await expect(setup).toHaveCount(0);
+  await expect(starter).toBeVisible();
+  await expect(page.locator(".table")).toHaveCount(0);
+
+  await starter.click();
+  await chooseSetupSize(page, 48);
+  await expect(
+    setup.getByRole("button", { name: "Play 48 pieces" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("just-play-48-pieces.png") });
+  await playSetup(page);
+  await expect(progress(page)).toHaveText("0 of 48 pieces placed");
+});
 
 async function openSetup(page: Page, title = "Fern Creek", action = "Play") {
   await page.goto("/");
@@ -1319,23 +1345,27 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
   await page.setViewportSize({ width: 1133, height: 654 });
-  await page.goto("/");
-  await openHomeSettings(page);
-  await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
-  const preferences = page.getByRole("dialog", { name: "Player preferences" });
-  await preferences.getByLabel("Table mode").selectOption("Studio");
-  await preferences.getByRole("button", { name: "Save preferences" }).click();
-  await expect(preferences).toBeHidden();
   await openSetup(page, "Dino Valley");
-  await page
-    .getByRole("button", { name: "6 pieces, 3 columns by 2 rows" })
-    .click();
+  await chooseSetupSize(page, 35);
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
 
   const tray = page.getByRole("region", { name: "Loose pieces" });
   const pager = tray.getByRole("group", { name: "Tray pages" });
+  const middle = tray.getByRole("button", { name: "Middle", exact: true });
+  await middle.press("Enter");
+  await expect(middle).toBeFocused();
+  await expect(middle).toHaveAttribute("aria-pressed", "true");
+  const first = tray.locator("[data-piece]").first();
+  for (let placed = 1; placed < 15; placed++) {
+    await placeSeeded(
+      page,
+      Number(await first.getAttribute("data-piece")),
+      7,
+      5,
+    );
+    await expect(progress(page)).toHaveText(`${placed} of 35 pieces placed`);
+  }
   await expect(
     pager.getByRole("button", { name: "Previous tray page" }),
   ).toBeDisabled();
@@ -1344,10 +1374,7 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
   ).toBeDisabled();
   await expect(pager).toHaveText(/1 of 1/);
   const original = await pager.boundingBox();
-  const middle = tray.getByRole("button", { name: "Middle", exact: true });
-  await middle.press("Enter");
-  await expect(middle).toBeFocused();
-  await expect(middle).toHaveAttribute("aria-pressed", "true");
+  await placeSeeded(page, Number(await first.getAttribute("data-piece")), 7, 5);
   await expect(tray.getByText("No pieces match this filter.")).toBeVisible();
   await expect(tray.getByRole("status", { name: "Tray page" })).toHaveText(
     "Page 0 of 0",
@@ -1395,19 +1422,18 @@ test("fitted Studio keeps one pager row for single and empty filters", async ({
   await expect(grip).toHaveAttribute("aria-valuetext", "24%");
 });
 
-test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the minimap", async ({
+test("iPad mini landscape Workshop 750 keeps the tray clear of the minimap", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad mini Safari landscape");
-  await page.goto("/");
-  await openHomeSettings(page);
-  await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
-  const preferences = page.getByRole("dialog", { name: "Player preferences" });
-  await preferences.getByLabel("Table mode").selectOption("Workshop");
-  await preferences.getByRole("button", { name: "Save preferences" }).click();
-  await expect(preferences).toHaveCount(0);
-  const touch = await startMini108(page, info);
+  await page.setViewportSize({ width: 1133, height: 654 });
+  const touch = await page.evaluate(
+    () => matchMedia("(pointer: coarse)").matches,
+  );
+  await openSetup(page, "Dino Valley");
+  await chooseSetupSize(page, 750);
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
   await expect(page.locator(".advanced-table")).toBeAttached();
   const minimap = page.locator(".board-minimap");
   await expect(minimap).toBeHidden();
@@ -1424,7 +1450,7 @@ test("iPad mini landscape pinned Workshop 108 keeps the tray clear of the minima
     page.getByRole("button", { name: "Next tray page" }),
   ).toBeInViewport();
   await page.screenshot({
-    path: info.outputPath("ipad-mini-workshop-108-minimap.png"),
+    path: info.outputPath("ipad-mini-workshop-750-minimap.png"),
   });
   await page.getByRole("button", { name: "Fit board", exact: true }).click();
   await expect(minimap).toBeHidden();

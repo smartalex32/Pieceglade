@@ -1,6 +1,5 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
-import { placeSeeded } from "./seeded-helpers";
+import { startJustPlay, placeSeeded } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -40,7 +39,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   test.skip(info.project.name !== "tablet");
   await page.setViewportSize({ width: 1133, height: 702 });
   await page.goto("/");
-  await button(page, "Just play").click();
+  await startJustPlay(page);
 
   const shots = (name: string) =>
     page.screenshot({ path: info.outputPath(name), scale: "css" });
@@ -92,7 +91,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await expect(button(page, "Hint")).toBeVisible();
 });
 
-test("ages 6–7 start at 48 pieces with the reference closed in Studio", async ({
+test("ages 6–7 can choose 48 pieces with the reference closed in Studio", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet");
@@ -109,6 +108,7 @@ test("ages 6–7 start at 48 pieces with the reference closed in Studio", async 
   await button(page, "Create player").click();
   await expect(players).toBeHidden();
   await dinoSetup(page);
+  await chooseSize(page, 48);
   await button(page, "Play 48 pieces").click();
 
   const board = button(page, "Puzzle board");
@@ -205,10 +205,37 @@ test("108-piece Studio preserves tray controls as a narrow desktop window reflow
   const expectPortraitFlow = async () => {
     await expect(button(page, "Settings")).toBeVisible();
     await expect(button(page, "Zoom in tray")).toBeVisible();
-    await expect(trayWidth).toBeVisible();
+    await expect(trayWidth).toHaveCount(0);
+    await expect(
+      page.getByRole("separator", { name: "Resize tray" }),
+    ).toBeVisible();
     await expect(page.locator(".table-status")).toHaveCSS("position", "static");
   };
   await expectPortraitFlow();
+  const grip = page.getByRole("separator", { name: "Resize tray" });
+  await grip.scrollIntoViewIfNeeded();
+  const tray = page.locator(".studio-tray-card");
+  const before = (await tray.boundingBox())!;
+  const handle = (await grip.boundingBox())!;
+  const area = (await page.locator(".seeded-play-area").boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  const distance = area.width * 0.04;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - distance, y);
+  await page.mouse.up();
+  await expect(grip).toHaveAttribute("aria-valuenow", "36");
+  expect(
+    Math.abs((await tray.boundingBox())!.x - (before.x - distance)),
+  ).toBeLessThan(2);
+  await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
+  await grip.press("ArrowUp");
+  await expect(grip).toHaveAttribute("aria-valuenow", "37");
+  await grip.press("Home");
+  await expect(grip).toHaveAttribute("aria-valuenow", "24");
+  await page.evaluate(() => window.scrollTo(0, 0));
+
   await page.screenshot({
     path: info.outputPath("108-portrait-start.png"),
     fullPage: true,
@@ -247,7 +274,7 @@ test("108-piece Studio preserves tray controls as a narrow desktop window reflow
   await expectNoScroll(page);
 });
 
-test("high-count Studio and a low-count table pinned to Playroom keep their layouts", async ({
+test("high-count Studio and Playroom keep their layouts", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet");
@@ -268,14 +295,9 @@ test("high-count Studio and a low-count table pinned to Playroom keep their layo
   });
 
   await button(page, "Home").click();
-  await openHomeSettings(page);
-  await button(page, "Player preferences").click();
-  await expandPreferenceFields(page);
-  await page.getByLabel("Table mode").selectOption("Playroom");
-  await button(page, "Save preferences").click();
   await dinoSetup(page, "Fern Creek");
-  await chooseSize(page, 48);
-  await button(page, "Play 48 pieces").click();
+  await chooseSize(page, 24);
+  await button(page, "Play 24 pieces").click();
   await expect(button(page, "Puzzle board")).toBeEnabled();
   await expect(page.locator(".seeded-table")).toHaveAttribute(
     "data-table-mode",

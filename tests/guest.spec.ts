@@ -1,5 +1,5 @@
 import { expect, test } from "./layout-test";
-import { reshuffleFinishedPicture } from "./seeded-helpers";
+import { startJustPlay, reshuffleFinishedPicture } from "./seeded-helpers";
 
 test("a guest solves a puzzle by drag and tap, then plays again", async ({
   page,
@@ -9,14 +9,14 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
   await page.goto("/");
   await expect(page.getByText("Pieceglade", { exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath("welcome.png") });
-  await page.getByRole("button", { name: "Just play" }).click();
-  await page.screenshot({ path: info.outputPath("table.png") });
+  await startJustPlay(page);
 
   const progress = page.getByRole("status", { name: "Puzzle progress" });
   const board = page.getByRole("group", { name: "Puzzle board" });
   const boardBox = (await board.boundingBox())!;
   expect(boardBox.width / boardBox.height).toBeCloseTo(4 / 3, 1);
   await expect(progress).toHaveText("0 of 4 pieces placed");
+  await page.screenshot({ path: info.outputPath("table.png") });
 
   const piece = (name: string) =>
     page.getByRole("button", { name: `${name} piece`, exact: true });
@@ -153,7 +153,7 @@ test("the first Just play drag shows only the held piece", async ({
   page,
 }, info) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   const source = page.getByRole("button", { name: "Top left piece" });
   await source.scrollIntoViewIfNeeded();
   const from = (await source.boundingBox())!;
@@ -175,4 +175,82 @@ test("the first Just play drag shows only the held piece", async ({
   await expect(
     page.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("0 of 4 pieces placed");
+
+  await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("pieceglade");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = database.transaction("guest", "readwrite");
+    const store = transaction.objectStore("guest");
+    let held = true;
+    document.addEventListener(
+      "release-snap-write",
+      () => {
+        held = false;
+      },
+      { once: true },
+    );
+    transaction.oncomplete = () => database.close();
+    const keepOpen = () => {
+      if (held) store.get("table").onsuccess = keepOpen;
+    };
+    keepOpen();
+  });
+  try {
+    const home = (await page
+      .getByRole("button", { name: "Top left space" })
+      .boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(home.x + home.width / 2, home.y + home.height / 2);
+    await page.mouse.up();
+    await expect(page.locator("#app")).toHaveAttribute("aria-busy", "true");
+    await expect(source).toBeAttached();
+    await expect(trayArtwork).toBeHidden();
+  } finally {
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("release-snap-write")),
+    );
+  }
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("1 of 4 pieces placed");
+  await expect(source).toHaveCount(0);
+});
+
+test("the larger success Nubbin is available offline", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!["desktop", "tablet"].includes(info.project.name));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await context.setOffline(true);
+  try {
+    for (const name of [
+      "Top left",
+      "Top right",
+      "Bottom left",
+      "Bottom right",
+    ]) {
+      await page
+        .getByRole("button", { name: `${name} piece`, exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: `${name} space`, exact: true })
+        .click();
+    }
+    const mascot = page.locator(".finish").getByRole("img", { name: "Nubbin" });
+    await expect(mascot).toBeVisible();
+    expect(await mascot.evaluate((node) => node.tagName)).toBe("svg");
+    expect((await mascot.boundingBox())!.width).toBeGreaterThan(64);
+    await page.screenshot({
+      path: info.outputPath("offline-finish.png"),
+      animations: "disabled",
+    });
+  } finally {
+    await context.setOffline(false);
+  }
 });
