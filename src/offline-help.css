@@ -1,8 +1,5 @@
-.offline-help {
-  margin-top: 16px;
-}
-
 .offline-help .offline-recovery {
+  margin-block-start: 12px;
   padding: 12px 16px;
   background: #fffdf8;
   border: 1px solid #e8dbc2;
@@ -23,13 +20,15 @@
   font-weight: 400;
 }
 
-.offline-help-trigger {
-  min-height: 44px;
-  padding: 8px 0;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  text-decoration: underline;
+.settings-heading .offline-help-trigger {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border-radius: 50%;
 }
 
 .offline-help-dialog {
@@ -56,6 +55,10 @@
   font-size: 1.35rem;
   font-weight: 900;
   line-height: 1.15;
+}
+
+.offline-help-heading h2:focus {
+  outline: none;
 }
 
 .offline-help-steps {
