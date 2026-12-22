@@ -65,7 +65,8 @@ export function editPlayPermissions(
           <option value="anyone">Anyone</option>
           <option value="never">Never include photos</option>
         </select></label>
-        <label><input type="checkbox" name="keepPhotoOriginals"> Allow keeping uncropped photos</label>
+        <label><input type="checkbox" name="keepPhotoOriginals"> Keep uncropped photos saved earlier</label>
+        <p>New photo puzzles keep only the crop.</p>
         <label class="confirm-originals" hidden><input type="checkbox" name="confirmOriginals"><span>Remove kept uncropped photos for this player. Their puzzle crops stay playable.</span></label>
       </fieldset>
       <p>Open puzzles keep their size and turning. Required help applies to open puzzles too.</p>

@@ -957,10 +957,62 @@ for (const height of [606, 654]) {
         Number((await canvas.getAttribute("data-crop"))!.split(" ")[2]),
       )
       .toBeLessThan(width);
+    const fits = async (name: string) => {
+      for (const control of [
+        button(page, "Reset to suggested crop"),
+        button(page, "Create puzzle"),
+        page.locator(".photo-replace"),
+        canvas,
+      ])
+        await expect(control).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight <= innerHeight,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: info.outputPath(`${name}-${height}.png`),
+      });
+    };
+    await fits("normal");
     await button(page, "Thirds overlay").click();
     await canvas.focus();
     await canvas.press("ArrowDown");
-    await page.screenshot({ path: info.outputPath(`crop-${height}.png`) });
+    await fits("thirds-pressed");
+
+    await page.evaluate(() => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message: unknown) {
+        const hold = (window as Window & { holdCrop?: boolean }).holdCrop;
+        if (hold && message && typeof message === "object" && "crop" in message)
+          return;
+        send.call(this, message);
+      };
+      Object.assign(window, { holdCrop: true });
+    });
+    await button(page, "Create puzzle").click();
+    await expect(page.getByText("Creating your puzzle.")).toBeVisible();
+    await fits("creating");
+    await button(page, "Cancel").click();
+
+    await page.evaluate(() => {
+      Object.assign(window, {
+        holdCrop: false,
+        realEstimate: navigator.storage.estimate,
+      });
+      navigator.storage.estimate = () =>
+        Promise.resolve({ quota: 1, usage: 0 });
+    });
+    await button(page, "Create puzzle").click();
+    await expect(page.getByText(/There is not enough storage/)).toBeInViewport({
+      ratio: 1,
+    });
+    await fits("quota");
+    await page.evaluate(() => {
+      navigator.storage.estimate = (window as any).realEstimate.bind(
+        navigator.storage,
+      );
+    });
     await createPuzzle(page);
     await page.screenshot({ path: info.outputPath(`ready-${height}.png`) });
     await button(page, "Play now").click();
@@ -968,6 +1020,52 @@ for (const height of [606, 654]) {
     await page.screenshot({ path: info.outputPath(`sizes-${height}.png`) });
   });
 }
+
+// Real devices this narrow get the rotate notice (orientation.spec.ts); this
+// reaches the layout only through the test fixture's compact-layout fallback.
+test("crop fits portrait and reflows with large text", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet-portrait", "Tablet portrait only");
+  await page.setViewportSize({ width: 810, height: 1080 });
+  await page.goto("/");
+  await openCreate(page);
+  await (await openPicker(page, "Photos")).setFiles(await taggedPortrait(page));
+  const canvas = page.getByRole("application", { name: "Crop area" });
+  const actions = [
+    button(page, "Turn photo 90 degrees clockwise"),
+    button(page, "Create puzzle"),
+    button(page, "Choose another photo"),
+  ];
+  for (const control of [canvas, ...actions])
+    await expect(control).toBeInViewport({ ratio: 1 });
+  expect((await canvas.boundingBox())!.height).toBeGreaterThan(300);
+  await page.screenshot({ path: info.outputPath("portrait-810.png") });
+
+  for (const [width, height] of [
+    [810, 1080],
+    [1133, 606],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    for (const control of actions) {
+      await control.scrollIntoViewIfNeeded();
+      await expect(control).toBeInViewport({ ratio: 1 });
+      await control.click({ trial: true });
+    }
+    await page.screenshot({
+      path: info.outputPath(`large-text-${width}x${height}.png`),
+      fullPage: true,
+    });
+  }
+});
 
 test("shared Settings on Make keep an unsaved crop", async ({ page }) => {
   await page.goto("/");
@@ -1163,6 +1261,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   const offline = page.locator(".puzzle-setup[open] .puzzle-offline");
   await expect(offline).toContainText("On this device");
   await expect(offline.getByRole("button")).toHaveCount(0);
+  await shot("non-owner");
   await button(page, "Back").click();
   await switchTo(page, "Mia");
   await openCreate(page);
@@ -1373,7 +1472,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await button(page, "Play permissions").click();
   await readingCheck(page);
   await page.getByLabel("Make photo puzzles").selectOption("off");
-  await page.getByLabel("Allow keeping uncropped photos").uncheck();
+  await page.getByLabel("Keep uncropped photos saved earlier").uncheck();
   await expect(
     page.getByLabel(/Remove kept uncropped photos/),
   ).not.toBeChecked();
@@ -1642,7 +1741,9 @@ test("the owner deletes a photo and its save from the puzzle screen", async ({
   await button(page, "Photo puzzle").click();
   const trash = button(page, "Delete photo puzzle: Photo puzzle");
   const confirm = page.getByRole("dialog", { name: "Delete photo puzzle?" });
+  await page.screenshot({ path: info.outputPath("owner-attempts.png") });
   await trash.click();
+  await expect(confirm).not.toContainText("uncropped");
   await page.screenshot({ path: info.outputPath("delete-confirm.png") });
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(trash).toBeFocused();

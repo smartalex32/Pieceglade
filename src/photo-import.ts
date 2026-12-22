@@ -940,7 +940,7 @@ function managePhoto(
     confirm(
       "delete",
       "Delete photo puzzle",
-      "This permanently removes this photo, its uncropped copy and its saved puzzles from every player profile. Finished puzzles keep a text-only entry.",
+      `This permanently removes this photo${photo.hasOriginal ? ", its uncropped copy" : ""} and its saved puzzles from every player profile. Finished puzzles keep a text-only entry.`,
       "Photo puzzle deleted.",
     );
   dialog

@@ -66,7 +66,7 @@
 
 .photo-editor .photo-tools {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
   gap: 0.5rem;
 }
 
@@ -79,26 +79,30 @@
   padding-inline: 0.25rem;
 }
 
-.photo-thirds[aria-pressed="true"] {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
+.photo-editor .photo-tools .photo-thirds[aria-pressed="true"] {
+  color: var(--paper, #fff);
+  background: var(--ink, #181e35);
 }
 
 .photo-actions {
   margin-block-start: auto;
 }
 
-@media (orientation: landscape) and (min-width: 45rem) {
+/* A message takes the helper text's room, so the actions stay on screen. */
+.photo-editor
+  .photo-controls:has(.photo-status:not(:empty))
+  :is(#photo-crop-help, .photo-privacy) {
+  display: none;
+}
+
+/* The picture takes whatever height is left; enlarged text still scrolls. */
+@media (min-width: 45rem) {
   .make-page:has([data-make-phase="crop"])
     :is(.photo-import, .photo-body, .photo-editor) {
     display: flex;
     flex: 1;
-    min-height: 0;
-    margin-block: 0;
-  }
-
-  .make-page:has([data-make-phase="crop"]) :is(.photo-import, .photo-body) {
     flex-direction: column;
+    margin-block: 0;
   }
 
   .photo-frame {
@@ -108,10 +112,17 @@
   .photo-stage {
     flex: 1;
     height: auto;
+    min-height: min(14rem, 40svh);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 45rem) {
+  .make-page:has([data-make-phase="crop"]) .photo-editor {
+    flex-direction: row;
   }
 
   .photo-editor > .photo-controls {
-    width: 17rem;
+    width: min(17rem, 42%);
   }
 }
 

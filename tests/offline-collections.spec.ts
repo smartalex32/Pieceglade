@@ -829,6 +829,10 @@ test("downloads and removes one picture from its puzzle screen", async ({
   await page.locator('[data-collection="space"]').click();
   await page.locator(".library button[data-picture]").first().click();
   const panel = page.locator(".puzzle-setup[open] .puzzle-offline");
+  await expect(panel.locator(".puzzle-offline-state")).toHaveText(
+    "Not downloaded",
+  );
+  await captureOffline(page, info, "puzzle-not-downloaded");
   await panel.getByRole("button", { name: "Download for offline" }).click();
   await expect(panel.locator(".puzzle-offline-state")).toHaveText("Downloaded");
   await captureOffline(page, info, "puzzle-downloaded");

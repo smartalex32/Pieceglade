@@ -88,8 +88,8 @@ export function mountPuzzleOffline(
         : incomplete
           ? "Download incomplete"
           : navigator.onLine
-            ? ""
-            : "Needs a connection",
+            ? "Not downloaded"
+            : "Not downloaded · needs a connection",
       actions: download + (incomplete ? remove(label, busy) : ""),
       alert:
         alert ||
