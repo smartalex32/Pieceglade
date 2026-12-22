@@ -289,7 +289,7 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
   await seedSaveRecord(page, "players", {
     schema: 1,
     profiles: [],
-    guestAccessibility: { textScale: 200 },
+    guestAccessibility: { textScale: 200, thickOutlines: true },
   });
   await page.reload();
   const dialog = await preferences(page);
@@ -352,6 +352,17 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
         ),
       ).toBeLessThanOrEqual(1);
     }
+    await expect(tray.locator(".studio-tray-card")).toHaveCSS(
+      "outline-width",
+      "4px",
+    );
+    const handleBorder = await tray
+      .getByRole("separator", { name: "Resize tray" })
+      .evaluate((handle) => {
+        const tab = getComputedStyle(handle, "::before");
+        return [tab.borderInlineStartWidth, tab.borderInlineEndWidth];
+      });
+    expect(handleBorder).toEqual(["4px", "0px"]);
     const filters = tray.getByRole("group", { name: "Tray filter" });
     await expect(filters.getByRole("button", { name: "Middle" })).toHaveCSS(
       "overflow-wrap",
