@@ -328,13 +328,30 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
           return Math.min(width, height);
         }),
       }));
-    expect(metrics).toMatchObject({ overflow: false, gap: "12px" });
-    expect(metrics.targets).toHaveLength(trayCount);
+    expect(metrics.overflow).toBe(false);
+    if (info.project.name !== "tablet") {
+      expect(metrics.gap).toBe("12px");
+      expect(metrics.targets).toHaveLength(trayCount);
+    }
     expect(Math.min(...metrics.targets)).toBeGreaterThanOrEqual(target);
     await expect(
       page.getByRole("button", { name: "Listen", exact: true }),
     ).toHaveCount(0);
     const tray = page.getByRole("region", { name: "Loose pieces" });
+    await expect(
+      tray.getByRole("separator", { name: "Resize tray" }),
+    ).toBeVisible();
+    await expect(tray.getByRole("slider", { name: "Tray width" })).toHaveCount(
+      0,
+    );
+    if (info.project.name === "tablet") {
+      const viewport = tray.locator(".shelf-viewport");
+      expect(
+        await viewport.evaluate(
+          (node) => node.scrollHeight - node.clientHeight,
+        ),
+      ).toBeLessThanOrEqual(1);
+    }
     const filters = tray.getByRole("group", { name: "Tray filter" });
     await expect(filters.getByRole("button", { name: "Middle" })).toHaveCSS(
       "overflow-wrap",

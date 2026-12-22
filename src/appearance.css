@@ -288,7 +288,7 @@
 }
 
 .finish-title .nubbin {
-  width: clamp(48px, 6vw, 64px);
+  width: clamp(64px, 8vw, 104px);
   height: auto;
 }
 

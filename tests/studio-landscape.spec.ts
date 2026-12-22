@@ -205,7 +205,10 @@ test("108-piece Studio preserves tray controls as a narrow desktop window reflow
   const expectPortraitFlow = async () => {
     await expect(button(page, "Settings")).toBeVisible();
     await expect(button(page, "Zoom in tray")).toBeVisible();
-    await expect(trayWidth).toBeVisible();
+    await expect(trayWidth).toHaveCount(0);
+    await expect(
+      page.getByRole("separator", { name: "Resize tray" }),
+    ).toBeVisible();
     await expect(page.locator(".table-status")).toHaveCSS("position", "static");
   };
   await expectPortraitFlow();

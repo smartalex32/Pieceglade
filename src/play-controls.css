@@ -185,7 +185,6 @@ dialog.table-break {
     .image-credit,
     .image-credit a,
     .staged-picker > label,
-    .studio-resize,
     #turn-instructions
   ) {
   color: var(--puzzle-text);

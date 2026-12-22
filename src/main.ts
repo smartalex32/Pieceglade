@@ -1,4 +1,4 @@
-import celebrationNubbin from "./nubbin-celebration.svg?url";
+import celebrationNubbin from "./nubbin-celebration.svg?raw";
 import {
   attemptStartError,
   createAttempt,
@@ -445,9 +445,9 @@ app.before(
   favouriteMessage,
 );
 
-function clearGesture() {
+function clearGesture(restoreSource = true) {
   gesture?.proxy?.remove();
-  gesture?.source.classList.remove("carrying");
+  if (restoreSource) gesture?.source.classList.remove("carrying");
   gesture = undefined;
   refreshTableHistory?.();
 }
@@ -3047,9 +3047,8 @@ function bindPiece(button: HTMLButtonElement) {
 
   button.addEventListener("pointerup", (event) => {
     if (!gesture || event.pointerId !== gesture.id) return;
-    const dragged = Boolean(gesture.proxy);
-    clearGesture();
-    if (!dragged) {
+    if (!gesture.proxy) {
+      clearGesture();
       const box = button.getBoundingClientRect();
       if (
         event.clientX >= box.left &&
@@ -3068,8 +3067,12 @@ function bindPiece(button: HTMLButtonElement) {
       boardMode(current),
       boardChoices(current),
     ).snap;
-    if (point && fitsDrop(piece, point.x, point.y, snap)) {
-      attempt(piece, piece, false, true);
+    const snapped = Boolean(point && fitsDrop(piece, point.x, point.y, snap));
+    clearGesture(!snapped);
+    if (snapped) {
+      void attempt(piece, piece, false, true).finally(() =>
+        button.classList.remove("carrying"),
+      );
     }
   });
 
@@ -3120,7 +3123,7 @@ function finish(newFinish?: Completion) {
     <div class="finish-copy">
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
       <div class="finish-title">
-        ${style.nubbin ? `<img class="nubbin" src="${celebrationNubbin}" alt="Nubbin" width="64" height="64">` : ""}
+        ${style.nubbin ? celebrationNubbin : ""}
         <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       </div>
       <p>${classic ? "" : `${art.title} · `}${grid.count.toLocaleString()} pieces</p>
