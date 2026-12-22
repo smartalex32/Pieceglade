@@ -195,6 +195,15 @@ export function strokeWorkshopSelection(
   ctx.restore();
 }
 
+// A stroke must shrink with the edge so it doesn’t fill the socket on small pieces.
+export function pieceStrokeScale({ grid }: SeededCut) {
+  return Math.min(
+    1,
+    boardWidth / grid.columns / 120,
+    boardHeight / grid.rows / 120,
+  );
+}
+
 export function paintBoard(
   canvas: HTMLCanvasElement,
   cut: SeededCut,
@@ -210,6 +219,8 @@ export function paintBoard(
   },
 ) {
   const ctx = canvas.getContext("2d")!;
+  ctx.save();
+  ctx.scale(canvas.width / boardWidth, canvas.height / boardHeight);
   ctx.clearRect(0, 0, boardWidth, boardHeight);
   if (help?.ghost !== "Off") {
     ctx.globalAlpha = placed ? 0.23 : 1;
@@ -232,11 +243,13 @@ export function paintBoard(
   if (help?.outlines !== false) {
     const lines = guides(cut);
     const access = paintingAccess(canvas);
-    const width = access.thickOutlines
-      ? Math.max(7, lineWidth)
-      : access.highContrast
-        ? Math.max(4, lineWidth)
-        : lineWidth;
+    const width =
+      pieceStrokeScale(cut) *
+      (access.thickOutlines
+        ? Math.max(7, lineWidth)
+        : access.highContrast
+          ? Math.max(4, lineWidth)
+          : lineWidth);
     ctx.lineWidth = width;
     ctx.strokeStyle = access.highContrast
       ? "#141414"
@@ -265,6 +278,7 @@ export function paintBoard(
     ctx.stroke(outline);
     ctx.restore();
   }
+  ctx.restore();
 }
 
 export function paintPiece(
