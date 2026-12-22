@@ -316,6 +316,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     "Explore",
     "Create",
     "Badges",
+    "Journal",
   ]);
 
   for (const [theme, family] of [

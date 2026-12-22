@@ -253,7 +253,10 @@ test("Home and Pictures omit cover credits and setup credits the chosen artwork"
         return [Math.round(width), Math.round(height)];
       }),
     );
-    expect(new Set(sizes.map(String)).size).toBe(1);
+    // Favourites leads as a full-width banner above the equal world tiles.
+    const [banner, ...worlds] = sizes;
+    expect(new Set(worlds.map(String)).size).toBe(1);
+    expect(banner[0]).toBeGreaterThan(worlds[0][0] * 2);
     await expect(collection(page, /^Favourites/)).toHaveAccessibleName(
       "Favourites 0 saved",
     );
