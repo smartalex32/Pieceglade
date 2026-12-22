@@ -8,6 +8,9 @@ export function editPlayPermissions(
   onSaved: (player: Profile) => void,
 ) {
   const initial = player.permissions ?? {};
+  const pieceLimits = new Set(gridPresets.map(({ count }) => count));
+  // A preset can change without changing the limit a grown-up chose.
+  if (initial.maxPieces !== undefined) pieceLimits.add(initial.maxPieces);
   const startingChoices = {
     ...initial,
     photos: initial.photos ?? "allow",
@@ -28,7 +31,10 @@ export function editPlayPermissions(
         <legend>Rules and required help</legend>
         <label>Maximum pieces <select name="maxPieces">
           <option value="">All sizes</option>
-          ${gridPresets.map(({ count }) => `<option>${count}</option>`).join("")}
+          ${[...pieceLimits]
+            .sort((a, b) => a - b)
+            .map((count) => `<option>${count}</option>`)
+            .join("")}
         </select></label>
         <label><input type="checkbox" name="allowTurning"> Allow turning on new puzzles</label>
         <label><input type="checkbox" name="allowTimer"> Allow timer display</label>
