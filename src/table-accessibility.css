@@ -395,10 +395,6 @@
   outline-offset: 3px;
 }
 
-.table[data-table-mode="Playroom"] .save-note[data-save-idle] {
-  display: none;
-}
-
 .playroom-compact[data-table-mode] {
   position: relative;
   gap: 12px;

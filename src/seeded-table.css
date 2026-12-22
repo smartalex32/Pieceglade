@@ -1008,9 +1008,6 @@
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
   @container seeded-table (min-width: 58rem) {
     .studio-table[data-table-mode]:not([data-table-scaled]) {
-      .table-status .save-note[data-save-idle] {
-        display: none;
-      }
       .table-header .home {
         --studio-compact: 1;
       }
@@ -1395,9 +1392,6 @@
 }
 .piece-tray-table .studio-tray-card .tray-pages button:disabled {
   opacity: 0.65;
-}
-.workshop-table .save-note[data-save-idle] {
-  display: none;
 }
 
 .workshop-table
