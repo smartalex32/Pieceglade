@@ -22,12 +22,17 @@ async function refillShell() {
     [...assets.keys()].map((url) => cache.match(url)),
   );
   if (entries.every(Boolean)) return;
+  const request = (url, integrity) =>
+    new Request(url, { cache: "reload", redirect: "error", integrity });
+  // Cloudflare redirects index.html to the scope root, so read it from there.
+  const page = await fetch(request(scope.href, assets.get(shell)));
+  if (!page.ok) throw new Error("Shell unavailable");
   await cache.addAll(
-    [...assets].map(
-      ([url, integrity]) =>
-        new Request(url, { cache: "reload", redirect: "error", integrity }),
-    ),
+    [...assets]
+      .filter(([url]) => url !== shell)
+      .map(([url, integrity]) => request(url, integrity)),
   );
+  await cache.put(shell, page);
 }
 
 self.addEventListener("install", (event) => {
@@ -140,7 +145,10 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     caches.open(cacheName).then(async (cache) => {
       const response = await cache.match(asset);
-      return response ?? fetch(asset, { redirect: "error" });
+      return (
+        response ??
+        fetch(asset === shell ? scope.href : asset, { redirect: "error" })
+      );
     }),
   );
 });
