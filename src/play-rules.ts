@@ -3,7 +3,9 @@ import type { SnapStrength } from "./piece-groups";
 import {
   defaultGrid,
   findGrid,
+  currentGrid,
   gridPresets,
+  suggestedGrid,
   type GridPreset,
 } from "./puzzle-grids";
 
@@ -80,10 +82,8 @@ export function quickPlayGrid(
 ): GridPreset | undefined {
   const allowed = permittedGrids(owner);
   const last = lastGridId === undefined ? undefined : findGrid(lastGridId);
-  const suggested = gridPresets.find(
-    ({ count }) => count === owner.preferences?.help?.pieces,
-  );
-  const preferred = last ?? suggested ?? defaultGrid;
+  const suggested = suggestedGrid(owner.preferences?.help?.pieces);
+  const preferred = last ? currentGrid(last) : (suggested ?? defaultGrid);
   return allowed.includes(preferred) ? preferred : allowed.at(-1);
 }
 

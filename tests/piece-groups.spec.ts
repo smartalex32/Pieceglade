@@ -6,7 +6,12 @@ import {
   type GroupPoint,
   type PieceGroup,
 } from "../src/piece-groups";
-import { defaultGrid, gridPresets, type GridPreset } from "../src/puzzle-grids";
+import {
+  defaultGrid,
+  findGrid,
+  gridPresets,
+  type GridPreset,
+} from "../src/puzzle-grids";
 import { createCut, pieceBounds } from "../src/seeded-cut";
 
 test.beforeEach(({}, info) => {
@@ -298,7 +303,7 @@ test("joining two groups preserves the stationary transform and supports turning
 });
 
 test("versioned layouts round-trip rotated groups at 4,000 pieces and reject invalid layouts", () => {
-  const cut = cutFor(gridPresets.at(-1)!);
+  const cut = cutFor(findGrid("80x50")!);
   const ops = createGroupOperations(cut, true);
   const members = Array.from(
     { length: cut.grid.count - 2 },

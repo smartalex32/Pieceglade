@@ -649,13 +649,28 @@
 .return-loose[aria-disabled="true"] {
   opacity: 0.65;
 }
+.workshop-board-guides,
+.workshop-board-cursor-layer,
 .loose-board-pieces {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
+.workshop-board-guides[hidden] {
+  display: none;
+}
+.workshop-board-guides {
+  width: 100%;
+  height: 100%;
+}
 .workshop-table .studio-tray-card .studio-controls {
   margin-block-end: 4px;
+}
+.workshop-table:not([data-table-scaled]) .seeded-shelf .seeded-shelf-pieces {
+  gap: 2px;
+}
+.workshop-table .seeded-shelf-pieces > button {
+  padding: 0;
 }
 .workshop-table .studio-tray-card .shelf-viewport {
   padding-block-start: 0;
@@ -681,7 +696,6 @@
 .studio-zoom,
 .studio-felts,
 .studio-filters,
-.studio-tray-heading,
 .tray-pages {
   display: flex;
   flex-wrap: wrap;
@@ -756,7 +770,6 @@
   outline: 3px solid #272d48;
   outline-offset: 3px;
 }
-.studio-tray-heading,
 .piece-tray-table .seeded-shelf :is(.studio-zoom, .studio-filters) {
   width: 100%;
   justify-content: space-between;
@@ -952,9 +965,7 @@
   }
 }
 
-.studio-table[data-table-mirrored]
-  :is(.studio-tray-heading, .tray-pages)
-  > span {
+.studio-table[data-table-mirrored] .tray-pages > span {
   direction: ltr;
 }
 
@@ -1181,6 +1192,10 @@
           minmax(min(100%, var(--studio-track)), 1fr)
         );
         grid-auto-rows: var(--studio-track);
+      }
+      &.workshop-table .seeded-shelf .seeded-shelf-pieces {
+        --studio-tile: 54px;
+        gap: 2px;
       }
       .seeded-shelf-pieces::before {
         inset-block: 0;
@@ -1430,10 +1445,6 @@
 .playroom-paged .seeded-shelf {
   justify-self: center;
   width: min(100%, 20rem);
-}
-.playroom-tray-title {
-  margin: 0 0 0.5rem;
-  font-size: 1.1em;
 }
 .playroom-paged .seeded-shelf-pieces {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1795,4 +1806,20 @@
 }
 .piece-tray-table .studio-tray-card .tray-pages span {
   min-inline-size: 0;
+}
+
+.piece-tray-table[data-table-scaled] .studio-filters {
+  flex-wrap: wrap;
+}
+.piece-tray-table[data-table-scaled] .studio-filters button {
+  flex: 1 1 min-content;
+  min-inline-size: min-content;
+  overflow-wrap: normal;
+}
+.piece-tray-table[data-table-scaled] .studio-tray-card .tray-pages {
+  grid-template-columns: repeat(4, minmax(44px, 1fr));
+}
+.piece-tray-table[data-table-scaled] .studio-tray-card .tray-pages span {
+  grid-column: 1 / -1;
+  grid-row: 1;
 }

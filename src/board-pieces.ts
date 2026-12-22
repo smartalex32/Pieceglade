@@ -1,4 +1,9 @@
-import { groupPaths, paintPieceAt, pieceOutline } from "./cut-canvas";
+import {
+  groupPaths,
+  paintPieceAt,
+  pieceOutline,
+  pieceStrokeScale,
+} from "./cut-canvas";
 import type { GroupPoint, PieceGroup } from "./piece-groups";
 import { boardHeight, boardWidth, units, type SeededCut } from "./seeded-cut";
 import { hitPadding, type TablePoint } from "./table-gesture";
@@ -12,6 +17,7 @@ export function boardPieces(
   visiblePiece?: (piece: number) => boolean,
 ) {
   const ctx = canvas.getContext("2d")!;
+  const lineScale = pieceStrokeScale(cut);
   const paths = new Map<number, Path2D>();
   const outlines = new WeakMap<PieceGroup, ReturnType<typeof groupPaths>>();
   let carried: PieceGroup | undefined;
@@ -40,6 +46,8 @@ export function boardPieces(
           return { group, piece, x: x / units, y: y / units, path };
         }),
       );
+    ctx.save();
+    ctx.scale(canvas.width / boardWidth, canvas.height / boardHeight);
     ctx.clearRect(0, 0, boardWidth, boardHeight);
     for (const { group, piece, x, y, path } of visible) {
       if (group === carried && extracted !== undefined) {
@@ -50,6 +58,7 @@ export function boardPieces(
       if (group === carried || piece !== group.members[0]) continue;
       paintGroup(ctx, group, x, y, group === active, path);
     }
+    ctx.restore();
   }
 
   function paintGroup(
@@ -76,6 +85,8 @@ export function boardPieces(
       selected,
       shapes?.fill ?? path,
       shapes?.outline,
+      false,
+      lineScale,
     );
   }
 
@@ -146,7 +157,15 @@ export function boardPieces(
       top;
     proxy.style.width = `${proxy.width * (boardScale ?? canvas.getBoundingClientRect().width / boardWidth)}px`;
     proxy.style.transform = `translate(${(-100 * (cx - left)) / proxy.width}%, ${(-100 * (cy - top)) / proxy.height}%)`;
+    // The CSS dimensions and drag anchor stay in board coordinates.
+    const scale = Math.min(
+      canvas.width / boardWidth,
+      2400 / Math.max(proxy.width, proxy.height),
+    );
+    proxy.width = Math.ceil(proxy.width * scale);
+    proxy.height = Math.ceil(proxy.height * scale);
     const context = proxy.getContext("2d")!;
+    context.scale(scale, scale);
     const [x, y] = groups.position(group, group.members[0]);
     paintGroup(context, group, x / units - left, y / units - top, true);
     if (boardScale === undefined) {

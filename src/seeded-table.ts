@@ -10,6 +10,7 @@ import { paintBoard, paintPiece, pieceOutline } from "./cut-canvas";
 import { shelfCapacity } from "./loose-pieces";
 import { findGrid } from "./puzzle-grids";
 import {
+  tabPadding,
   boardHeight,
   boardWidth,
   createCut,
@@ -27,7 +28,6 @@ import { bindTurnControl } from "./turn-control";
 import {
   isEdge,
   tableViewFields,
-  trayHeading,
   trayZoomButton,
   studioTrayFilters,
   studioView,
@@ -141,20 +141,26 @@ export function seededTable(
   );
   // The untransformed board already fits its responsive viewport.
   const minimumBoardZoom = playroom ? 75 : 100;
+  const maximumBoardZoom = workshop || grid.mode === "Workshop" ? 600 : 250;
   let view = studioView(
     { ...initial.studio, ...fixedCamera },
     minimumBoardZoom,
+    maximumBoardZoom,
   );
   const pagedPlayroom = playroom && grid.count >= 20;
   const scatter = playroom && !pagedPlayroom;
   const smallPlayroom = scatter && grid.count <= 12;
-  const padding = Math.ceil(
-    Math.min(boardWidth / grid.columns, boardHeight / grid.rows) * 0.24 + 2,
-  );
+  const padding = Math.ceil(tabPadding(grid) + 2);
   let pieceWidth = Math.ceil(boardWidth / grid.columns) + 2 * padding;
   let pieceHeight = Math.ceil(boardHeight / grid.rows) + 2 * padding;
   if (groups.turning)
     pieceWidth = pieceHeight = Math.max(pieceWidth, pieceHeight);
+  const boardBitmapScale = workshop ? 2 : 1;
+  const boardCursor =
+    '<span class="spatial-cursor board-cursor" aria-hidden="true"></span>';
+  const looseCanvas = hasPieceTray
+    ? `<canvas class="loose-board-pieces" width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>`
+    : "";
   const trayBitmapScale = workshop
     ? Math.max(1, Math.ceil(128 / pieceWidth))
     : 1;
@@ -263,10 +269,9 @@ export function seededTable(
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${playroom ? " playroom-table" : ""}${scatter ? " seeded-playroom" : ""}${pagedPlayroom ? " playroom-paged" : ""}${hasPieceTray ? " piece-tray-table" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
     ${header}
     <div class="seeded-play-area"${smallPlayroom ? " data-small-playroom" : ""}>
-      <section class="seeded-shelf" aria-label="Loose pieces">${pagedPlayroom ? '<h2 class="playroom-tray-title">Pieces</h2>' : ""}${
+      <section class="seeded-shelf" aria-label="Loose pieces">${
         hasPieceTray
           ? `<div class="studio-tray-card">
-        ${trayHeading}
         ${studioTrayFilters()}
         <div class="shelf-content">${shelfMarkup()}</div>
         <button type="button" class="secondary return-loose" aria-disabled="true">Return loose pieces to tray</button>
@@ -281,7 +286,15 @@ export function seededTable(
       <div class="seeded-board-frame" role="region" aria-label="Board">
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
-          <span class="board-layer"><canvas width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>${hasPieceTray ? `<canvas class="loose-board-pieces" width="${boardWidth}" height="${boardHeight}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
+          <span class="board-layer"><canvas width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>${workshop ? "" : looseCanvas + boardCursor}</span>
+          ${
+            workshop
+              ? `<svg class="workshop-board-guides" aria-hidden="true" focusable="false" fill="none" preserveAspectRatio="none" hidden>
+            <defs><path id="workshop-board-cut" /></defs>
+            <use href="#workshop-board-cut" /><use href="#workshop-board-cut" stroke="#fff" />
+          </svg>${looseCanvas}<span class="workshop-board-cursor-layer">${boardCursor}</span>`
+              : ""
+          }
         </button>
         ${fixedBoard || playroom ? "" : `<figure class="board-minimap" aria-label="Zoomed board location" hidden>${pictureImage(art, "picture", false, "")}<span aria-hidden="true"></span></figure>`}
         ${workshop && !fixedBoard ? '<button type="button" class="secondary studio-fit board-fit" hidden>Fit board</button>' : ""}
@@ -342,6 +355,15 @@ export function seededTable(
     const board = root.querySelector<HTMLButtonElement>(".seeded-board")!;
     const canvas = board.querySelector("canvas")!;
     const layer = board.querySelector<HTMLElement>(".board-layer")!;
+    const vectorGuides = board.querySelector<SVGSVGElement>(
+      ".workshop-board-guides",
+    );
+    const cursorLayer = board.querySelector<HTMLElement>(
+      ".workshop-board-cursor-layer",
+    );
+    const looseCanvas = board.querySelector<HTMLCanvasElement>(
+      ".loose-board-pieces",
+    );
     const fit = root.querySelector<HTMLButtonElement>(".studio-fit");
     let simpleStudio = false;
     const savedCamera = () =>
@@ -353,7 +375,6 @@ export function seededTable(
     const pageStatus = shelf.querySelector<HTMLElement>(
       ".studio-tray-page-status",
     );
-    const trayCount = shelf.querySelector<HTMLElement>(".studio-tray-count");
     const filterButtons =
       shelf.querySelectorAll<HTMLButtonElement>("[data-filter]");
     const boardMap = root.querySelector<HTMLElement>(".board-minimap");
@@ -392,6 +413,12 @@ export function seededTable(
     function paintView() {
       const zoom = view.fit ? 1 : view.boardZoom / 100;
       layer.style.transform = `translate(${view.fit ? 0 : view.x * 100}%, ${view.fit ? 0 : view.y * 100}%) scale(${zoom})`;
+      if (vectorGuides) {
+        const { x, y, width, height } = camera();
+        vectorGuides.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
+        looseCanvas!.style.transform = layer.style.transform;
+        cursorLayer!.style.transform = layer.style.transform;
+      }
       area.style.setProperty("--tray-width", `${view.trayWidth}%`);
       if (studio)
         table.style.setProperty(
@@ -426,7 +453,11 @@ export function seededTable(
     }
 
     function adjustView(next: Partial<StudioView>) {
-      view = studioView({ ...view, ...next, ...fixedCamera }, minimumBoardZoom);
+      view = studioView(
+        { ...view, ...next, ...fixedCamera },
+        minimumBoardZoom,
+        maximumBoardZoom,
+      );
       paintView();
       if (
         hasPieceTray &&
@@ -521,7 +552,10 @@ export function seededTable(
     }
 
     const viewDirty = () =>
-      JSON.stringify(view) !== JSON.stringify(studioView(attempt.studio));
+      JSON.stringify(view) !==
+      JSON.stringify(
+        studioView(attempt.studio, minimumBoardZoom, maximumBoardZoom),
+      );
     let queuedViewSave = false;
     function saveView() {
       if (gesture.active()) return;
@@ -549,6 +583,7 @@ export function seededTable(
           view = studioView(
             { ...view, trayScroll: trayViewport().scrollTop },
             minimumBoardZoom,
+            maximumBoardZoom,
           );
           saveView();
         },
@@ -557,34 +592,31 @@ export function seededTable(
     }
     fit?.addEventListener("click", resetBoardView);
     function reportTray() {
-      if (!trayCount) return;
+      if (!hasPieceTray) return;
       const loose = attempt.order.filter(groups.onShelf);
-      trayCount.textContent = `${workshop ? trayPieces().length : loose.length} left`;
-      if (hasPieceTray) {
-        const edges = loose.filter((piece) =>
-          isEdge(piece, grid.columns, grid.rows),
-        ).length;
-        const counts = {
-          All: loose.length,
-          Edges: edges,
-          Middle: loose.length - edges,
-        };
-        const edgeFilter = sorting?.filters.Edge;
-        const active = edgeFilter
-          ? edgeFilter.size === 0 || edgeFilter.size === 3
-            ? "All"
-            : edgeFilter.size === 2 && edgeFilter.has(0) && edgeFilter.has(1)
-              ? "Edges"
-              : edgeFilter.size === 1 && edgeFilter.has(2)
-                ? "Middle"
-                : undefined
-          : view.filter;
-        for (const button of filterButtons) {
-          const filter = button.dataset.filter as StudioView["filter"];
-          button.setAttribute("aria-pressed", String(filter === active));
-          button.textContent = `${filter} · ${counts[filter]}`;
-          button.setAttribute("aria-description", `${counts[filter]} pieces`);
-        }
+      const edges = loose.filter((piece) =>
+        isEdge(piece, grid.columns, grid.rows),
+      ).length;
+      const counts = {
+        All: loose.length,
+        Edges: edges,
+        Middle: loose.length - edges,
+      };
+      const edgeFilter = sorting?.filters.Edge;
+      const active = edgeFilter
+        ? edgeFilter.size === 0 || edgeFilter.size === 3
+          ? "All"
+          : edgeFilter.size === 2 && edgeFilter.has(0) && edgeFilter.has(1)
+            ? "Edges"
+            : edgeFilter.size === 1 && edgeFilter.has(2)
+              ? "Middle"
+              : undefined
+        : view.filter;
+      for (const button of filterButtons) {
+        const filter = button.dataset.filter as StudioView["filter"];
+        button.setAttribute("aria-pressed", String(filter === active));
+        button.textContent = `${filter} · ${counts[filter]}`;
+        button.setAttribute("aria-description", `${counts[filter]} pieces`);
       }
       const page = `Page ${shelfContent.querySelector(".tray-pages span")!.textContent}`;
       if (pageStatus!.textContent !== page) pageStatus!.textContent = page;
@@ -718,6 +750,7 @@ export function seededTable(
           ...help,
           hint: help.hints ? hintPiece : undefined,
           fillHint: playroom,
+          vectorGuides: vectorGuides ?? undefined,
         });
     };
 
@@ -1229,6 +1262,7 @@ export function seededTable(
       const next = studioView(
         { boardZoom: zoom * scale },
         minimumBoardZoom,
+        maximumBoardZoom,
       ).boardZoom;
       if (next === 100 && zoom === 100) return;
       const ratio = next / zoom;

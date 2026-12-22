@@ -155,7 +155,12 @@ import {
   fitsDrop,
 } from "./puzzle";
 
-import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
+import {
+  currentGrid,
+  defaultGrid,
+  findGrid,
+  type GridPreset,
+} from "./puzzle-grids";
 import { chooseCut } from "./puzzle-setup";
 import { seededEngineVersion } from "./seeded-cut";
 import { addToolbarIcons, seededTable } from "./seeded-table";
@@ -1938,7 +1943,10 @@ async function openPicture(
       ...(recent ?? []),
       ...history.map(({ attempt }) => attempt.grid),
     ]
-      .map(findGrid)
+      .map((id) => {
+        const grid = findGrid(id);
+        return grid && currentGrid(grid);
+      })
       .find((grid) => grid && allowed.includes(grid));
     const quickGrid = quickPlayGrid(playOwner, last?.id);
     if (!quickGrid) {

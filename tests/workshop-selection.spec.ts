@@ -147,6 +147,7 @@ async function start(page: Page, detail = false, turning = false) {
   }
   await table(page, {
     ...current,
+    grid: grid.id,
     seed,
     order,
     layout,
@@ -337,6 +338,19 @@ test("Workshop evidence distinguishes single pieces, joins and selection", async
   await capture(page, info, "workshop-zoomed-selected-group", work(page));
   await staged.selectOption("90");
   await capture(page, info, "workshop-zoomed-selected-piece", work(page));
+  if (info.project.name === "tablet") {
+    await board.press("0");
+    await button(page, "Outlines").click();
+    for (let row = 0; row < 12; row++) await board.press("ArrowDown");
+    for (let column = 0; column < 14; column++) await board.press("ArrowRight");
+    await expect(
+      board.locator(
+        ".loose-board-pieces + .workshop-board-cursor-layer .board-cursor",
+      ),
+    ).toBeVisible();
+    await capture(page, info, "workshop-keyboard-cursor-with-outlines");
+  }
+
   if (info.project.name === "desktop") {
     await board.press("0");
     await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");

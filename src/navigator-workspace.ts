@@ -1,6 +1,12 @@
 import type { BoardRect } from "./navigator-state";
 import type { GroupPoint, PieceGroup } from "./piece-groups";
-import { boardHeight, boardWidth, units, type SeededCut } from "./seeded-cut";
+import {
+  tabPadding,
+  boardHeight,
+  boardWidth,
+  units,
+  type SeededCut,
+} from "./seeded-cut";
 import type { createTableGroups } from "./table-groups";
 
 type WorkspacePiece = {
@@ -33,7 +39,7 @@ export function navigatorWorkspace(
 ): NavigatorWorkspace[] {
   const width = boardWidth / cut.grid.columns;
   const height = boardHeight / cut.grid.rows;
-  const tabs = Math.min(width, height) * 0.24;
+  const tabs = tabPadding(cut.grid);
   return entries.map((group) => {
     const padX = (group.rotation % 2 ? height : width) / 2 + tabs;
     const padY = (group.rotation % 2 ? width : height) / 2 + tabs;

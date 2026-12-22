@@ -61,9 +61,6 @@ export function paintPreviews(root: HTMLElement, attempts: SavedAttempt[]) {
       .decode()
       .then(() => {
         if (!canvas.isConnected) return;
-        canvas
-          .getContext("2d")
-          ?.scale(canvas.width / boardWidth, canvas.height / boardHeight);
         paintBoard(
           canvas,
           createCut(findGrid(attempt.grid)!, attempt),

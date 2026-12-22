@@ -1,7 +1,7 @@
 import { expect, test } from "./layout-test";
 import { gridPresets } from "../src/puzzle-grids";
 
-test("every puzzle size uses the exact board grid from the spec", () => {
+test("the selectable puzzle sizes use the expected grids", () => {
   expect(
     gridPresets.map(({ count, columns, rows, mode }) => [
       count,
@@ -24,11 +24,11 @@ test("every puzzle size uses the exact board grid from the spec", () => {
     [300, 20, 15, "Studio"],
     [500, 25, 20, "Studio"],
     [750, 30, 25, "Workshop"],
-    [1000, 40, 25, "Workshop"],
+    [1008, 36, 28, "Workshop"],
     [1200, 40, 30, "Workshop"],
-    [1500, 50, 30, "Workshop"],
+    [1530, 45, 34, "Workshop"],
     [2000, 50, 40, "Workshop"],
-    [3000, 60, 50, "Workshop"],
-    [4000, 80, 50, "Workshop"],
+    [3024, 63, 48, "Workshop"],
+    [4015, 73, 55, "Workshop"],
   ]);
 });

@@ -180,10 +180,10 @@ export function sharpAt(crop: Size, { columns, rows }: GridPreset) {
 export function idealPhotoWidth({ count }: GridPreset) {
   if (count <= 300) return 1024;
   if (count === 500) return 1280;
-  if (count === 750) return 1600;
+  if (count <= 750) return 1600;
   if (count <= 1200) return 1920;
-  if (count === 1500) return 2400;
-  if (count === 2000) return 2560;
-  if (count === 3000) return 3200;
+  if (count <= 1530) return 2400;
+  if (count <= 2000) return 2560;
+  if (count <= 3024) return 3200;
   return 3840;
 }

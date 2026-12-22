@@ -9,7 +9,7 @@ import {
 import { seedSaveRecord } from "./save-fixtures";
 import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
-import { seededEngineVersion } from "../src/seeded-cut";
+import { hashText, seededEngineVersion } from "../src/seeded-cut";
 import {
   chooseSetupSize,
   placeSeeded,
@@ -1430,6 +1430,76 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
 });
 
+test("Journal filters legacy Workshop sizes and opens unfinished attempt details", async ({
+  page,
+}, info) => {
+  test.skip(!["desktop", "tablet"].includes(info.project.name));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  await solve(page);
+  const { records } = await read(page, "completions:table");
+  const initial = Object.values(records)[0];
+  const order = Array.from({ length: 1000 }, (_, index) => index);
+  const attempt = {
+    id: "legacy-workshop-active",
+    artwork: initial.artwork,
+    artworkVersion: initial.artwork,
+    seed: 123,
+    grid: "40x25",
+    engineVersion: seededEngineVersion,
+    order,
+    placed: [],
+    sound: false,
+  };
+  const checksum = hashText(
+    JSON.stringify([
+      attempt.id,
+      attempt.artwork,
+      attempt.grid,
+      attempt.engineVersion,
+      attempt.placed,
+      order,
+      attempt.artworkVersion,
+      attempt.seed,
+    ]),
+  ).toString(16);
+  await seedSaveRecord(page, "table", {
+    ...(await read(page, "table")),
+    current: { ...attempt, checksum },
+    previous: null,
+  });
+  await replaceHistory(page, {
+    schema: 1,
+    records: {
+      legacy: {
+        ...initial,
+        attemptId: "legacy",
+        artworkVersion: attempt.artworkVersion,
+        grid: attempt.grid,
+        seed: attempt.seed,
+        pieces: 1000,
+        engineVersion: seededEngineVersion,
+      },
+    },
+  });
+  await page.reload();
+  await nav(page, "Stickers").click();
+  await page
+    .getByRole("button", { name: "Puzzle Journal", exact: true })
+    .click();
+  const journal = page.locator(".journal");
+  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await journal.getByLabel("Size", { exact: true }).selectOption("1000");
+  await journal.getByRole("button", { name: /Dino Valley/ }).click();
+  await expect(dinoDetail(page)).toContainText(
+    "In progress · 0 of 1,000 pieces placed",
+  );
+  await page.screenshot({
+    path: info.outputPath("legacy-workshop-journal.png"),
+    scale: "css",
+  });
+});
+
 test("Journal derives lifetime totals and keeps gallery replays separate", async ({
   page,
 }, info) => {
@@ -1543,7 +1613,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await expect(journal.getByRole("row")).toHaveCount(2);
   await expect(journal.getByText(/not fully timed/i)).toBeVisible();
   await journal.getByLabel("Collection").selectOption("");
-  await journal.getByLabel("Size", { exact: true }).selectOption("2x2");
+  await journal.getByLabel("Size", { exact: true }).selectOption("4");
   await expect(journal.getByRole("row")).toHaveCount(5);
   await journal.getByLabel("Size", { exact: true }).selectOption("");
   await journal.getByLabel("Search titles").fill("dino");

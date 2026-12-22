@@ -646,6 +646,40 @@ async function openPlayPermissions(page: Page) {
   return page.getByRole("dialog", { name: "Play permissions" });
 }
 
+test("editing play permissions preserves a saved Workshop piece limit", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop");
+  await page.goto("/");
+  await seedSaveRecord(page, "players", {
+    schema: 1,
+    active: "mia",
+    profiles: [
+      {
+        id: "mia",
+        name: "Mia",
+        avatar: "Rabbit",
+        permissions: { maxPieces: 4000 },
+      },
+    ],
+  });
+  await page.reload();
+  const permissions = await openPlayPermissions(page);
+  await expect(combobox(permissions, "Maximum pieces")).toHaveValue("4000");
+  await permissions.getByLabel("Allow timer display").uncheck();
+  await button(page, "Save permissions").click();
+  await expect(permissions).toBeHidden();
+  expect(await readRecord(page, "players")).toMatchObject({
+    profiles: [{ permissions: { maxPieces: 4000, allowTimer: false } }],
+  });
+  await page.reload();
+  await setup(page);
+  await page.getByText("More options", { exact: true }).click();
+  await expect(
+    button(page, "4,015 pieces, 73 columns by 55 rows"),
+  ).toBeDisabled();
+});
+
 test("#20 applies current permission floors across tabs and keeps the open cut and choices", async ({
   page,
   context,
@@ -851,7 +885,7 @@ test("#20 rejects stale setup rules and a stale permissions PIN revision", async
 });
 
 for (const appearance of ["playful", "adventure", "classic"] as const) {
-  test(`#20 bounds a pinned Playroom shelf at 4,000 pieces at 200% text size in ${appearance}`, async ({
+  test(`#20 bounds a pinned Playroom shelf at 4,015 pieces at 200% text size in ${appearance}`, async ({
     page,
   }, info) => {
     test.skip(info.project.name !== "desktop", "Bounded desktop layout check");
@@ -867,13 +901,13 @@ for (const appearance of ["playful", "adventure", "classic"] as const) {
           avatar: "Rabbit",
           look: { appearance },
           pinnedMode: "Playroom",
-          help: { pieces: 4000 },
+          help: { pieces: 4015 },
         },
       ],
     });
     await page.reload();
     await setup(page);
-    await button(page, "Play 4,000 pieces").click();
+    await button(page, "Play 4,015 pieces").click();
     await expect(board(page)).toBeEnabled();
     await showMore(page);
     await expect(page.locator("[data-piece]")).toHaveCount(12);
