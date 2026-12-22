@@ -123,6 +123,7 @@
 }
 
 .home-header-actions {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   max-inline-size: 100%;
@@ -138,6 +139,10 @@
 
 .home-disclosure {
   position: relative;
+}
+
+.home-header-actions .home-settings {
+  position: static;
 }
 
 .welcome .home-settings > summary {

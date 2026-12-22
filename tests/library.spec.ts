@@ -348,6 +348,10 @@ test("first-launch Restore returns keyboard focus on short screens", async ({
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(restore).toBeFocused();
   await expect(restore).toBeInViewport({ ratio: 1 });
+  await page.screenshot({
+    path: info.outputPath("restore-return-focus.png"),
+    scale: "css",
+  });
 });
 
 test("catalogue has twelve collections and a unique local file pair for each optional picture", async () => {
