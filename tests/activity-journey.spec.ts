@@ -274,7 +274,9 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
 }, { project }) => {
   await page.clock.install({ time: date });
   await page.goto("/");
-  await page.getByRole("button", { name: "Set up players" }).press("Enter");
+  await page
+    .getByRole("button", { name: "Switch player, current player Guest" })
+    .press("Enter");
   await page.getByRole("button", { name: "Add a player" }).press("Enter");
   await page.getByRole("textbox", { name: "Name" }).fill("Mia");
   await page.getByRole("button", { name: "Create player" }).press("Enter");

@@ -151,10 +151,6 @@
 }
 
 .welcome .home-settings > summary {
-  display: grid;
-  width: 48px;
-  place-items: center;
-  padding: 0;
   cursor: pointer;
   list-style: none;
 }
@@ -573,16 +569,6 @@
   outline-offset: 3px;
 }
 
-.reward-profile-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.reward-profile-actions .secondary {
-  margin: 0;
-}
-
 .reward-new {
   font-weight: 900;
 }
@@ -863,7 +849,6 @@
     position: static;
     height: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
     padding: 8px max(8px, env(safe-area-inset-right)) 8px
       max(8px, env(safe-area-inset-left));
     gap: 4px;
@@ -1152,4 +1137,123 @@ body:has(.appearance-dialog[open]) .settings-panel {
 .appearance-dialog .appearance-toggles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+}
+
+/* One frame and header for the main pages, so switching pages keeps the title
+   and player menu in place. */
+:root {
+  --page-x: clamp(16px, 2.25vw, 24px);
+  --page-max: 1440px;
+  --page-title: 2.25rem;
+  --soft-line: var(--stroke, #e8dfcc);
+}
+
+#app .appearance-page :is(.welcome, .destination) {
+  max-width: var(--page-max);
+  padding: max(16px, env(safe-area-inset-top))
+    max(var(--page-x), env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(var(--page-x), env(safe-area-inset-left));
+}
+
+#app .appearance-page .welcome {
+  align-content: start;
+}
+
+#app .page-header {
+  min-height: 56px;
+  margin: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+#app .page-header :is(h1, .brand) {
+  min-block-size: 56px;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: var(--page-title);
+  line-height: 1.1;
+}
+
+#app .page-header .brand .nubbin {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+#app .page-header .home-header-actions {
+  gap: 12px;
+}
+
+/* Only Home has the gear; the other pages keep its place free. */
+#app .page-header:not(.home-attempt-header) > .player-menu-anchor {
+  margin-inline-end: 60px;
+}
+
+#app .destination:not(.make-page) > .page-header {
+  margin-block-end: 12px;
+}
+
+/* Round icon buttons share the player menu's soft edge. */
+#app
+  :is(.home-settings > summary, .offline-help-trigger, [data-toggle-filters]) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 48px;
+  block-size: 48px;
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  padding: 0;
+  border: 1.5px solid var(--soft-line);
+  border-radius: 50%;
+  background: white;
+}
+
+#app [data-toggle-filters][aria-expanded="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fffdf9;
+}
+
+@media (pointer: fine) and (min-width: 1440px) {
+  :root {
+    --page-max: none;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --page-title: 1.875rem;
+  }
+
+  /* The menu reaches into the gear slot so it stays on screen. */
+  #app .page-header .player-menu.home-panel {
+    inset-inline-end: -60px;
+  }
+
+  /* The title takes its own line, so the player menu lands in one place. */
+  #app .page-header > :first-child {
+    flex-basis: 100%;
+  }
+
+  .appearance-nav {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 3.5rem), 1fr));
+  }
+
+  .appearance-nav button {
+    padding-inline: 0;
+    font-size: 0.75rem;
+  }
+}
+
+@media (min-width: 641px) and (max-height: 520px) {
+  .appearance-nav {
+    gap: 4px;
+    padding-block: 8px;
+  }
+
+  .appearance-nav button {
+    min-height: 56px;
+  }
 }

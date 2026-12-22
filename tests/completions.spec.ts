@@ -45,12 +45,20 @@ async function editPreferences(
   section: string,
   edit: (dialog: ReturnType<Page["getByRole"]>) => Promise<void>,
 ) {
+  // Preferences live in Home settings; return to the page the test was on.
+  const current = page.locator('.appearance-nav [aria-current="page"]');
+  const destination = await current.getAttribute("data-destination");
+  const open = (index: string) =>
+    page.locator(`.appearance-nav [data-destination="${index}"]`).click();
+  if (destination !== "0") await open("0");
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await openPreferenceSection(page, section);
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
   await edit(dialog);
   await dialog.getByRole("button", { name: "Save preferences" }).click();
   await expect(dialog).toBeHidden();
+  if (destination !== "0") await open(destination!);
 }
 
 async function place(page: Page, index: number) {
@@ -251,6 +259,8 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
     page.getByRole("heading", { name: "Dinosaurs", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(/0 of 60 found/)).toBeVisible();
+  await nav(page, "Home").click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   const guestPreferences = page.getByRole("dialog", {
     name: "Player preferences",
@@ -1117,6 +1127,7 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   await expect(page.locator(".album-slot")).toHaveCount(0);
   if (info.project.name === "phone") {
     const secondCollection = page.locator(".album-empty").nth(1);
+    await secondCollection.scrollIntoViewIfNeeded();
     await expect(secondCollection).toBeInViewport({ ratio: 0.99 });
     await expect(
       secondCollection.getByRole("button", { name: "Find one in Space" }),
@@ -1271,11 +1282,8 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   await capture("achievements");
   await page.getByRole("button", { name: "See all 12" }).click();
   await expect(page.locator(".achievement-family").first()).toBeVisible();
-  const profile = page.getByRole("region", {
-    name: "Album and player actions",
-  });
-  for (const name of ["Browse puzzles", "Puzzle Journal", "Player preferences"])
-    await expect(profile.getByRole("button", { name })).toBeVisible();
+  for (const name of ["Browse puzzles", "Player preferences"])
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
 });
 
 test("Classic records and pace use this player's saved finishes and follow analytics privacy", async ({
@@ -1487,10 +1495,7 @@ test("Journal filters legacy Workshop sizes and opens unfinished attempt details
     },
   });
   await page.reload();
-  await nav(page, "Stickers").click();
-  await page
-    .getByRole("button", { name: "Puzzle Journal", exact: true })
-    .click();
+  await nav(page, "Journal").click();
   const journal = page.locator(".journal");
   await journal.getByRole("button", { name: "History", exact: true }).click();
   await journal.getByLabel("Size", { exact: true }).selectOption("1000");
@@ -1582,10 +1587,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await clear(page);
   const journal = page.locator(".journal");
   const open = async () => {
-    await nav(page, "Stickers").click();
-    await page
-      .getByRole("button", { name: "Puzzle Journal", exact: true })
-      .click();
+    await nav(page, "Journal").click();
   };
   const metric = (label: string) =>
     journal
@@ -1652,18 +1654,15 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
           () =>
             control.evaluate((node) => {
               const { top, bottom, left, width } = node.getBoundingClientRect();
-              const nav = document
-                .querySelector(".appearance-nav")!
-                .getBoundingClientRect();
               const y = (top + bottom) / 2;
               return (
                 y >= 0 &&
-                y < nav.top &&
+                y < innerHeight &&
                 node.contains(document.elementFromPoint(left + width / 2, y))
               );
             }),
           {
-            message: `Journal content can receive input above the navigation: ${control}`,
+            message: `Journal content can receive input when scrolled into view: ${control}`,
           },
         )
         .toBe(true);

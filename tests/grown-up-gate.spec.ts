@@ -9,7 +9,7 @@ const picker = (page: Page) => page.locator(".player-dialog");
 const hold = (page: Page) =>
   gate(page).getByRole("button", { name: "Hold for two seconds" });
 const switcher = (page: Page) =>
-  page.getByRole("button", { name: /^(Set up players|Switch player)/ });
+  page.getByRole("button", { name: /^Switch player/ });
 
 async function readCheck(page: Page, wrong = false) {
   const options = { two: "2", four: "4", seven: "7", nine: "9" };

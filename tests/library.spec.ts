@@ -117,7 +117,9 @@ test("Home offers younger players fewer primary actions using their saved age", 
   test.skip(info.project.name !== "tablet", "iPad landscape layout");
   await page.setViewportSize({ width: 1133, height: 606 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Set up players" }).click();
+  await page
+    .getByRole("button", { name: "Switch player, current player Guest" })
+    .click();
   await page.getByRole("button", { name: "Add a player" }).click();
   const newPlayer = page.getByRole("dialog", { name: "New player" });
   await newPlayer.getByRole("textbox", { name: "Name" }).fill("Mia");
@@ -258,7 +260,10 @@ test("Home and Pictures omit cover credits and setup credits the chosen artwork"
         return [Math.round(width), Math.round(height)];
       }),
     );
-    expect(new Set(sizes.map(String)).size).toBe(1);
+    // Favourites leads as a full-width banner above the equal world tiles.
+    const [banner, ...worlds] = sizes;
+    expect(new Set(worlds.map(String)).size).toBe(1);
+    expect(banner[0]).toBeGreaterThan(worlds[0][0] * 2);
     await expect(collection(page, /^Favourites/)).toHaveAccessibleName(
       "Favourites 0 saved",
     );
