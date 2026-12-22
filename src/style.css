@@ -644,6 +644,7 @@ dialog .secondary {
     max(24px, env(safe-area-inset-left));
   border: 0;
   border-radius: 0;
+  outline: none;
   overscroll-behavior: contain;
 }
 

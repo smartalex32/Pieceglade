@@ -19,6 +19,7 @@ export function requireMobileLandscape(cancelGesture: () => void) {
     } else if (!portrait.matches && notice.open) notice.close();
   }
 
+  notice.addEventListener("close", update);
   portrait.addEventListener("change", update);
   update();
 }

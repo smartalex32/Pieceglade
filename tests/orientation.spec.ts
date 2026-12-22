@@ -98,7 +98,10 @@ test("Android shows the notice in portrait", async ({ page }, info) => {
   test.skip(info.project.name !== "compact-touch");
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto("/");
-  await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+  const notice = page.getByRole("dialog", { name: title });
+  await expect(notice).toBeVisible();
+  await notice.evaluate((dialog: HTMLDialogElement) => dialog.close());
+  await expect(notice).toBeVisible();
   await page.screenshot({
     path: info.outputPath("android-portrait.png"),
     scale: "css",
