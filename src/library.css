@@ -581,6 +581,18 @@ button.favourite-button {
 
 /* Soft pill controls, like the Stickers chips and the player menu. */
 
+/* Keep the Puzzles viewport steady at the ends of a touch scroll. */
+:root:has(#app .library) {
+  overscroll-behavior-y: none;
+}
+
+@media (min-width: 641px) {
+  #app:has(.library) .appearance-nav {
+    height: 100dvh;
+    overscroll-behavior-y: none;
+  }
+}
+
 /* Only the header row stays put; filters and pills scroll with the list. */
 .library-top {
   position: sticky;
