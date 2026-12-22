@@ -929,6 +929,7 @@ test("fitted Studio announces committed saves briefly without a visible title no
   try {
     await placeSeeded(page, piece, 12, 9);
     await expect(live).toHaveText("Saving Guest table…");
+    await expect(footerNote).toBeHidden();
     expect(await boxes()).toEqual(initial);
     await page.clock.fastForward(3100);
     await expect(titleNote).toHaveCount(0);
@@ -1026,7 +1027,7 @@ test("Studio keeps footer save feedback outside the fitted toolbar", async ({
   await expect(page.locator(".studio-table .save-note")).toHaveText(
     "Guest table saved.",
   );
-  await expect(page.locator(".studio-table .save-note")).toBeVisible();
+  await expect(page.locator(".studio-table .save-note")).toBeHidden();
   await page.screenshot({
     path: info.outputPath("studio-save-reflow.png"),
     fullPage: true,

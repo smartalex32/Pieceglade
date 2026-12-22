@@ -1945,10 +1945,6 @@
       display: contents;
     }
 
-    .save-note[data-save-idle] {
-      display: none;
-    }
-
     &:has(.save-note[data-save-warning]:not([hidden])) {
       --desktop-status-height: 56px;
     }

@@ -682,7 +682,7 @@ function persist(
         const saveNote = app.querySelector(".save-note");
         const pendingNote =
           openDialog?.querySelector(".dialog-pending") ??
-          (saveNote?.closest('[data-table-mode="Playroom"]') ? null : saveNote);
+          (saveNote?.closest(".table") ? null : saveNote);
         if (pendingNote) {
           pendingNote.removeAttribute("data-save-idle");
           pendingNote.textContent = pendingMessage;
@@ -1856,6 +1856,10 @@ function showPictureError(message: string) {
   clearStudioSave();
   if (feedback) {
     feedback.removeAttribute("data-save-idle");
+    if (feedback.matches(".table .save-note")) {
+      feedback.setAttribute("data-save-warning", "");
+      feedback.setAttribute("tabindex", "0");
+    }
     feedback.textContent = message;
   }
   const saveNote = app.querySelector(".save-note");

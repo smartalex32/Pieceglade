@@ -315,7 +315,8 @@ p {
 .save-note {
   font-size: 0.875rem;
 }
-.save-note:empty {
+.save-note:empty,
+.table .save-note[data-save-idle] {
   display: none;
 }
 .dialog-pending:empty {

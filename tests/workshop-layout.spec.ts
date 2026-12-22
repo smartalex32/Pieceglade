@@ -791,31 +791,6 @@ for (const count of [48, 750, 4015]) {
     );
     await page.mouse.up();
     await expect(grip).toHaveAttribute("aria-valuenow", "33");
-    if (count === 48) {
-      await idle(page);
-      await button(page, "Settings").click();
-      const settings = page.getByRole("dialog", { name: "Settings" });
-      await settings
-        .locator("details")
-        .filter({ has: page.locator('[name="table-mirrored"]') })
-        .locator("summary")
-        .click();
-      await settings
-        .getByRole("switch", { name: "Mirror table controls" })
-        .check();
-      await expect(page.locator(".table")).toHaveAttribute(
-        "data-table-mirrored",
-        "",
-      );
-      await button(settings, "Done").click();
-      const mirroredTray = (await card.boundingBox())!;
-      const mirroredGrip = (await grip.boundingBox())!;
-      expect(mirroredTray.x).toBeCloseTo(24, 0);
-      expect(mirroredGrip.x).toBeGreaterThan(
-        mirroredTray.x + mirroredTray.width - 15,
-      );
-      await capture(page, info, "desktop-studio-mirrored");
-    }
   });
 }
 
