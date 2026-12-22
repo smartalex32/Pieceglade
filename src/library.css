@@ -472,6 +472,11 @@
   gap: 12px;
 }
 
+/* A few offline tiles keep the featured size instead of stretching. */
+.welcome .home-collection-grid.sparse {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .home-collection-grid .collection-choice {
   display: grid;
   grid-template-rows: 1fr auto;

@@ -1612,15 +1612,45 @@ function bindLibrary() {
   });
 }
 
+/** Online keeps the featured five; offline shows everything playable. */
+function refreshHomeCollections() {
+  const section = app.querySelector<HTMLElement>(".home-collections");
+  if (!section) return;
+  const playable = collections.filter(
+    (collection) => availablePictures(collection).length,
+  );
+  const shown = navigator.onLine ? playable.slice(0, 5) : playable;
+  const grid = section.querySelector<HTMLElement>(".home-collection-grid")!;
+  const html = shown.map(collectionButton).join("");
+  section.querySelector(".home-browse")!.innerHTML =
+    `See all ${playable.length}<span class="visually-hidden"> ${playable.length === 1 ? "collection" : "collections"}</span><span aria-hidden="true"> ›</span>`;
+  if (grid.dataset.rendered === html) return;
+  const focused = grid.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.collection
+    : undefined;
+  grid.dataset.rendered = html;
+  grid.innerHTML = html;
+  grid.classList.toggle("sparse", shown.length < 5);
+  if (focused)
+    (
+      grid.querySelector<HTMLElement>(`[data-collection="${focused}"]`) ??
+      section.querySelector<HTMLElement>(".home-browse")
+    )?.focus({ preventScroll: true });
+}
+
+function openCollection(id: string | undefined) {
+  if (tableSave.saving) return;
+  resetLibraryView(id);
+  openDestination(1);
+}
+
 function bindCollectionButtons() {
   app
     .querySelectorAll<HTMLButtonElement>("[data-collection]")
     .forEach((button) => {
-      button.addEventListener("click", () => {
-        if (tableSave.saving) return;
-        resetLibraryView(button.dataset.collection);
-        openDestination(1);
-      });
+      button.addEventListener("click", () =>
+        openCollection(button.dataset.collection),
+      );
     });
 }
 
@@ -2044,7 +2074,6 @@ function welcome(
             placedCount && 1,
           ),
         );
-  const worlds = collections.slice(0, 5);
   shell(
     `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
     <header class="home-attempt-header">
@@ -2122,14 +2151,8 @@ function welcome(
     ${hero && youngPlayer ? `<button type="button" class="preview home-history" aria-label="Puzzle details">${boardPreview(hero.attempt, boards.indexOf(hero))}</button>` : hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}</div>` : ""}
     <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Picture collections">
       <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Picture collections"}</h2>
-        <button type="button" class="home-browse">See all 12<span class="visually-hidden"> collections</span><span aria-hidden="true"> ›</span></button></div>
-      ${
-        navigator.onLine
-          ? `<div class="home-collection-grid">${worlds
-              .map((world) => collectionButton(world))
-              .join("")}</div>`
-          : ""
-      }
+        <button type="button" class="home-browse"></button></div>
+      <div class="home-collection-grid"></div>
     </section>
     ${
       viewingPaused && paused.length
@@ -2220,7 +2243,15 @@ function welcome(
     "[data-open-offline]",
   )!;
   offline.addEventListener("click", () => void showOfflineCollections(offline));
-  bindCollectionButtons();
+  refreshHomeCollections();
+  app
+    .querySelector(".home-collections")!
+    .addEventListener("click", ({ target }) => {
+      const tile = (target as Element).closest<HTMLElement>(
+        "[data-collection]",
+      );
+      if (tile) openCollection(tile.dataset.collection);
+    });
   app
     .querySelector(".home-browse")!
     .addEventListener("click", () => openDestination(1, true));
@@ -3455,6 +3486,7 @@ function refreshLibraryAvailability() {
 function refreshDownloadsUI() {
   const panel = app.querySelector<HTMLElement>(".offline-collections");
   if (panel) renderDownloads(panel);
+  refreshHomeCollections();
   reconcileLibraryAvailability();
 }
 
@@ -3490,6 +3522,7 @@ function refreshDownloadedPictures() {
 }
 
 window.addEventListener("offline-pictures-change", () => {
+  refreshHomeCollections();
   downloadedPicturesChanged = true;
   refreshDownloadedPictures();
 });

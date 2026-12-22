@@ -886,3 +886,53 @@ test("installs the shell behind a host that redirects index.html to the root", a
     await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
   }
 });
+
+test("offline Home offers every playable picture world and follows the connection", async ({
+  page,
+  context,
+}, info) => {
+  await page.goto("/");
+  await offlineList(page);
+  // Storybook is outside the featured worlds that Home shows online.
+  await page.getByRole("button", { name: /^Storybook / }).click();
+  await page
+    .getByRole("button", { name: /^Download (?!all)/ })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("button", { name: /^Remove (?!all)/ }),
+  ).toBeVisible();
+  await offlineBack(page).click();
+  await offlineBack(page).click();
+
+  const worlds = page.getByRole("region", { name: "Picture collections" });
+  const tiles = worlds.locator(".collection-choice");
+  const dinosaurs = worlds.getByRole("button", { name: /^Dinosaurs/ });
+  const storybook = worlds.getByRole("button", { name: /^Storybook/ });
+  const seeAll = (count: string) =>
+    worlds.getByRole("button", { name: `See all ${count}`, exact: true });
+  await expect(tiles).toHaveCount(5);
+  await expect(seeAll("12 collections")).toBeVisible();
+
+  await dinosaurs.focus();
+  await context.setOffline(true);
+  await expect(tiles).toHaveCount(2);
+  await expect(seeAll("2 collections")).toBeVisible();
+  await expect(dinosaurs).toContainText("1 picture");
+  await expect(storybook).toContainText("1 picture");
+  await expect(dinosaurs).toBeFocused();
+  await page.screenshot({
+    path: info.outputPath("offline-home.png"),
+    scale: "css",
+  });
+  // WebKit in Playwright cannot reload a controlled page while offline.
+  if (info.project.name === "desktop") {
+    await page.reload();
+    await expect(tiles).toHaveCount(2);
+    await expect(seeAll("2 collections")).toBeVisible();
+  }
+  await context.setOffline(false);
+  await expect(tiles).toHaveCount(5);
+  await expect(storybook).toHaveCount(0);
+  await expect(seeAll("12 collections")).toBeVisible();
+});
