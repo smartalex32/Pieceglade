@@ -80,7 +80,9 @@ test("age suggestions and appearance are editable without replacing a player’s
   await page
     .getByRole("button", { name: "Play 4 pieces", exact: true })
     .click();
-  await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("0 of 4 pieces placed");
   const saveNote = page.locator('[data-table-mode="Playroom"] .save-note');
   await expect(saveNote).toHaveAttribute("data-save-idle", "");
   await expect(saveNote).toBeHidden();
@@ -210,6 +212,9 @@ test("age suggestions and appearance are editable without replacing a player’s
   ).toBeVisible();
   await expect(
     page.locator(".finish-copy").getByText("4 pieces", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".finish").getByRole("img", { name: "Nubbin" }),
   ).toBeVisible();
   await expect(page.locator(".reward-stamp")).toContainText(
     "New picture award",
