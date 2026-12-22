@@ -331,6 +331,12 @@
   background: var(--paper);
 }
 
+.brand .nubbin {
+  display: block;
+  width: 1.3em;
+  height: 1.3em;
+}
+
 .nubbin {
   width: 48px;
   height: 48px;

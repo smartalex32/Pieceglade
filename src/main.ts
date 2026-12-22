@@ -1,4 +1,4 @@
-import celebrationNubbin from "./nubbin-celebration.svg?raw";
+import nubbin from "./nubbin-celebration.svg?raw";
 import {
   attemptStartError,
   createAttempt,
@@ -66,7 +66,7 @@ import {
   paintPreviews,
 } from "./attempt-library";
 import { appearanceChoices } from "./appearance-form";
-import { defaultLook, nubbin, resolveLook } from "./appearance";
+import { defaultLook, resolveLook } from "./appearance";
 import { navigation, type Destination } from "./appearance-shell";
 import { appearanceSettings } from "./appearance-settings";
 import {
@@ -254,7 +254,7 @@ document.addEventListener(
   { capture: true },
 );
 
-const brand = `<div class="brand"><img src="/icons/pieceglade-192.png" alt="" /><span>Piece<span class="wordmark-end">glade</span></span></div>`;
+const brand = `<div class="brand"><span aria-hidden="true">${nubbin}</span><span>Piece<span class="wordmark-end">glade</span></span></div>`;
 let profiles: Profile[] = [];
 let activePlayer: Profile | null = null;
 let guestLook = defaultLook;
@@ -3123,7 +3123,7 @@ function finish(newFinish?: Completion) {
     <div class="finish-copy">
       ${classic && !pending ? '<p class="finish-kicker">Complete</p>' : ""}
       <div class="finish-title">
-        ${style.nubbin ? celebrationNubbin : ""}
+        ${style.nubbin ? nubbin : ""}
         <h1 tabindex="-1">${pending ? "Finish pending" : classic ? art.title : style.finish}</h1>
       </div>
       <p>${classic ? "" : `${art.title} · `}${grid.count.toLocaleString()} pieces</p>

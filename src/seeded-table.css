@@ -1141,6 +1141,10 @@
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 600px) {
   @container seeded-table (min-width: 58rem) {
     .piece-tray-table[data-table-mode] {
+      &.studio-table .board-viewport {
+        width: min(100%, calc(var(--studio-board-height) * 4 / 3));
+      }
+
       .seeded-shelf {
         display: grid;
         grid-template-rows: minmax(0, 1fr) auto;

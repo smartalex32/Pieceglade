@@ -338,6 +338,14 @@ test("Studio and Workshop retain their target sizes at 150 percent", async ({
       page.getByRole("button", { name: "Listen", exact: true }),
     ).toHaveCount(0);
     const tray = page.getByRole("region", { name: "Loose pieces" });
+    if (info.project.name === "tablet" && mode === "Studio") {
+      const board = (await page
+        .getByRole("button", { name: "Puzzle board" })
+        .boundingBox())!;
+      const card = (await tray.locator(".studio-tray-card").boundingBox())!;
+      expect(board.width / board.height).toBeCloseTo(4 / 3, 2);
+      expect(board.height).toBeGreaterThan(card.height - 26);
+    }
     await expect(
       tray.getByRole("separator", { name: "Resize tray" }),
     ).toBeVisible();
