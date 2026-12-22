@@ -969,7 +969,7 @@ test("reward books show the highest ring and its first qualifying finish across 
   await expect(page.getByText(/1 of 60 found/)).toBeVisible();
   const retired = page
     .locator(".reward-card")
-    .filter({ hasText: "Unavailable picture" });
+    .filter({ hasText: "Unavailable puzzle" });
   await expect(retired).toContainText("Date unknown");
   await expect(retired).toContainText("Silver ring");
   await expect(retired.getByRole("img")).toHaveCount(0);

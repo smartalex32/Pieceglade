@@ -163,7 +163,7 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await query.fill("Cosmic Cliffs");
   await expect(
-    page.getByRole("heading", { name: /No pictures match/ }),
+    page.getByRole("heading", { name: /No puzzles match/ }),
   ).toBeVisible();
   await page.getByRole("checkbox", { name: "Downloaded" }).uncheck();
   await expect(

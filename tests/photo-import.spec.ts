@@ -820,6 +820,37 @@ test("saves before play, then replays a larger photo locally after reload", asyn
   ).toBe(true);
 });
 
+test("shared Settings on Make keep an unsaved crop", async ({ page }) => {
+  await page.goto("/");
+  await button(page, "Switch player, current player Guest").click();
+  await button(page, "Add a player").click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await button(page, "Create player").click();
+  await openCreate(page);
+  await (await openPicker(page, "Photos")).setFiles(await taggedPortrait(page));
+  const retain = page.getByLabel("Also keep the uncropped photo");
+  await retain.check();
+
+  await openHomeSettings(page);
+  await page.getByRole("button", { name: /^Play permissions/ }).click();
+  await readingCheck(page);
+  await button(page, "Save permissions").click();
+  await expect(retain).toBeChecked();
+
+  await openHomeSettings(page);
+  await page.getByRole("button", { name: /^Offline collections/ }).click();
+  await readingCheck(page);
+  await button(page, "Back").click();
+  await expect(retain).toBeChecked();
+  await expect(
+    page.getByRole("button", { name: /^Offline collections/ }),
+  ).toBeFocused();
+  await button(page, "Preview crop").click();
+  await expect(
+    page.getByRole("img", { name: "Your cropped photo" }),
+  ).toBeVisible();
+});
+
 test("shares only after consent and removes photo bytes across profiles and stale tabs", async ({
   page,
   context,

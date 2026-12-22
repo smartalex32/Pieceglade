@@ -602,7 +602,7 @@ test("the offline library offers a useful empty state and only promises the star
   await picturesNav(page).click();
   await collection(page, /^Space/).click();
   await expect(
-    page.getByRole("heading", { name: "No pictures available here offline" }),
+    page.getByRole("heading", { name: "No puzzles available here offline" }),
   ).toBeVisible();
   await page.screenshot({
     path: info.outputPath("offline-collection.png"),
@@ -691,7 +691,7 @@ test("the library reconciles connectivity once a prompt closes", async ({
   await context.setOffline(true);
   await picker.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "No pictures available here offline" }),
+    page.getByRole("heading", { name: "No puzzles available here offline" }),
   ).toBeVisible();
   await context.setOffline(false);
   await expect(
@@ -1008,7 +1008,7 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     await capture("offline-grid", true);
     await collection(page, /^Space/).click();
     await expect(
-      page.getByRole("heading", { name: "No pictures available here offline" }),
+      page.getByRole("heading", { name: "No puzzles available here offline" }),
     ).toBeVisible();
     await capture("offline-collection", true);
     await context.setOffline(false);

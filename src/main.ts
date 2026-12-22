@@ -901,9 +901,14 @@ function permissionsButton(inSettings = false) {
     : "";
 }
 
+// Past choosing a source, Make holds a photo and crop that a re-render would drop.
+const makingPhoto = () =>
+  Boolean(app.querySelector('.photo-import[data-make-phase="crop"]'));
+const keepsCrop = () =>
+  makingPhoto() && !window.confirm("Leave this photo? Your crop will be lost.");
+
 function bindPreferencesButton(
-  onSaved: (appearanceChanged: boolean) => void = () =>
-    openDestination(destination),
+  onSaved: () => void = () => openDestination(destination),
 ) {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button");
   button?.addEventListener("click", () => {
@@ -938,7 +943,7 @@ function bindPreferencesButton(
         const settings = button.closest<HTMLDetailsElement>(".home-settings");
         if (settings) settings.open = false;
         applyAppearance();
-        onSaved(initial.look.appearance !== look().appearance);
+        onSaved();
         const next = app.querySelector<HTMLElement>(
           settings ? ".home-settings > summary" : ".preferences-button",
         );
@@ -954,7 +959,7 @@ function bindPreferencesButton(
     const inSettings = Boolean(permissions.closest(".home-settings"));
     void openPlayPermissions(() => {
       if (inSettings) {
-        refreshPage();
+        if (!makingPhoto()) refreshPage();
         app.querySelector<HTMLDetailsElement>(".home-settings")!.open = true;
       }
       app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
@@ -1218,7 +1223,26 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     return;
 
   const origin = destination;
-  shell(offlineCollections(), origin);
+  // Over an unsaved crop this opens as a dialog, so Make stays as it is.
+  const dialog = makingPhoto() ? document.createElement("dialog") : undefined;
+  if (dialog) {
+    dialog.className = "offline-dialog";
+    dialog.setAttribute("aria-label", "Offline collections");
+    dialog.innerHTML = offlineCollections();
+    app.append(dialog);
+    dialog.showModal();
+  } else shell(offlineCollections(), origin);
+  const returnToSettings = () => {
+    app.querySelector<HTMLDetailsElement>(".home-settings")!.open = true;
+    app
+      .querySelector<HTMLElement>("[data-open-offline]")
+      ?.focus({ preventScroll: true });
+    window.scrollTo(0, scroll);
+  };
+  dialog?.addEventListener("close", () => {
+    dialog.remove();
+    returnToSettings();
+  });
   const panel = app.querySelector<HTMLElement>(".offline-collections")!;
   panel.dataset.origin = voice().destinations[origin];
   const title = panel.querySelector<HTMLElement>("h1")!;
@@ -1228,7 +1252,8 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     (panel.querySelector<HTMLElement>("#offline-pack-title") ?? title).focus({
       preventScroll: true,
     });
-    window.scrollTo(0, 0);
+    if (dialog) dialog.scrollTop = 0;
+    else window.scrollTo(0, 0);
   }
   panel.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
@@ -1254,13 +1279,10 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
         panel
           .querySelector<HTMLElement>(`button[data-pack="${selected}"]`)
           ?.focus();
-      } else {
+      } else if (dialog) dialog.close();
+      else {
         openDestination(origin);
-        app.querySelector<HTMLDetailsElement>(".home-settings")!.open = true;
-        app
-          .querySelector<HTMLElement>("[data-open-offline]")
-          ?.focus({ preventScroll: true });
-        window.scrollTo(0, scroll);
+        returnToSettings();
       }
     }
   });
@@ -2015,7 +2037,14 @@ function headerTools(settingsOpen = false) {
 }
 
 function refreshPage() {
-  if (destination !== 1) return openDestination(destination);
+  const tab = app.querySelector<HTMLElement>(".journal-tabs [aria-current]")
+    ?.dataset.tab;
+  if (destination !== 1) {
+    openDestination(destination);
+    if (tab)
+      app.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)?.click();
+    return;
+  }
   const position = currentLibraryPosition();
   renderDestination();
   restoreLibraryPosition(position);
@@ -2071,9 +2100,8 @@ function bindHeaderTools() {
     )
       settings.open = false;
   });
-  // Player preferences re-render the page; an unsaved photo crop must survive.
-  bindPreferencesButton((appearanceChanged) => {
-    if (destination !== 2 || appearanceChanged) refreshPage();
+  bindPreferencesButton(() => {
+    if (!makingPhoto()) refreshPage();
   });
   const restore = settings.querySelector<HTMLButtonElement>(".launch-restore");
   restore?.addEventListener("click", async () => {
@@ -2086,12 +2114,13 @@ function bindHeaderTools() {
     "[data-open-offline]",
   )!;
   offline.addEventListener("click", () => void showOfflineCollections(offline));
-  settings
-    .querySelector(".keep-guest")
-    ?.addEventListener("click", () => void openPlayers(true));
+  settings.querySelector(".keep-guest")?.addEventListener("click", () => {
+    if (!keepsCrop()) void openPlayers(true);
+  });
   // The board and its undo live on Home, so other pages clear it from there.
   if (destination !== 0)
     settings.querySelector(".clear-table")?.addEventListener("click", () => {
+      if (keepsCrop()) return;
       destination = 0;
       welcome(true);
       app.querySelector<HTMLButtonElement>(".clear-table")?.click();
@@ -3619,7 +3648,7 @@ app.addEventListener("click", (event) => {
             loaded.state.revision !== tableSave.revision))
       ) {
         applyTable(loaded.state);
-        welcome();
+        if (!makingPhoto()) welcome();
         return;
       }
       tableSave.archived = loaded.state.archived;

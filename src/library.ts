@@ -97,13 +97,13 @@ export function library(title: string, tools: string, filtersOpen: boolean) {
       <button type="button" class="secondary" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="library-filters" aria-label="Filters" title="Filters">${icon("M3 6h18M6.5 12h11M10 18h4")}</button>
       ${tools}
     </header>
+    </div>
       <div class="library-filters" id="library-filters" ${filtersOpen ? "" : "hidden"}>
         <fieldset class="filter-status"><legend>Status</legend>${statuses.map(([value, label]) => `<label class="filter-pill"><input type="radio" name="library-status" value="${value}" data-library-filter="status"><span>${label}</span></label>`).join("")}</fieldset>
         <label class="filter-sort"><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
         <label class="filter-pill"><input type="checkbox" data-library-filter="downloaded"><span>Downloaded</span></label>
       </div>
       <div class="library-active-filters" aria-label="Active filters"></div>
-    </div>
     <section class="collection-content" aria-label="Puzzles library">
       <p class="picture-feedback" role="status"></p>
       <p class="library-count visually-hidden" role="status"></p>
@@ -194,7 +194,7 @@ export function libraryResults(
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
       ${
         matches.length
-          ? `${!navigator.onLine ? "<p>You’re offline. Downloaded pictures and Dino Valley are available to play.</p>" : ""}
+          ? `${!navigator.onLine ? "<p>You’re offline. Downloaded puzzles and Dino Valley are available to play.</p>" : ""}
         <div class="library-grid">${matches.map(({ art, world }) => card(art, attempts, needsClear, favourites.has(art.id), world)).join("")}</div>`
           : `<div class="destination-panel library-empty">
           ${emptyFavourites ? showNubbin : ""}
@@ -248,13 +248,13 @@ export function libraryResults(
   const saved = collection.pictures.filter(({ id }) => started.has(id)).length;
   return `<p class="collection-description">${collection.description}${saved ? ` · ${saved} with saved attempts` : ""}</p>
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
-      ${!navigator.onLine && available.length ? "<p>You’re offline. Reconnect for pictures you haven’t downloaded.</p>" : ""}
+      ${!navigator.onLine && available.length ? "<p>You’re offline. Reconnect for puzzles you haven’t downloaded.</p>" : ""}
       ${
         !available.length
-          ? `<div class="destination-panel"><h3>No pictures available here offline</h3>
-          <p>Reconnect to download ${collection.title}, or choose a picture already on this device.</p>
+          ? `<div class="destination-panel"><h3>No puzzles available here offline</h3>
+          <p>Reconnect to download ${collection.title}, or choose a puzzle already on this device.</p>
           <button type="button" class="secondary" data-collection="dinosaurs">Find Dino Valley</button>
-          <button type="button" class="secondary" data-show-downloaded>See downloaded pictures</button>
+          <button type="button" class="secondary" data-show-downloaded>See downloaded puzzles</button>
         </div>`
           : shown.length
             ? `<div class="library-grid">${shown.map((art) => card(art, attempts, needsClear, favourites.has(art.id))).join("")}

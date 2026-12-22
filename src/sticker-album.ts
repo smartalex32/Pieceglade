@@ -98,8 +98,8 @@ export function mountStickerAlbum(
   if (retired.length)
     tabs.push(
       `<section class="album-band" id="album-unavailable" aria-labelledby="album-title-unavailable">
-      <h2 id="album-title-unavailable" tabindex="-1">Unavailable pictures</h2>
-      <ul class="reward-cards">${retired.map(([, reward]) => `<li class="reward-card"><strong>Unavailable picture</strong>${rewardDetails(reward)}</li>`).join("")}</ul></section>`,
+      <h2 id="album-title-unavailable" tabindex="-1">Unavailable puzzles</h2>
+      <ul class="reward-cards">${retired.map(([, reward]) => `<li class="reward-card"><strong>Unavailable puzzle</strong>${rewardDetails(reward)}</li>`).join("")}</ul></section>`,
     );
 
   book.innerHTML = `
@@ -108,9 +108,9 @@ export function mountStickerAlbum(
         ? ""
         : `<section class="album-hero" data-tint="mint">
       ${hiding("dinosaurs", "hero")}
-      <div><h2>Your ${label} album is ready!</h2><p>Every picture hides its own ${label}. Finish a picture to find it here. Start with Dino Valley.</p>
+      <div><h2>Your ${label} album is ready!</h2><p>Every puzzle hides its own ${label}. Finish a puzzle to find it here. Start with Dino Valley.</p>
       <div class="album-actions"><button type="button" class="album-play" data-starter><span aria-hidden="true">▶</span> Play Dino Valley</button>
-      <button type="button" class="album-link" data-browse="">Choose a picture ›</button></div></div>
+      <button type="button" class="album-link" data-browse="">Choose a puzzle ›</button></div></div>
     </section>`
     }
     <div class="album-collections">${tabs.join("")}</div>
@@ -178,7 +178,7 @@ export function mountStickerAlbum(
         ${reward.ring ? `<strong>${reward.ring.name} ring · ${reward.ring.finish.pieces.toLocaleString()} pieces on ${displayDate(reward.ring.finish, dateOptions)}</strong>` : ""}
         <p>${ringProgress(reward)}. Playing again never adds a second ${label}.</p>
         <div class="album-actions"><button type="button" class="album-play"><span aria-hidden="true">▶</span> Play again</button>
-        <button type="button" class="album-see">See picture</button></div>
+        <button type="button" class="album-see">See puzzle</button></div>
       </div>`;
     for (const button of sheet.querySelectorAll("button"))
       button.addEventListener("click", (event) => {

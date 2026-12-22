@@ -71,8 +71,25 @@
   width: 44px;
   height: 44px;
   border-radius: 14px;
-  background: var(--t);
+  background: #ffe9a8;
   font-size: 1.25rem;
+}
+
+/* The sticker page's tints, which are scoped to it. */
+.achievement-square[data-tint="mint"] {
+  background: #cdebd8;
+}
+
+.achievement-square[data-tint="sky"] {
+  background: #bfe3f2;
+}
+
+.achievement-square[data-tint="lilac"] {
+  background: #dcd6f5;
+}
+
+.achievement-square[data-tint="blush"] {
+  background: #fadbd0;
 }
 
 .achievement-pips {

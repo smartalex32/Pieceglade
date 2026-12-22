@@ -118,3 +118,7 @@
   margin-top: 0.5rem;
   justify-content: end;
 }
+
+.offline-dialog {
+  width: min(720px, calc(100% - 32px));
+}

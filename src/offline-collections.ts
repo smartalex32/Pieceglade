@@ -174,7 +174,7 @@ export function renderDownloads(panel: HTMLElement) {
     : !available
       ? "Offline downloads are unavailable right now. Reopen Pieceglade online to try again."
       : !online
-        ? "You’re offline. Downloaded pictures and Dino Valley are available to play."
+        ? "You’re offline. Downloaded puzzles and Dino Valley are available to play."
         : "";
   if (banner.textContent !== notice) banner.textContent = notice;
 

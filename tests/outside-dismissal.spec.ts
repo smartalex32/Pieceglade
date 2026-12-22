@@ -191,6 +191,12 @@ test("every main page shares Home's Settings and returns to where it was opened"
     await expect(settings.locator("summary")).toBeFocused();
     await expect(settings).not.toHaveAttribute("open", "");
   }
+  const achievements = page.locator('[data-tab="Achievements"]');
+  await achievements.click();
+  await openHomeSettings(page);
+  await button(page, "Player preferences").click();
+  await button(page, "Save preferences").click();
+  await expect(achievements).toHaveAttribute("aria-current", "page");
   await openHomeSettings(page);
   await button(page, "Offline collections").click();
   await readingCheck(page);

@@ -130,7 +130,7 @@ export function mountRewardBook(
   );
   if (removed.length)
     pages.push({
-      title: "Unavailable pictures",
+      title: "Unavailable puzzles",
       slots: removed.map((id) => ({ id, art: undefined })),
     });
 
@@ -180,7 +180,7 @@ export function mountRewardBook(
         const reward = rewards.get(id);
         const earned = finish?.artwork === id ? finish.earned : "";
         return `<li class="reward-card"${earned ? " data-earned-now" : ""}>
-          <strong>${art?.title ?? "Unavailable picture"}</strong>
+          <strong>${art?.title ?? "Unavailable puzzle"}</strong>
           ${earned ? `<span class="reward-new">${earned}</span>` : ""}
           ${reward ? rewardDetails(reward) : `<span>Finish to earn a ${label}</span><span>Bronze at 24 pieces</span>`}
         </li>`;

@@ -581,13 +581,11 @@ button.favourite-button {
 
 /* Soft pill controls, like the Stickers chips and the player menu. */
 
-/* Header and filters stay put; only the list scrolls underneath. */
+/* Only the header row stays put; filters and pills scroll with the list. */
 .library-top {
   position: sticky;
   top: 0;
   z-index: 3;
-  display: grid;
-  gap: 10px;
   margin-block-start: -16px;
   padding-block: max(16px, env(safe-area-inset-top)) 8px;
   background: var(--paper);
@@ -656,6 +654,7 @@ button.favourite-button {
 
 .filter-status {
   display: flex;
+  flex-basis: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
@@ -667,12 +666,12 @@ button.favourite-button {
 
 .filter-status legend,
 .filter-sort > span {
+  min-width: 4rem;
   font-weight: 800;
 }
 
 .filter-status legend {
   float: left;
-  margin-inline-end: 4px;
   padding: 0;
 }
 
@@ -816,7 +815,7 @@ button.favourite-button {
 
 /* Keyboard focus must not land underneath the stuck header. */
 @media (min-height: 521px) {
-  .library-results :is(button, h2) {
+  .library > :not(.library-top) :is(a, button, input, select, summary, h2) {
     scroll-margin-block-start: 11rem;
   }
 }
