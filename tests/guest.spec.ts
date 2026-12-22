@@ -148,3 +148,31 @@ test("a guest solves a puzzle by drag and tap, then plays again", async ({
     await expect(heldArtwork).toHaveCount(0);
   }
 });
+
+test("the first Just play drag shows only the held piece", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Just play" }).click();
+  const source = page.getByRole("button", { name: "Top left piece" });
+  await source.scrollIntoViewIfNeeded();
+  const from = (await source.boundingBox())!;
+  const wrongSlot = page.getByRole("button", { name: "Bottom left space" });
+  const to = (await wrongSlot.boundingBox())!;
+
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2);
+  const held = page.locator(".held-piece");
+  const trayArtwork = source.locator("svg");
+  await expect(held).toBeVisible();
+  await expect(trayArtwork).toBeHidden();
+  await page.screenshot({ path: info.outputPath("just-play-active-drag.png") });
+
+  await page.mouse.up();
+  await expect(held).toHaveCount(0);
+  await expect(trayArtwork).toBeVisible();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("0 of 4 pieces placed");
+});
