@@ -196,6 +196,7 @@ test("every main page shares Home's Settings and returns to where it was opened"
   await openHomeSettings(page);
   await button(page, "Player preferences").click();
   await button(page, "Save preferences").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
   await expect(achievements).toHaveAttribute("aria-current", "page");
   await openHomeSettings(page);
   await button(page, "Offline collections").click();
