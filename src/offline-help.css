@@ -57,6 +57,10 @@
   line-height: 1.15;
 }
 
+.offline-help-heading h2:focus {
+  outline: none;
+}
+
 .offline-help-steps {
   display: flex;
   flex-wrap: wrap;
