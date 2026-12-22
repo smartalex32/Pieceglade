@@ -561,7 +561,11 @@ dialog .secondary {
   .player-menu .player-list {
     min-block-size: 0;
     overflow-y: auto;
-    padding: 3px;
+    /* Rows must not shrink to the card minimum; the list scrolls instead. */
+    grid-auto-rows: max-content;
+    /* Room for the 3px focus ring at its 3px offset. */
+    padding: 6px;
+    scroll-padding-block: 6px;
   }
 
   .player-menu .player-actions {

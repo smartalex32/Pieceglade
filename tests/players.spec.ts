@@ -106,9 +106,17 @@ test("full roster opens beneath the selector and keeps visible keyboard focus", 
   const second = cards.nth(1);
   await expect(first).toHaveAttribute("aria-current", "true");
   await expect(first).toBeFocused();
-  expect((await second.boundingBox())!.y).toBeGreaterThan(
-    (await first.boundingBox())!.y,
-  );
+  expect(
+    await cards.evaluateAll((nodes) =>
+      nodes.every(
+        (node, index) =>
+          node.scrollHeight <= node.clientHeight &&
+          (index === 0 ||
+            node.getBoundingClientRect().top >=
+              nodes[index - 1].getBoundingClientRect().bottom),
+      ),
+    ),
+  ).toBe(true);
   const menu = picker(page);
   const position = (await menu.boundingBox())!;
   const opener = (await switchButton(page).boundingBox())!;
