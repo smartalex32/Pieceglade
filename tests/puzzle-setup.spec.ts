@@ -1338,10 +1338,9 @@ test("iPad mini landscape Studio 108 fits play and keeps Settings in the toolbar
   expect((await tray.boundingBox())!.x).toBeLessThan(
     (await board(page).boundingBox())!.x,
   );
-  await expect(tray.locator(".studio-tray-count")).toHaveCSS(
-    "direction",
-    "ltr",
-  );
+  await expect(
+    tray.getByRole("button", { name: "All", exact: true }),
+  ).toHaveText("All · 108");
   await expect(tray.locator(".tray-pages span")).toHaveCSS("direction", "ltr");
   await page.screenshot({
     path: info.outputPath("ipad-mini-studio-108-mirrored.png"),

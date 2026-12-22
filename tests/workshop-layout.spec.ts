@@ -100,12 +100,8 @@ for (const [mode, count] of [
     ).toBeVisible();
     if (mode !== "Playroom") {
       const tray = page.getByRole("region", { name: "Loose pieces" });
-      await expect(
-        tray.locator(".studio-tray-card .studio-tray-heading"),
-      ).toContainText("Pieces");
-      await expect(tray.locator(".studio-tray-count")).toHaveText(
-        `${count} left`,
-      );
+      await expect(tray.locator(".studio-tray-heading")).toHaveCount(0);
+      await expect(button(tray, "All")).toHaveText(`All · ${count}`);
       const zoom = tray.getByRole("button", { name: "Zoom in tray" });
       await expect(zoom).toBeVisible();
       const columns = await tray
@@ -114,7 +110,9 @@ for (const [mode, count] of [
           (element) =>
             getComputedStyle(element).gridTemplateColumns.split(" ").length,
         );
-      expect(columns).toBe(info.project.name === "tablet" ? 4 : 3);
+      expect(columns).toBe(
+        info.project.name === "tablet" ? (mode === "Workshop" ? 5 : 4) : 3,
+      );
       if (mode === "Workshop") {
         await expect(
           tray.getByRole("group", { name: "Tray filter" }),
@@ -156,16 +154,14 @@ for (const [mode, count] of [
         expect(card.top).toBeGreaterThanOrEqual(0);
         expect(card.bottom).toBeLessThanOrEqual(654);
         if (mode === "Workshop") {
-          const heading = (await tray
-            .locator(".studio-tray-heading")
-            .boundingBox())!;
+          const tiles = tray.locator(".seeded-shelf-pieces");
+          await expect(tiles).toHaveCSS("gap", "2px");
+          expect(await tiles.locator("button").count()).toBeGreaterThan(16);
           const toggle = (await tray
             .getByRole("group", { name: "Tray filter" })
             .boundingBox())!;
           const pieces = (await tray.locator(".shelf-viewport").boundingBox())!;
-          expect(toggle.y).toBeGreaterThanOrEqual(
-            heading.y + heading.height - 1,
-          );
+          expect(toggle.y - card.top).toBeLessThanOrEqual(12);
           expect(pieces.y).toBeGreaterThanOrEqual(toggle.y + toggle.height - 1);
 
           const surface = (await page
@@ -228,7 +224,7 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   const edges = filter.getByRole("button", { name: "Edges", exact: true });
   await edges.click();
   await expect(edges).toHaveAttribute("aria-pressed", "true");
-  await expect(tray.locator(".studio-tray-count")).toHaveText("256 left");
+  await expect(edges).toHaveText("Edges · 252");
   const filterMenu = button(page, "Filters");
   await expect(filterMenu).toHaveAccessibleDescription("No active filters");
   await filterMenu.click();
@@ -253,7 +249,7 @@ test("Workshop tray zoom and width use the Studio controls", async ({
   await expect(
     filter.getByRole("button", { name: "Middle", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(tray.locator(".studio-tray-count")).toHaveText("3744 left");
+  await expect(button(filter, "Middle")).toHaveText("Middle · 3763");
   await capture(page, info, "workshop-4015-tray-filter");
   await button(filter, "Middle").press("Escape");
   await expect(button(filter, "All")).toHaveAttribute("aria-pressed", "true");

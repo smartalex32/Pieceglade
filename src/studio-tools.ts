@@ -126,9 +126,6 @@ export function studioTrayFilters() {
     .join("")}</div></div>`;
 }
 
-export const trayHeading =
-  '<div class="studio-controls"><div class="studio-tray-heading"><strong>Pieces</strong><span class="studio-tray-count"></span></div></div>';
-
 export function trayZoomButton(step: -25 | 25) {
   const label = step < 0 ? "Zoom out tray" : "Zoom in tray";
   return `<button type="button" class="secondary tray-zoom-button" data-studio-view data-zoom="trayZoom" data-step="${step}" aria-label="${label}" title="${label}"><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7.5 10h5${step > 0 ? "M10 7.5v5" : ""}"/></svg></button>`;

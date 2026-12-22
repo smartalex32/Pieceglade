@@ -28,7 +28,6 @@ import { bindTurnControl } from "./turn-control";
 import {
   isEdge,
   tableViewFields,
-  trayHeading,
   trayZoomButton,
   studioTrayFilters,
   studioView,
@@ -270,10 +269,9 @@ export function seededTable(
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${playroom ? " playroom-table" : ""}${scatter ? " seeded-playroom" : ""}${pagedPlayroom ? " playroom-paged" : ""}${hasPieceTray ? " piece-tray-table" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
     ${header}
     <div class="seeded-play-area"${smallPlayroom ? " data-small-playroom" : ""}>
-      <section class="seeded-shelf" aria-label="Loose pieces">${pagedPlayroom ? '<h2 class="playroom-tray-title">Pieces</h2>' : ""}${
+      <section class="seeded-shelf" aria-label="Loose pieces">${
         hasPieceTray
           ? `<div class="studio-tray-card">
-        ${trayHeading}
         ${studioTrayFilters()}
         <div class="shelf-content">${shelfMarkup()}</div>
         <button type="button" class="secondary return-loose" aria-disabled="true">Return loose pieces to tray</button>
@@ -377,7 +375,6 @@ export function seededTable(
     const pageStatus = shelf.querySelector<HTMLElement>(
       ".studio-tray-page-status",
     );
-    const trayCount = shelf.querySelector<HTMLElement>(".studio-tray-count");
     const filterButtons =
       shelf.querySelectorAll<HTMLButtonElement>("[data-filter]");
     const boardMap = root.querySelector<HTMLElement>(".board-minimap");
@@ -595,34 +592,31 @@ export function seededTable(
     }
     fit?.addEventListener("click", resetBoardView);
     function reportTray() {
-      if (!trayCount) return;
+      if (!hasPieceTray) return;
       const loose = attempt.order.filter(groups.onShelf);
-      trayCount.textContent = `${workshop ? trayPieces().length : loose.length} left`;
-      if (hasPieceTray) {
-        const edges = loose.filter((piece) =>
-          isEdge(piece, grid.columns, grid.rows),
-        ).length;
-        const counts = {
-          All: loose.length,
-          Edges: edges,
-          Middle: loose.length - edges,
-        };
-        const edgeFilter = sorting?.filters.Edge;
-        const active = edgeFilter
-          ? edgeFilter.size === 0 || edgeFilter.size === 3
-            ? "All"
-            : edgeFilter.size === 2 && edgeFilter.has(0) && edgeFilter.has(1)
-              ? "Edges"
-              : edgeFilter.size === 1 && edgeFilter.has(2)
-                ? "Middle"
-                : undefined
-          : view.filter;
-        for (const button of filterButtons) {
-          const filter = button.dataset.filter as StudioView["filter"];
-          button.setAttribute("aria-pressed", String(filter === active));
-          button.textContent = `${filter} · ${counts[filter]}`;
-          button.setAttribute("aria-description", `${counts[filter]} pieces`);
-        }
+      const edges = loose.filter((piece) =>
+        isEdge(piece, grid.columns, grid.rows),
+      ).length;
+      const counts = {
+        All: loose.length,
+        Edges: edges,
+        Middle: loose.length - edges,
+      };
+      const edgeFilter = sorting?.filters.Edge;
+      const active = edgeFilter
+        ? edgeFilter.size === 0 || edgeFilter.size === 3
+          ? "All"
+          : edgeFilter.size === 2 && edgeFilter.has(0) && edgeFilter.has(1)
+            ? "Edges"
+            : edgeFilter.size === 1 && edgeFilter.has(2)
+              ? "Middle"
+              : undefined
+        : view.filter;
+      for (const button of filterButtons) {
+        const filter = button.dataset.filter as StudioView["filter"];
+        button.setAttribute("aria-pressed", String(filter === active));
+        button.textContent = `${filter} · ${counts[filter]}`;
+        button.setAttribute("aria-description", `${counts[filter]} pieces`);
       }
       const page = `Page ${shelfContent.querySelector(".tray-pages span")!.textContent}`;
       if (pageStatus!.textContent !== page) pageStatus!.textContent = page;
