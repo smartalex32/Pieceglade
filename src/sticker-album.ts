@@ -126,7 +126,7 @@ export function mountStickerAlbum(
       </nav>
       <button type="button" class="album-chip-next" aria-label="Show more collection chips">›</button>
     </div>
-    ${tabs.map(({ band }) => band).join("")}
+    <div class="album-collections">${tabs.map(({ band }) => band).join("")}</div>
     ${achievementPreview(progress.families)}
     <dialog class="album-dialog" aria-labelledby="album-detail-title">
       <div class="album-sheet">
