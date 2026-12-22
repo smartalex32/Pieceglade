@@ -179,24 +179,7 @@ test("shared player menu stays at the right and only the current page looks sele
 }, info) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  for (const [name, headerSelector, screenshot] of [
-    ["Home", ".home-attempt-header", "player-menu-home.png"],
-    ["Pictures", ".library-controls", "player-menu-pictures.png"],
-    ["Make", ".destination-header", "player-menu-make.png"],
-  ] as const) {
-    const active = nav.getByRole("button", { name, exact: true });
-    if (name !== "Home") await active.click();
-    await expect(active).toHaveAttribute("aria-current", "page");
-    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
-    await expect(nav.locator("img")).toHaveCount(0);
-    const inactive = nav.getByRole("button", {
-      name: name === "Pictures" ? "Make" : "Pictures",
-      exact: true,
-    });
-    if (!hasTouch) await inactive.hover();
-    await expect(inactive).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-
-    const header = page.locator(headerSelector);
+  async function checkMenu(header: Locator, screenshot: string) {
     const opener = header.locator(".player-switch");
     await expect(opener).toHaveCSS("border-radius", "999px");
     const headerBox = (await header.boundingBox())!;
@@ -221,6 +204,34 @@ test("shared player menu stays at the right and only the current page looks sele
     await expect(menu).toBeHidden();
     await expect(opener).toHaveAttribute("aria-expanded", "false");
   }
+
+  for (const [name, headerSelector, screenshot] of [
+    ["Home", ".home-attempt-header", "player-menu-home.png"],
+    ["Pictures", ".library-controls", "player-menu-pictures.png"],
+    ["Make", ".destination-header", "player-menu-make.png"],
+    ["Stickers", ".destination-header", "player-menu-stickers.png"],
+  ] as const) {
+    const active = nav.getByRole("button", { name, exact: true });
+    if (name !== "Home") await active.click();
+    await expect(active).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(nav.locator("img")).toHaveCount(0);
+    const inactive = nav.getByRole("button", {
+      name: name === "Pictures" ? "Make" : "Pictures",
+      exact: true,
+    });
+    if (!hasTouch) await inactive.hover();
+    await expect(inactive).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+    await checkMenu(page.locator(headerSelector), screenshot);
+  }
+  await page
+    .getByRole("button", { name: "Puzzle Journal", exact: true })
+    .click();
+  await checkMenu(
+    page.locator(".journal .destination-header"),
+    "player-menu-journal.png",
+  );
 });
 
 test("players switch from Home and reopen their own saved pieces", async ({
