@@ -66,10 +66,11 @@
   align-content: center;
   gap: 4px;
   padding: 6px;
-  min-height: 60px;
+  min-height: 68px;
   border: 1px solid transparent;
-  border-radius: var(--surface-radius);
+  border-radius: 18px;
   background: transparent;
+  font-size: 0.9375rem;
   font-weight: 900;
   line-height: 1.2;
 }
@@ -78,6 +79,10 @@
   background: #fffdf9;
   color: var(--ink);
   border-color: currentColor;
+}
+
+.appearance-nav button[aria-current="page"] svg {
+  color: #b74817;
 }
 
 .appearance-nav button:focus-visible {
@@ -865,12 +870,9 @@
   }
 
   .appearance-nav button {
-    min-height: 52px;
-    white-space: nowrap;
-  }
-
-  .appearance-shell:has(.reward-book) .appearance-nav {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr));
+    min-height: 56px;
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
   }
 
   .finish-copy h1 {

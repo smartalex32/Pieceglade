@@ -84,8 +84,8 @@
 }
 
 .attempt-cards li {
-  background: var(--paper);
-  border: 1px solid color-mix(in srgb, var(--paper) 76%, var(--ink));
+  background: #fff;
+  border: 2px solid var(--card-line);
   border-radius: var(--surface-radius);
   padding: 0.65rem;
   min-width: 0;
@@ -258,4 +258,43 @@
     auto-fit,
     minmax(min(100%, max(120px, 8rem)), 1fr)
   );
+}
+
+/* Home's picture and copy card, matching Make's art and Stickers' album hero. */
+[data-appearance="playful"] .welcome .preview {
+  border: 2px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+@media (min-width: 45rem) {
+  .appearance-page .first-launch .welcome-copy {
+    align-self: stretch;
+    align-content: center;
+    padding: clamp(12px, 1.5vw, 20px);
+    border: 2px solid var(--card-line);
+    border-radius: var(--surface-radius);
+    background: linear-gradient(120deg, var(--collection), #fff 70%);
+  }
+
+  .appearance-page .first-launch .welcome-copy > h1 {
+    margin-block-start: 0;
+  }
+}
+
+@media (min-width: 45rem) and (min-height: 48.01rem) {
+  .appearance-page .welcome:not(.paused-home, .first-launch) .welcome-copy {
+    align-self: stretch;
+    align-content: center;
+    padding: clamp(16px, 2vw, 28px);
+    border: 2px solid var(--card-line);
+    border-radius: var(--surface-radius);
+    background: linear-gradient(120deg, var(--collection), #fff 70%);
+  }
+
+  .appearance-page
+    .welcome:not(.paused-home, .first-launch)
+    .welcome-copy
+    > :first-child {
+    margin-block-start: 0;
+  }
 }
