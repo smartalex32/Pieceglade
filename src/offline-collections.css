@@ -122,3 +122,8 @@
 .offline-dialog {
   width: min(720px, calc(100% - 32px));
 }
+
+.offline-dialog .destination {
+  min-height: 0;
+  padding: 0;
+}

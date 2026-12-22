@@ -99,7 +99,7 @@ export function library(title: string, tools: string, filtersOpen: boolean) {
     </header>
     </div>
       <div class="library-filters" id="library-filters" ${filtersOpen ? "" : "hidden"}>
-        <fieldset class="filter-status"><legend>Status</legend>${statuses.map(([value, label]) => `<label class="filter-pill"><input type="radio" name="library-status" value="${value}" data-library-filter="status"><span>${label}</span></label>`).join("")}</fieldset>
+        <fieldset class="filter-status"><legend class="visually-hidden">Status</legend>${statuses.map(([value, label]) => `<label class="filter-pill"><input type="radio" name="library-status" value="${value}" data-library-filter="status"><span>${label}</span></label>`).join("")}</fieldset>
         <label class="filter-sort"><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
         <label class="filter-pill"><input type="checkbox" data-library-filter="downloaded"><span>Downloaded</span></label>
       </div>

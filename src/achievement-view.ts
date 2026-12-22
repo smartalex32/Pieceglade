@@ -41,46 +41,23 @@ export function mountAchievements(
     attemptNumbers.set(attemptId, position);
   }
 
-  const recent = families
-    .flatMap((family) =>
-      family.tiers.flatMap((tier) =>
-        tier.earned ? [{ family, tier, date: tier.earned.date ?? 0 }] : [],
-      ),
-    )
-    .sort((a, b) => b.date - a.date)
-    .slice(0, 4);
-  const square = (id: string, size = "") =>
-    `<span class="achievement-square${size}" data-tint="${icons[id]?.[1] ?? "butter"}" aria-hidden="true">${icons[id]?.[0] ?? "★"}</span>`;
+  const square = (id: string) =>
+    `<span class="achievement-square" data-tint="${icons[id]?.[1] ?? "butter"}" aria-hidden="true">${icons[id]?.[0] ?? "★"}</span>`;
 
-  section.innerHTML = `<section class="achievement-recent" aria-labelledby="achievement-recent">
-      <h2 id="achievement-recent">Recently earned</h2>
-      ${
-        recent.length
-          ? `<ul>${recent
-              .map(
-                ({ family, tier }) =>
-                  `<li>${square(family.id)}<strong>${tierLabel(family, tier.index)}</strong><span>${tier.requirement}</span></li>`,
-              )
-              .join("")}</ul>`
-          : "<p>Finish a puzzle to earn your first achievement.</p>"
-      }
-    </section>
-    <h2 id="achievements">All achievements</h2>
-    <p>Big goals that grow over time. Separate from stickers. They never go away.</p>
-    <div class="achievement-families">${families
-      .map((family) => {
-        const next = family.tiers.find(({ earned }) => !earned);
-        const got = family.tiers.filter(({ earned }) => earned).length;
-        const progress = next
-          ? `Next: ${next.requirement} · ${next.progress.toLocaleString()} of ${next.target.toLocaleString()}`
-          : "All tiers earned";
-        const extra =
-          family.id === "versatility"
-            ? modeFinishes.join(" · ")
-            : family.id === "explorer" && newCollectionPictures
-              ? `${newCollectionPictures} new to explore in finished collections`
-              : "";
-        return `<details class="achievement-family${got ? " achievement-earned" : ""}">
+  section.innerHTML = `<div class="achievement-families" role="group" aria-label="Achievements">${families
+    .map((family) => {
+      const next = family.tiers.find(({ earned }) => !earned);
+      const got = family.tiers.filter(({ earned }) => earned).length;
+      const progress = next
+        ? `Next: ${next.requirement} · ${next.progress.toLocaleString()} of ${next.target.toLocaleString()}`
+        : "All tiers earned";
+      const extra =
+        family.id === "versatility"
+          ? modeFinishes.join(" · ")
+          : family.id === "explorer" && newCollectionPictures
+            ? `${newCollectionPictures} new to explore in finished collections`
+            : "";
+      return `<details class="achievement-family${got ? " achievement-earned" : ""}">
         <summary>${square(family.id)}<strong>${family.name}</strong>
           <span class="achievement-pips" role="img" aria-label="${got} of ${family.tiers.length} tiers earned">${family.tiers.map(({ earned }) => `<i${earned ? ' class="got"' : ""}></i>`).join("")}</span>
           <progress aria-hidden="true" value="${next ? next.progress : 1}" max="${next ? next.target : 1}"></progress>
@@ -93,8 +70,8 @@ export function mountAchievements(
           )
           .join("")}</ol>
       </details>`;
-      })
-      .join("")}</div>`;
+    })
+    .join("")}</div>`;
   const nodes = section.querySelectorAll("[data-evidence]");
   families
     .flatMap(({ tiers }) => tiers)
