@@ -157,6 +157,9 @@ export function seededTable(
   if (groups.turning)
     pieceWidth = pieceHeight = Math.max(pieceWidth, pieceHeight);
   const boardBitmapScale = workshop ? 2 : 1;
+  const looseCanvas = hasPieceTray
+    ? `<canvas class="loose-board-pieces" width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>`
+    : "";
   const trayBitmapScale = workshop
     ? Math.max(1, Math.ceil(128 / pieceWidth))
     : 1;
@@ -283,7 +286,15 @@ export function seededTable(
       <div class="seeded-board-frame" role="region" aria-label="Board">
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
-          <span class="board-layer"><canvas width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>${hasPieceTray ? `<canvas class="loose-board-pieces" width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>` : ""}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
+          <span class="board-layer"><canvas width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>${workshop ? "" : looseCanvas}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
+          ${
+            workshop
+              ? `<svg class="workshop-board-guides" aria-hidden="true" focusable="false" fill="none" preserveAspectRatio="none" hidden>
+            <defs><path id="workshop-board-cut" /></defs>
+            <use href="#workshop-board-cut" /><use href="#workshop-board-cut" stroke="#fff" />
+          </svg>${looseCanvas}`
+              : ""
+          }
         </button>
         ${fixedBoard || playroom ? "" : `<figure class="board-minimap" aria-label="Zoomed board location" hidden>${pictureImage(art, "picture", false, "")}<span aria-hidden="true"></span></figure>`}
         ${workshop && !fixedBoard ? '<button type="button" class="secondary studio-fit board-fit" hidden>Fit board</button>' : ""}
@@ -344,6 +355,12 @@ export function seededTable(
     const board = root.querySelector<HTMLButtonElement>(".seeded-board")!;
     const canvas = board.querySelector("canvas")!;
     const layer = board.querySelector<HTMLElement>(".board-layer")!;
+    const vectorGuides = board.querySelector<SVGSVGElement>(
+      ".workshop-board-guides",
+    );
+    const looseCanvas = board.querySelector<HTMLCanvasElement>(
+      ".loose-board-pieces",
+    );
     const fit = root.querySelector<HTMLButtonElement>(".studio-fit");
     let simpleStudio = false;
     const savedCamera = () =>
@@ -394,6 +411,11 @@ export function seededTable(
     function paintView() {
       const zoom = view.fit ? 1 : view.boardZoom / 100;
       layer.style.transform = `translate(${view.fit ? 0 : view.x * 100}%, ${view.fit ? 0 : view.y * 100}%) scale(${zoom})`;
+      if (vectorGuides) {
+        const { x, y, width, height } = camera();
+        vectorGuides.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
+        looseCanvas!.style.transform = layer.style.transform;
+      }
       area.style.setProperty("--tray-width", `${view.trayWidth}%`);
       if (studio)
         table.style.setProperty(
@@ -728,6 +750,7 @@ export function seededTable(
           ...help,
           hint: help.hints ? hintPiece : undefined,
           fillHint: playroom,
+          vectorGuides: vectorGuides ?? undefined,
         });
     };
 

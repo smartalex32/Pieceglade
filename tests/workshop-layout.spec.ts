@@ -480,19 +480,6 @@ for (const count of [750, 4015]) {
         "Captures Workshop in iPad landscape",
       );
       await page.setViewportSize({ width: 1133, height: 654 });
-      await page.addInitScript(() => {
-        const stroke = CanvasRenderingContext2D.prototype.stroke;
-        CanvasRenderingContext2D.prototype.stroke = function (
-          ...paths: [] | [Path2D]
-        ) {
-          if (
-            this.canvas.parentElement?.classList.contains("board-layer") &&
-            this.strokeStyle !== "#ffffff"
-          )
-            this.canvas.dataset.stroke = String(this.lineWidth);
-          Reflect.apply(stroke, this, paths);
-        };
-      });
       if (mode !== "Default") {
         await page.goto("/");
         await openHomeSettings(page);
@@ -506,13 +493,19 @@ for (const count of [750, 4015]) {
         await expect(preferences).toBeHidden();
       }
       await start(page, count);
+      const guide = board(page).locator(".workshop-board-guides");
+      await expect(guide).toBeHidden();
       await button(page, "Outlines").click();
-      const guide = board(page).locator("canvas").first();
-      await expect(guide).toHaveAttribute("width", "2400");
-      await expect
-        .poll(async () => Number(await guide.getAttribute("data-stroke")))
-        .toBeGreaterThan(0);
-      const width = Number(await guide.getAttribute("data-stroke"));
+      await expect(guide).toBeVisible();
+      await expect(guide).toHaveAttribute("viewBox", "0 0 1200 900");
+      await expect(board(page).locator("canvas").first()).toHaveAttribute(
+        "width",
+        "2400",
+      );
+      const width = Number(
+        await guide.locator("use").first().getAttribute("stroke-width"),
+      );
+      expect(width).toBeGreaterThan(0);
       if (mode === "Default") expect(width).toBeLessThan(1);
       if (mode === "Thick outlines") expect(width).toBeGreaterThanOrEqual(2);
       if (mode === "High contrast") expect(width).toBeGreaterThanOrEqual(1.5);
@@ -521,6 +514,7 @@ for (const count of [750, 4015]) {
       await expect(page.locator("[data-zoom-value=boardZoom]")).toHaveText(
         "600%",
       );
+      await expect(guide).toHaveAttribute("viewBox", / 200 150$/);
       await capture(page, info, `workshop-${count}-tab-detail`);
     });
   }

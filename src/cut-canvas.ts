@@ -9,12 +9,14 @@ import {
   type SeededCut,
 } from "./seeded-cut";
 
-function line(path: Path2D, [x, y]: Point) {
+type CutPath = Pick<Path2D, "moveTo" | "lineTo" | "bezierCurveTo">;
+
+function line(path: CutPath, [x, y]: Point) {
   path.lineTo(x / units, y / units);
 }
 
 function traceEdge(
-  path: Path2D,
+  path: CutPath,
   start: Point,
   end: Point,
   depth: number,
@@ -92,8 +94,7 @@ export function groupPaths(cut: SeededCut, pieces: readonly number[]) {
   return { fill, outline };
 }
 
-function guides(cut: SeededCut) {
-  const path = new Path2D();
+function traceGuides(cut: SeededCut, path: CutPath) {
   const { columns, rows } = cut.grid;
   for (let row = 1; row < rows; row++) {
     path.moveTo(0, cut.y[row] / units);
@@ -121,7 +122,16 @@ function guides(cut: SeededCut) {
       );
     }
   }
-  return path;
+}
+
+function guidePathData(cut: SeededCut) {
+  const commands: string[] = [];
+  traceGuides(cut, {
+    moveTo: (x, y) => commands.push(`M${x} ${y}`),
+    lineTo: (x, y) => commands.push(`L${x} ${y}`),
+    bezierCurveTo: (...points) => commands.push(`C${points.join(" ")}`),
+  });
+  return commands.join("");
 }
 
 export function drawArt(
@@ -233,6 +243,7 @@ export function paintBoard(
     hint?: number;
     fillHint?: boolean;
     locked?: readonly (readonly number[])[];
+    vectorGuides?: SVGSVGElement;
   },
 ) {
   const ctx = canvas.getContext("2d")!;
@@ -257,8 +268,9 @@ export function paintBoard(
     ctx.stroke(outline);
     ctx.restore();
   }
+  const vector = help?.vectorGuides;
+  vector?.toggleAttribute("hidden", help?.outlines === false);
   if (help?.outlines !== false) {
-    const lines = guides(cut);
     const access = paintingAccess(canvas);
     const width = accessibleStrokeWidth(
       pieceStrokeScale(cut) *
@@ -269,19 +281,37 @@ export function paintBoard(
             : lineWidth),
       access,
     );
-    ctx.lineWidth = width;
-    ctx.strokeStyle = access.highContrast
+    const color = access.highContrast
       ? "#141414"
       : placed
         ? "#405460"
         : "#232a42b0";
-    ctx.stroke(lines);
-    if (!placed || access.highContrast) {
-      ctx.lineWidth = width * (access.highContrast ? 0.4 : 0.45);
-      ctx.strokeStyle = "#fff";
+    const highlight = !placed || access.highContrast;
+    const highlightWidth = width * (access.highContrast ? 0.4 : 0.45);
+    if (vector) {
+      const path = vector.querySelector("defs path")!;
+      if (!path.hasAttribute("d")) path.setAttribute("d", guidePathData(cut));
+      const [outer, inner] = vector.querySelectorAll("use");
+      outer.setAttribute("stroke", color);
+      outer.setAttribute("stroke-width", String(width));
+      inner.setAttribute(
+        "stroke-width",
+        String(highlight ? highlightWidth : 0),
+      );
+    } else {
+      const lines = new Path2D();
+      traceGuides(cut, lines);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
       ctx.stroke(lines);
+      if (highlight) {
+        ctx.lineWidth = highlightWidth;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke(lines);
+      }
     }
   }
+
   if (help?.hint !== undefined) {
     const outline = pieceOutline(cut, help.hint);
     ctx.save();

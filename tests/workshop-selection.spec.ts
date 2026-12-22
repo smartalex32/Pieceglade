@@ -147,6 +147,7 @@ async function start(page: Page, detail = false, turning = false) {
   }
   await table(page, {
     ...current,
+    grid: grid.id,
     seed,
     order,
     layout,
