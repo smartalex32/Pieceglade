@@ -18,6 +18,7 @@ import {
   seededEngineVersion,
   type SeededCutInputs,
 } from "./seeded-cut";
+import { mountPuzzleOffline } from "./puzzle-offline";
 import "./puzzle-setup.css";
 
 const quickLadder = ["2x2", "3x2", "4x3", "6x4", "8x6"];
@@ -31,6 +32,7 @@ export function chooseCut(
   lastGrid: GridPreset | undefined,
   owner: PlayOwner,
   fromKeyboard: boolean,
+  deletePhoto?: () => void,
 ) {
   const allowed = permittedGrids(owner);
   const crop = photoPuzzle(art.id)?.photo.crop;
@@ -101,6 +103,12 @@ export function chooseCut(
   </section>`;
   document.body.append(dialog);
   dialog.showModal();
+  mountPuzzleOffline(
+    dialog,
+    dialog.querySelector(".setup-play")!,
+    art,
+    deletePhoto,
+  );
 
   const preview = dialog.querySelector<HTMLCanvasElement>(
     ".setup-preview canvas",

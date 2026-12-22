@@ -816,3 +816,29 @@ test("captures individual download progress on iPad landscape", async ({
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });
+
+test("downloads and removes one picture from its puzzle screen", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await page.evaluate(() =>
+    navigator.serviceWorker.ready.then(() => undefined),
+  );
+  await page.reload();
+  await navigation(page).click();
+  await page.locator('[data-collection="space"]').click();
+  await page.locator(".library button[data-picture]").first().click();
+  const panel = page.locator(".puzzle-setup[open] .puzzle-offline");
+  await panel.getByRole("button", { name: "Download for offline" }).click();
+  await expect(panel.locator(".puzzle-offline-state")).toHaveText("Downloaded");
+  await captureOffline(page, info, "puzzle-downloaded");
+  const trash = panel.getByRole("button", { name: /^Remove downloaded / });
+  await trash.click();
+  await grownUps(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(panel.locator(".puzzle-offline-state")).toHaveText("Downloaded");
+  await trash.click();
+  await answerOfflineCheck(page);
+  await expect(
+    panel.getByRole("button", { name: "Download for offline" }),
+  ).toBeVisible();
+});

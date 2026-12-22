@@ -31,6 +31,17 @@ export function isDownloaded(art: Artwork) {
   );
 }
 
+export function pictureDownload(art: Artwork) {
+  const id = artworkCollections.get(art.id)!;
+  const status = rows?.[id];
+  return {
+    id,
+    // An older worker reports no per-picture state.
+    status: status?.incomplete ? status : undefined,
+    removeFailed: removeErrors.has(art.src),
+  };
+}
+
 function workerRequest(
   action: string,
   id?: string,

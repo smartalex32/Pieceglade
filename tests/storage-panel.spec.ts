@@ -2502,3 +2502,88 @@ test("Journal erasure rolls back together and rejects pre-erasure writes and arc
     current: current.current,
   });
 });
+
+test("backs up and restores a photo saved without a piece count", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto("/");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Make", exact: true })
+    .click();
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 480;
+    canvas.getContext("2d")!.fillRect(0, 0, 320, 480);
+    return canvas.toDataURL().split(",")[1];
+  });
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Files", exact: true }).click(),
+  ]);
+  await picker.setFiles({
+    name: "gridless.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+  await page.getByRole("button", { name: "Create puzzle" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Your puzzle is ready" }),
+  ).toBeVisible();
+  const [saved] = (await getRecord(page, "photo-puzzles:guest")) as {
+    id: string;
+    grid?: string;
+  }[];
+  expect(saved.grid).toBeUndefined();
+
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Home", exact: true })
+    .click();
+  const panel = await storagePanel(page, "Storage and backup");
+  await panel.getByRole("button", { name: "Make a backup file" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "What should the backup include?",
+  });
+  await dialog
+    .getByRole("checkbox", { name: /Include permitted photos/ })
+    .check();
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Save backup file" }).click();
+  const file = JSON.parse(
+    await readFile((await (await download).path())!, "utf8"),
+  );
+  const photos = file.entries.filter(
+    ({ kind }: { kind: string }) => kind === "photo",
+  );
+  expect(photos).toHaveLength(1);
+  expect(photos[0].data).not.toHaveProperty("grid");
+  expect(photos[0].data).not.toHaveProperty("original");
+
+  const clean = await page.context().browser()!.newContext();
+  try {
+    await allowCompactLayout(clean);
+    const restorePage = await clean.newPage();
+    await restorePage.goto(page.url());
+    await openHomeSettings(restorePage);
+    await restorePage
+      .getByRole("button", { name: "Restore from a backup" })
+      .click();
+    await provideBackup(restorePage, file);
+    const restore = restorePage.getByRole("dialog", {
+      name: "Restore from a backup",
+    });
+    await restore.getByRole("button", { name: "Merge backup" }).click();
+    await expect(restore.getByText(/Backup merged/)).toBeVisible();
+    const restored = (await getRecord(
+      restorePage,
+      "photo-puzzles:guest",
+    )) as (typeof saved)[];
+    expect(restored.map(({ id }) => id)).toEqual([saved.id]);
+    expect(restored[0].grid).toBeUndefined();
+  } finally {
+    await clean.close();
+  }
+});

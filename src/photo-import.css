@@ -53,17 +53,6 @@
   outline-offset: 2px;
 }
 
-.photo-zoom {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 44px;
-}
-
-.photo-zoom input {
-  flex: 1;
-}
-
 .photo-controls,
 .photo-actions {
   display: flex;

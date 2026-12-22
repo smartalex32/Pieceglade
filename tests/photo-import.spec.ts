@@ -153,6 +153,45 @@ async function storedPhotos(page: Page) {
   });
 }
 
+// How many stored values are exactly as large as the saved master.
+async function masterCopies(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("pieceglade");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const all = () =>
+      new Promise<unknown[]>((resolve) => {
+        const read = db.transaction("guest").objectStore("guest").getAll();
+        read.onsuccess = () => resolve(read.result);
+      });
+    const values = await all();
+    const [photo] = await new Promise<
+      import("../src/photo-puzzles").StoredPhoto[]
+    >((resolve) => {
+      const read = db
+        .transaction("guest")
+        .objectStore("guest")
+        .get("photo-puzzles:guest");
+      read.onsuccess = () => resolve(read.result);
+    });
+    db.close();
+    const sizeOf = (value: unknown): number =>
+      value instanceof ArrayBuffer || value instanceof Blob
+        ? Number(
+            (value instanceof Blob ? value.size : value.byteLength) ===
+              photo.master.bytes.byteLength,
+          )
+        : value && typeof value === "object"
+          ? Object.values(value).reduce<number>(
+              (sum, item) => sum + sizeOf(item),
+              0,
+            )
+          : 0;
+    return sizeOf(values);
+  });
+}
+
 // Reads the encoded crop without saving it, then cancels the creation.
 async function cropSample(page: Page, hold = false) {
   await page.evaluate(
@@ -373,7 +412,8 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
   await expect(canvas).not.toHaveAttribute("data-crop", /120 90$/);
   await canvas.press("-");
   await expect(canvas).toHaveAttribute("data-crop", /120 90$/);
-  await page.getByRole("slider", { name: "Zoom" }).press("End");
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  for (let step = 0; step < 16; step++) await canvas.press("+");
   await expect(canvas).toHaveAttribute("data-crop", /30 23$/);
   await button(page, "Turn photo 90 degrees clockwise").click();
   await expect(canvas).toHaveAttribute("data-crop", /40 30$/);
@@ -840,6 +880,7 @@ test("saves one crop, then plays two sizes and resumes", async ({
   await expect(board).toBeEnabled();
   await expect(board).toHaveAttribute("data-cut", large!);
   expect(await storedPhotos(page)).toEqual(saved);
+  expect(await masterCopies(page)).toBe(1);
   expect(
     requests.every(
       ({ url, method, body }) =>
@@ -868,7 +909,6 @@ for (const height of [606, 654]) {
       button(page, "Reset to suggested crop"),
       button(page, "Turn photo 90 degrees clockwise"),
       button(page, "Thirds overlay"),
-      page.getByRole("slider", { name: "Zoom" }),
       button(page, "Create puzzle"),
       button(page, "Choose another photo"),
       canvas,
@@ -890,6 +930,27 @@ for (const height of [606, 654]) {
     await page.mouse.move(box.x + box.width / 2, box.y, { steps: 4 });
     await page.mouse.up();
     await expect(canvas).not.toHaveAttribute("data-crop", before);
+    await button(page, "Reset to suggested crop").click();
+    // Dragging a corner of the bright frame resizes the crop.
+    const full = (await canvas.boundingBox())!;
+    const [x, y, width, frameHeight] = before.split(" ").map(Number);
+    const unit = full.width / 120;
+    await page.mouse.move(
+      full.x + (x + width) * unit - 4,
+      full.y + (y + frameHeight) * unit - 4,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      full.x + (x + width / 2) * unit,
+      full.y + (y + frameHeight / 2) * unit,
+      { steps: 4 },
+    );
+    await page.mouse.up();
+    await expect
+      .poll(async () =>
+        Number((await canvas.getAttribute("data-crop"))!.split(" ")[2]),
+      )
+      .toBeLessThan(width);
     await button(page, "Thirds overlay").click();
     await canvas.focus();
     await canvas.press("ArrowDown");

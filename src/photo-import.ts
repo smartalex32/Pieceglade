@@ -373,11 +373,10 @@ export function mountPhotoImport(
       <div class="photo-editor">
         <figure class="photo-frame">
           <div class="photo-stage"><canvas class="photo-canvas" tabindex="0" role="application" aria-label="Crop area" aria-describedby="photo-crop-help photo-crop-keys"></canvas></div>
-          <label class="photo-zoom">Zoom <input type="range" min="1" max="4" step="0.05" value="1"></label>
         </figure>
         <div class="photo-controls">
           <h2 tabindex="-1">Crop your photo</h2>
-          <p id="photo-crop-help">Drag the picture’s bright frame to move it. Pinch or use Zoom to resize it.</p>
+          <p id="photo-crop-help">Drag the picture to move the crop. Drag a corner or pinch to resize it.</p>
           <p class="visually-hidden" id="photo-crop-keys">Arrow keys move the crop. Plus and minus zoom.</p>
           <p class="visually-hidden photo-crop-moved" aria-live="polite"></p>
           <div class="photo-tools">
@@ -406,7 +405,6 @@ export function mountPhotoImport(
       </section>`;
     const editor = body.querySelector<HTMLElement>(".photo-editor")!;
     const canvas = body.querySelector("canvas")!;
-    const slider = body.querySelector("input")!;
     const moved = body.querySelector(".photo-crop-moved")!;
     const button = (name: string) =>
       body.querySelector<HTMLButtonElement>(`.photo-${name}`)!;
@@ -431,13 +429,11 @@ export function mountPhotoImport(
       1,
       Math.min(4, Math.min(original.width, original.height) / 4),
     );
-    slider.max = String(maxZoom);
 
     function render() {
       size = turnedSize(original, turns);
       frame = cropFrame(size, center, zoom);
       center = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
-      slider.value = String(zoom);
       scale = Math.min(1200 / size.width, 900 / size.height);
       canvas.width = Math.max(1, Math.round(size.width * scale));
       canvas.height = Math.max(1, Math.round(size.height * scale));
@@ -463,6 +459,12 @@ export function mountPhotoImport(
         width * scale - 2,
         height * scale - 2,
       );
+      // Corner handles, about 14 CSS pixels wide however the canvas is scaled.
+      const handle = (14 * canvas.width) / (canvas.clientWidth || canvas.width);
+      ctx.fillStyle = "white";
+      for (const cornerX of [x * scale, (x + width) * scale - handle])
+        for (const cornerY of [y * scale, (y + height) * scale - handle])
+          ctx.fillRect(cornerX, cornerY, handle, handle);
       if (thirds) {
         ctx.beginPath();
         for (const third of [1 / 3, 2 / 3]) {
@@ -480,7 +482,54 @@ export function mountPhotoImport(
       render();
     }
 
-    slider.addEventListener("input", () => setZoom(Number(slider.value)));
+    // The corner being dragged resizes about the opposite, fixed corner.
+    let corner: { x: number; y: number; anchor: Point } | undefined;
+    function sourcePoint(event: PointerEvent) {
+      const box = canvas.getBoundingClientRect();
+      const unit = box.width / size.width;
+      return {
+        x: (event.clientX - box.left) / unit,
+        y: (event.clientY - box.top) / unit,
+      };
+    }
+    function cornerAt(event: PointerEvent) {
+      const point = sourcePoint(event);
+      const unit = canvas.clientWidth / size.width;
+      const reach = Math.min(44, (frame.width * unit) / 4) / unit;
+      for (const x of [-1, 1])
+        for (const y of [-1, 1])
+          if (
+            Math.hypot(
+              point.x - (center.x + (x * frame.width) / 2),
+              point.y - (center.y + (y * frame.height) / 2),
+            ) <= reach
+          )
+            return {
+              x,
+              y,
+              anchor: {
+                x: center.x - (x * frame.width) / 2,
+                y: center.y - (y * frame.height) / 2,
+              },
+            };
+    }
+    function resize(event: PointerEvent) {
+      const { x, y, anchor } = corner!;
+      const point = sourcePoint(event);
+      const widest = cropFrame(size, center, 1).width;
+      const wanted = Math.max(
+        1,
+        (point.x - anchor.x) * x,
+        ((point.y - anchor.y) * y * 4) / 3,
+      );
+      zoom = Math.max(1, Math.min(maxZoom, widest / wanted));
+      const width = widest / zoom;
+      center = {
+        x: anchor.x + (x * width) / 2,
+        y: anchor.y + (y * width * 3) / 8,
+      };
+      render();
+    }
     canvas.addEventListener(
       "wheel",
       (event) => {
@@ -525,12 +574,21 @@ export function mountPhotoImport(
     });
     canvas.addEventListener("pointerdown", (event) => {
       if (creating || event.button !== 0 || pointers.size >= 2) return;
+      corner = pointers.size ? undefined : cornerAt(event);
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener("pointermove", (event) => {
       const previous = pointers.get(event.pointerId);
-      if (!previous) return;
+      if (!previous) {
+        const over = !creating && cornerAt(event);
+        canvas.style.cursor = over
+          ? over.x === over.y
+            ? "nwse-resize"
+            : "nesw-resize"
+          : "";
+        return;
+      }
       const next = { x: event.clientX, y: event.clientY };
       const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
       pointers.set(event.pointerId, next);
@@ -539,7 +597,8 @@ export function mountPhotoImport(
         const before = Math.hypot(previous.x - other.x, previous.y - other.y);
         const after = Math.hypot(next.x - other.x, next.y - other.y);
         if (before > 0) setZoom((zoom * after) / before);
-      } else {
+      } else if (corner) resize(event);
+      else {
         center = {
           x: center.x + (next.x - previous.x) / pixelsPerUnit,
           y: center.y + (next.y - previous.y) / pixelsPerUnit,
@@ -763,14 +822,27 @@ export function renderPhotoLists(
     )?.focus();
 }
 
+/** The delete step of Manage photo, for use over an open puzzle dialog. */
+export function deletePhotoPuzzle(
+  ...args: Parameters<typeof managePhoto> extends [...infer Rest, unknown?]
+    ? Rest
+    : never
+) {
+  managePhoto(...args, true);
+}
+
 function managePhoto(
   player: string | null,
   owner: () => PlayOwner,
   photo: Pick<ListedPhoto, "id" | "visibility" | "hasOriginal">,
   title: string,
   message: (text: string) => void,
+  deleteOnly = false,
 ) {
-  if (document.querySelector("dialog[open]")) return;
+  if (
+    document.querySelector(deleteOnly ? ".photo-manage-dialog" : "dialog[open]")
+  )
+    return;
   const dialog = document.createElement("dialog");
   dialog.className = "player-dialog photo-manage-dialog";
   dialog.setAttribute("aria-labelledby", "manage-photo-title");
@@ -864,21 +936,22 @@ function managePhoto(
         "Uncropped photo removed.",
       ),
     );
+  const confirmDelete = () =>
+    confirm(
+      "delete",
+      "Delete photo puzzle",
+      "This permanently removes this photo, its uncropped copy and its saved puzzles from every player profile. Finished puzzles keep a text-only entry.",
+      "Photo puzzle deleted.",
+    );
   dialog
     .querySelector(".delete-photo")!
-    .addEventListener("click", () =>
-      confirm(
-        "delete",
-        "Delete photo puzzle",
-        "This permanently removes this photo, its uncropped copy and its saved puzzles from every player profile. Finished puzzles keep a text-only entry.",
-        "Photo puzzle deleted.",
-      ),
-    );
+    .addEventListener("click", confirmDelete);
   dialog.addEventListener("cancel", (event) => {
     if (pending) event.preventDefault();
   });
   dialog.addEventListener("close", () => dialog.remove(), { once: true });
   document.body.append(dialog);
   dialog.showModal();
+  if (deleteOnly) confirmDelete();
   dialog.querySelector<HTMLButtonElement>(".photo-dialog-cancel")!.focus();
 }

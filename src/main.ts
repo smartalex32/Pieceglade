@@ -46,7 +46,12 @@ import {
 } from "./photo-puzzles";
 import { renderPhoto } from "./photo-render";
 import type { PhotoOutput } from "./photo-import-worker";
-import { mountPhotoImport, renderPhotoLists } from "./photo-import";
+import {
+  deletePhotoPuzzle,
+  mountPhotoImport,
+  renderPhotoLists,
+} from "./photo-import";
+import { mountPuzzleOffline } from "./puzzle-offline";
 import { editPlayPermissions } from "./play-permissions";
 import {
   effectiveLiveHelp,
@@ -1785,6 +1790,27 @@ function openHistory(
   );
   document.body.append(dialog);
   dialog.showModal();
+  mountPuzzleOffline(
+    dialog,
+    dialog.querySelector(".attempt-history-actions")!,
+    art,
+    photoDeletion(art),
+  );
+}
+
+// Only the player who added a photo gets a delete action for it.
+function photoDeletion(art: Artwork) {
+  const photo = photoPuzzle(art.id)?.photo;
+  if (!photo || photo.owner !== playerId()) return;
+  return () =>
+    deletePhotoPuzzle(playerId(), owner, photo, art.title, () => {
+      void syncPhotoLibrary(true)
+        .then(() => {
+          saveAnnouncements.textContent = "Photo puzzle deleted.";
+          app.querySelector<HTMLElement>("h1")?.focus();
+        })
+        .catch(() => {});
+    });
 }
 
 async function openSavedBoard(entry: SavedAttempt, fromKeyboard: boolean) {
@@ -1957,6 +1983,7 @@ async function openPicture(
       last,
       playOwner,
       fromKeyboard,
+      photoDeletion(art),
     );
     if (!isCurrent()) return;
     if (!choice) {
