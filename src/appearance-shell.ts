@@ -1,6 +1,6 @@
 import { resolveLook, type Look } from "./appearance";
 
-export type Destination = 0 | 1 | 2 | 3;
+export type Destination = 0 | 1 | 2 | 3 | 4;
 
 export const homeIcon = '<path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/>';
 export const pictureIcon =
@@ -11,6 +11,7 @@ const icons = [
   pictureIcon,
   '<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M12 9v7m-3.5-3.5h7"/>',
   '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/>',
+  '<path d="M6 3h13v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 19a2 2 0 0 1 2-2h13M9 8h6"/>',
 ];
 const person =
   '<circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>';

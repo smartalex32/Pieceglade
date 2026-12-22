@@ -147,7 +147,7 @@ test("main navigation keeps whole labels at 200 percent text", async ({
 
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   const buttons = nav.getByRole("button");
-  const playful = ["Home", "Pictures", "Make", "Stickers"];
+  const playful = ["Home", "Pictures", "Make", "Stickers", "Journal"];
 
   async function checkNav(
     state: string,
@@ -218,8 +218,8 @@ test("main navigation keeps whole labels at 200 percent text", async ({
   await checkNav("playful-pictures", playful, "Pictures");
   await nav.getByRole("button", { name: "Home" }).click();
   for (const [theme, labels] of [
-    ["Adventure", ["Home", "Explore", "Create", "Badges"]],
-    ["Classic", ["Home", "Library", "Create", "Profile"]],
+    ["Adventure", ["Home", "Explore", "Create", "Badges", "Journal"]],
+    ["Classic", ["Home", "Library", "Create", "Profile", "Journal"]],
   ] as const) {
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();

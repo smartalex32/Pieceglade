@@ -9,9 +9,8 @@ const switchButton = (page: Page) =>
   page.getByRole("button", { name: /^Switch player/ });
 
 async function newPlayer(page: Page) {
-  const setup = page.getByRole("button", { name: "Set up players" });
   await expect(picker(page)).toBeHidden();
-  await setup.or(switchButton(page)).click();
+  await switchButton(page).click();
   await picker(page).getByRole("button", { name: "Add a player" }).click();
 }
 
@@ -55,9 +54,9 @@ const pickerProfiles = [
 
 async function openFullRoster(page: Page, textSize = "100%") {
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Set up players" }),
-  ).toBeVisible();
+  await expect(switchButton(page)).toHaveAccessibleName(
+    "Switch player, current player Guest",
+  );
   await seedSaveRecord(page, playersKey, {
     schema: 1,
     profiles: pickerProfiles.map((profile, index) => ({
@@ -187,24 +186,18 @@ test("shared player menu stays at the right and only the current page looks sele
 }, info) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const positions: number[] = [];
   async function checkMenu(header: Locator, screenshot: string) {
     const opener = header.locator(".player-switch");
     await expect(opener).toHaveCSS("border-radius", "999px");
-    if (
-      (await opener.locator(".player-switch-label").textContent()) ===
-      "Set up players"
-    )
-      expect(
-        await opener
-          .locator(".player-switch-label")
-          .evaluate((label) => label.scrollWidth <= label.clientWidth),
-      ).toBe(true);
     const headerBox = (await header.boundingBox())!;
     const openerBox = (await opener.boundingBox())!;
+    // Home's gear sits in the trailing slot the other pages keep free.
     expect(openerBox.x + openerBox.width).toBeCloseTo(
-      headerBox.x + headerBox.width,
+      headerBox.x + headerBox.width - 60,
       0,
     );
+    positions.push(openerBox.y);
     if (hasTouch) await opener.tap();
     else await opener.click();
     const menu = page.getByRole("dialog", { name: "Who’s playing?" });
@@ -239,6 +232,7 @@ test("shared player menu stays at the right and only the current page looks sele
     ["Pictures", ".library-controls", "player-menu-pictures.png"],
     ["Make", ".destination-header", "player-menu-make.png"],
     ["Stickers", ".destination-header", "player-menu-stickers.png"],
+    ["Journal", ".destination-header", "player-menu-journal.png"],
   ] as const) {
     const active = nav.getByRole("button", { name, exact: true });
     if (name !== "Home") await active.click();
@@ -254,13 +248,8 @@ test("shared player menu stays at the right and only the current page looks sele
 
     await checkMenu(page.locator(headerSelector), screenshot);
   }
-  await page
-    .getByRole("button", { name: "Puzzle Journal", exact: true })
-    .click();
-  await checkMenu(
-    page.locator(".journal .destination-header"),
-    "player-menu-journal.png",
-  );
+  // Phone titles take their own line, so wrapped rows still match.
+  for (const y of positions) expect(y).toBeCloseTo(positions[0], 0);
   await seedSaveRecord(page, playersKey, {
     schema: 1,
     profiles: [],
@@ -345,7 +334,7 @@ test("names are unique and the roster holds eight named players plus Guest", asy
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Set up players" }).click();
+  await switchButton(page).click();
   await expect(
     picker(page).getByText("Profiles have no lock.", { exact: false }),
   ).toBeVisible();
@@ -459,7 +448,7 @@ test("keeping Guest moves both saves atomically and blocks a stale Guest writer"
 
 test("switching waits for unsaved moves to reach storage", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Set up players" }).waitFor();
+  await switchButton(page).waitFor();
   await newPlayer(page);
   await namePlayer(page, "Mia");
   await page.getByRole("button", { name: "Play Dino Valley" }).click();

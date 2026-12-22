@@ -1008,23 +1008,13 @@ function deletedPhotoFinishes() {
 function renderDestination() {
   clearGesture();
   status.textContent = "";
+  if (destination === 4) return renderJournal();
   const style = voice();
-  const art = artOf(tableSave.currentAttempt);
-  const finished =
-    tableSave.currentAttempt &&
-    tableSave.currentAttempt.placed.length ===
-      pieceCount(tableSave.currentAttempt);
   const profile = destination === 3;
   const make = destination === 2;
   const appearance = look().appearance;
   const showBook = profile && style.rewards && !tableSave.completionDamaged;
   const illustratedBook = showBook && appearance !== "classic";
-  const profileControls = profile
-    ? `<button type="button" class="secondary open-journal">Puzzle Journal</button>${preferencesButton()}${permissionsButton()}`
-    : "";
-  const browse = finished
-    ? '<button type="button" class="secondary catalog-play">See finished puzzle</button>'
-    : '<button type="button" class="secondary browse-puzzles">Browse puzzles</button>';
   const content =
     destination === 1
       ? library(style.destinations[destination], playerButton(), filtersOpen)
@@ -1041,20 +1031,12 @@ function renderDestination() {
                 ? ""
                 : "<h2>Rewards are off</h2><p>You can turn rewards on in Player preferences.</p>"
           }
-          ${
-            illustratedBook
-              ? `<section class="album-profile" aria-label="Album and player actions">
-              <div class="reward-profile-actions">${browse}${profileControls}</div>
-              ${deletedPhotoFinishes()}
-              <p class="picture-feedback" role="status"></p>
-            </section>`
-              : `${deletedPhotoFinishes()}${browse}<p class="picture-feedback" role="status"></p>`
-          }
+          ${deletedPhotoFinishes()}<p class="picture-feedback" role="status"></p>
         </section>`;
   shell(
     `<section class="destination${make ? " make-page" : ""}${illustratedBook ? " sticker-album" : ""}">
-    ${destination === 1 ? "" : `<header class="destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
-    ${profile && !illustratedBook ? `<p class="profile-name"></p><div class="reward-profile-actions">${profileControls}</div>` : ""}
+    ${destination === 1 ? "" : `<header class="page-header destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
+    ${profile && !illustratedBook ? '<p class="profile-name"></p>' : ""}
     ${content}
     ${make ? quotaStatus() : saveStatus()}
   </section>`,
@@ -1163,38 +1145,21 @@ function renderDestination() {
     }
     rewardEntry = undefined;
   }
-  if (profile) {
-    app.querySelector(".open-journal")!.addEventListener("click", () => {
-      if (tableSave.saving) return;
-      renderJournal();
-      app.querySelector("h1")?.focus();
-      window.scrollTo(0, 0);
-    });
-    const name = app.querySelector(".profile-name");
-    if (name) name.textContent = activePlayer?.name ?? "Guest";
-    bindPreferencesButton();
-  }
-  app
-    .querySelector(".browse-puzzles")
-    ?.addEventListener("click", () => openDestination(1));
-  app
-    .querySelector<HTMLButtonElement>(".catalog-play")
-    ?.addEventListener("click", (event) => {
-      void openPicture(art, event.detail === 0);
-    });
+  const name = app.querySelector(".profile-name");
+  if (name) name.textContent = activePlayer?.name ?? "Guest";
   if (destination === 1) bindLibrary();
 }
 
 function renderJournal() {
   shell(
     `<section class="destination journal">
-      <header class="destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${playerButton()}</header>
+      <header class="page-header destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${playerButton()}</header>
       ${tableSave.completionDamaged || tableSave.archiveDamaged ? '<p role="status">Some saved puzzle history could not be read. The Journal shows the history available on this device.</p>' : ""}
       <div class="journal-body"></div>
       <p class="picture-feedback" role="status"></p>
       ${saveStatus()}
     </section>`,
-    3,
+    4,
   );
   bindPlayerButton();
   mountJournal(
@@ -2034,7 +1999,7 @@ function welcome(
   const worlds = collections.slice(0, 5);
   shell(
     `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
-    <header class="home-attempt-header">
+    <header class="page-header home-attempt-header">
       <div>${
         settingUp
           ? brand
@@ -2044,6 +2009,7 @@ function welcome(
       <div class="home-header-actions">
         ${!viewingPaused && recent.length > 1 ? `<details class="home-disclosure home-more-puzzles" name="home-tools"><summary class="secondary">More puzzles</summary><div class="home-panel">${attemptCards(recent.slice(1), boards, exceptionLabel)}</div></details>` : ""}
         ${settingUp ? "" : `<button class="secondary paused-toggle" type="button">${viewingPaused ? "Back to Home" : `Paused${paused.length ? ` (${paused.length})` : ""}`}</button>`}
+        ${playerButton()}
         <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
           <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
           <div class="home-panel settings-panel">
@@ -2071,7 +2037,6 @@ function welcome(
             </div>
           </div>
         </details>
-        ${playerButton(settingUp)}
       </div>
     </header>
     <div class="welcome-copy">
@@ -3283,22 +3248,19 @@ function bindFinishShare(art: Artwork) {
   })();
 }
 
-function playerButton(setup = false) {
-  return `<div class="player-menu-anchor${setup ? " setup-player" : ""}"><button class="player-switch current-player" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="player-picker">
+function playerButton() {
+  return `<div class="player-menu-anchor"><button class="player-switch current-player" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="player-picker">
     ${activePlayer ? avatar(activePlayer.avatar) : guestAvatar}
-    <span class="player-switch-label">${setup ? "Set up players" : ""}</span>
+    <span class="player-switch-label"></span>
     <span class="player-switch-chevron" aria-hidden="true">▾</span>
   </button></div>`;
 }
 
 function bindPlayerButton() {
   const button = app.querySelector<HTMLButtonElement>(".player-switch")!;
-  const label = button.querySelector(".player-switch-label")!;
-  if (!label.textContent) {
-    const name = activePlayer?.name ?? "Guest";
-    label.textContent = name;
-    button.setAttribute("aria-label", `Switch player, current player ${name}`);
-  }
+  const name = activePlayer?.name ?? "Guest";
+  button.querySelector(".player-switch-label")!.textContent = name;
+  button.setAttribute("aria-label", `Switch player, current player ${name}`);
   button.addEventListener("click", () => {
     const menu =
       button.parentElement!.querySelector<HTMLDialogElement>(

@@ -73,14 +73,14 @@ export const collectionStatuses = [
 
 export function library(title: string, player: string, filtersOpen: boolean) {
   return `<div class="library" data-online="${navigator.onLine}">
-    <header class="library-controls">
+    <header class="page-header library-controls">
       <h1 id="library-title" tabindex="-1">${title}</h1>
       <div class="library-search">
         <input aria-label="Search pictures" type="search" autocomplete="off" spellcheck="false" aria-describedby="local-search-note" data-library-filter="query" placeholder="Search pictures">
         <button type="button" data-clear-query aria-label="Clear search" hidden>×</button>
       </div>
       <small class="visually-hidden" id="local-search-note">Search stays on this device.</small>
-      <button type="button" class="secondary" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="library-filters">Filters</button>
+      <button type="button" class="secondary" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="library-filters" aria-label="Filters" title="Filters"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M6.5 12h11M10 18h4"/></svg></button>
       ${player}
     </header>
       <div class="library-filters" id="library-filters" ${filtersOpen ? "" : "hidden"}>
@@ -212,7 +212,8 @@ export function libraryResults(
   );
   const started = new Set(attempts.map(({ artwork }) => artwork));
   if (!collection) {
-    return `<nav class="collection-picker" aria-label="Collections">
+    return `<h2 class="collection-picker-title">Picture collections</h2>
+    <nav class="collection-picker" aria-label="Collections">
       ${collectionTile("favourites", "Favourites", `${favourites.size} saved`, `<span class="collection-cover favourites-cover" aria-hidden="true">${favourites.size ? "♥" : "♡"}</span>`)}
       ${collections
         .map((world) => {

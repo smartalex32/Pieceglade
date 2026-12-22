@@ -143,7 +143,9 @@ test("profile access and Guest access survive independent appearance and access 
     .check();
   await savePreferences(page);
 
-  await page.getByRole("button", { name: "Set up players" }).click();
+  await page
+    .getByRole("button", { name: "Switch player, current player Guest" })
+    .click();
   await page.getByRole("button", { name: "Add a player" }).click();
   const create = page.getByRole("dialog", { name: "New player" });
   await create.getByRole("textbox", { name: "Name" }).fill("Mia");

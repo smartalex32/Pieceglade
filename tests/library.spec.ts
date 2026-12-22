@@ -112,7 +112,9 @@ test("Home offers younger players fewer primary actions using their saved age", 
   test.skip(info.project.name !== "tablet", "iPad landscape layout");
   await page.setViewportSize({ width: 1133, height: 606 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Set up players" }).click();
+  await page
+    .getByRole("button", { name: "Switch player, current player Guest" })
+    .click();
   await page.getByRole("button", { name: "Add a player" }).click();
   const newPlayer = page.getByRole("dialog", { name: "New player" });
   await newPlayer.getByRole("textbox", { name: "Name" }).fill("Mia");

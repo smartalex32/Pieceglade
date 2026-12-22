@@ -433,10 +433,6 @@ dialog .secondary {
   margin-inline-start: auto;
 }
 
-.player-menu-anchor.setup-player {
-  max-inline-size: 100%;
-}
-
 .player-menu-anchor .current-player {
   display: flex;
   align-items: center;
@@ -469,10 +465,6 @@ dialog .secondary {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.setup-player .player-switch-label {
-  white-space: normal;
 }
 
 .player-switch-chevron {
