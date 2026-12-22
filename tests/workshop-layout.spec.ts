@@ -1,3 +1,4 @@
+import { expandPreferenceFields, openHomeSettings } from "./home-settings";
 import {
   expect,
   test,
@@ -468,36 +469,56 @@ for (const count of [35, 750]) {
 }
 
 for (const count of [750, 4000]) {
-  test(`Workshop ${count} outlines leave room for tabs`, async ({
-    page,
-  }, info) => {
-    test.skip(
-      info.project.name !== "tablet",
-      "Captures Workshop in iPad landscape",
-    );
-    await page.setViewportSize({ width: 1133, height: 654 });
-    await page.addInitScript(() => {
-      const stroke = CanvasRenderingContext2D.prototype.stroke;
-      CanvasRenderingContext2D.prototype.stroke = function (
-        ...paths: [] | [Path2D]
-      ) {
-        if (this.canvas.parentElement?.classList.contains("board-layer"))
-          this.canvas.dataset.stroke = String(this.lineWidth);
-        Reflect.apply(stroke, this, paths);
-      };
+  for (const mode of ["Default", "Thick outlines", "High contrast"]) {
+    test(`Workshop ${count} outlines leave room for tabs with ${mode}`, async ({
+      page,
+    }, info) => {
+      test.skip(
+        info.project.name !== "tablet",
+        "Captures Workshop in iPad landscape",
+      );
+      await page.setViewportSize({ width: 1133, height: 654 });
+      await page.addInitScript(() => {
+        const stroke = CanvasRenderingContext2D.prototype.stroke;
+        CanvasRenderingContext2D.prototype.stroke = function (
+          ...paths: [] | [Path2D]
+        ) {
+          if (
+            this.canvas.parentElement?.classList.contains("board-layer") &&
+            this.strokeStyle !== "#ffffff"
+          )
+            this.canvas.dataset.stroke = String(this.lineWidth);
+          Reflect.apply(stroke, this, paths);
+        };
+      });
+      if (mode !== "Default") {
+        await page.goto("/");
+        await openHomeSettings(page);
+        await button(page, "Player preferences").click();
+        await expandPreferenceFields(page);
+        const preferences = page.getByRole("dialog", {
+          name: "Player preferences",
+        });
+        await preferences.getByRole("switch", { name: mode }).check();
+        await button(preferences, "Save preferences").click();
+        await expect(preferences).toBeHidden();
+      }
+      await start(page, count);
+      await button(page, "Outlines").click();
+      const guide = board(page).locator("canvas").first();
+      await expect(guide).toHaveAttribute("width", "2400");
+      await expect
+        .poll(async () => Number(await guide.getAttribute("data-stroke")))
+        .toBeGreaterThan(0);
+      const width = Number(await guide.getAttribute("data-stroke"));
+      if (mode === "Default") expect(width).toBeLessThan(1);
+      if (mode === "Thick outlines") expect(width).toBeGreaterThanOrEqual(2);
+      if (mode === "High contrast") expect(width).toBeGreaterThanOrEqual(1.5);
+      await capture(page, info, `workshop-${count}-fit`);
+      for (let step = 0; step < 10; step++) await board(page).press("+");
+      await capture(page, info, `workshop-${count}-tab-detail`);
     });
-    await start(page, count);
-    await button(page, "Outlines").click();
-    const guide = board(page).locator("canvas").first();
-    await expect(guide).toHaveAttribute("width", "2400");
-    await expect
-      .poll(async () => Number(await guide.getAttribute("data-stroke")))
-      .toBeGreaterThan(0);
-    expect(Number(await guide.getAttribute("data-stroke"))).toBeLessThan(1);
-    await capture(page, info, `workshop-${count}-fit`);
-    for (let step = 0; step < 10; step++) await board(page).press("+");
-    await capture(page, info, `workshop-${count}-tab-detail`);
-  });
+  }
 }
 
 test("a Workshop piece stays at board scale and snaps during a zoomed touch drag", async ({

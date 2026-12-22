@@ -166,7 +166,8 @@ function strokePieceOutline(
   lineScale: number,
 ) {
   const access = paintingAccess(ctx.canvas);
-  ctx.lineWidth = (access.thickOutlines ? 7 : selected ? 5 : 3) * lineScale;
+  const weight = access.thickOutlines ? 7 : selected ? 5 : 3;
+  ctx.lineWidth = accessibleStrokeWidth(weight * lineScale, access);
   ctx.strokeStyle = access.highContrast
     ? "#141414"
     : selected
@@ -174,7 +175,7 @@ function strokePieceOutline(
       : "#283048";
   ctx.stroke(path);
   if (access.highContrast) {
-    ctx.lineWidth = (access.thickOutlines ? 3 : 1) * lineScale;
+    ctx.lineWidth *= (access.thickOutlines ? 3 : 1) / weight;
     ctx.strokeStyle = "#fff";
     ctx.stroke(path);
   }
@@ -197,11 +198,22 @@ export function strokeWorkshopSelection(
 
 // A stroke must shrink with the edge so it doesn’t fill the socket on small pieces.
 export function pieceStrokeScale({ grid }: SeededCut) {
+  if (grid.mode !== "Workshop") return 1;
   return Math.min(
     1,
     boardWidth / grid.columns / 120,
     boardHeight / grid.rows / 120,
   );
+}
+
+function accessibleStrokeWidth(
+  width: number,
+  { highContrast, thickOutlines }: ReturnType<typeof paintingAccess>,
+) {
+  // Keep a visible stroke while leaving the narrowest Workshop sockets open.
+  if (thickOutlines) return Math.max(width, 2);
+  if (highContrast) return Math.max(width, 1.5);
+  return width;
 }
 
 export function paintBoard(
@@ -243,13 +255,15 @@ export function paintBoard(
   if (help?.outlines !== false) {
     const lines = guides(cut);
     const access = paintingAccess(canvas);
-    const width =
+    const width = accessibleStrokeWidth(
       pieceStrokeScale(cut) *
-      (access.thickOutlines
-        ? Math.max(7, lineWidth)
-        : access.highContrast
-          ? Math.max(4, lineWidth)
-          : lineWidth);
+        (access.thickOutlines
+          ? Math.max(7, lineWidth)
+          : access.highContrast
+            ? Math.max(4, lineWidth)
+            : lineWidth),
+      access,
+    );
     ctx.lineWidth = width;
     ctx.strokeStyle = access.highContrast
       ? "#141414"
