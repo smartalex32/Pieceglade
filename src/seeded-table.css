@@ -650,6 +650,7 @@
   opacity: 0.65;
 }
 .workshop-board-guides,
+.workshop-board-cursor-layer,
 .loose-board-pieces {
   position: absolute;
   inset: 0;

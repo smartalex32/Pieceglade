@@ -157,6 +157,8 @@ export function seededTable(
   if (groups.turning)
     pieceWidth = pieceHeight = Math.max(pieceWidth, pieceHeight);
   const boardBitmapScale = workshop ? 2 : 1;
+  const boardCursor =
+    '<span class="spatial-cursor board-cursor" aria-hidden="true"></span>';
   const looseCanvas = hasPieceTray
     ? `<canvas class="loose-board-pieces" width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>`
     : "";
@@ -286,13 +288,13 @@ export function seededTable(
       <div class="seeded-board-frame" role="region" aria-label="Board">
         <div class="board-viewport">
         <button type="button" class="seeded-board" ${playroom ? "" : "data-studio-view"} disabled aria-label="Puzzle board" aria-describedby="board-instructions board-position" data-cut="${cutDigest(cut)}">
-          <span class="board-layer"><canvas width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>${workshop ? "" : looseCanvas}<span class="spatial-cursor board-cursor" aria-hidden="true"></span></span>
+          <span class="board-layer"><canvas width="${boardWidth * boardBitmapScale}" height="${boardHeight * boardBitmapScale}" aria-hidden="true"></canvas>${workshop ? "" : looseCanvas + boardCursor}</span>
           ${
             workshop
               ? `<svg class="workshop-board-guides" aria-hidden="true" focusable="false" fill="none" preserveAspectRatio="none" hidden>
             <defs><path id="workshop-board-cut" /></defs>
             <use href="#workshop-board-cut" /><use href="#workshop-board-cut" stroke="#fff" />
-          </svg>${looseCanvas}`
+          </svg>${looseCanvas}<span class="workshop-board-cursor-layer">${boardCursor}</span>`
               : ""
           }
         </button>
@@ -358,6 +360,9 @@ export function seededTable(
     const vectorGuides = board.querySelector<SVGSVGElement>(
       ".workshop-board-guides",
     );
+    const cursorLayer = board.querySelector<HTMLElement>(
+      ".workshop-board-cursor-layer",
+    );
     const looseCanvas = board.querySelector<HTMLCanvasElement>(
       ".loose-board-pieces",
     );
@@ -415,6 +420,7 @@ export function seededTable(
         const { x, y, width, height } = camera();
         vectorGuides.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
         looseCanvas!.style.transform = layer.style.transform;
+        cursorLayer!.style.transform = layer.style.transform;
       }
       area.style.setProperty("--tray-width", `${view.trayWidth}%`);
       if (studio)
