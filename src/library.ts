@@ -81,7 +81,12 @@ const statuses = [
 const icon = (path: string) =>
   `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 
-export function library(title: string, tools: string, filtersOpen: boolean) {
+export function library(
+  title: string,
+  tools: string,
+  filtersOpen: boolean,
+  footer: string,
+) {
   return `<div class="library" data-online="${navigator.onLine}">
     <div class="library-top">
     <header class="page-header library-controls">
@@ -98,6 +103,7 @@ export function library(title: string, tools: string, filtersOpen: boolean) {
       ${tools}
     </header>
     </div>
+    <div class="library-scroll">
       <div class="library-filters" id="library-filters" ${filtersOpen ? "" : "hidden"}>
         <fieldset class="filter-status"><legend class="visually-hidden">Status</legend>${statuses.map(([value, label]) => `<label class="filter-pill"><input type="radio" name="library-status" value="${value}" data-library-filter="status"><span>${label}</span></label>`).join("")}</fieldset>
         <label class="filter-pill"><input type="checkbox" data-library-filter="downloaded"><span>Downloaded</span></label>
@@ -111,6 +117,8 @@ export function library(title: string, tools: string, filtersOpen: boolean) {
       <div class="library-results"></div>
       <p class="library-loading" role="status"></p>
     </section>
+    ${footer}
+    </div>
   </div>`;
 }
 

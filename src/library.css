@@ -7,12 +7,57 @@
   --card-line: #173c32;
 }
 
-.library {
+.library,
+.library-scroll {
   display: flex;
   flex-direction: column;
   gap: 12px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/*
+ * Safari paints a scrolled document behind its toolbar, so wide screens keep the
+ * document still and scroll the list in its own box under the header.
+ */
+@media (min-width: 641px) and (min-height: 521px) {
+  #app:has(.library) {
+    grid-template-rows: minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 0;
+    overflow: clip;
+  }
+
+  #app:has(.library) .appearance-page {
+    min-height: 0;
+  }
+
+  #app:has(.library) .appearance-page .destination {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    padding-block-end: 0;
+  }
+
+  .library {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .library-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* Room for focus rings and card shadows inside the clip. */
+    margin-inline: -8px;
+    padding: 6px 8px max(24px, env(safe-area-inset-bottom));
+  }
+
+  .library-scroll > * {
+    flex: none;
+  }
 }
 
 .library button {
@@ -817,8 +862,8 @@ button.favourite-button {
   }
 }
 
-/* Keyboard focus must not land underneath the stuck header. */
-@media (min-height: 521px) {
+/* Narrow screens scroll the page: focus must not land under the stuck header. */
+@media (max-width: 640px) and (min-height: 521px) {
   /* Safari draws scrolled content above a stuck header, behind its address bar. */
   .library-top::before {
     content: "";
@@ -830,13 +875,13 @@ button.favourite-button {
     pointer-events: none;
   }
 
-  .library > :not(.library-top) :is(a, button, input, select, summary, h2) {
+  .library-scroll :is(a, button, input, select, summary, h2) {
     scroll-margin-block-start: 11rem;
   }
 }
 
 @media (max-width: 540px) and (min-height: 521px) {
-  .library > :not(.library-top) :is(a, button, input, select, summary, h2) {
+  .library-scroll :is(a, button, input, select, summary, h2) {
     scroll-margin-block-start: 13.5rem;
   }
 }

@@ -1024,7 +1024,12 @@ function renderDestination() {
   const illustratedBook = showBook && appearance !== "classic";
   const content =
     destination === 1
-      ? library(style.destinations[destination], headerTools(), filtersOpen)
+      ? library(
+          style.destinations[destination],
+          headerTools(),
+          filtersOpen,
+          saveStatus(),
+        )
       : destination === 2
         ? '<section class="destination-panel photo-import" aria-label="Photo puzzles"><p class="photo-status" role="status"></p><div class="photo-body"></div></section>'
         : `<section class="destination-panel">
@@ -1040,12 +1045,14 @@ function renderDestination() {
           }
           ${deletedPhotoFinishes()}<p class="picture-feedback" role="status"></p>
         </section>`;
+  // A redraw of the list itself keeps its place, as the page's own scroll does.
+  const kept = app.querySelector(".library-scroll")?.scrollTop;
   shell(
     `<section class="destination${make ? " make-page" : ""}${illustratedBook ? " sticker-album" : ""}">
     ${destination === 1 ? "" : `<header class="page-header destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${headerTools()}</header>`}
     ${profile && !illustratedBook ? '<p class="profile-name"></p>' : ""}
     ${content}
-    ${make ? quotaStatus() : saveStatus()}
+    ${make ? quotaStatus() : destination === 1 ? "" : saveStatus()}
   </section>`,
     destination,
   );
@@ -1125,7 +1132,10 @@ function renderDestination() {
   }
   const name = app.querySelector(".profile-name");
   if (name) name.textContent = activePlayer?.name ?? "Guest";
-  if (destination === 1) bindLibrary();
+  if (destination === 1) {
+    bindLibrary();
+    if (kept) pageScroller().scrollTop = kept;
+  }
 }
 
 function renderJournal() {
@@ -1214,7 +1224,7 @@ async function replayJournalFinish(
 async function showOfflineCollections(opener: HTMLButtonElement) {
   if (tableSave.saving || document.querySelector("dialog[open]")) return;
   opener.focus({ preventScroll: true });
-  const scroll = window.scrollY;
+  const scroll = pageScroller().scrollTop;
   if (
     (await grownUpGate("offline")) === undefined ||
     !opener.isConnected ||
@@ -1237,7 +1247,7 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     app
       .querySelector<HTMLElement>("[data-open-offline]")
       ?.focus({ preventScroll: true });
-    window.scrollTo(0, scroll);
+    pageScroller().scrollTo(0, scroll);
   };
   dialog?.addEventListener("close", () => {
     dialog.remove();
@@ -1290,8 +1300,16 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
   void refreshCollections();
 }
 
+// Wide screens scroll the Puzzles list in its own box; everything else scrolls the page.
+function pageScroller() {
+  const list = app.querySelector(".library-scroll");
+  return list && getComputedStyle(list).overflowY === "auto"
+    ? list
+    : document.scrollingElement!;
+}
+
 function currentLibraryPosition(): LibraryPosition {
-  return { scroll: window.scrollY, focus: libraryFocus };
+  return { scroll: pageScroller().scrollTop, focus: libraryFocus };
 }
 
 function restoreLibraryPosition({ scroll, focus }: LibraryPosition) {
@@ -1302,7 +1320,7 @@ function restoreLibraryPosition({ scroll, focus }: LibraryPosition) {
     section.querySelector<HTMLElement>("#collection-title") ||
     section.querySelector<HTMLElement>("#library-title")!
   ).focus({ preventScroll: true });
-  window.scrollTo({ top: scroll, behavior: "instant" });
+  pageScroller().scrollTo({ top: scroll, behavior: "instant" });
 }
 
 function resetLibraryView(view = "") {
@@ -1450,7 +1468,7 @@ function bindLibrary() {
     const hasResults = showsResults(libraryView, next);
     if (!hadResults && hasResults) {
       beforeResults = {
-        scroll: window.scrollY,
+        scroll: pageScroller().scrollTop,
         focus: libraryView
           ? "#collection-title"
           : "[data-library-filter=query]",
@@ -1576,7 +1594,7 @@ function bindLibrary() {
       const next = button.dataset.collection ?? "";
       if (!libraryView)
         gridPosition = {
-          scroll: window.scrollY,
+          scroll: pageScroller().scrollTop,
           focus: `[data-collection="${next}"]`,
         };
       libraryView = next;

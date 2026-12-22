@@ -771,6 +771,64 @@ test("the Parent PIN still protects Clear after starting a second board", async 
   ).toHaveText("1 of 4 pieces placed");
 });
 
+for (const [height, text] of [
+  [606, "100%"],
+  [654, "100%"],
+  [606, "150%"],
+  [654, "150%"],
+] as const)
+  test(`only the list scrolls at 1133x${height} and ${text} text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1133, height });
+    await page.goto("/");
+    await page.evaluate(
+      (size) => (document.documentElement.style.fontSize = size),
+      text,
+    );
+    await picturesNav(page).click();
+    const list = page.locator(".library-scroll");
+    const fixed = () =>
+      page.evaluate(() => ({
+        header: document.querySelector(".library-top")!.getBoundingClientRect()
+          .top,
+        rail: document.querySelector(".appearance-nav")!.getBoundingClientRect()
+          .top,
+        document: scrollY,
+        overflow: document.scrollingElement!.scrollHeight - innerHeight,
+      }));
+    const before = await fixed();
+    expect(before.document).toBe(0);
+    expect(before.overflow).toBeLessThanOrEqual(0);
+
+    const farTile = collection(page, /^Photography/);
+    await farTile.scrollIntoViewIfNeeded();
+    const gridScroll = await list.evaluate((node) => node.scrollTop);
+    expect(gridScroll).toBeGreaterThan(0);
+    await list.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+    expect(await fixed()).toEqual(before);
+    const [top, listBox] = await Promise.all([
+      page.locator(".library-top").boundingBox(),
+      list.boundingBox(),
+    ]);
+    expect(listBox!.y).toBeGreaterThanOrEqual(top!.y + top!.height);
+    expect(listBox!.y + listBox!.height).toBeLessThanOrEqual(height + 1);
+
+    await list.evaluate((node, y) => node.scrollTo(0, y), gridScroll);
+    await farTile.press("Enter");
+    await expect(
+      page.getByRole("heading", { name: "Photography" }),
+    ).toBeFocused();
+    await page.getByRole("button", { name: "All collections" }).click();
+    await expect(farTile).toBeFocused();
+    expect(await list.evaluate((node) => node.scrollTop)).toBe(gridScroll);
+
+    await page.getByRole("button", { name: "Home", exact: true }).click();
+    await picturesNav(page).click();
+    await expect(farTile).toBeFocused();
+    expect(await list.evaluate((node) => node.scrollTop)).toBe(gridScroll);
+  });
+
 test("returns from collection and global search with the previous scroll, focus and collection status", async ({
   page,
 }) => {
