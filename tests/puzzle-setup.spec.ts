@@ -441,8 +441,14 @@ test("a beginner can finish a turning puzzle with only the keyboard", async ({
     .press("Enter");
   await page.getByText("More options", { exact: true }).press("Enter");
   const turning = page.getByRole("checkbox", { name: /Turn pieces/ });
+  // The offline action appears once the service worker answers; wait so the
+  // tab order is settled.
+  const download = page.getByRole("button", { name: "Download for offline" });
+  await expect(download).toBeVisible();
   await turning.press("Space");
   await expect(turning).toBeChecked();
+  await page.keyboard.press(tab);
+  await expect(download).toBeFocused();
   await page.keyboard.press(tab);
   const start = page.getByRole("button", { name: "Play 6 pieces" });
   await expect(start).toBeFocused();
