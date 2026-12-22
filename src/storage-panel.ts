@@ -31,6 +31,7 @@ export async function openStoragePanel(
   restored: () => void,
   journalChanged: (owner: string | null) => Promise<void>,
   canErase: (owner: string | null) => boolean,
+  current: string | null,
 ) {
   if (document.querySelector("dialog[open]")) return;
   const pin = await grownUpGate("storage");
@@ -53,8 +54,11 @@ export async function openStoragePanel(
           <h3 id="storage-saved-title">Saved on this device</h3>
           <p class="storage-totals"></p>
           <p class="storage-estimate"></p>
-          <ul class="storage-players"></ul>
-          <button type="button" class="secondary storage-details" data-manage="device">Storage details</button>
+          <ul class="storage-players" id="storage-players"></ul>
+          <div class="storage-list-actions">
+            <button type="button" class="secondary storage-all" aria-controls="storage-players" aria-expanded="false" hidden>View all players</button>
+            <button type="button" class="secondary storage-details" data-manage="device">Storage details</button>
+          </div>
         </section>
       </div>
       <div class="storage-column storage-restore-column">
@@ -101,6 +105,15 @@ export async function openStoragePanel(
   }
   dialog.querySelector<HTMLElement>(".storage-details")!.onclick = () =>
     showView("device");
+  const all = dialog.querySelector<HTMLButtonElement>(".storage-all")!;
+  // A large household starts short, so the overview needs no scrolling.
+  function showPlayers(expanded: boolean) {
+    all.setAttribute("aria-expanded", String(expanded));
+    all.textContent = expanded ? "Show fewer" : "View all players";
+    for (const item of players.querySelectorAll<HTMLElement>("[data-extra]"))
+      item.hidden = !expanded;
+  }
+  all.onclick = () => showPlayers(all.getAttribute("aria-expanded") !== "true");
   function resetRestore() {
     dialog.classList.remove("restoring");
     const root = document.createElement("div");
@@ -348,7 +361,10 @@ export async function openStoragePanel(
       estimate?.usage !== undefined && estimate.quota !== undefined
         ? `About ${sizeText(Math.max(0, estimate.quota - estimate.usage))} free`
         : "",
-      `${owners.length} ${owners.length === 1 ? "player" : "players"}`,
+      // Guest is not a named player.
+      owners.length > 1
+        ? `${owners.length - 1} ${owners.length === 2 ? "player" : "players"}`
+        : "",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -387,21 +403,32 @@ export async function openStoragePanel(
       item.append(control);
       return item;
     }
+    // The current player and unreadable saves always show, then fill to three.
+    const shown = new Set(
+      owners.filter(
+        (owner) => owner.damaged || (current !== null && owner.id === current),
+      ),
+    );
+    for (const owner of owners) if (shown.size < 3) shown.add(owner);
     players.replaceChildren(
-      ...owners.map((owner) =>
-        manageRow(
+      ...owners.map((owner) => {
+        const item = manageRow(
           ownerKey(owner),
           owner.name,
           owner.progressBytes +
             owner.preferenceBytes +
             owner.photos.reduce((sum, photo) => sum + photo.bytes, 0),
           owner.damaged,
-        ),
-      ),
+        );
+        if (!shown.has(owner)) item.dataset.extra = "";
+        return item;
+      }),
       ...(packs.length
         ? [manageRow("pictures", "Downloaded pictures", cacheBytes)]
         : []),
     );
+    all.hidden = shown.size === owners.length;
+    showPlayers(all.getAttribute("aria-expanded") === "true");
     const selected = owners.find((owner) => ownerKey(owner) === view);
     if (
       view &&

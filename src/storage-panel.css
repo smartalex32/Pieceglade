@@ -123,18 +123,13 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  /* Many players scroll here, so backup and restore stay on screen. */
-  max-height: max(9rem, 100vh - 23rem);
-  overflow-y: auto;
-
   li {
     flex-wrap: nowrap;
     padding-block: 0.25rem;
   }
 
-  button {
-    /* Keeps the focus ring inside the scrolling list. */
-    margin: 3px;
+  li[hidden] {
+    display: none;
   }
 
   small {
@@ -156,6 +151,16 @@
   span {
     white-space: nowrap;
     font-size: 0.875rem;
+  }
+}
+
+.storage-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  button {
+    flex: 1 1 auto;
   }
 }
 

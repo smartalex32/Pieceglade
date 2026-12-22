@@ -3620,5 +3620,6 @@ app.addEventListener("click", (event) => {
     reloadAfterRestore,
     refreshErasedJournal,
     (id) => id !== playerId() || canRestoreBackup(),
+    playerId(),
   );
 });

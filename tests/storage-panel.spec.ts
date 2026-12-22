@@ -2550,3 +2550,53 @@ test("the overview flags unreadable saves and keeps device details one step away
   await panel.getByRole("button", { name: "Back", exact: true }).click();
   await expect(details).toBeFocused();
 });
+
+test("a large household starts short and can show every player", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".home-settings")).toBeVisible();
+  const names = ["Mia", "Leo", "Anna", "Sam", "Dad", "Gran", "Alex", "Bo"];
+  await page.evaluate(
+    (names) =>
+      new Promise<void>((resolve, reject) => {
+        const profiles = names.map((name, index) => ({
+          id: `00000000-0000-4000-8000-00000000000${index}`,
+          name,
+          avatar: "Rabbit",
+        }));
+        const open = indexedDB.open("pieceglade");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const write = open.result.transaction("guest", "readwrite");
+          write
+            .objectStore("guest")
+            .put(
+              { schema: 1, active: profiles.at(-1)!.id, profiles },
+              "players",
+            );
+          write.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+    names,
+  );
+  await page.reload();
+  const panel = await storagePanel(page, "Storage and backup");
+  const manage = (name: string) =>
+    panel.getByRole("button", { name: `Manage ${name}’s saved data` });
+  await expect(panel.locator(".storage-estimate")).toContainText("8 players");
+  await expect(manage("Bo")).toBeVisible();
+  await expect(manage("Anna")).toBeHidden();
+  const all = panel.getByRole("button", { name: "View all players" });
+  await all.press("Enter");
+  for (const name of ["Guest", ...names])
+    await expect(manage(name)).toBeVisible();
+  await manage("Anna").click();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(manage("Anna")).toBeFocused();
+  await panel.getByRole("button", { name: "Show fewer" }).click();
+  await expect(manage("Anna")).toBeHidden();
+});
