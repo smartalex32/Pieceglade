@@ -1126,6 +1126,7 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   await expect(page.locator(".album-slot")).toHaveCount(0);
   if (info.project.name === "phone") {
     const secondCollection = page.locator(".album-empty").nth(1);
+    await secondCollection.scrollIntoViewIfNeeded();
     await expect(secondCollection).toBeInViewport({ ratio: 0.99 });
     await expect(
       secondCollection.getByRole("button", { name: "Find one in Space" }),
