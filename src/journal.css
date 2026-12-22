@@ -1,3 +1,109 @@
+.achievement-recent {
+  margin-block-end: 20px;
+}
+
+.achievement-recent ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.achievement-recent li,
+.achievement-family {
+  min-width: 0;
+  border: 2px solid var(--card-line);
+  border-radius: var(--surface-radius);
+  box-shadow: 0 2px 0 #1e24400f;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.achievement-recent li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 14px;
+  text-align: center;
+}
+
+.achievement-families {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.achievement-family {
+  padding: 0 14px;
+}
+
+.achievement-family summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  min-block-size: 44px;
+  padding-block: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.achievement-family summary::-webkit-details-marker {
+  display: none;
+}
+
+.achievement-family summary > :is(progress, span:not(.achievement-square)) {
+  grid-column: 1 / -1;
+}
+
+.achievement-family progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--teal);
+}
+
+.achievement-square {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--t);
+  font-size: 1.25rem;
+}
+
+.achievement-pips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.achievement-pips i {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.achievement-pips i.got {
+  background: currentColor;
+}
+
+.achievement-family ol {
+  padding-inline-start: 1.25rem;
+}
+
+.achievement-family li span {
+  display: block;
+}
+
+.achievement-family li + li {
+  margin-block-start: 10px;
+}
+
 .journal-tabs {
   display: flex;
   gap: 8px;

@@ -38,7 +38,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   await page.goto("/");
   await expect(nav(page).getByRole("button")).toHaveText([
     "Home",
-    "Pictures",
+    "Puzzles",
     "Make",
     "Stickers",
     "Journal",
@@ -62,7 +62,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     path: info.outputPath("new-player.png"),
   });
   await newPlayer.getByRole("button", { name: "Create player" }).click();
-  await nav(page).getByRole("button", { name: "Pictures" }).click();
+  await nav(page).getByRole("button", { name: "Puzzles" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -141,7 +141,7 @@ test("age suggestions and appearance are editable without replacing a player’s
   await page.reload();
   await expect(nav(page).getByRole("button")).toHaveText([
     "Home",
-    "Library",
+    "Puzzles",
     "Create",
     "Profile",
     "Journal",
@@ -180,8 +180,8 @@ test("age suggestions and appearance are editable without replacing a player’s
   await expect(
     page.getByRole("heading", { name: "Create a puzzle" }),
   ).toBeVisible();
-  await nav(page).getByRole("button", { name: "Library" }).click();
-  await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+  await nav(page).getByRole("button", { name: "Puzzles" }).click();
+  await expect(page.getByRole("heading", { name: "Puzzles" })).toBeFocused();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -313,7 +313,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
   await page.reload();
   await expect(nav(page).getByRole("button")).toHaveText([
     "Home",
-    "Explore",
+    "Puzzles",
     "Create",
     "Badges",
     "Journal",
@@ -338,7 +338,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
       ),
     ).toBe(true);
   }
-  await nav(page).getByRole("button", { name: "Pictures" }).click();
+  await nav(page).getByRole("button", { name: "Puzzles" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -443,7 +443,7 @@ test("saving a look from a stale tab preserves another tab's age and snap edits"
   await savePreferences(other);
   await other.reload();
   await expect(
-    nav(other).getByRole("button", { name: "Explore" }),
+    nav(other).getByRole("button", { name: "Puzzles" }),
   ).toBeVisible();
   await openHomeSettings(other);
   await other.getByRole("button", { name: "Player preferences" }).click();
@@ -499,7 +499,7 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
   const other = await context.newPage();
   await other.goto("/");
   await expect(
-    nav(other).getByRole("button", { name: "Pictures" }),
+    nav(other).getByRole("button", { name: "Puzzles" }),
   ).toBeVisible();
 
   await openHomeSettings(page);
@@ -518,7 +518,7 @@ test("keeping Guest inherits the latest look when age is skipped", async ({
   await keep.getByRole("textbox", { name: "Name" }).fill("Mia");
   await keep.getByRole("button", { name: "Keep Guest table" }).click();
   await expect(
-    nav(other).getByRole("button", { name: "Library" }),
+    nav(other).getByRole("button", { name: "Puzzles" }),
   ).toBeVisible();
   await other.getByRole("button", { name: "Continue puzzle" }).click();
   await expect(
@@ -537,7 +537,7 @@ test("all catalog pages share the same navigation rail and active icon", async (
   const expectedHeight = page.viewportSize()!.width <= 640 ? 56 : 68;
   for (const destination of [
     "Home",
-    "Pictures",
+    "Puzzles",
     "Make",
     "Stickers",
     "Journal",
@@ -565,7 +565,7 @@ test("all catalog pages share the same navigation rail and active icon", async (
       path: info.outputPath(`catalog-${destination.toLowerCase()}.png`),
       scale: "css",
     });
-    if (destination === "Pictures") {
+    if (destination === "Puzzles") {
       await page.getByRole("button", { name: /^Dinosaurs/ }).click();
       await expect(
         page.getByRole("button", { name: "Play Dino Valley" }),

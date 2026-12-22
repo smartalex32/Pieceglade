@@ -51,48 +51,12 @@
     900 15px Nunito,
     sans-serif;
 }
-.album-jump {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px;
-  align-items: center;
-  margin-inline: calc(-1 * var(--album-gutter));
-  background: linear-gradient(var(--paper) 82%, transparent);
-}
-.album-chips {
-  display: flex;
-  gap: 8px;
-  padding: 8px var(--album-gutter) 10px;
-  padding-inline-end: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  white-space: nowrap;
-}
-.album-chips::-webkit-scrollbar {
-  display: none;
-}
-.album-chip-next {
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  border: 1.5px solid var(--line);
-  border-radius: 50%;
-  background: var(--card);
-  font:
-    900 24px Nunito,
-    sans-serif;
-}
-.album-chip:focus-visible,
-.album-band h2:focus-visible,
-.album-achievements h2:focus-visible {
+.album-band h2:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 2px;
 }
-.album-band,
-.album-achievements {
-  scroll-margin-top: 66px;
+.album-band {
+  scroll-margin-top: 16px;
 }
 .album-progress > span {
   color: var(--ink);
@@ -170,16 +134,6 @@
 .album-empty .album-minis {
   flex-wrap: wrap;
 }
-.album-achievement-header button {
-  margin-inline-start: auto;
-}
-#album-achievement-families:not([hidden]) {
-  margin-top: 16px;
-}
-.album-square-more {
-  --t: #f6f0e4;
-  border-style: dashed !important;
-}
 .album-hero .album-actions {
   margin-top: 0;
 }
@@ -251,44 +205,6 @@ body:has(.album-dialog[open]) {
   right: -68px;
 }
 
-.album-chip {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 48px;
-  padding: 0 14px 0 10px;
-  border-radius: 16px;
-  background: var(--t, #fff);
-  font: 800 15px Nunito;
-  border: 2px solid transparent;
-  color: var(--ink);
-  text-decoration: none;
-}
-.album-chip b {
-  font-weight: 900;
-  background: rgba(255, 253, 249, 0.75);
-  border-radius: 999px;
-  padding: 1px 7px;
-  font-size: 13.5px;
-}
-.album-chip[aria-current] {
-  background: var(--ink);
-  color: #fffdf9;
-}
-.album-chip[aria-current] b {
-  background: rgba(255, 255, 255, 0.18);
-}
-.album-chip .album-done {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--teal);
-  color: #fff;
-  font-size: 12px;
-}
 .album-band {
   position: relative;
   display: grid;
@@ -441,68 +357,6 @@ body:has(.album-dialog[open]) {
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-}
-.album-achievements {
-  background: var(--card);
-  border: 1.5px solid var(--line);
-  border-radius: 24px;
-  padding: 16px 18px;
-  margin-top: 20px;
-}
-.album-achievements .album-achievement-header {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.album-achievements h2 {
-  font-size: 23px;
-}
-.album-achievements p {
-  margin: 0;
-  color: var(--soft);
-  font-weight: 700;
-}
-.album-tiles {
-  display: flex;
-  gap: 10px;
-  margin-top: 12px;
-  flex-wrap: wrap;
-}
-.album-tile {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  width: 118px;
-  text-align: center;
-  font: 800 13.5px/1.2 Nunito;
-}
-.album-tile .album-square {
-  width: 64px;
-  height: 64px;
-  border-radius: 18px;
-  display: grid;
-  place-items: center;
-  background: var(--t);
-  border: 2px solid rgba(30, 36, 64, 0.12);
-  font: 600 15px Fredoka;
-  position: relative;
-}
-.album-tile .album-square i {
-  position: absolute;
-  bottom: -6px;
-  right: -6px;
-  background: var(--ink);
-  color: #fff;
-  font: 900 11.5px Nunito;
-  font-style: normal;
-  border-radius: 999px;
-  padding: 2px 6px;
-}
-.album-tile span {
-  color: var(--soft);
-  font-weight: 700;
-  font-size: 12.5px;
 }
 .album-link {
   background: none;
@@ -678,9 +532,6 @@ body:has(.album-dialog[open]) {
 @media (max-width: 640px) {
   .sticker-album {
     --sticker-size: min(92px, 100%);
-  }
-  .album-chips {
-    padding-block: 6px 8px;
   }
   .album-band {
     padding: 12px;

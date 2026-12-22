@@ -3,13 +3,11 @@ import { expect, test, type Page } from "./layout-test";
 import pictureLists from "../src/picture-lists";
 
 const pictures = (page: Page) =>
-  page
-    .getByRole("navigation")
-    .getByRole("button", { name: /^(Pictures|Library|Explore)$/ });
+  page.getByRole("navigation").getByRole("button", { name: /^(Puzzles)$/ });
 const query = (page: Page) =>
-  page.getByRole("searchbox", { name: "Search pictures" });
-const filter = (page: Page) =>
-  page.getByRole("checkbox", { name: "Favourites" });
+  page.getByRole("searchbox", { name: "Search puzzles" });
+const status = (page: Page, name: string) =>
+  page.getByRole("radio", { name, exact: true });
 const toggleFilters = (page: Page) =>
   page.getByRole("button", { name: "Filters", exact: true });
 const favouritesView = (page: Page) =>
@@ -102,25 +100,23 @@ test("searches local metadata, combines filters, and recovers from no matches", 
 
   await query(page).fill("monet");
   await toggleFilters(page).click();
-  await page
-    .getByLabel("Category", { exact: true })
-    .selectOption("architecture");
-  await page.getByLabel("Status", { exact: true }).selectOption("other");
-  await page.getByLabel("Size", { exact: true }).selectOption("4");
+  for (const name of ["Category", "Size"])
+    await expect(page.getByLabel(name, { exact: true })).toHaveCount(0);
+  await status(page, "Not started").check();
   await page.getByLabel("Sort", { exact: true }).selectOption("az");
   const titles = page.locator(".library-card [data-picture] > strong");
-  await expect(titles).toHaveText(["The Normandy Train", "Venetian Palace"]);
+  await expect(titles.first()).toBeVisible();
+  const az = await titles.allTextContents();
+  expect(az.length).toBeGreaterThan(1);
+  expect(az).toEqual([...az].sort((a, b) => a.localeCompare(b, "en")));
   await page.getByLabel("Sort", { exact: true }).selectOption("za");
-  await expect(titles).toHaveText(["Venetian Palace", "The Normandy Train"]);
+  await expect(titles).toHaveText([...az].reverse());
   await heart(page, "Venetian Palace").click();
   await expect(heart(page, "Venetian Palace")).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await expect(toggleFilters(page)).toHaveAttribute("aria-expanded", "false");
-  await toggleFilters(page).click();
-  await filter(page).check();
-  await expect(titles).toHaveText(["Venetian Palace"]);
   await expect(
     page.locator('[data-search-thumbnail="venice-palace-1"]'),
   ).toHaveClass(/image-ready/);
@@ -148,7 +144,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   const privateTerm = "privateSearchQ921 <b>reef</b>";
   await query(page).fill(privateTerm);
   await expect(
-    page.getByRole("heading", { name: `No pictures match “${privateTerm}”` }),
+    page.getByRole("heading", { name: `No puzzles match “${privateTerm}”` }),
   ).toBeVisible();
   await page.screenshot({
     path: info.outputPath("classic-no-matches.png"),
@@ -169,7 +165,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   await expect(query(page)).toBeFocused();
   await expect(toggleFilters(page)).toHaveAttribute("aria-expanded", "false");
   await toggleFilters(page).click();
-  await expect(filter(page)).not.toBeChecked();
+  await expect(status(page, "All")).toBeChecked();
   await expect(
     page.getByRole("navigation", { name: "Collections" }),
   ).toBeVisible();
@@ -225,7 +221,7 @@ test("Guest and two named players can find and favourite pictures offline after 
     path: info.outputPath("playful-empty-favourites.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Find a picture" }).click();
+  await page.getByRole("button", { name: "Find a puzzle" }).click();
   await query(page).fill("Hokusai");
   await expect(
     page.getByRole("button", { name: "Play The Great Wave" }),
@@ -270,7 +266,7 @@ test("Guest and two named players can find and favourite pictures offline after 
     await expect(heart(page, title)).toHaveAttribute("aria-pressed", "true");
     await query(page).fill("privateOfflineQ285");
     await expect(
-      page.getByRole("heading", { name: /No pictures match/ }),
+      page.getByRole("heading", { name: /No puzzles match/ }),
     ).toBeVisible();
   }
   expect(JSON.stringify(requests)).not.toMatch(
@@ -297,11 +293,12 @@ test("favouriting on finish updates another tab, with status based on the curren
   await other.goto("/");
   await pictures(other).click();
   await toggleFilters(other).click();
-  await other.getByLabel("Status", { exact: true }).selectOption("started");
+  await status(other, "In progress").check();
   await expect(
     other.getByRole("button", { name: "Continue Dino Valley" }),
   ).toBeVisible();
-  await filter(other).check();
+  await other.getByRole("button", { name: "Clear all" }).click();
+  await favouritesView(other).click();
   await expect(
     other.getByRole("heading", { name: "No favourites yet" }),
   ).toBeVisible();
@@ -353,9 +350,10 @@ test("favouriting on finish updates another tab, with status based on the curren
     "aria-pressed",
     "false",
   );
+  await page.getByRole("button", { name: "All collections" }).click();
+  await favouritesView(page).click();
   await toggleFilters(page).click();
-  await page.getByLabel("Status", { exact: true }).selectOption("done");
-  await filter(page).check();
+  await status(page, "Done").check();
   await expect(
     page.getByRole("button", { name: "See finished puzzle: Dino Valley" }),
   ).toBeVisible();

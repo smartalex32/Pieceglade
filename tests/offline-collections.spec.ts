@@ -23,9 +23,7 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 120_000 });
 
 const navigation = (page: Page) =>
-  page
-    .getByRole("navigation")
-    .getByRole("button", { name: /^(Pictures|Library|Explore)$/ });
+  page.getByRole("navigation").getByRole("button", { name: /^(Puzzles)$/ });
 const space = (page: Page) => page.locator('[data-pack="space"]');
 const download = (page: Page) =>
   space(page).getByRole("button", {
@@ -110,7 +108,7 @@ test("offline collections fit at 200% text and preserve a removed picture’s ta
   );
 
   await returnToPictures(page);
-  const query = page.getByRole("searchbox", { name: "Search pictures" });
+  const query = page.getByRole("searchbox", { name: "Search puzzles" });
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await page.getByRole("checkbox", { name: "Downloaded" }).check();
   await query.fill("Cosmic Cliffs");

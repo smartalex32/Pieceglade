@@ -1,4 +1,5 @@
-import type { AchievementEvidence } from "./achievements";
+import type { AchievementEvidence, achievementProgress } from "./achievements";
+import { mountAchievements } from "./achievement-view";
 import { activeMilliseconds, activeTimeLabel } from "./active-play";
 import {
   collections,
@@ -139,6 +140,7 @@ export function mountJournal(
   owner: PlayOwner,
   rewardHistory: readonly Completion[] | undefined,
   evidence: AchievementEvidence | undefined,
+  achievements: ReturnType<typeof achievementProgress> | undefined,
   replay: (finish: Completion, grid: GridPreset, fromKeyboard: boolean) => void,
 ) {
   const analytics = owner.preferences?.performanceAnalytics !== false;
@@ -161,9 +163,12 @@ export function mountJournal(
     ownPhotos.filter(({ photo }) => !excluded.has(photo.id)).length +
       (evidence?.removedPhotos ?? 0),
   );
-  const tabs = analytics
-    ? ["Overview", "History", "Records"]
-    : ["Overview", "History"];
+  const tabs = [
+    "Overview",
+    "History",
+    ...(analytics ? ["Records"] : []),
+    "Achievements",
+  ];
   root.innerHTML = `
     <nav class="journal-tabs" aria-label="Journal sections">${tabs.map((tab) => `<button type="button" data-tab="${tab}">${tab}</button>`).join("")}</nav>
     <div class="journal-content"></div>
@@ -305,6 +310,13 @@ export function mountJournal(
     });
     if (tab === "Overview") {
       overview();
+      return;
+    }
+    if (tab === "Achievements") {
+      if (achievements) mountAchievements(content, achievements, history);
+      else
+        content.innerHTML =
+          '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>';
       return;
     }
     content.innerHTML = `<div class="journal-filters">

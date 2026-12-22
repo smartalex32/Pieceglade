@@ -9,44 +9,20 @@ function tierLabel(family: Family, index: number) {
   return `${family.name} ${numerals[index - 1] ?? index}`;
 }
 
-export function achievementPreview(families: Family[]) {
-  const icons = new Map([
-    ["collector", ["🧩", "butter"]],
-    ["lifetime", ["∑", "mint"]],
-    ["explorer", ["🗺", "sky"]],
-    ["persistence", ["☀", "blush"]],
-    ["mastery", ["◎", "lilac"]],
-  ]);
-  const earned = families
-    .flatMap((family) => {
-      const index = family.tiers
-        .map(({ earned }) => Boolean(earned))
-        .lastIndexOf(true);
-      return index < 0 ? [] : [{ family, tier: family.tiers[index] }];
-    })
-    .sort((a, b) => {
-      const order = [...icons.keys()];
-      const rank = (id: string) =>
-        order.includes(id) ? order.indexOf(id) : order.length;
-      return rank(a.family.id) - rank(b.family.id);
-    })
-    .slice(0, 5);
-  const remaining = families.length - earned.length;
-  return `<section class="album-achievements" id="album-achievements" aria-labelledby="achievements">
-    <div class="album-achievement-header"><h2 id="achievements" tabindex="-1">Achievements</h2>
-      <p>Big goals that grow over time. Separate from stickers. They never go away.</p>
-      <button type="button" class="album-link" aria-expanded="false" aria-controls="album-achievement-families">See all ${families.length} ›</button></div>
-    <div class="album-tiles">${earned
-      .map(({ family, tier }) => {
-        const [icon, tint] = icons.get(family.id) ?? ["★", "butter"];
-        return `<div class="album-tile"><span class="album-square" data-tint="${tint}" aria-hidden="true">${icon}<i>${numerals[tier.index - 1] ?? tier.index}</i></span>${tierLabel(family, tier.index)}<span>${tier.requirement}</span></div>`;
-      })
-      .join("")}
-      ${remaining ? `<div class="album-tile"><span class="album-square album-square-more" aria-hidden="true">+${remaining}</span>${remaining} ${earned.length ? "more " : ""}families<span>Next steps inside</span></div>` : ""}
-    </div>
-    <div id="album-achievement-families" hidden></div>
-  </section>`;
-}
+const icons: Record<string, [string, string]> = {
+  mastery: ["◎", "lilac"],
+  lifetime: ["∑", "mint"],
+  collector: ["🧩", "butter"],
+  explorer: ["🗺", "sky"],
+  rotation: ["↻", "blush"],
+  traditional: ["✋", "butter"],
+  photo: ["📷", "sky"],
+  art: ["🎨", "lilac"],
+  travel: ["🌍", "mint"],
+  persistence: ["☀", "blush"],
+  versatility: ["⇄", "sky"],
+  best: ["🏆", "butter"],
+};
 
 export function mountAchievements(
   section: HTMLElement,
@@ -55,8 +31,7 @@ export function mountAchievements(
     newCollectionPictures,
     modeFinishes,
   }: ReturnType<typeof achievementProgress>,
-  finishes: Completion[],
-  showHeading = true,
+  finishes: readonly Completion[],
 ) {
   const attemptNumbers = new Map<string, number>();
   const attemptsByPicture = new Map<string, number>();
@@ -66,10 +41,36 @@ export function mountAchievements(
     attemptNumbers.set(attemptId, position);
   }
 
-  section.innerHTML = `${showHeading ? '<h2 id="achievements" tabindex="-1">Achievements</h2>' : ""}
+  const recent = families
+    .flatMap((family) =>
+      family.tiers.flatMap((tier) =>
+        tier.earned ? [{ family, tier, date: tier.earned.date ?? 0 }] : [],
+      ),
+    )
+    .sort((a, b) => b.date - a.date)
+    .slice(0, 4);
+  const square = (id: string, size = "") =>
+    `<span class="achievement-square${size}" data-tint="${icons[id]?.[1] ?? "butter"}" aria-hidden="true">${icons[id]?.[0] ?? "★"}</span>`;
+
+  section.innerHTML = `<section class="achievement-recent" aria-labelledby="achievement-recent">
+      <h2 id="achievement-recent">Recently earned</h2>
+      ${
+        recent.length
+          ? `<ul>${recent
+              .map(
+                ({ family, tier }) =>
+                  `<li>${square(family.id)}<strong>${tierLabel(family, tier.index)}</strong><span>${tier.requirement}</span></li>`,
+              )
+              .join("")}</ul>`
+          : "<p>Finish a puzzle to earn your first achievement.</p>"
+      }
+    </section>
+    <h2 id="achievements">All achievements</h2>
+    <p>Big goals that grow over time. Separate from stickers. They never go away.</p>
     <div class="achievement-families">${families
       .map((family) => {
         const next = family.tiers.find(({ earned }) => !earned);
+        const got = family.tiers.filter(({ earned }) => earned).length;
         const progress = next
           ? `Next: ${next.requirement} · ${next.progress.toLocaleString()} of ${next.target.toLocaleString()}`
           : "All tiers earned";
@@ -79,8 +80,11 @@ export function mountAchievements(
             : family.id === "explorer" && newCollectionPictures
               ? `${newCollectionPictures} new to explore in finished collections`
               : "";
-        return `<details class="achievement-family">
-        <summary><strong>${family.name}</strong><span>${progress}</span>${extra ? `<span>${extra}</span>` : ""}</summary>
+        return `<details class="achievement-family${got ? " achievement-earned" : ""}">
+        <summary>${square(family.id)}<strong>${family.name}</strong>
+          <span class="achievement-pips" role="img" aria-label="${got} of ${family.tiers.length} tiers earned">${family.tiers.map(({ earned }) => `<i${earned ? ' class="got"' : ""}></i>`).join("")}</span>
+          <progress aria-hidden="true" value="${next ? next.progress : 1}" max="${next ? next.target : 1}"></progress>
+          <span>${progress}</span>${extra ? `<span>${extra}</span>` : ""}</summary>
         <ol>${family.tiers
           .map(
             ({ index, requirement, earned }) =>

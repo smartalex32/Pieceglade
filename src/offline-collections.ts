@@ -182,7 +182,7 @@ export function renderDownloads(panel: HTMLElement) {
   const selected = collections.find(({ id }) => id === panel.dataset.selected);
   panel.querySelector("#offline-back-destination")!.textContent = selected
     ? "Return to the collection list"
-    : "Return to Home";
+    : `Return to ${panel.dataset.origin}`;
   const html = selected
     ? detail()
     : `<ul class="offline-collection-list">${collections

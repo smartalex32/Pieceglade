@@ -9,7 +9,6 @@ import {
   type AttemptCut,
 } from "./attempt-start";
 import { achievementProgress } from "./achievements";
-import { mountAchievements } from "./achievement-view";
 import type { PlayActivity } from "./active-play";
 import { bindTableActivity } from "./table-activity";
 import { emptyLayout } from "./attempt-layout";
@@ -93,6 +92,8 @@ import {
   library,
   defaultFilters,
   hasFilters,
+  showsResults,
+  viewTitle,
   libraryResults,
   progressText,
   watchThumbnails,
@@ -286,7 +287,6 @@ const playerAccessibility = () =>
 const tableAccessibility = () => readTableAccessibility(playerAccessibility());
 let destination: Destination = 0;
 let libraryView = "";
-let collectionStatus = "";
 let filters = { ...defaultFilters };
 let filtersOpen = false;
 type LibraryPosition = { scroll: number; focus?: string };
@@ -865,11 +865,7 @@ function usePhotoBoard(id: string, grid: string, board: Blob) {
   photoBoard = { id, grid, url: URL.createObjectURL(board) };
 }
 
-let closeStickerAlbum: (() => void) | undefined;
-
 function shell(content: string, active: Destination | null) {
-  closeStickerAlbum?.();
-  closeStickerAlbum = undefined;
   clearStudioSave();
   if (active !== null && !tableSave.hasUnsavedChanges) releasePlayLock();
   closePhotoImport?.();
@@ -905,7 +901,10 @@ function permissionsButton(inSettings = false) {
     : "";
 }
 
-function bindPreferencesButton(onSaved = () => openDestination(destination)) {
+function bindPreferencesButton(
+  onSaved: (appearanceChanged: boolean) => void = () =>
+    openDestination(destination),
+) {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button");
   button?.addEventListener("click", () => {
     if (tableSave.saving || document.querySelector("dialog[open]")) return;
@@ -939,7 +938,7 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
         const settings = button.closest<HTMLDetailsElement>(".home-settings");
         if (settings) settings.open = false;
         applyAppearance();
-        onSaved();
+        onSaved(initial.look.appearance !== look().appearance);
         const next = app.querySelector<HTMLElement>(
           settings ? ".home-settings > summary" : ".preferences-button",
         );
@@ -950,14 +949,17 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
       activePlayer?.permissions,
     );
   });
-  app.querySelector(".permissions-button")?.addEventListener(
-    "click",
-    () =>
-      void openPlayPermissions(() => {
-        if (app.querySelector(".welcome")) welcome();
-        app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
-      }),
-  );
+  const permissions = app.querySelector(".permissions-button");
+  permissions?.addEventListener("click", () => {
+    const inSettings = Boolean(permissions.closest(".home-settings"));
+    void openPlayPermissions(() => {
+      if (inSettings) {
+        refreshPage();
+        app.querySelector<HTMLDetailsElement>(".home-settings")!.open = true;
+      }
+      app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
+    });
+  });
 }
 
 async function openPlayPermissions(onSaved: () => void) {
@@ -1017,7 +1019,7 @@ function renderDestination() {
   const illustratedBook = showBook && appearance !== "classic";
   const content =
     destination === 1
-      ? library(style.destinations[destination], playerButton(), filtersOpen)
+      ? library(style.destinations[destination], headerTools(), filtersOpen)
       : destination === 2
         ? '<section class="destination-panel photo-import" aria-label="Photo puzzles"><p class="photo-status" role="status"></p><div class="photo-body"></div></section>'
         : `<section class="destination-panel">
@@ -1035,7 +1037,7 @@ function renderDestination() {
         </section>`;
   shell(
     `<section class="destination${make ? " make-page" : ""}${illustratedBook ? " sticker-album" : ""}">
-    ${destination === 1 ? "" : `<header class="page-header destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
+    ${destination === 1 ? "" : `<header class="page-header destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${headerTools()}</header>`}
     ${profile && !illustratedBook ? '<p class="profile-name"></p>' : ""}
     ${content}
     ${make ? quotaStatus() : saveStatus()}
@@ -1075,27 +1077,16 @@ function renderDestination() {
       });
     });
   }
-  bindPlayerButton();
+  bindHeaderTools();
   if (showBook) {
     const book = app.querySelector<HTMLElement>(".reward-book")!;
-    const progress = achievementProgress(
-      tableSave.completions,
-      photoPuzzles()
-        .map(({ photo }) => photo)
-        .filter(({ owner }) => owner === playerId())
-        .reverse(),
-      tableSave.achievementEvidence,
-      achievementCatalogue,
-      owner().preferences?.performanceAnalytics !== false,
-    );
     if (illustratedBook) {
-      closeStickerAlbum = mountStickerAlbum(
+      mountStickerAlbum(
         book,
         app.querySelector(".album-count")!,
         style.reward,
         tableSave.rewardHistory,
         tableSave.completions,
-        progress,
         {
           browse: (id) => {
             if (tableSave.saving) return;
@@ -1113,20 +1104,6 @@ function renderDestination() {
         },
         rewardEntry,
       );
-      const families = book.querySelector<HTMLElement>(
-        "#album-achievement-families",
-      )!;
-      const toggle = book.querySelector<HTMLButtonElement>(
-        "[aria-controls=album-achievement-families]",
-      )!;
-      mountAchievements(families, progress, tableSave.completions, false);
-      toggle.addEventListener("click", () => {
-        families.hidden = !families.hidden;
-        toggle.setAttribute("aria-expanded", String(!families.hidden));
-        toggle.textContent = families.hidden
-          ? `See all ${progress.families.length} ›`
-          : "Hide achievement families";
-      });
     } else {
       mountRewardBook(
         book,
@@ -1138,10 +1115,6 @@ function renderDestination() {
         },
         rewardEntry,
       );
-      const section = document.createElement("section");
-      section.className = "achievement-section";
-      book.after(section);
-      mountAchievements(section, progress, tableSave.completions);
     }
     rewardEntry = undefined;
   }
@@ -1153,7 +1126,7 @@ function renderDestination() {
 function renderJournal() {
   shell(
     `<section class="destination journal">
-      <header class="page-header destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${playerButton()}</header>
+      <header class="page-header destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${headerTools()}</header>
       ${tableSave.completionDamaged || tableSave.archiveDamaged ? '<p role="status">Some saved puzzle history could not be read. The Journal shows the history available on this device.</p>' : ""}
       <div class="journal-body"></div>
       <p class="picture-feedback" role="status"></p>
@@ -1161,7 +1134,7 @@ function renderJournal() {
     </section>`,
     4,
   );
-  bindPlayerButton();
+  bindHeaderTools();
   mountJournal(
     app.querySelector<HTMLElement>(".journal-body")!,
     tableSave.completions,
@@ -1172,6 +1145,18 @@ function renderJournal() {
       ? tableSave.rewardHistory
       : undefined,
     tableSave.achievementEvidence,
+    tableSave.completionDamaged
+      ? undefined
+      : achievementProgress(
+          tableSave.completions,
+          photoPuzzles()
+            .map(({ photo }) => photo)
+            .filter(({ owner }) => owner === playerId())
+            .reverse(),
+          tableSave.achievementEvidence,
+          achievementCatalogue,
+          owner().preferences?.performanceAnalytics !== false,
+        ),
     (finish, grid, fromKeyboard) =>
       void replayJournalFinish(finish, grid, fromKeyboard),
   );
@@ -1232,8 +1217,10 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
   )
     return;
 
-  shell(offlineCollections(), 0);
+  const origin = destination;
+  shell(offlineCollections(), origin);
   const panel = app.querySelector<HTMLElement>(".offline-collections")!;
+  panel.dataset.origin = voice().destinations[origin];
   const title = panel.querySelector<HTMLElement>("h1")!;
   function view(id?: string) {
     panel.dataset.selected = id ?? "";
@@ -1268,7 +1255,8 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
           .querySelector<HTMLElement>(`button[data-pack="${selected}"]`)
           ?.focus();
       } else {
-        welcome(true);
+        openDestination(origin);
+        app.querySelector<HTMLDetailsElement>(".home-settings")!.open = true;
         app
           .querySelector<HTMLElement>("[data-open-offline]")
           ?.focus({ preventScroll: true });
@@ -1298,7 +1286,6 @@ function restoreLibraryPosition({ scroll, focus }: LibraryPosition) {
 function resetLibraryView(view = "") {
   pictureRequest++;
   libraryView = view;
-  collectionStatus = "";
   filters = { ...defaultFilters };
   filtersOpen = false;
   libraryPosition = {
@@ -1314,24 +1301,35 @@ function resetLibraryView(view = "") {
 }
 
 function showLibraryPhotos(panel: HTMLElement) {
-  if (hasFilters(filters) || libraryView) {
+  if (showsResults(libraryView, filters) || libraryView !== "custom") {
     panel.hidden = true;
     panel.replaceChildren();
     return;
   }
-  renderPhotoLists(panel, (id, fromKeyboard) => {
-    const entry = photoPuzzle(id);
-    if (entry) void openPicture(entry.artwork, fromKeyboard, "library");
-  });
+  renderPhotoLists(
+    panel,
+    (id, fromKeyboard) => {
+      const entry = photoPuzzle(id);
+      if (entry) void openPicture(entry.artwork, fromKeyboard, "library");
+    },
+    playerId(),
+    owner,
+    (text) => {
+      const feedback = app.querySelector(".picture-feedback");
+      if (feedback) feedback.textContent = text;
+    },
+  );
 }
 
 function renderLibraryResults() {
+  // A deleted or hidden last photo leaves nothing to list.
+  if (libraryView === "custom" && !photoPuzzles().length) libraryView = "";
   const results = app.querySelector<HTMLElement>(".library-results")!;
-  const filtering = hasFilters(filters);
+  const filtering = showsResults(libraryView, filters);
+  syncLibraryHeader();
   const html = document.createElement("div");
   html.innerHTML = libraryResults(
     libraryView,
-    collectionStatus,
     filters,
     savedBoards().map(({ attempt }) => attempt),
     tableSave.needsClear,
@@ -1349,6 +1347,22 @@ function renderLibraryResults() {
   const feedback = app.querySelector<HTMLElement>(".library-loading")!;
   feedback.textContent = "";
   watchThumbnails(html, feedback, filtering || libraryView === "favourites");
+}
+
+function syncLibraryHeader() {
+  const section = app.querySelector<HTMLElement>(".library")!;
+  const results = showsResults(libraryView, filters);
+  const title = section.querySelector<HTMLElement>("h1")!;
+  const name = viewTitle(libraryView);
+  title.textContent = name ?? voice().destinations[1];
+  title.id = name && !results ? "collection-title" : "library-title";
+  const back = section.querySelector<HTMLButtonElement>(".library-back")!;
+  back.hidden = !libraryView && !results;
+  const label = results && libraryView ? "Back" : "All collections";
+  back.setAttribute("aria-label", label);
+  back.title = label;
+  // Custom photos have no search or filters; keep their space so nothing moves.
+  section.dataset.view = libraryView;
 }
 
 function toggleLibraryFilters(open: boolean) {
@@ -1384,8 +1398,12 @@ function bindLibrary() {
       const value = filters[key];
       if (control instanceof HTMLInputElement && control.type === "checkbox")
         control.checked = Boolean(value);
+      else if (control instanceof HTMLInputElement && control.type === "radio")
+        control.checked = control.value === value;
       else control.value = String(value);
       if (key === "query" || !value) continue;
+      if (control instanceof HTMLInputElement && control.type === "radio")
+        if (!control.checked) continue;
       const label =
         control instanceof HTMLSelectElement
           ? control.selectedOptions[0].textContent!.trim()
@@ -1406,8 +1424,8 @@ function bindLibrary() {
   }
 
   function applyFilters(next: LibraryFilters, returnFocus = false) {
-    const hadResults = hasFilters(filters);
-    const hasResults = hasFilters(next);
+    const hadResults = showsResults(libraryView, filters);
+    const hasResults = showsResults(libraryView, next);
     if (!hadResults && hasResults) {
       beforeResults = {
         scroll: window.scrollY,
@@ -1437,7 +1455,6 @@ function bindLibrary() {
       "data-library-filter",
       "data-toggle-filters",
       "data-collection",
-      "data-collection-status",
       "data-picture",
       "data-favourite",
     ]) {
@@ -1470,7 +1487,11 @@ function bindLibrary() {
     applyFilters({ ...filters, [key]: value });
   });
   section.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && (filtersOpen || filters.query)) {
+    if (
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      (filtersOpen || filters.query)
+    ) {
       event.preventDefault();
       if (filtersOpen) {
         toggleLibraryFilters(false);
@@ -1518,9 +1539,13 @@ function bindLibrary() {
       section.querySelector<HTMLElement>("#collection-title")?.focus();
     } else if (
       button.hasAttribute("data-library-back") &&
-      hasFilters(filters)
+      showsResults(libraryView, filters)
     ) {
-      applyFilters({ ...defaultFilters }, true);
+      // Back from a search keeps the filters of the view underneath.
+      applyFilters(
+        libraryView ? { ...filters, query: "" } : { ...defaultFilters },
+        true,
+      );
     } else if (
       button.dataset.collection ||
       button.hasAttribute("data-library-back")
@@ -1533,20 +1558,13 @@ function bindLibrary() {
           focus: `[data-collection="${next}"]`,
         };
       libraryView = next;
-      collectionStatus = "";
+      filters = { ...defaultFilters };
+      toggleLibraryFilters(false);
+      syncControls();
       renderLibraryResults();
       restoreLibraryPosition(
         next ? { scroll: 0, focus: "#collection-title" } : gridPosition,
       );
-    } else if (button.dataset.collectionStatus !== undefined) {
-      pictureRequest++;
-      collectionStatus = button.dataset.collectionStatus;
-      const position = {
-        scroll: window.scrollY,
-        focus: `[data-collection-status="${collectionStatus}"]`,
-      };
-      renderLibraryResults();
-      restoreLibraryPosition(position);
     } else if (button.dataset.picture) {
       button.focus({ preventScroll: true });
       void openPicture(
@@ -1594,10 +1612,7 @@ async function refreshFavourites() {
     favourites = next;
     if (
       changed &&
-      (filters.favourites ||
-        libraryView === "favourites" ||
-        !libraryView ||
-        collectionStatus === "favourites") &&
+      (libraryView === "favourites" || !libraryView) &&
       app.querySelector(".library-results")
     ) {
       const active = document.activeElement;
@@ -1943,8 +1958,156 @@ async function openPicture(
   await start(art, fromKeyboard, cut, openingOrder(cut, randomWords));
 }
 
+function canKeepGuest() {
+  return (
+    !activePlayer &&
+    (savedBoards().length > 0 ||
+      tableSave.archiveDamaged ||
+      tableSave.completions.length > 0 ||
+      tableSave.completionDamaged)
+  );
+}
+
+function isSettingUp() {
+  return (
+    !activePlayer &&
+    profiles.length === 0 &&
+    !canKeepGuest() &&
+    !tableSave.needsClear &&
+    !viewingPaused
+  );
+}
+
+// The player menu and Settings share one corner on every main page.
+function headerTools(settingsOpen = false) {
+  const keepGuest = canKeepGuest();
+  const settingUp = isSettingUp();
+  return `<div class="header-tools">
+        ${playerButton()}
+        <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
+          <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
+          <div class="home-panel settings-panel">
+            <div class="settings-heading">
+              <h2>Settings</h2>
+              <button class="secondary offline-help-trigger" type="button" aria-label="Home Screen &amp; storage help"><span aria-hidden="true">?</span></button>
+            </div>
+            <div class="settings-list">
+              ${preferencesButton()}
+              ${permissionsButton(true)}
+              <button type="button" class="secondary" data-open-storage aria-describedby="settings-grown-up-check">Storage and backup${settingsLock}</button>
+              <button type="button" class="secondary" data-open-offline aria-describedby="settings-grown-up-check">Offline collections${settingsLock}</button>
+              ${settingUp ? `<button class="secondary launch-restore" type="button">Restore from a backup<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
+              <span id="settings-grown-up-check" class="visually-hidden">Requires a grown-up check</span>
+            </div>
+            <div class="home-save-controls">
+            ${
+              keepGuest
+                ? profiles.length < profileLimit
+                  ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>'
+                  : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
+                : ""
+            }
+            ${tableSave.revision !== undefined && (tableSave.needsClear || (tableSave.currentAttempt && (!activePlayer || isFinished(tableSave.currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
+            </div>
+          </div>
+        </details>
+      </div>`;
+}
+
+function refreshPage() {
+  if (destination !== 1) return openDestination(destination);
+  const position = currentLibraryPosition();
+  renderDestination();
+  restoreLibraryPosition(position);
+}
+
+function bindHeaderTools() {
+  bindPlayerButton();
+  const settings = app.querySelector<HTMLDetailsElement>(".home-settings")!;
+  const pinLocks = settings.querySelectorAll<HTMLElement>(".settings-pin-lock");
+  if (pinLocks.length) {
+    const refreshPinLocks = () => {
+      if (!settings.open) return;
+      void readOrWrite("readonly", [pinKey], ([value]) =>
+        Boolean(readPin(value).hash),
+      ).then(
+        (hasPin) => {
+          for (const lock of pinLocks) {
+            lock.hidden = !hasPin;
+            if (hasPin)
+              lock.parentElement!.setAttribute(
+                "aria-describedby",
+                "settings-grown-up-check",
+              );
+            else lock.parentElement!.removeAttribute("aria-describedby");
+          }
+        },
+        () => {},
+      );
+    };
+    settings.addEventListener("toggle", refreshPinLocks);
+    settings.addEventListener("focusin", (event) => {
+      if (!settings.contains(event.relatedTarget as Node | null))
+        refreshPinLocks();
+    });
+    refreshPinLocks();
+  }
+  settings.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Escape" ||
+      !settings.open ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    event.preventDefault();
+    settings.open = false;
+    settings.querySelector("summary")!.focus();
+  });
+  settings.addEventListener("focusout", (event) => {
+    if (
+      event.relatedTarget instanceof HTMLElement &&
+      !settings.contains(event.relatedTarget) &&
+      !document.querySelector("dialog:modal")
+    )
+      settings.open = false;
+  });
+  // Player preferences re-render the page; an unsaved photo crop must survive.
+  bindPreferencesButton((appearanceChanged) => {
+    if (destination !== 2 || appearanceChanged) refreshPage();
+  });
+  const restore = settings.querySelector<HTMLButtonElement>(".launch-restore");
+  restore?.addEventListener("click", async () => {
+    if (!canRestoreBackup() || document.querySelector("dialog[open]")) return;
+    const pin = await grownUpGate("restore");
+    if (pin !== undefined && restore.isConnected && canRestoreBackup())
+      openBackupRestore(pin, restore, canRestoreBackup, reloadAfterRestore);
+  });
+  const offline = settings.querySelector<HTMLButtonElement>(
+    "[data-open-offline]",
+  )!;
+  offline.addEventListener("click", () => void showOfflineCollections(offline));
+  settings
+    .querySelector(".keep-guest")
+    ?.addEventListener("click", () => void openPlayers(true));
+  // The board and its undo live on Home, so other pages clear it from there.
+  if (destination !== 0)
+    settings.querySelector(".clear-table")?.addEventListener("click", () => {
+      destination = 0;
+      welcome(true);
+      app.querySelector<HTMLButtonElement>(".clear-table")?.click();
+    });
+  addOfflineHelp(
+    settings.querySelector<HTMLElement>(".home-panel")!,
+    destination === 0 &&
+      tableSave.revision !== undefined &&
+      !activePlayer &&
+      !savedBoards().length &&
+      !tableSave.needsClear,
+  );
+}
+
 function welcome(
-  settingsOpen = Boolean(app.querySelector(".home-settings[open]")),
+  settingsOpen = Boolean(app.querySelector(".welcome .home-settings[open]")),
 ) {
   if (tableSave.saving) return;
   clearGesture();
@@ -1956,18 +2119,7 @@ function welcome(
   const paused = boards.filter(isOnHold);
   const hero = viewingPaused ? undefined : recent[0];
   const art = artOf(hero?.attempt ?? null);
-  const keepGuest =
-    !activePlayer &&
-    (boards.length > 0 ||
-      tableSave.archiveDamaged ||
-      tableSave.completions.length > 0 ||
-      tableSave.completionDamaged);
-  const settingUp =
-    !activePlayer &&
-    profiles.length === 0 &&
-    !keepGuest &&
-    !tableSave.needsClear &&
-    !viewingPaused;
+  const settingUp = isSettingUp();
   const canRestore =
     tableSave.earlierAttempt &&
     tableSave.currentAttempt &&
@@ -2009,34 +2161,7 @@ function welcome(
       <div class="home-header-actions">
         ${!viewingPaused && recent.length > 1 ? `<details class="home-disclosure home-more-puzzles" name="home-tools"><summary class="secondary">More puzzles</summary><div class="home-panel">${attemptCards(recent.slice(1), boards, exceptionLabel)}</div></details>` : ""}
         ${settingUp ? "" : `<button class="secondary paused-toggle" type="button">${viewingPaused ? "Back to Home" : `Paused${paused.length ? ` (${paused.length})` : ""}`}</button>`}
-        ${playerButton()}
-        <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
-          <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
-          <div class="home-panel settings-panel">
-            <div class="settings-heading">
-              <h2>Settings</h2>
-              <button class="secondary offline-help-trigger" type="button" aria-label="Home Screen &amp; storage help"><span aria-hidden="true">?</span></button>
-            </div>
-            <div class="settings-list">
-              ${preferencesButton()}
-              ${permissionsButton(true)}
-              <button type="button" class="secondary" data-open-storage aria-describedby="settings-grown-up-check">Storage and backup${settingsLock}</button>
-              <button type="button" class="secondary" data-open-offline aria-describedby="settings-grown-up-check">Offline collections${settingsLock}</button>
-              ${settingUp ? `<button class="secondary launch-restore" type="button">Restore from a backup<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
-              <span id="settings-grown-up-check" class="visually-hidden">Requires a grown-up check</span>
-            </div>
-            <div class="home-save-controls">
-            ${
-              keepGuest
-                ? profiles.length < profileLimit
-                  ? '<button class="keep-guest" type="button">Keep Guest as a profile</button>'
-                  : '<p class="guest-capacity">All eight player profiles are in use. Keeping the Guest table as a profile requires a free slot.</p>'
-                : ""
-            }
-            ${tableSave.revision !== undefined && (tableSave.needsClear || (tableSave.currentAttempt && (!activePlayer || isFinished(tableSave.currentAttempt)))) ? `<button class="clear-table" type="button">Clear ${tableLabel()}<span class="settings-pin-lock" hidden>${settingsLock}</span></button>` : ""}
-            </div>
-          </div>
-        </details>
+        ${headerTools(settingsOpen)}
       </div>
     </header>
     <div class="welcome-copy">
@@ -2072,8 +2197,8 @@ function welcome(
     }
     </div>
     ${hero && youngPlayer ? `<button type="button" class="preview home-history" aria-label="Puzzle details">${boardPreview(hero.attempt, boards.indexOf(hero))}</button>` : hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}</div>` : ""}
-    <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Picture collections">
-      <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Picture collections"}</h2>
+    <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Puzzle collections">
+      <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Puzzle collections"}</h2>
         <button type="button" class="home-browse">See all 12<span class="visually-hidden"> collections</span><span aria-hidden="true"> ›</span></button></div>
       ${
         navigator.onLine
@@ -2113,80 +2238,26 @@ function welcome(
   </section>`,
     0,
   );
-  const settings = app.querySelector<HTMLDetailsElement>(".home-settings")!;
-  const pinLocks = settings.querySelectorAll<HTMLElement>(".settings-pin-lock");
-  if (pinLocks.length) {
-    const refreshPinLocks = () => {
-      if (!settings.open) return;
-      void readOrWrite("readonly", [pinKey], ([value]) =>
-        Boolean(readPin(value).hash),
-      ).then(
-        (hasPin) => {
-          for (const lock of pinLocks) {
-            lock.hidden = !hasPin;
-            if (hasPin)
-              lock.parentElement!.setAttribute(
-                "aria-describedby",
-                "settings-grown-up-check",
-              );
-            else lock.parentElement!.removeAttribute("aria-describedby");
-          }
-        },
-        () => {},
-      );
-    };
-    settings.addEventListener("toggle", refreshPinLocks);
-    settings.addEventListener("focusin", (event) => {
-      if (!settings.contains(event.relatedTarget as Node | null))
-        refreshPinLocks();
-    });
-    refreshPinLocks();
-  }
   if (youngPlayer && !viewingPaused)
     app.querySelector(".home-attempt-header h1")!.textContent =
       `Hi, ${activePlayer!.name}!`;
-  app
-    .querySelectorAll<HTMLDetailsElement>(".home-disclosure")
-    .forEach((disclosure) => {
-      disclosure.addEventListener("keydown", (event) => {
-        if (
-          event.key !== "Escape" ||
-          !disclosure.open ||
-          document.querySelector("dialog[open]")
-        )
-          return;
-        event.preventDefault();
-        disclosure.open = false;
-        disclosure.querySelector("summary")!.focus();
-      });
-    });
-  bindPreferencesButton();
-  const restore = app.querySelector<HTMLButtonElement>(".launch-restore");
-  restore?.addEventListener("click", async () => {
-    if (!canRestoreBackup() || document.querySelector("dialog[open]")) return;
-    const pin = await grownUpGate("restore");
-    if (pin !== undefined && restore.isConnected && canRestoreBackup())
-      openBackupRestore(pin, restore, canRestoreBackup, reloadAfterRestore);
+  const more = app.querySelector<HTMLDetailsElement>(".home-more-puzzles");
+  more?.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Escape" ||
+      !more.open ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    event.preventDefault();
+    more.open = false;
+    more.querySelector("summary")!.focus();
   });
-  const offline = settings.querySelector<HTMLButtonElement>(
-    "[data-open-offline]",
-  )!;
-  offline.addEventListener("click", () => void showOfflineCollections(offline));
+  bindHeaderTools();
   bindCollectionButtons();
   app
     .querySelector(".home-browse")!
     .addEventListener("click", () => openDestination(1, true));
-  addOfflineHelp(
-    settings.querySelector<HTMLElement>(".home-panel")!,
-    tableSave.revision !== undefined &&
-      !activePlayer &&
-      !boards.length &&
-      !tableSave.needsClear,
-  );
-  bindPlayerButton();
-  app
-    .querySelector(".keep-guest")
-    ?.addEventListener("click", () => void openPlayers(true));
   paintPreviews(app, boards);
   app.querySelector(".paused-toggle")?.addEventListener("click", () => {
     viewingPaused = !viewingPaused;
@@ -3560,6 +3631,7 @@ app.addEventListener("click", (event) => {
       );
       if (app.querySelector(".welcome") && !app.querySelector(".table"))
         welcome();
+      else if (app.querySelector(".journal")) renderJournal();
     },
     retryQuotaSave,
     canRestoreBackup,

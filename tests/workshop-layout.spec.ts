@@ -804,7 +804,7 @@ test("wide desktop Playroom and collection pages use the available space", async
   ).toBeInViewport({ ratio: 1 });
   await capture(page, info, "desktop-playroom-12");
   await button(page, "Home").click();
-  await button(page, "Pictures").click();
+  await button(page, "Puzzles").click();
   expect((await page.locator(".library").boundingBox())!.width).toBeGreaterThan(
     1200,
   );

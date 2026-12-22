@@ -114,12 +114,7 @@
 }
 
 .welcome
-  :is(
-    .welcome-actions > button,
-    .home-settings > summary,
-    .home-more-puzzles > summary,
-    .home-browse
-  ) {
+  :is(.welcome-actions > button, .home-more-puzzles > summary, .home-browse) {
   min-width: 44px;
   min-height: 48px;
   padding: 0.5rem 0.8rem;
@@ -146,11 +141,22 @@
   position: relative;
 }
 
-.home-header-actions .home-settings {
+.header-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+}
+
+/* The panel hangs from the shared corner, not from the gear alone. */
+.header-tools .home-settings {
   position: static;
 }
 
-.welcome .home-settings > summary {
+.header-tools .home-settings > summary {
   cursor: pointer;
   list-style: none;
 }
@@ -159,7 +165,7 @@
   display: none;
 }
 
-.welcome summary:focus-visible {
+:is(.welcome, .header-tools) summary:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 3px;
 }
@@ -995,38 +1001,6 @@
   }
 }
 
-.achievement-section {
-  margin-block: 20px;
-}
-
-.achievement-families {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
-  align-items: start;
-  gap: 10px;
-}
-
-.achievement-family {
-  border: 1px solid currentColor;
-  border-radius: var(--surface-radius);
-  padding: 0 12px;
-}
-
-.achievement-family summary {
-  padding-block: 10px;
-  min-block-size: 44px;
-  cursor: pointer;
-}
-
-.achievement-family summary span,
-.achievement-family li span {
-  display: block;
-}
-
-.achievement-family li + li {
-  margin-block-start: 10px;
-}
-
 .settings-heading {
   display: flex;
   align-items: center;
@@ -1185,11 +1159,6 @@ body:has(.appearance-dialog[open]) .settings-panel {
   gap: 12px;
 }
 
-/* Only Home has the gear; the other pages keep its place free. */
-#app .page-header:not(.home-attempt-header) > .player-menu-anchor {
-  margin-inline-end: 60px;
-}
-
 #app .destination:not(.make-page) > .page-header {
   margin-block-end: 12px;
 }
@@ -1227,7 +1196,7 @@ body:has(.appearance-dialog[open]) .settings-panel {
     --page-title: 1.875rem;
   }
 
-  /* The menu reaches into the gear slot so it stays on screen. */
+  /* The menu reaches past the gear so it stays on screen. */
   #app .page-header .player-menu.home-panel {
     inset-inline-end: -60px;
   }

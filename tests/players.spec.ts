@@ -260,7 +260,7 @@ test("shared player menu stays at the right and only the current page looks sele
 
   for (const [name, headerSelector, screenshot] of [
     ["Home", ".home-attempt-header", "player-menu-home.png"],
-    ["Pictures", ".library-controls", "player-menu-pictures.png"],
+    ["Puzzles", ".library-controls", "player-menu-pictures.png"],
     ["Make", ".destination-header", "player-menu-make.png"],
     ["Stickers", ".destination-header", "player-menu-stickers.png"],
     ["Journal", ".destination-header", "player-menu-journal.png"],
@@ -271,7 +271,7 @@ test("shared player menu stays at the right and only the current page looks sele
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
     await expect(nav.locator("img")).toHaveCount(0);
     const inactive = nav.getByRole("button", {
-      name: name === "Pictures" ? "Make" : "Pictures",
+      name: name === "Puzzles" ? "Make" : "Puzzles",
       exact: true,
     });
     if (!hasTouch) await inactive.hover();
@@ -288,9 +288,9 @@ test("shared player menu stays at the right and only the current page looks sele
     guestLook: { appearance: "adventure" },
   });
   await page.goto("/");
-  await nav.getByRole("button", { name: "Explore", exact: true }).click();
+  await nav.getByRole("button", { name: "Puzzles", exact: true }).click();
   await expect(
-    nav.getByRole("button", { name: "Explore", exact: true }),
+    nav.getByRole("button", { name: "Puzzles", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   await expect(
     nav.getByRole("button", { name: "Create", exact: true }),

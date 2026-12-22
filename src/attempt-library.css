@@ -205,7 +205,7 @@
   margin-block-start: 0.5rem;
 }
 
-.welcome .home-save-controls > * {
+:is(.welcome, .header-tools) .home-save-controls > * {
   margin: 0;
 }
 

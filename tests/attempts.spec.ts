@@ -147,7 +147,7 @@ test("main navigation keeps whole labels at 200 percent text", async ({
 
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   const buttons = nav.getByRole("button");
-  const playful = ["Home", "Pictures", "Make", "Stickers", "Journal"];
+  const playful = ["Home", "Puzzles", "Make", "Stickers", "Journal"];
 
   async function checkNav(
     state: string,
@@ -213,13 +213,13 @@ test("main navigation keeps whole labels at 200 percent text", async ({
   await page.getByRole("button", { name: "Paused (1)" }).click();
   await expect(page.getByRole("heading", { name: "Paused" })).toBeVisible();
   await checkNav("playful-paused", playful, "Home");
-  await nav.getByRole("button", { name: "Pictures" }).click();
-  await expect(page.getByRole("heading", { name: "Pictures" })).toBeVisible();
-  await checkNav("playful-pictures", playful, "Pictures");
+  await nav.getByRole("button", { name: "Puzzles" }).click();
+  await expect(page.getByRole("heading", { name: "Puzzles" })).toBeVisible();
+  await checkNav("playful-pictures", playful, "Puzzles");
   await nav.getByRole("button", { name: "Home" }).click();
   for (const [theme, labels] of [
-    ["Adventure", ["Home", "Explore", "Create", "Badges", "Journal"]],
-    ["Classic", ["Home", "Library", "Create", "Profile", "Journal"]],
+    ["Adventure", ["Home", "Puzzles", "Create", "Badges", "Journal"]],
+    ["Classic", ["Home", "Puzzles", "Create", "Profile", "Journal"]],
   ] as const) {
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
