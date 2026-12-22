@@ -99,6 +99,9 @@ export const defaultGrid = gridPresets[0];
 const grids = new Map(
   [...gridPresets, ...legacyWorkshopGrids].map((grid) => [grid.id, grid]),
 );
+export const recordedPieceCounts = [
+  ...new Set([...grids.values()].map(({ count }) => count)),
+].sort((a, b) => a - b);
 export const findGrid = (id: string) => grids.get(id);
 
 export function currentGrid(grid: GridPreset) {

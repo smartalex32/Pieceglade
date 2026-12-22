@@ -6,7 +6,7 @@ import {
   type Collection,
 } from "./catalogue";
 import { pieceCount, type TableAttempt } from "./guest-save";
-import { gridPresets } from "./puzzle-grids";
+import { recordedPieceCounts } from "./puzzle-grids";
 import { favouriteButton } from "./favourites";
 import { isDownloaded } from "./offline-collections";
 import { pictureMetadata } from "./picture-metadata";
@@ -86,7 +86,7 @@ export function library(title: string, player: string, filtersOpen: boolean) {
       <div class="library-filters" id="library-filters" ${filtersOpen ? "" : "hidden"}>
         <label><span id="library-category-label">Category</span> <select aria-labelledby="library-category-label" data-library-filter="category"><option value="">All categories</option>${collections.map((world) => `<option value="${world.id}">${world.title}</option>`).join("")}</select></label>
         <label><span id="library-status-label">Status</span> <select aria-labelledby="library-status-label" data-library-filter="status"><option value="">Any status</option><option value="started">In progress</option><option value="done">Done</option><option value="other">Not started</option></select></label>
-        <label><span id="library-size-label">Size</span> <select aria-labelledby="library-size-label" data-library-filter="size"><option value="">Any size</option>${gridPresets.map(({ count }) => `<option value="${count}">${count.toLocaleString("en-US")} pieces</option>`).join("")}</select></label>
+        <label><span id="library-size-label">Size</span> <select aria-labelledby="library-size-label" data-library-filter="size"><option value="">Any size</option>${recordedPieceCounts.map((count) => `<option value="${count}">${count.toLocaleString("en-US")} pieces</option>`).join("")}</select></label>
         <label><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
         <label class="favourites-filter"><input type="checkbox" data-library-filter="favourites"> Favourites</label>
         <label class="favourites-filter"><input type="checkbox" data-library-filter="downloaded"> Downloaded</label>

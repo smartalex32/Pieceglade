@@ -18,7 +18,12 @@ import {
 } from "./photo-puzzles";
 import { pictureRewards } from "./picture-rewards";
 import { permittedGrids, type PlayOwner } from "./play-rules";
-import { gridPresets, type GridPreset } from "./puzzle-grids";
+import {
+  findGrid,
+  gridPresets,
+  recordedPieceCounts,
+  type GridPreset,
+} from "./puzzle-grids";
 import { countLabel } from "./puzzle-setup";
 import "./journal.css";
 
@@ -239,7 +244,7 @@ export function mountJournal(
           .toLocaleLowerCase()
           .includes(query.trim().toLocaleLowerCase()) &&
         (!collection || row.collection?.id === collection) &&
-        (!size || row.finish.grid === size) &&
+        (!size || row.finish.pieces === Number(size)) &&
         (!photos || row.photo) &&
         (!(tab === "Records" || records) || row.records),
     );
@@ -305,7 +310,7 @@ export function mountJournal(
     content.innerHTML = `<div class="journal-filters">
       <label>Search titles<input type="search" aria-label="Search titles" /></label>
       <label>Collection<select aria-label="Collection"><option value="">All collections</option>${collections.map(({ id, title }) => `<option value="${id}">${title}</option>`).join("")}</select></label>
-      <label>Size<select aria-label="Size"><option value="">All sizes</option>${gridPresets.map((grid) => `<option value="${grid.id}">${countLabel(grid.count)} pieces</option>`).join("")}</select></label>
+      <label>Size<select aria-label="Size"><option value="">All sizes</option>${recordedPieceCounts.map((count) => `<option value="${count}">${countLabel(count)} pieces</option>`).join("")}</select></label>
       <label><input type="checkbox" name="photos" /> Photos only</label>
       ${analytics && tab === "History" ? '<label><input type="checkbox" name="records" /> Records only</label>' : ""}
       ${
@@ -367,7 +372,7 @@ export function mountJournal(
         .join("")}
       ${ongoing
         .map((attempt) => {
-          const grid = gridPresets.find(({ id }) => id === attempt.grid)!;
+          const grid = findGrid(attempt.grid)!;
           return `<p>In progress · ${attempt.placed.length} of ${countLabel(grid.count)} pieces placed</p>`;
         })
         .join("")}`;
