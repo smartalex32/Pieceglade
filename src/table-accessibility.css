@@ -316,6 +316,10 @@
 :is(.table-accessibility-fields, .table-display-fields) {
   display: grid;
   gap: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
 }
 
 :is(.table-accessibility-fields, .table-display-fields) label {

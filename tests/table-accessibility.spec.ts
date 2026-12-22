@@ -396,9 +396,20 @@ test("table accessibility strengthens the piece shapes and board spots", async (
 }, info) => {
   test.skip(!["desktop", "tablet"].includes(info.project.name));
   await page.goto("/");
+  const home = await preferences(page);
+  await expect(
+    home.getByRole("group", { name: "Table display" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("player-table-display.png") });
+  await savePreferences(page);
   await page.getByRole("button", { name: "Just play" }).click();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
+  await settings.locator(".puzzle-look summary").click();
+  await expect(
+    settings.getByRole("group", { name: "Table display" }),
+  ).toBeVisible();
+  await page.screenshot({ path: info.outputPath("table-look-and-feel.png") });
   await settings
     .locator("summary")
     .filter({ hasText: /^Table accessibility$/ })
@@ -442,6 +453,9 @@ test("table accessibility strengthens the piece shapes and board spots", async (
     "stroke-width",
     "4px",
   );
+  await page.screenshot({
+    path: info.outputPath("table-held-piece-outline.png"),
+  });
   await page.mouse.up();
   await expect(page.locator(".board .piece-outline")).toHaveCSS(
     "stroke-width",

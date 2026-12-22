@@ -1171,7 +1171,7 @@ async function mirrorFittedStudio(page: Page) {
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await settings
     .locator("summary")
-    .filter({ hasText: /^Table accessibility$/ })
+    .filter({ hasText: /^Look and feel$/ })
     .click();
   const mirror = settings.getByRole("switch", {
     name: "Mirror table controls",
