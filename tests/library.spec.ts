@@ -2,7 +2,12 @@ import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import pictures from "../src/picture-lists";
 import { readdir } from "node:fs/promises";
-import { startJustPlay, placeSeeded, playSetup } from "./seeded-helpers";
+import {
+  chooseSetupSize,
+  startJustPlay,
+  placeSeeded,
+  playSetup,
+} from "./seeded-helpers";
 
 const collection = (page: Page, name: RegExp) =>
   page
@@ -118,7 +123,7 @@ test("Home offers younger players fewer primary actions using their saved age", 
   await newPlayer.getByRole("textbox", { name: "Name" }).fill("Mia");
   await newPlayer.getByText("6–7", { exact: true }).click();
   await expect(newPlayer.getByText(/Suggested for age 6–7/)).toContainText(
-    "48 pieces",
+    "Playful",
   );
   await newPlayer.getByRole("button", { name: "Create player" }).click();
   await picturesNav(page).click();
@@ -126,14 +131,15 @@ test("Home offers younger players fewer primary actions using their saved age", 
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
   const setup = page.getByRole("dialog", { name: "Dino Valley" });
   const quick = setup.getByRole("group", { name: "Quick sizes" });
-  const fortyEight = quick.getByRole("button", { name: /^48 pieces,/ });
-  await expect(fortyEight).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    quick.getByRole("button", { name: /^4 pieces,/ }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({
     path: info.outputPath("young-landscape-quick-setup.png"),
     scale: "css",
   });
   await quick.getByRole("button", { name: /^12 pieces,/ }).click();
-  await fortyEight.click();
+  await chooseSetupSize(page, 48);
   await setup
     .getByRole("button", { name: "Play 48 pieces", exact: true })
     .click();
@@ -177,6 +183,7 @@ test("Home offers younger players fewer primary actions using their saved age", 
   });
   await page.locator(".home-settings > summary").click();
   await newPuzzle.click();
+  const fortyEight = quick.getByRole("button", { name: /^48 pieces,/ });
   await expect(fortyEight).toHaveAttribute("aria-pressed", "true");
   await expect(fortyEight).toContainText("Like last time");
   await setup.getByRole("button", { name: "Back", exact: true }).click();
