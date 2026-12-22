@@ -8,18 +8,21 @@ export function requireMobileLandscape(cancelGesture: () => void) {
       maxTouchPoints > 1);
   if (!mobile) return;
 
-  const portrait = matchMedia("(orientation: portrait)");
+  // 700 CSS pixels is the tablet table layout breakpoint.
+  const narrowPortrait = matchMedia(
+    "(orientation: portrait) and (width < 700px)",
+  );
   const notice = document.querySelector<HTMLDialogElement>(".rotate-device")!;
   notice.addEventListener("cancel", (event) => event.preventDefault());
 
   function update() {
-    if (portrait.matches && !notice.open) {
+    if (narrowPortrait.matches && !notice.open) {
       cancelGesture();
       notice.showModal();
-    } else if (!portrait.matches && notice.open) notice.close();
+    } else if (!narrowPortrait.matches && notice.open) notice.close();
   }
 
   notice.addEventListener("close", update);
-  portrait.addEventListener("change", update);
+  narrowPortrait.addEventListener("change", update);
   update();
 }

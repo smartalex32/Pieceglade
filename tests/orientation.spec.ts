@@ -3,7 +3,7 @@ import { chooseSetupSize, placeSeeded, playSetup } from "./seeded-helpers";
 
 const title = "Turn your device sideways";
 
-test("iPad portrait blocks the app and cancels a drag without leaving the puzzle", async ({
+test("narrow iPad portrait cancels a drag and a wider portrait can resume", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet");
@@ -37,7 +37,7 @@ test("iPad portrait blocks the app and cancels a drag without leaving the puzzle
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.locator(".held-piece")).toBeVisible();
 
-  await page.setViewportSize({ width: 744, height: 1010 });
+  await page.setViewportSize({ width: 699, height: 1010 });
   const notice = page.getByRole("dialog", { name: title });
   await expect(notice).toBeVisible();
   await expect(notice.getByRole("heading")).toBeFocused();
@@ -49,17 +49,21 @@ test("iPad portrait blocks the app and cancels a drag without leaving the puzzle
   await expect(board).not.toBeFocused();
   await page.mouse.up();
   await page.screenshot({
-    path: info.outputPath("ipad-portrait.png"),
+    path: info.outputPath("ipad-narrow-portrait.png"),
     scale: "css",
   });
 
-  await page.setViewportSize({ width: 1133, height: 654 });
+  await page.setViewportSize({ width: 700, height: 1010 });
   await expect(notice).toHaveCount(0);
   await expect(board).toBeEnabled();
   await expect(progress).toHaveText("1 of 4 pieces placed");
   const next = Number(await pieces.first().getAttribute("data-piece"));
   await placeSeeded(page, next);
   await expect(progress).toHaveText("2 of 4 pieces placed");
+  await page.screenshot({
+    path: info.outputPath("ipad-wide-portrait.png"),
+    scale: "css",
+  });
 });
 
 test("iPhone Safari shows a readable notice at large text and unblocks in landscape", async ({

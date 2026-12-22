@@ -89,7 +89,7 @@ test("compact Playroom keeps Just play and 24-piece play above the fold", async 
   await page.setViewportSize({ width: 702, height: 1133 });
   await expect(
     page.getByRole("dialog", { name: "Turn your device sideways" }),
-  ).toBeVisible();
+  ).toBeHidden();
   await shots("24-portrait.png");
   await page.setViewportSize({ width: 1133, height: 606 });
   await expect(button(page, "Hint")).toBeVisible();

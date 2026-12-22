@@ -775,7 +775,7 @@ for (const [count, columns, rows, minLandscapeBoard, minPiece] of [
     await page.setViewportSize({ width: 810, height: 1080 });
     await expect(
       page.getByRole("dialog", { name: "Turn your device sideways" }),
-    ).toBeVisible();
+    ).toBeHidden();
     await page.setViewportSize({ width: 1133, height: 654 });
     await expect(progress(page)).toHaveText(`1 of ${count} pieces placed`);
   });
