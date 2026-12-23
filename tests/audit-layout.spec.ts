@@ -1,0 +1,327 @@
+import { seedSaveRecord } from "./save-fixtures";
+import { expect, test, type Locator, type Page } from "./layout-test";
+import { placeSeeded, startJustPlay } from "./seeded-helpers";
+
+// The whole-app audit states (#208–#222) at the iPad landscape heights.
+test.beforeEach(({}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad landscape geometry checks.");
+});
+
+const playerId = "00000000-0000-4000-8000-000000000001";
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole("button", { name, exact: typeof name === "string" });
+const nav = (page: Page, name: string) =>
+  page.getByRole("navigation").getByRole("button", { name, exact: true });
+const textSize = (page: Page, size: string) =>
+  page.evaluate((size) => {
+    document.documentElement.style.fontSize = size;
+  }, size);
+
+async function asPlayer(
+  page: Page,
+  appearance: string,
+  details: Record<string, unknown> = {},
+) {
+  await page.goto("/");
+  await expect(button(page, /^Switch player/)).toBeVisible();
+  await seedSaveRecord(page, "players", {
+    schema: 1,
+    active: playerId,
+    profiles: [
+      {
+        id: playerId,
+        name: "Mia",
+        avatar: "Rabbit",
+        look: { appearance },
+        ...details,
+      },
+    ],
+  });
+  await page.reload();
+  await expect(
+    button(page, /^Switch player, current player Mia/),
+  ).toBeVisible();
+}
+
+/** Fully on screen and on top, not merely inside a clipped scroller. */
+async function reachable(control: Locator) {
+  await expect(control).toBeInViewport({ ratio: 1 });
+  expect(
+    await control.evaluate((node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return [top + 2, bottom - 2].every((y) =>
+        node.contains(document.elementFromPoint((left + right) / 2, y)),
+      );
+    }),
+  ).toBe(true);
+}
+
+const pageFits = (page: Page) =>
+  page.evaluate(
+    () => document.documentElement.scrollHeight - window.innerHeight,
+  );
+
+async function readCheck(page: Page) {
+  const gate = page.locator(".grown-up-dialog");
+  await button(page, "Hold for two seconds").press("Space", { delay: 2100 });
+  const words = { two: "2", four: "4", seven: "7", nine: "9" };
+  const word = (await gate
+    .locator("#gate-question strong")
+    .textContent()) as keyof typeof words;
+  await gate.getByRole("button", { name: words[word], exact: true }).click();
+}
+
+for (const [width, height] of [
+  [1133, 606],
+  [1133, 654],
+  [1440, 900],
+]) {
+  test(`Home fits ${width}×${height} with an earlier save`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expect(button(page, "Just play")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("home-first.png") });
+    expect(await pageFits(page)).toBeLessThanOrEqual(0);
+
+    await startJustPlay(page);
+    await placeSeeded(page, 0);
+    await button(page, "Home").click();
+    await expect(page.locator(".home-collection-grid")).toBeVisible();
+    await page.screenshot({ path: info.outputPath("home-guest.png") });
+    expect(await pageFits(page)).toBeLessThanOrEqual(0);
+
+    for (const look of ["playful", "adventure", "classic"]) {
+      await asPlayer(page, look, look === "playful" ? { age: "5" } : {});
+      await startJustPlayAsPlayer(page);
+      await page.screenshot({ path: info.outputPath(`home-${look}.png`) });
+      expect(await pageFits(page), look).toBeLessThanOrEqual(0);
+    }
+  });
+}
+
+async function startJustPlayAsPlayer(page: Page) {
+  const starter = button(page, "Play Dino Valley");
+  if (await starter.isVisible()) {
+    await starter.click();
+    await button(page, "Play 4 pieces").click();
+    await placeSeeded(page, 0);
+    await button(page, "Home").click();
+  }
+  await expect(page.locator(".home-collection-grid")).toBeVisible();
+}
+
+test("finished puzzles are viewed, not continued", async ({ page }) => {
+  await asPlayer(page, "adventure");
+  await button(page, "Play Dino Valley").click();
+  await button(page, "Play 4 pieces").click();
+  for (const piece of [0, 1, 2, 3]) await placeSeeded(page, piece);
+  await button(page, "Home").click();
+  await expect(button(page, "View finished puzzle")).toBeVisible();
+  await expect(button(page, /^Continue/)).toHaveCount(0);
+});
+
+for (const height of [606, 654]) {
+  test(`More options stays beside Play at ${height}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1133, height });
+    for (const limit of [undefined, 48]) {
+      await asPlayer(page, "playful", {
+        age: "5",
+        permissions: limit ? { maxPieces: limit } : {},
+      });
+      await nav(page, "Puzzles").click();
+      await page.locator('[data-collection="space"]').click();
+      await page.locator(".library button[data-picture]").first().click();
+      const dialog = page.locator(".puzzle-setup[open]");
+      for (const size of ["100%", "150%"]) {
+        await textSize(page, size);
+        const name = `size-${limit ?? "open"}-${parseInt(size)}.png`;
+        await page.screenshot({ path: info.outputPath(name) });
+        for (const choice of await dialog
+          .locator(".setup-quick .size-choice")
+          .all())
+          await reachable(choice);
+        await reachable(dialog.locator(".setup-more"));
+        await reachable(dialog.locator(".setup-play"));
+      }
+    }
+  });
+
+  test(`Parent PIN fits at ${height} after a wrong PIN`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1133, height });
+    await asPlayer(page, "playful");
+    await button(page, /^Switch player/).click();
+    await button(page, "Grown-ups").click();
+    await readCheck(page);
+    await page.screenshot({ path: info.outputPath("grown-ups.png") });
+    await button(page, "Set PIN").click();
+    await page.getByLabel("New four-digit PIN").fill("4926");
+    await page.getByLabel("Repeat PIN").fill("4926");
+    await button(page, "Save PIN").click();
+    await button(page, "Edit Mia").click();
+    await page.screenshot({ path: info.outputPath("edit-player.png") });
+    await button(page, "Lock and go back").click();
+    const gate = page.locator(".grown-up-dialog");
+    for (const size of ["100%", "150%"]) {
+      await textSize(page, size);
+      await button(page, /^Switch player/).click();
+      await button(page, "Grown-ups").click();
+      await page.getByLabel("Four-digit PIN").fill("0000");
+      await button(page, "Continue").click();
+      await expect(gate.getByRole("status")).toContainText("didn’t match");
+      await page.screenshot({
+        path: info.outputPath(`pin-wrong-${parseInt(size)}.png`),
+      });
+      for (const control of await gate.locator("button, input").all())
+        await reachable(control);
+      await button(page, "Cancel").click();
+    }
+  });
+
+  test(`Play permissions keep Save on screen at ${height}`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1133, height });
+    await asPlayer(page, "adventure");
+    await page.locator(".home-settings > summary").click();
+    await button(page, /^Play permissions/).click();
+    await readCheck(page);
+    const dialog = page.getByRole("dialog", { name: "Play permissions" });
+    await page.screenshot({ path: info.outputPath("permissions.png") });
+    await reachable(button(page, "Save permissions"));
+    await reachable(button(page, "Cancel"));
+    for (const control of await dialog
+      .locator("button, select, label:has(input)")
+      .filter({ visible: true })
+      .all())
+      expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });
+}
+
+test("look names and Make titles stay whole at large text", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await page.goto("/");
+  await button(page, /^Switch player/).click();
+  await button(page, "Add a player").click();
+  for (const size of ["100%", "150%"]) {
+    await textSize(page, size);
+    await page.screenshot({
+      path: info.outputPath(`new-player-${parseInt(size)}.png`),
+    });
+    for (const name of await page.locator(".appearance-name").all())
+      expect(
+        await name.evaluate((node) => {
+          const card = node.closest("label")!.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          const lines = text.getClientRects();
+          return lines.length === 1 && lines[0].right <= card.right + 1;
+        }),
+      ).toBe(true);
+  }
+  await button(page, "Cancel").click();
+  await button(page, "Close").click();
+  await nav(page, "Make").click();
+  for (const size of ["100%", "150%", "200%"]) {
+    await textSize(page, size);
+    await page.screenshot({
+      path: info.outputPath(`make-${parseInt(size)}.png`),
+    });
+    for (const title of await page.locator(".make-source-title").all())
+      expect(
+        await title.evaluate((node) => {
+          const text = document.createRange();
+          text.selectNodeContents(node);
+          return text.getClientRects().length;
+        }),
+      ).toBe(1);
+  }
+});
+
+test("turning buttons use toolbar line icons", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await page.goto("/");
+  await button(page, "Just play").click();
+  await button(page, "More options").click();
+  await page.getByRole("checkbox", { name: /Turn pieces/ }).check();
+  await page.locator('.setup-all [data-grid="2x2"]').click();
+  await page.locator(".setup-play").click();
+  await page.locator('[data-piece="0"]').click();
+  await page.screenshot({ path: info.outputPath("turning.png") });
+  for (const name of ["Turn left", "Turn right"]) {
+    await expect(button(page, name).locator("svg")).toBeVisible();
+    const bounds = (await button(page, name).boundingBox())!;
+    expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(44);
+  }
+});
+
+for (const look of ["playful", "adventure", "classic"]) {
+  test(`Journal and awards in ${look}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 1133, height: 606 });
+    await asPlayer(page, look);
+    await button(page, "Play Dino Valley").click();
+    await button(page, "Play 4 pieces").click();
+    for (const piece of [0, 1, 2, 3]) await placeSeeded(page, piece);
+    await button(page, "Home").click();
+    await nav(
+      page,
+      look === "playful"
+        ? "Stickers"
+        : look === "adventure"
+          ? "Badges"
+          : "Profile",
+    ).click();
+    await expect(page.locator(".album-slot").first()).toBeVisible();
+    await page.screenshot({ path: info.outputPath("awards.png") });
+
+    await nav(page, "Journal").click();
+    const journal = page.locator(".journal");
+    for (const tab of ["History", "Records"]) {
+      await journal.getByRole("button", { name: tab, exact: true }).click();
+      await page.screenshot({ path: info.outputPath(`${tab}.png`) });
+      for (const control of await journal
+        .locator(".journal-filters :is(input[type=search], select, label)")
+        .all())
+        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(
+          44,
+        );
+    }
+    await journal.getByRole("button", { name: "History", exact: true }).click();
+    await button(page, "Gallery").click();
+    await journal.locator("[data-view]").first().click();
+    await page.screenshot({ path: info.outputPath("artwork.png") });
+    await reachable(button(page, /^Replay at/));
+    await reachable(page.getByRole("link", { name: "Save image" }));
+    await button(page, "Back to gallery").click();
+
+    await journal.getByRole("button", { name: "Privacy", exact: true }).click();
+    await expect(journal.locator(".privacy-stored")).toContainText(
+      "Time and activity",
+    );
+    await page.screenshot({
+      path: info.outputPath("privacy.png"),
+      fullPage: true,
+    });
+    const tracking = journal.getByRole("switch", { name: /Time tracking/ });
+    await tracking.uncheck();
+    await expect(tracking).not.toBeChecked();
+    await expect(tracking).toBeFocused();
+    await page.reload();
+    await nav(page, "Journal").click();
+    await journal.getByRole("button", { name: "Privacy", exact: true }).click();
+    await expect(tracking).not.toBeChecked();
+    if (look !== "classic") return;
+    await button(page, "Delete Journal…").click();
+    await readCheck(page);
+    await expect(
+      page.getByRole("dialog", { name: "Delete the Journal for Mia?" }),
+    ).toBeVisible();
+  });
+}
