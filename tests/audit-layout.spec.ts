@@ -1,4 +1,4 @@
-import { seedSaveRecord } from "./save-fixtures";
+import { readSaveRecord, seedSaveRecord } from "./save-fixtures";
 import { expect, test, type Locator, type Page } from "./layout-test";
 import type { TestInfo } from "@playwright/test";
 import { chooseSetupSize, playSetup, startJustPlay } from "./seeded-helpers";
@@ -321,6 +321,9 @@ async function captureLargeText(page: Page, info: TestInfo) {
       .click();
     await page.screenshot({ path: info.outputPath(`${tab}-654-150.png`) });
   }
+  // Privacy may scroll at large text, and its last control stays reachable.
+  await button(page, "Delete Journal…").scrollIntoViewIfNeeded();
+  await reachable(button(page, "Delete Journal…"));
   await nav(page, "Home").click();
   await page.locator(".home-settings > summary").click();
   await button(page, /^Player preferences/).click();
@@ -486,10 +489,16 @@ for (const look of ["playful", "adventure", "classic"]) {
     await expect(journal.locator(".privacy-stored")).toContainText(
       "Time and activity",
     );
-    await page.screenshot({
-      path: info.outputPath("privacy.png"),
-      fullPage: true,
-    });
+    for (const height of [654, 606]) {
+      await page.setViewportSize({ width: 1133, height });
+      expect(await pageFits(page), `Privacy at ${height}`).toBeLessThanOrEqual(
+        0,
+      );
+      await reachable(button(page, "Delete Journal…"));
+      await page.screenshot({
+        path: info.outputPath(`privacy-${height}.png`),
+      });
+    }
     const tracking = journal.getByRole("switch", { name: /Time tracking/ });
     await tracking.uncheck();
     await expect(tracking).not.toBeChecked();
@@ -537,6 +546,11 @@ test("Privacy waits for a grown-up under the teen age band", async ({
   const gate = page.locator(".grown-up-dialog");
   await expect(gate).toBeVisible();
   await expect(content).toHaveCount(0);
+  await expect(button(page, "Hold for two seconds")).toBeVisible();
+  for (const height of [654, 606]) {
+    await page.setViewportSize({ width: 1133, height });
+    await page.screenshot({ path: info.outputPath(`gate-${height}.png`) });
+  }
   await gate.getByRole("button", { name: "Cancel" }).click();
   await expect(content).toHaveCount(0);
   await expect(privacy).toBeFocused();
@@ -551,6 +565,7 @@ test("Privacy waits for a grown-up under the teen age band", async ({
   await reachable(journal.getByRole("switch", { name: /Performance/ }));
   await reachable(button(page, "Delete time and activity"));
   await reachable(button(page, "Delete Journal…"));
+  expect(await pageFits(page)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: info.outputPath("privacy-606.png") });
   await journal.getByRole("switch", { name: /Time tracking/ }).uncheck();
   await expect(
@@ -574,6 +589,66 @@ for (const age of ["Teen", "Grown-up"])
     await expect(page.locator(".journal-privacy")).toBeVisible();
     await expect(page.locator(".grown-up-dialog")).toHaveCount(0);
   });
+
+/** The age stored for Mia. */
+const savedAge = async (page: Page) =>
+  (await readSaveRecord<{ profiles: { age?: string }[] }>(page, "players"))
+    .profiles[0].age;
+
+for (const [from, to] of [
+  ["8–12", "Teen"],
+  [undefined, "Grown-up"],
+])
+  test(`a grown-up checks a change from ${from ?? "no age"} to ${to}`, async ({
+    page,
+  }) => {
+    await asPlayer(page, "playful", from ? { age: from } : {});
+    await nav(page, "Journal").click();
+    await page.locator(".home-settings > summary").click();
+    await button(page, /^Player preferences/).click();
+    const preferences = page.getByRole("dialog", {
+      name: "Player preferences",
+    });
+    await preferences.getByText(to!, { exact: true }).click();
+    const save = preferences.getByRole("button", { name: "Save preferences" });
+    const gate = page.locator(".grown-up-dialog");
+
+    await save.click();
+    await gate.getByRole("button", { name: "Cancel" }).click();
+    await expect(preferences).toContainText("Nothing was saved.");
+    expect(await savedAge(page)).toBe(from);
+
+    await save.click();
+    await expect(gate).toBeVisible();
+    expect(await savedAge(page)).toBe(from);
+    await readCheck(page);
+    await expect(preferences).toBeHidden();
+    expect(await savedAge(page)).toBe(to);
+    await button(page, "Privacy").click();
+    await expect(page.locator(".journal-privacy")).toBeVisible();
+    await expect(gate).toHaveCount(0);
+  });
+
+test("keeping Guest as a teen needs a grown-up", async ({ page }) => {
+  await page.goto("/");
+  await startJustPlay(page);
+  await placePiece(page, 0);
+  await button(page, "Home").click();
+  await page.locator(".home-settings > summary").click();
+  await button(page, "Keep Guest as a profile").click();
+  const picker = page.locator(".player-dialog");
+  await picker.locator("#player-name").fill("Rosie");
+  await picker.getByText("Teen", { exact: true }).click();
+  await button(page, "Keep Guest table").click();
+  const gate = page.locator(".grown-up-dialog");
+  await gate.getByRole("button", { name: "Cancel" }).click();
+  await expect(picker).toContainText("Nothing was saved.");
+  await button(page, "Keep Guest table").click();
+  await readCheck(page);
+  await expect(
+    button(page, /^Switch player, current player Rosie/),
+  ).toBeVisible();
+});
 
 test("long player names stay inside the shared header", async ({
   page,

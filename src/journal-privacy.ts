@@ -48,7 +48,7 @@ export function mountJournalPrivacy(
       </section>
     <div class="privacy-notes">
       <p class="privacy-note"><strong data-own="’s own statistics, not telemetry."></strong> Everything here is calculated and stored on this device. Pieceglade has no analytics service, crash reporting or account, and no request ever carries activity, photos or profile details.</p>
-      <p class="privacy-note"><strong>Profiles aren’t locked.</strong> Anyone using this device can open this Journal. The grown-up PIN guards settings and deleting, not reading.</p>
+      <p class="privacy-note"><strong>Profiles aren’t locked.</strong> Anyone using this device can open any profile and its other Journal tabs. This Privacy tab needs a grown-up for Guest, players under Teen and players with no age. Deleting always needs one.</p>
     </div>
   </div>`;
   content.querySelector<HTMLElement>('[data-own^="’s"]')!.textContent =

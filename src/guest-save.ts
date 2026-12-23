@@ -80,6 +80,7 @@ import {
   type Players,
   type PlayerPreferences,
   type Profile,
+  isGrownUpAge,
 } from "./player-roster";
 import { saveSchemaVersion as schemaVersion } from "./save-database";
 import {
@@ -1664,97 +1665,110 @@ export function savePlayerPreferences(
   id: string | null,
   initial: PlayerPreferences,
   preferences: PlayerPreferences,
+  pinRevision?: number,
 ) {
-  return readOrWrite("readwrite", [playersKey], ([value], store) => {
-    const roster = decodePlayers(value);
-    const profile = roster.profiles.find((player) => player.id === id);
-    if (id !== null && !profile)
-      throw new ProfileError("This player is unavailable.");
-    const storedLook =
-      (profile ? profile.look : roster.guestLook) ?? defaultLook;
-    const look = mergePreferenceEdits(
-      storedLook,
-      initial.look,
-      preferences.look,
-    );
-    const storedPlay = profile ?? roster.guestPlay;
-    if (
-      profile?.permissions?.allowTimer === false &&
-      initial.showTimer !== preferences.showTimer &&
-      preferences.showTimer
-    )
-      throw new ProfileError("A grown-up turned timer display off.");
-    if (
-      profile?.permissions?.allowTurning === false &&
-      initial.help?.turning !== preferences.help?.turning &&
-      preferences.help?.turning
-    )
-      throw new ProfileError("A grown-up turned turning off for new puzzles.");
-    const help = mergePlayFields(
-      storedPlay?.help,
-      initial.help,
-      preferences.help,
-    );
-    const trackTime =
-      initial.trackTime === preferences.trackTime
-        ? storedPlay?.trackTime
-        : preferences.trackTime;
-    const play = {
-      help,
-      pinnedMode:
-        initial.pinnedMode === preferences.pinnedMode
-          ? storedPlay?.pinnedMode
-          : preferences.pinnedMode,
-      trackTime,
-      performanceAnalytics:
-        initial.performanceAnalytics === preferences.performanceAnalytics
-          ? storedPlay?.performanceAnalytics
-          : preferences.performanceAnalytics,
-      timeTrackingRevision:
-        (storedPlay?.trackTime !== false) === (trackTime !== false)
-          ? storedPlay?.timeTrackingRevision
-          : (storedPlay?.timeTrackingRevision ?? 0) + 1,
-      showTimer:
-        initial.showTimer === preferences.showTimer
-          ? storedPlay?.showTimer
-          : preferences.showTimer,
-    };
-    const age =
-      initial.age === preferences.age ? profile?.age : preferences.age;
-    const storedAccess = profile
-      ? profile.accessibility
-      : roster.guestAccessibility;
-    const accessibility = mergePreferenceEdits(
-      { ...storedAccess, ...readTableAccessibility(storedAccess) },
-      readTableAccessibility(initial.accessibility),
-      readTableAccessibility(
-        preferences.accessibility ?? initial.accessibility,
-      ),
-    );
-    const player = profile
-      ? { ...profile, ...play, age, look, accessibility }
-      : null;
-    const profiles = player
-      ? roster.profiles.map((entry) => (entry.id === id ? player : entry))
-      : roster.profiles;
-    const guestLook = player ? roster.guestLook : look;
-    const guestPlay = player ? roster.guestPlay : play;
-    const guestAccessibility = player
-      ? roster.guestAccessibility
-      : accessibility;
-    store.put(
-      {
-        ...roster,
-        schema: schemaVersion,
-        profiles,
-        guestLook,
-        guestAccessibility,
-        guestPlay,
-      },
-      playersKey,
-    );
-    return { player, profiles, guestLook, guestAccessibility, guestPlay };
-  });
+  return readOrWrite(
+    "readwrite",
+    [playersKey, pinKey],
+    ([value, pin], store) => {
+      const roster = decodePlayers(value);
+      const profile = roster.profiles.find((player) => player.id === id);
+      if (id !== null && !profile)
+        throw new ProfileError("This player is unavailable.");
+      const storedLook =
+        (profile ? profile.look : roster.guestLook) ?? defaultLook;
+      const look = mergePreferenceEdits(
+        storedLook,
+        initial.look,
+        preferences.look,
+      );
+      const storedPlay = profile ?? roster.guestPlay;
+      if (
+        profile?.permissions?.allowTimer === false &&
+        initial.showTimer !== preferences.showTimer &&
+        preferences.showTimer
+      )
+        throw new ProfileError("A grown-up turned timer display off.");
+      if (
+        profile?.permissions?.allowTurning === false &&
+        initial.help?.turning !== preferences.help?.turning &&
+        preferences.help?.turning
+      )
+        throw new ProfileError(
+          "A grown-up turned turning off for new puzzles.",
+        );
+      const help = mergePlayFields(
+        storedPlay?.help,
+        initial.help,
+        preferences.help,
+      );
+      const trackTime =
+        initial.trackTime === preferences.trackTime
+          ? storedPlay?.trackTime
+          : preferences.trackTime;
+      const play = {
+        help,
+        pinnedMode:
+          initial.pinnedMode === preferences.pinnedMode
+            ? storedPlay?.pinnedMode
+            : preferences.pinnedMode,
+        trackTime,
+        performanceAnalytics:
+          initial.performanceAnalytics === preferences.performanceAnalytics
+            ? storedPlay?.performanceAnalytics
+            : preferences.performanceAnalytics,
+        timeTrackingRevision:
+          (storedPlay?.trackTime !== false) === (trackTime !== false)
+            ? storedPlay?.timeTrackingRevision
+            : (storedPlay?.timeTrackingRevision ?? 0) + 1,
+        showTimer:
+          initial.showTimer === preferences.showTimer
+            ? storedPlay?.showTimer
+            : preferences.showTimer,
+      };
+      const age =
+        initial.age === preferences.age ? profile?.age : preferences.age;
+      // An age that skips the Privacy check needs that check to set it.
+      if (profile && isGrownUpAge(age) && !isGrownUpAge(profile.age)) {
+        if (pinRevision === undefined)
+          throw new ProfileError("A grown-up needs to check that age change.");
+        checkPinRevision(pin, pinRevision);
+      }
+      const storedAccess = profile
+        ? profile.accessibility
+        : roster.guestAccessibility;
+      const accessibility = mergePreferenceEdits(
+        { ...storedAccess, ...readTableAccessibility(storedAccess) },
+        readTableAccessibility(initial.accessibility),
+        readTableAccessibility(
+          preferences.accessibility ?? initial.accessibility,
+        ),
+      );
+      const player = profile
+        ? { ...profile, ...play, age, look, accessibility }
+        : null;
+      const profiles = player
+        ? roster.profiles.map((entry) => (entry.id === id ? player : entry))
+        : roster.profiles;
+      const guestLook = player ? roster.guestLook : look;
+      const guestPlay = player ? roster.guestPlay : play;
+      const guestAccessibility = player
+        ? roster.guestAccessibility
+        : accessibility;
+      store.put(
+        {
+          ...roster,
+          schema: schemaVersion,
+          profiles,
+          guestLook,
+          guestAccessibility,
+          guestPlay,
+        },
+        playersKey,
+      );
+      return { player, profiles, guestLook, guestAccessibility, guestPlay };
+    },
+  );
 }
 
 function mergePlayFields<T extends object>(

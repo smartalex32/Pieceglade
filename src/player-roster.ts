@@ -20,6 +20,9 @@ export const ageBands = [
   "Teen",
   "Grown-up",
 ] as const;
+/** These players open Journal privacy without a grown-up check. */
+export const isGrownUpAge = (age: string | undefined) =>
+  age === "Teen" || age === "Grown-up";
 export const profileLimit = 8;
 
 export type HelpDefaults = NonNullable<PlayPreferences["help"]>;

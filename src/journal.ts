@@ -411,6 +411,7 @@ export function mountJournal(
       <header class="journal-viewer-controls">
         <form method="dialog"><button autofocus>Back to gallery</button></form>
         <span role="status">${viewIndex + 1} of ${galleryRows.length} · ${row.title}</span>
+        <button type="button" data-detail="${row.index}">Attempt details</button>
         <button type="button" data-toggle-details>${detailsHidden ? "Show details" : "Hide details"}</button>
       </header>
       <div class="journal-viewer-body">
@@ -422,7 +423,6 @@ export function mountJournal(
         <section class="journal-viewer-details" ${detailsHidden ? "hidden" : ""}>
           <div class="journal-viewer-info">
           <small>${row.category ?? ""}</small><h2>${row.title}</h2>${ringText(row)}
-          <button type="button" class="journal-viewer-record" data-detail="${row.index}">Attempt details</button>
           <ul>${finishes
             .map((entry) => {
               const activity = [

@@ -141,6 +141,7 @@ import { mountJournal } from "./journal";
 import { finishReward, pictureRewards } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
+import { isGrownUpAge } from "./player-roster";
 import { readPin } from "./household-pin";
 import { pinKey } from "./save-keys";
 import { readOrWrite } from "./save-transaction";
@@ -928,9 +929,24 @@ function bindPreferencesButton(
       initial,
       Boolean(activePlayer),
       async (preferences) => {
+        const id = activePlayer?.id ?? null;
+        let pinRevision: number | undefined;
+        if (
+          activePlayer &&
+          !isGrownUpAge(activePlayer.age) &&
+          isGrownUpAge(preferences.age)
+        ) {
+          pinRevision = await grownUpGate("permissions");
+          if (pinRevision === undefined)
+            throw new Error(
+              "A grown-up needs to check that age. Nothing was saved.",
+            );
+          if (id !== playerId() || tableSave.saving)
+            throw new Error("The player changed. Nothing was saved.");
+        }
         if (tableActivity) await saveActivity();
         const result = await changePlayer(() =>
-          savePlayerPreferences(activePlayer?.id ?? null, initial, preferences),
+          savePlayerPreferences(id, initial, preferences, pinRevision),
         );
         if (result.player) acceptProfile(result.player);
         else {
@@ -1159,7 +1175,7 @@ function renderJournal() {
       name: activePlayer?.name ?? "Guest",
       trackTime: owner().preferences?.trackTime !== false,
       analytics: owner().preferences?.performanceAnalytics !== false,
-      unlocked: checked || age === "Teen" || age === "Grown-up",
+      unlocked: checked || isGrownUpAge(age),
       unlock: async () => {
         const granted = await grownUpGate("privacy");
         if (
@@ -3560,6 +3576,19 @@ async function openPlayers(keepGuest = false) {
               "Reload to open the saved Guest table before keeping it.",
           );
         }
+        // Without a PIN, adding a player asks nothing. Keeping Guest as a teen
+        // or grown-up would open Guest's Journal privacy, so check then.
+        if (
+          converting &&
+          isGrownUpAge(details.age) &&
+          !(await readOrWrite("readonly", [pinKey], ([value]) =>
+            Boolean(readPin(value).hash),
+          )) &&
+          (await grownUpGate("permissions")) === undefined
+        )
+          throw new Error(
+            "A grown-up needs to check that age. Nothing was saved.",
+          );
         await saveBeforeSwitch(converting, pinRevision);
         const result = await changePlayer(() =>
           createProfile(

@@ -479,7 +479,7 @@
   margin-block-end: 8px;
 }
 
-.journal-viewer-controls > button {
+.journal-viewer-controls > [data-detail] {
   margin-inline-start: auto;
 }
 
@@ -671,6 +671,8 @@
     /* Room for the size chips' focus ring inside the scroll box. */
     margin-inline: -4px;
     padding: 4px;
+    /* Shows where the history and sizes scroll under the actions. */
+    border-bottom: 1px solid #464e6e;
   }
 }
 
@@ -702,20 +704,43 @@
   display: block;
 }
 
+/* Delete spans both rows so the notes use the space beside it. */
 .journal-privacy {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  grid-template-areas:
+    "tracking stored delete"
+    "notes notes delete";
   align-items: start;
   gap: 10px;
   font-size: 0.875rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.journal-privacy > section {
+  grid-area: tracking;
+  padding: 10px 14px;
+}
+
+.journal-privacy > section:nth-of-type(2) {
+  grid-area: stored;
+}
+
+.journal-privacy > section:nth-of-type(3) {
+  grid-area: delete;
 }
 
 .privacy-notes {
   display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-area: notes;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+/* Status lines keep their place without adding height while empty. */
+.journal > p:empty {
+  margin: 0;
 }
 
 .journal-privacy h2 {
@@ -777,8 +802,10 @@ label.privacy-row {
 
 .journal-privacy button {
   width: 100%;
-  min-height: 48px;
-  margin-block-start: 8px;
+  min-height: 44px;
+  margin-block-start: 6px;
+  padding: 6px 10px;
+  font-size: 0.875rem;
 }
 
 .journal-privacy [data-erase="journal"] {
@@ -790,15 +817,23 @@ label.privacy-row {
 @media (max-width: 999px) {
   .journal-privacy {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .journal-privacy > section:first-child {
-    grid-column: 1 / -1;
+    grid-template-areas:
+      "tracking tracking"
+      "stored delete"
+      "notes notes";
   }
 }
 
 @media (max-width: 640px) {
-  .journal-privacy,
+  .journal-privacy {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "tracking"
+      "stored"
+      "delete"
+      "notes";
+  }
+
   .privacy-notes {
     grid-template-columns: minmax(0, 1fr);
   }
