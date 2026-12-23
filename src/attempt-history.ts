@@ -1,3 +1,4 @@
+import { engineVersion } from "./puzzle";
 import { validSortingAreas, type SortingArea } from "./sorting-areas";
 import { defaultSnap, emptyLayout, validAttemptLayout } from "./attempt-layout";
 import type { TableAttempt } from "./guest-save";
@@ -10,12 +11,7 @@ import {
 } from "./history-groups";
 import type { GroupRotation, PieceGroup } from "./piece-groups";
 import { findGrid, type GridPreset } from "./puzzle-grids";
-import {
-  createCut,
-  hashText,
-  pieceBounds,
-  seededEngineVersion,
-} from "./seeded-cut";
+import { createCut, hashText, pieceBounds } from "./seeded-cut";
 
 export const attemptHistoryLimit = 200;
 
@@ -57,7 +53,7 @@ function rules(attempt: TableAttempt) {
     attempt.artwork,
     attempt.engineVersion,
     attempt.grid,
-    attempt.engineVersion === seededEngineVersion
+    attempt.engineVersion !== engineVersion
       ? [attempt.artworkVersion, attempt.seed]
       : null,
     attempt.layout?.turning ?? false,
@@ -78,7 +74,7 @@ function board(attempt: TableAttempt, grid: GridPreset): HistoryBoard {
       turns: attempt.layout.shelfTurns,
       areas: attempt.layout.areas,
     };
-  if (attempt.engineVersion !== seededEngineVersion || !attempt.placed.length)
+  if (attempt.engineVersion === engineVersion || !attempt.placed.length)
     return { groups: [], turns: [] };
   const cut = createCut(grid, attempt);
   // Legacy seeded boards have one solved singleton for each placed piece.
@@ -287,7 +283,7 @@ function validBoard(attempt: TableAttempt, grid: GridPreset) {
     attempt.placed.length <= grid.count &&
     new Set(attempt.placed).size === attempt.placed.length &&
     (attempt.layout === undefined ||
-      (attempt.engineVersion === seededEngineVersion &&
+      (attempt.engineVersion !== engineVersion &&
         validAttemptLayout(
           attempt.layout,
           attempt,

@@ -1,71 +1,36 @@
 import {
   boardHeight,
   boardWidth,
-  edgePoints,
+  gridEdge,
   pieceBounds,
-  pieceEdges,
+  pieceSides,
   units,
-  type Point,
+  type Segment,
   type SeededCut,
 } from "./seeded-cut";
 
 type CutPath = Pick<Path2D, "moveTo" | "lineTo" | "bezierCurveTo">;
 
-function line(path: CutPath, [x, y]: Point) {
-  path.lineTo(x / units, y / units);
-}
-
-function traceEdge(
-  path: CutPath,
-  start: Point,
-  end: Point,
-  depth: number,
-  reverse = false,
-  largerTabs = false,
-) {
-  if (depth === 0) {
-    line(path, reverse ? start : end);
-    return;
+function trace(path: CutPath, segments: Segment[]) {
+  for (const segment of segments) {
+    const values = segment.slice(1).flatMap(([x, y]) => [x / units, y / units]);
+    if (segment.length === 2) path.lineTo(values[0], values[1]);
+    else
+      path.bezierCurveTo(
+        ...(values as [number, number, number, number, number, number]),
+      );
   }
-  const points = edgePoints(start, end, depth, largerTabs);
-  if (reverse) points.reverse();
-  line(path, points[1]);
-  const [a, b, c] = points.slice(2);
-  path.bezierCurveTo(
-    a[0] / units,
-    a[1] / units,
-    b[0] / units,
-    b[1] / units,
-    c[0] / units,
-    c[1] / units,
-  );
-  line(path, points[5]);
 }
 
-function outlineEdges(
-  cut: SeededCut,
-  piece: number,
-): [Point, Point, number, boolean][] {
-  const { left, top, right, bottom } = pieceBounds(cut, piece);
-  const a: Point = [left, top];
-  const b: Point = [right, top];
-  const c: Point = [right, bottom];
-  const d: Point = [left, bottom];
-  const [north, east, south, west] = pieceEdges(cut, piece);
-  return [
-    [a, b, north, false],
-    [b, c, east, false],
-    [d, c, -south, true],
-    [a, d, -west, true],
-  ];
+function moveTo(path: CutPath, [[[x, y]]]: Segment[]) {
+  path.moveTo(x / units, y / units);
 }
 
 export function pieceOutline(cut: SeededCut, piece: number) {
-  const edges = outlineEdges(cut, piece);
-  const [x, y] = edges[0][0];
+  const sides = pieceSides(cut, piece);
   const path = new Path2D();
-  path.moveTo(x / units, y / units);
-  for (const edge of edges) traceEdge(path, ...edge, cut.grid.largerTabs);
+  moveTo(path, sides[0]);
+  for (const side of sides) trace(path, side);
   path.closePath();
   return path;
 }
@@ -84,11 +49,10 @@ export function groupPaths(cut: SeededCut, pieces: readonly number[]) {
       piece + columns,
       column === 0 ? -1 : piece - 1,
     ];
-    outlineEdges(cut, piece).forEach((edge, index) => {
+    pieceSides(cut, piece).forEach((side, index) => {
       if (members.has(neighbours[index])) return;
-      const [x, y] = edge[edge[3] ? 1 : 0];
-      outline.moveTo(x / units, y / units);
-      traceEdge(outline, ...edge, cut.grid.largerTabs);
+      moveTo(outline, side);
+      trace(outline, side);
     });
   }
   return { fill, outline };
@@ -98,29 +62,13 @@ function traceGuides(cut: SeededCut, path: CutPath) {
   const { columns, rows } = cut.grid;
   for (let row = 1; row < rows; row++) {
     path.moveTo(0, cut.y[row] / units);
-    for (let column = 0; column < columns; column++) {
-      traceEdge(
-        path,
-        [cut.x[column], cut.y[row]],
-        [cut.x[column + 1], cut.y[row]],
-        cut.horizontal[(row - 1) * columns + column],
-        false,
-        cut.grid.largerTabs,
-      );
-    }
+    for (let column = 0; column < columns; column++)
+      trace(path, gridEdge(cut, true, row, column));
   }
   for (let column = 1; column < columns; column++) {
     path.moveTo(cut.x[column] / units, 0);
-    for (let row = 0; row < rows; row++) {
-      traceEdge(
-        path,
-        [cut.x[column], cut.y[row]],
-        [cut.x[column], cut.y[row + 1]],
-        cut.vertical[row * (columns - 1) + column - 1],
-        false,
-        cut.grid.largerTabs,
-      );
-    }
+    for (let row = 0; row < rows; row++)
+      trace(path, gridEdge(cut, false, column, row));
   }
 }
 

@@ -9,7 +9,7 @@ import {
 } from "./play-rules";
 import { engineVersion } from "./puzzle";
 import { defaultGrid, findGrid, type GridPreset } from "./puzzle-grids";
-import { seededEngineVersion, type SeededCutInputs } from "./seeded-cut";
+import { handCutEngineVersion, type SeededCutInputs } from "./seeded-cut";
 import { PlayRuleError } from "./table-save-errors";
 
 export const fixedCut = { engineVersion, grid: "2x2" } as const;
@@ -23,7 +23,7 @@ export function seededAttemptCut(
   randomWords: RandomWords,
 ): SeededCutInputs {
   return {
-    engineVersion: seededEngineVersion,
+    engineVersion: handCutEngineVersion,
     artworkVersion,
     grid,
     seed: randomWords(1)[0],
@@ -31,7 +31,7 @@ export function seededAttemptCut(
 }
 
 export function openingOrder(cut: TableCut, randomWords: RandomWords) {
-  if (cut.engineVersion !== seededEngineVersion) return [2, 0, 3, 1];
+  if (cut.engineVersion === engineVersion) return [2, 0, 3, 1];
   const count = findGrid(cut.grid)!.count;
   const random = randomWords(count);
   const order = Array.from({ length: count }, (_, piece) => piece);
@@ -83,7 +83,7 @@ export function createAttempt({
   const mode = cut.boardHelp?.mode ?? grid.mode;
   const defaults = newPlayDefaults(owner, grid, mode);
   const definition: TableCut =
-    cut.engineVersion === seededEngineVersion
+    cut.engineVersion !== engineVersion
       ? {
           engineVersion: cut.engineVersion,
           grid: cut.grid,
@@ -100,7 +100,7 @@ export function createAttempt({
     sound,
   };
   const snap = defaultSnap({ mode });
-  if (cut.engineVersion === seededEngineVersion && cut.layout?.turning)
+  if (cut.engineVersion !== engineVersion && cut.layout?.turning)
     attempt.layout = emptyLayout(true, snap);
   if (photoColours) attempt.photoColours = photoColours;
   attempt.boardHelp = boardHelpSnapshot(

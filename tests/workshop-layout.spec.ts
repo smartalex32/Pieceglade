@@ -547,7 +547,7 @@ test("a Workshop piece stays at board scale and snaps during a zoomed touch drag
   const trayBitmap = source.locator("canvas");
   const bitmapWidth = Number(await trayBitmap.getAttribute("width"));
   const logicalWidth =
-    1200 / columns + 2 * Math.ceil(tabPadding(findGrid("30x25-tabs")!) + 2);
+    1200 / columns + 2 * Math.ceil(tabPadding(findGrid("30x25-tabs")!, 3) + 2);
   expect(bitmapWidth).toBeGreaterThan(logicalWidth);
   const tray = (await source.boundingBox())!;
   const target = {

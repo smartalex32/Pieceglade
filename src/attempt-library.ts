@@ -4,9 +4,15 @@ import { isFinished, pieceCount } from "./completions";
 import type { SavedAttempt, TableAttempt } from "./guest-save";
 import { progressText } from "./library";
 import { isDownloaded } from "./offline-collections";
-import { boardHeight, boardWidth, piecePath, pieces } from "./puzzle";
+import {
+  boardHeight,
+  boardWidth,
+  engineVersion,
+  piecePath,
+  pieces,
+} from "./puzzle";
 import { findGrid } from "./puzzle-grids";
-import { createCut, seededEngineVersion } from "./seeded-cut";
+import { createCut } from "./seeded-cut";
 
 const pauseAge = 90 * 24 * 60 * 60 * 1000;
 
@@ -32,7 +38,7 @@ export function boardPreview(
   }
   const image = pictureImage(art, "picture", thumbnail);
   if (isFinished(attempt)) return `<div class="attempt-preview">${image}</div>`;
-  if (attempt.engineVersion === seededEngineVersion) {
+  if (attempt.engineVersion !== engineVersion) {
     return `<div class="attempt-preview">${image}<canvas data-board-preview="${index}" width="${thumbnail ? 400 : 800}" height="${thumbnail ? 300 : 600}" aria-hidden="true"></canvas></div>`;
   }
 
@@ -56,7 +62,7 @@ export function paintPreviews(root: HTMLElement, attempts: SavedAttempt[]) {
   )) {
     const { attempt } = attempts[Number(canvas.dataset.boardPreview)];
     const image = canvas.previousElementSibling as HTMLImageElement;
-    if (attempt.engineVersion !== seededEngineVersion) continue;
+    if (attempt.engineVersion === engineVersion) continue;
     void image
       .decode()
       .then(() => {

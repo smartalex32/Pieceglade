@@ -252,7 +252,7 @@ async function tableRecord(page: Page) {
       grid: string;
       seed: number;
       artworkVersion: string;
-      engineVersion: 2;
+      engineVersion: 2 | 3;
       placed: number[];
       order: number[];
       checksum: string;
@@ -335,7 +335,7 @@ test("exact size picker fits each viewport and opens a 4,015-piece cut with a bo
   expect(record.current).toMatchObject({
     artworkVersion: "fern-creek-1",
     grid: "73x55-tabs",
-    engineVersion: 2,
+    engineVersion: 3,
   });
   const digest = cutDigest(createCut(gridPresets.at(-1)!, record.current));
   expect(digest).toBe(previewDigest);
@@ -411,6 +411,7 @@ test("tap and keyboard placement persist, finish and replay the same cut locally
   await playSetup(page);
   await expect(board(page)).toBeEnabled();
   const original = (await tableRecord(page)).current;
+  expect(original.engineVersion).toBe(3);
   const digest = cutDigest(createCut(gridPresets[1], original));
   await page.locator('[data-piece="0"]').press("Enter");
   await board(page).press("ArrowRight");

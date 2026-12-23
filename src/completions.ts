@@ -2,7 +2,7 @@ import { readPlayActivity, type PlayActivity } from "./active-play";
 import type { TableAttempt, TableCut } from "./guest-save";
 import { engineVersion } from "./puzzle";
 import { findGrid, tableModes, type GridPreset } from "./puzzle-grids";
-import { seededEngineVersion } from "./seeded-cut";
+import { isSeededEngine } from "./seeded-cut";
 
 type PuzzleDefinition = TableCut & {
   attemptId: string;
@@ -39,7 +39,7 @@ export function isFinished(attempt: TableAttempt) {
 export function puzzleDefinition(attempt: TableAttempt): PuzzleDefinition {
   const grid = findGrid(attempt.grid)!;
   const cut: TableCut =
-    attempt.engineVersion === seededEngineVersion
+    attempt.engineVersion !== engineVersion
       ? {
           engineVersion: attempt.engineVersion,
           grid: attempt.grid,
@@ -87,8 +87,8 @@ export function samePuzzle(a: PuzzleDefinition, b: PuzzleDefinition) {
     a.grid === b.grid &&
     a.engineVersion === b.engineVersion &&
     a.rules.turning === b.rules.turning &&
-    (a.engineVersion !== seededEngineVersion ||
-      (b.engineVersion === seededEngineVersion &&
+    (a.engineVersion === engineVersion ||
+      (b.engineVersion !== engineVersion &&
         a.seed === b.seed &&
         a.artworkVersion === b.artworkVersion))
   );
@@ -113,7 +113,7 @@ export function validCompletion(
       (Number.isSafeInteger(row.finishedAt) && row.finishedAt >= 0)) &&
     (row.engineVersion === engineVersion
       ? row.grid === "2x2" && row.rules.turning === false
-      : row.engineVersion === seededEngineVersion &&
+      : isSeededEngine(row.engineVersion) &&
         typeof row.artworkVersion === "string" &&
         row.artworkVersion &&
         Number.isInteger(row.seed) &&

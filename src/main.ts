@@ -173,7 +173,6 @@ import {
   type GridPreset,
 } from "./puzzle-grids";
 import { chooseCut } from "./puzzle-setup";
-import { seededEngineVersion } from "./seeded-cut";
 import { addToolbarIcons, seededTable } from "./seeded-table";
 import {
   accessibilityFields,
@@ -2987,7 +2986,7 @@ function renderTable() {
       </div><div class="puzzle-progress"><p class="table-progress">${status.textContent}</p></div></div>
       ${quotaStatus()}
     </header>`;
-  if (current.engineVersion === seededEngineVersion) {
+  if (current.engineVersion !== engineVersion) {
     const art = artOf(current);
     const table = seededTable(
       current,
@@ -3037,7 +3036,7 @@ function renderTable() {
         available: canStepHistory,
         step: async (direction) => {
           const next = await playHistory(direction, current.id);
-          if (next?.engineVersion === seededEngineVersion) return next;
+          if (next && next.engineVersion !== engineVersion) return next;
         },
       },
     );

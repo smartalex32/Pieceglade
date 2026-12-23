@@ -5,7 +5,7 @@ import {
 } from "../src/achievements";
 import type { Completion } from "../src/completions";
 import { findGrid, gridPresets } from "../src/puzzle-grids";
-import { seededEngineVersion } from "../src/seeded-cut";
+import { classicEngineVersion } from "../src/seeded-cut";
 
 const library: AchievementCatalogue = Array.from(
   { length: 18 },
@@ -36,7 +36,7 @@ function finish(
   > = {},
 ): Completion {
   return {
-    engineVersion: seededEngineVersion,
+    engineVersion: classicEngineVersion,
     seed: 1,
     artworkVersion: "v1",
     grid: gridFor(pieces).id,

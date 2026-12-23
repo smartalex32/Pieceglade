@@ -15,7 +15,7 @@ import {
   createCut,
   hashText,
   pieceEdges,
-  seededEngineVersion,
+  classicEngineVersion,
   units,
 } from "../src/seeded-cut";
 import { workshopShapes } from "../src/workshop-selection";
@@ -134,7 +134,7 @@ async function start(page: Page, detail = false, turning = false) {
     current.id,
     current.artwork,
     grid.id,
-    seededEngineVersion,
+    classicEngineVersion,
     placed,
     order,
     current.artworkVersion,
@@ -145,8 +145,10 @@ async function start(page: Page, detail = false, turning = false) {
     const { mode, snap, ghost, outlines, hints, peek } = current.boardHelp;
     payload.push([mode, snap, ghost, outlines, hints, peek]);
   }
+  // The UI starts a Hand-cut puzzle; freeze it as the classic cut these use.
   await table(page, {
     ...current,
+    engineVersion: classicEngineVersion,
     grid: grid.id,
     seed,
     order,
@@ -164,7 +166,7 @@ async function start(page: Page, detail = false, turning = false) {
     await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   }
   return createCut(grid, {
-    engineVersion: seededEngineVersion,
+    engineVersion: classicEngineVersion,
     artworkVersion: current.artworkVersion,
     grid: grid.id,
     seed,

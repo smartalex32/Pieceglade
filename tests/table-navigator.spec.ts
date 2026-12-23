@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./layout-test";
-import { createCut, seededEngineVersion, units } from "../src/seeded-cut";
+import { createCut, classicEngineVersion, units } from "../src/seeded-cut";
 import { findGrid } from "../src/puzzle-grids";
 import { createTableGroups, type SeededAttempt } from "../src/table-groups";
 import {
@@ -62,7 +62,7 @@ test("Gather keeps an off-screen group intact and undoes its relocation in one m
     id: "strays",
     artwork: "fern-creek",
     artworkVersion: "fern-creek",
-    engineVersion: seededEngineVersion,
+    engineVersion: classicEngineVersion,
     grid: grid.id,
     seed: 23,
     order: Array.from({ length: grid.count }, (_, piece) => piece),

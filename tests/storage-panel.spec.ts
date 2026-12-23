@@ -1,4 +1,5 @@
 import { answerConfirmation, captureConfirmation } from "./confirm-helpers";
+import { storagePanel } from "./storage-gate";
 import { startJustPlay } from "./seeded-helpers";
 import { openHomeSettings } from "./home-settings";
 import { readFile } from "node:fs/promises";
@@ -52,21 +53,6 @@ function getRecord(page: Page, key: string) {
       db.close();
     }
   }, key);
-}
-
-async function storagePanel(page: Page, entry: string) {
-  if (entry === "Storage and backup") await openHomeSettings(page);
-  await page.getByRole("button", { name: entry, exact: true }).click();
-  const gate = page.locator(".grown-up-dialog");
-  await gate.getByRole("button", { name: "Start two-second wait" }).click();
-  await page.clock.fastForward(2100);
-  await gate.getByRole("button", { name: "Continue to reading check" }).click();
-  const word = (await gate.locator("#gate-question strong").textContent())!;
-  const digit = { two: "2", four: "4", seven: "7", nine: "9" }[word]!;
-  await gate.getByRole("button", { name: digit, exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Storage and backup" });
-  await expect(panel.locator(".storage-totals")).toContainText("used");
-  return panel;
 }
 
 // Inline in Storage and backup, or a dialog from first launch.
