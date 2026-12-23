@@ -780,7 +780,9 @@
   }
 
   .appearance-nav {
-    position: static;
+    /* Above the cover over the stuck Puzzles header. */
+    position: relative;
+    z-index: 4;
     height: auto;
     display: grid;
     padding: 8px max(8px, env(safe-area-inset-right)) 8px
