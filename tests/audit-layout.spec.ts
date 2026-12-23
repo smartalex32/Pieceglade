@@ -147,7 +147,8 @@ test("finished puzzles are viewed, not continued", async ({ page }, info) => {
           rule.selectorText.includes(
             ".home-collection-grid .collection-choice:hover",
           ) &&
-          rule.style.outlineStyle
+          // A shorthand holding var() leaves its longhands empty.
+          rule.cssText.includes("outline")
         )
           media.push(condition);
     };
