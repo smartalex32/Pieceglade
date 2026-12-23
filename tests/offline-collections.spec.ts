@@ -477,7 +477,7 @@ test("gates Offline collections with the reading check and configured Parent PIN
   await gate.getByRole("button", { name: "Save PIN" }).click();
   await expect(gate.getByRole("status")).toHaveText("Parent PIN saved.");
   await gate.getByRole("button", { name: "Lock and go back" }).click();
-  await picker.getByRole("button", { name: "Close" }).click();
+
   await openHomeSettings(page);
   await offlineEntry(page).focus();
 

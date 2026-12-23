@@ -606,3 +606,22 @@ body:has(.album-dialog[open]) {
     transform: none;
   }
 }
+
+/* Classic keeps the album layout with its own type, corners and quiet colour. */
+[data-appearance="classic"] :is(.sticker-album, .album-dialog) {
+  --mint: #ece7da;
+  --sky: #e6e8ea;
+  --lilac: #e9e6ec;
+  --blush: #efe5de;
+  --butter: #efe9d8;
+}
+[data-appearance="classic"] .sticker-album :is(.album-band, .album-hero),
+[data-appearance="classic"] .album-sheet {
+  border-radius: var(--surface-radius);
+}
+[data-appearance="classic"]
+  :is(.sticker-album, .album-dialog)
+  :is(h2, .album-slot strong) {
+  font-family: var(--heading);
+  font-weight: var(--heading-weight);
+}

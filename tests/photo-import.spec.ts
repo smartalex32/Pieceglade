@@ -674,7 +674,6 @@ test("revoked approval cannot open a picker before another tab's notification", 
   await button(other, "Set PIN").click();
   await savePin("3672");
   await button(other, "Lock and go back").click();
-  await button(other, "Close").click();
   await button(page, "Home").click();
   await openCreate(page);
 

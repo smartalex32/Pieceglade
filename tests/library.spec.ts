@@ -741,10 +741,6 @@ test("the Parent PIN still protects Clear after starting a second board", async 
   await gate.getByRole("button", { name: "Save PIN" }).click();
   await expect(gate.getByRole("status")).toHaveText("Parent PIN saved.");
   await gate.getByRole("button", { name: "Lock and go back" }).click();
-  await page
-    .locator(".player-dialog")
-    .getByRole("button", { name: "Close" })
-    .click();
 
   await picturesNav(page).click();
   await collection(page, /^Dinosaurs/).click();

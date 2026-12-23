@@ -517,73 +517,6 @@
   margin-block-end: 20px;
 }
 
-.reward-pager {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
-  gap: 8px;
-  align-items: center;
-  margin-block-end: 10px;
-}
-
-.reward-pager button,
-.reward-jump select {
-  min-height: 44px;
-  border: 1px solid #827960;
-  border-radius: calc(var(--surface-radius) / 2);
-  background: #fffdf9;
-  color: var(--ink);
-}
-
-.reward-pager button {
-  font-size: 1.5rem;
-  line-height: 1;
-}
-
-.reward-pager button[aria-disabled="true"] {
-  color: #655c50;
-  background: #eee8dc;
-  cursor: default;
-}
-
-.reward-page-heading {
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
-.reward-page-count {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
-.reward-jump {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  font-size: 0.875rem;
-}
-
-.reward-jump select {
-  width: min(100%, 18rem);
-  padding-inline: 8px;
-  font: inherit;
-}
-
-.reward-jump select:focus-visible {
-  outline: 3px solid var(--ink);
-  outline-offset: 3px;
-}
-
-.reward-new {
-  font-weight: 900;
-}
-
-.reward-total {
-  margin-block: 8px 0;
-  font-size: 0.875rem;
-}
-
 .reward-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
@@ -1324,4 +1257,98 @@ body:has(.appearance-dialog[open]) .settings-panel {
   .appearance-nav button {
     min-height: 56px;
   }
+}
+
+/* Look names stay whole; cards move to another row when text grows. */
+.player-form .appearance-choice {
+  min-inline-size: min-content;
+  overflow-wrap: normal;
+}
+
+.appearance-name {
+  white-space: nowrap;
+}
+
+/* The look cards get the wider column, as on the New player board. */
+@media (min-width: 840px) {
+  .player-dialog:has(.new-player-form) {
+    width: min(calc(100% - 24px), 920px);
+  }
+
+  .player-form.new-player-form {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .player-form.new-player-form .appearance-choice {
+    flex-basis: 7rem;
+  }
+}
+
+/* Play permissions share the preferences layout, with rows as pill controls. */
+.player-dialog.permissions-dialog {
+  scroll-padding-block-end: 9rem;
+  padding-block-end: 0;
+}
+
+.permissions-dialog .player-form label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 44px;
+}
+
+.permissions-dialog .puzzle-setting-switch {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+.permissions-dialog select {
+  min-height: 44px;
+  max-inline-size: 100%;
+  padding-inline: 14px;
+  border: 1.5px solid #e8dfcc;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+}
+
+.permissions-dialog .confirm-originals:not([hidden]) {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+
+.permissions-dialog .confirm-originals[hidden] {
+  display: none;
+}
+
+.permissions-dialog .confirm-originals input {
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+}
+
+.permissions-footer {
+  position: sticky;
+  bottom: 0;
+  padding-block: 8px 12px;
+  border-top: 1px solid #e8dfcc;
+  background: var(--paper);
+}
+
+.permissions-footer .player-feedback:empty {
+  display: none;
+}
+
+.permissions-footer .player-actions {
+  justify-content: end;
+  margin-top: 8px;
+}
+
+.permissions-footer button {
+  min-height: 44px;
 }

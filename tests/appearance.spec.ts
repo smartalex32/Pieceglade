@@ -171,9 +171,8 @@ test("age suggestions and appearance are editable without replacing a player’s
     fullPage: true,
   });
   await nav(page).getByRole("button", { name: "Profile" }).click();
-  await expect(
-    page.getByText("1 of 4 pieces placed", { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(page.locator(".album-band").first()).toBeVisible();
   await nav(page).getByRole("button", { name: "Home" }).click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();

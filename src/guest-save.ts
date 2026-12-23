@@ -1494,6 +1494,45 @@ export function nameKey(name: string) {
   return name.normalize("NFKC").trim().toLowerCase();
 }
 
+function checkName(name: string, others: readonly Profile[]) {
+  const key = nameKey(name);
+  if (!key) throw new ProfileError("Enter a name for this player.");
+  if (key === "guest" || others.some((other) => nameKey(other.name) === key))
+    throw new ProfileError("That name is already in use.");
+}
+
+/** A grown-up renames a player or changes their picture; saves stay keyed by id. */
+export function editProfile(
+  id: string,
+  details: Pick<Profile, "name" | "avatar">,
+  pinRevision: number,
+) {
+  return readOrWrite(
+    "readwrite",
+    [playersKey, pinKey],
+    ([value, pin], store) => {
+      checkPinRevision(pin, pinRevision);
+      const roster = decodePlayers(value);
+      const profile = roster.profiles.find((entry) => entry.id === id);
+      if (!profile) throw new ProfileError("This player is unavailable.");
+      const player = {
+        ...profile,
+        name: details.name.trim(),
+        avatar: details.avatar,
+      };
+      checkName(
+        player.name,
+        roster.profiles.filter((entry) => entry !== profile),
+      );
+      const profiles = roster.profiles.map((entry) =>
+        entry === profile ? player : entry,
+      );
+      store.put({ ...roster, schema: schemaVersion, profiles }, playersKey);
+      return { player, profiles };
+    },
+  );
+}
+
 export function createProfile(
   details: Omit<Profile, "id">,
   guestRevision: number | undefined,
@@ -1525,14 +1564,7 @@ export function createProfile(
       if (profiles.length >= profileLimit) {
         throw new ProfileError("All eight player profiles are in use.");
       }
-      const name = nameKey(profile.name);
-      if (!name) throw new ProfileError("Enter a name for this player.");
-      if (
-        name === "guest" ||
-        profiles.some((player) => nameKey(player.name) === name)
-      ) {
-        throw new ProfileError("That name is already in use.");
-      }
+      checkName(profile.name, profiles);
 
       let state = playerTable(undefined, undefined, undefined);
       if (guestRevision !== undefined) {

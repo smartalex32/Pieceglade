@@ -30,8 +30,12 @@ const collectionTint = ({
 }: Pick<(typeof collections)[number], "tint">) =>
   tint === "peach" ? "blush" : tint;
 
+/** Classic awards show the picture itself; the others show its sticker art. */
 function sticker(picture: Artwork, reward: PictureReward) {
-  const url = art[`./stickers/${picture.id}.svg`];
+  const url =
+    document.documentElement.dataset.appearance === "classic"
+      ? undefined
+      : art[`./stickers/${picture.id}.svg`];
   return `<span class="album-sticker" data-ring="${reward.ring?.name ?? ""}" aria-hidden="true">${
     url
       ? `<img src="${url}" width="100" height="100" alt="" draggable="false">`

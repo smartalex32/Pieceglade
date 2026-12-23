@@ -30,3 +30,8 @@
   border-radius: var(--surface-radius);
   background: #fffdf9;
 }
+
+/* Focus moves here so it is announced; the heading is not a control. */
+.update-recovery h1:focus {
+  outline: none;
+}

@@ -3,6 +3,9 @@ import { pinKey } from "./save-keys";
 import { readOrWrite } from "./save-transaction";
 import { invalidatePhotoPermission } from "./photo-permission-version";
 import { bindHold, holdDuration } from "./grown-up-hold";
+import { editProfile, loadPlayers } from "./guest-save";
+import { avatar, avatarOptions } from "./player-avatar";
+import type { Profile } from "./player-roster";
 import {
   checkPinRevision,
   hashPin,
@@ -31,6 +34,7 @@ export function grownUpGate(
     | "share-photo"
     | "delete-photo"
     | "delete-profile",
+  onPlayerSaved?: (player: Profile, profiles: Profile[]) => void,
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "grown-up-dialog";
@@ -39,6 +43,7 @@ export function grownUpGate(
   let revisionGranted: number | undefined;
   let committing = false;
   let pin: ReturnType<typeof readPin>;
+  let players: Profile[] | undefined;
 
   function close(revision?: number) {
     revisionGranted = revision;
@@ -142,11 +147,21 @@ export function grownUpGate(
       });
   }
 
-  function settings(message = "") {
+  function settings(message = "", editedId?: string) {
     render(
       "Grown-ups",
       `
       <p class="gate-note">${privacy}</p>
+      <div class="gate-card">
+        <h3>Players</h3>
+        ${
+          !players
+            ? '<p class="gate-note">Players couldn’t be read. Close and try again.</p>'
+            : players.length
+              ? `<ul class="gate-players">${players.map((player) => `<li>${avatar(player.avatar)}<strong></strong><button class="secondary edit-player" type="button">Edit</button></li>`).join("")}</ul>`
+              : '<p class="gate-note">No named players yet. Add one from the player menu.</p>'
+        }
+      </div>
       <div class="gate-card gate-pin-row">
         <p><strong>Parent PIN is ${pin.hash ? "on" : "off"}.</strong></p>
         <div class="gate-actions">
@@ -160,7 +175,71 @@ export function grownUpGate(
     button(".edit-pin").addEventListener("click", () => editPin());
     dialog.querySelector(".remove-pin")?.addEventListener("click", removePin);
     button(".edit-pin").focus();
+    dialog.querySelectorAll(".gate-players li").forEach((row, index) => {
+      const player = players![index];
+      row.querySelector("strong")!.textContent = player.name;
+      const edit = row.querySelector("button")!;
+      edit.setAttribute("aria-label", `Edit ${player.name}`);
+      edit.addEventListener("click", () => editPlayer(player));
+      if (player.id === editedId) edit.focus();
+    });
     feedback(message);
+  }
+
+  function editPlayer(player: Profile) {
+    render(
+      "Edit player",
+      `
+      <form class="player-form gate-player-form">
+        <label for="edit-player-name">Name</label>
+        <input id="edit-player-name" name="name" maxlength="40" required autocomplete="off">
+        ${avatarOptions(player.avatar)}
+        <div class="gate-actions">
+          <button class="secondary back-to-players" type="button">Back</button>
+          <button class="primary" type="submit">Save player</button>
+        </div>
+      </form>`,
+      "Lock and go back",
+    );
+    const form = dialog.querySelector("form")!;
+    const field = form.querySelector<HTMLInputElement>("#edit-player-name")!;
+    const submit = button('[type="submit"]');
+    field.value = player.name;
+    field.focus();
+    button(".back-to-players").addEventListener("click", () =>
+      settings("", player.id),
+    );
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const fields = new FormData(form);
+      submit.disabled = committing = true;
+      try {
+        const saved = await editProfile(
+          player.id,
+          {
+            name: field.value,
+            avatar: fields.get("avatar") as Profile["avatar"],
+          },
+          pin.revision,
+        );
+        players = saved.profiles;
+        onPlayerSaved?.(saved.player, saved.profiles);
+        if (dialog.open && form.isConnected)
+          settings(`${saved.player.name} saved.`, player.id);
+      } catch (error) {
+        if (!dialog.open || !form.isConnected) return;
+        feedback(
+          error instanceof Error
+            ? error.message
+            : "Pieceglade couldn’t save this player. Try again.",
+        );
+        submit.disabled = false;
+        field.focus();
+      } finally {
+        committing = false;
+      }
+    });
   }
 
   async function save(next: string | null) {
@@ -337,10 +416,20 @@ export function grownUpGate(
     render("Grown-ups", "<p>Opening grown-up controls…</p>");
     document.body.append(dialog);
     dialog.showModal();
-    void readOrWrite("readonly", [pinKey], ([value]) => readPin(value)).then(
-      (record) => {
+    void Promise.all([
+      readOrWrite("readonly", [pinKey], ([value]) => readPin(value)),
+      // A damaged roster must not stop a grown-up reaching the PIN.
+      purpose === "settings"
+        ? loadPlayers().then(
+            (roster) => roster.profiles,
+            () => undefined,
+          )
+        : undefined,
+    ]).then(
+      ([record, profiles]) => {
         if (!dialog.open) return;
         pin = record;
+        players = profiles;
         if (pin.hash) unlock();
         else if (
           purpose === "settings" ||

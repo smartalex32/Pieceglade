@@ -173,3 +173,61 @@
     margin: 0 8px 0 0;
   }
 }
+
+/* A tablet with its browser toolbar: the keypad sits beside the PIN field so
+   every control, and the error message, stays on screen. */
+@media (min-height: 421px) and (max-height: 700px) and (min-width: 560px) {
+  .grown-up-dialog:has(.gate-keypad) {
+    width: min(calc(100% - 24px), 600px);
+    padding-block: 16px;
+  }
+
+  .grown-up-dialog:has(.gate-keypad) > p {
+    margin-block: 8px;
+  }
+
+  .gate-form:has(.gate-keypad) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-content: start;
+    align-items: center;
+    column-gap: 16px;
+  }
+
+  .gate-keypad {
+    grid-area: 1 / 2 / span 3;
+  }
+
+  .grown-up-dialog .forgot-pin {
+    margin: 0 8px 0 0;
+  }
+}
+
+.gate-players {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gate-players li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gate-players strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gate-player-form .player-avatar {
+  width: 48px;
+  height: 48px;
+}
+
+.grown-up-dialog:has(.gate-players) {
+  width: min(calc(100% - 24px), 600px);
+}

@@ -138,11 +138,7 @@ import {
 import type { Completion } from "./completions";
 import { finishActivity } from "./finish-activity";
 import { mountJournal } from "./journal";
-import {
-  finishReward,
-  mountRewardBook,
-  pictureRewards,
-} from "./picture-rewards";
+import { finishReward, pictureRewards } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
 import { readPin } from "./household-pin";
@@ -1002,7 +998,6 @@ function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
 }
 
-let lastRewardPage = 0;
 let rewardEntry: { artwork: string; earned: string } | undefined;
 
 function deletedPhotoFinishes() {
@@ -1028,29 +1023,23 @@ function renderDestination() {
   const make = destination === 2;
   const appearance = look().appearance;
   const showBook = profile && style.rewards && !tableSave.completionDamaged;
-  const illustratedBook = showBook && appearance !== "classic";
   const content =
     destination === 1
       ? library(style.destinations[destination], headerTools(), filtersOpen)
       : destination === 2
         ? '<section class="destination-panel photo-import" aria-label="Photo puzzles"><p class="photo-status" role="status"></p><div class="photo-body"></div></section>'
         : `<section class="destination-panel">
-          ${look().appearance === "classic" ? `<h2>Current table</h2><p>${tableSave.currentAttempt ? progressText(tableSave.currentAttempt) : "No puzzle started."}</p>` : ""}
           ${
-            style.rewards
-              ? tableSave.completionDamaged
-                ? '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>'
-                : '<section class="reward-book" aria-label="Picture rewards"></section>'
-              : look().appearance === "classic"
-                ? ""
-                : "<h2>Rewards are off</h2><p>You can turn rewards on in Player preferences.</p>"
+            tableSave.completionDamaged
+              ? '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>'
+              : '<section class="reward-book" aria-label="Picture rewards"></section>'
           }
           ${deletedPhotoFinishes()}<p class="picture-feedback" role="status"></p>
         </section>`;
   shell(
-    `<section class="destination${make ? " make-page" : ""}${illustratedBook ? " sticker-album" : ""}">
-    ${destination === 1 ? "" : `<header class="page-header destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${headerTools()}</header>`}
-    ${profile && !illustratedBook ? '<p class="profile-name"></p>' : ""}
+    `<section class="destination${make ? " make-page" : ""}${showBook ? " sticker-album" : ""}">
+    ${destination === 1 ? "" : `<header class="page-header destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${showBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${headerTools()}</header>`}
+    ${profile && (!showBook || appearance === "classic") ? '<p class="profile-name"></p>' : ""}
     ${content}
     ${make ? quotaStatus() : saveStatus()}
   </section>`,
@@ -1082,42 +1071,29 @@ function renderDestination() {
   bindHeaderTools();
   if (showBook) {
     const book = app.querySelector<HTMLElement>(".reward-book")!;
-    if (illustratedBook) {
-      mountStickerAlbum(
-        book,
-        app.querySelector(".album-count")!,
-        style.reward,
-        tableSave.rewardHistory,
-        tableSave.completions,
-        {
-          browse: (id) => {
-            if (tableSave.saving) return;
-            resetLibraryView(id);
-            openDestination(1);
-          },
-          play: (picture, fromKeyboard, replay) =>
-            void openPicture(
-              picture,
-              fromKeyboard,
-              replay ? "change-size" : "continue",
-            ),
-          see: (picture, fromKeyboard) =>
-            void openPicture(picture, fromKeyboard, "library"),
+    mountStickerAlbum(
+      book,
+      app.querySelector(".album-count")!,
+      style.reward,
+      tableSave.rewardHistory,
+      tableSave.completions,
+      {
+        browse: (id) => {
+          if (tableSave.saving) return;
+          resetLibraryView(id);
+          openDestination(1);
         },
-        rewardEntry,
-      );
-    } else {
-      mountRewardBook(
-        book,
-        tableSave.rewardHistory,
-        style.reward,
-        lastRewardPage,
-        (page) => {
-          lastRewardPage = page;
-        },
-        rewardEntry,
-      );
-    }
+        play: (picture, fromKeyboard, replay) =>
+          void openPicture(
+            picture,
+            fromKeyboard,
+            replay ? "change-size" : "continue",
+          ),
+        see: (picture, fromKeyboard) =>
+          void openPicture(picture, fromKeyboard, "library"),
+      },
+      rewardEntry,
+    );
     rewardEntry = undefined;
   }
   const name = app.querySelector(".profile-name");
@@ -2259,7 +2235,7 @@ function welcome(
       }
       ${hero && !youngPlayer ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
       <div class="welcome-actions">
-        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : hero.attempt.id === tableSave.currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
+        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : isFinished(hero.attempt) ? "View finished puzzle" : hero.attempt.id === tableSave.currentAttempt?.id ? `Continue ${tableLabel()}` : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
         ${hero ? puzzleActions : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
       </div>
       <p class="picture-feedback" role="status"></p>
@@ -3462,6 +3438,7 @@ async function openPlayers(keepGuest = false) {
     profiles,
     activePlayer?.id ?? null,
     {
+      grownUps: openGrownUps,
       async select(id) {
         await saveBeforeSwitch();
         const result = await changePlayer(() => selectPlayer(id));
@@ -3501,6 +3478,18 @@ async function openPlayers(keepGuest = false) {
   );
 }
 
+async function openGrownUps() {
+  let renamed = false;
+  await grownUpGate("settings", (player, saved) => {
+    profiles = saved;
+    if (activePlayer?.id === player.id) activePlayer = player;
+    renamed = true;
+  });
+  if (!renamed || tableSave.saving || makingPhoto()) return;
+  refreshPage();
+  app.querySelector<HTMLButtonElement>(".player-switch")?.focus();
+}
+
 async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
   const decision = await tableSave.beforePlayerSwitch(
     keepingGuest,
@@ -3525,7 +3514,6 @@ async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
 function returnHomeAfterSwitch() {
   photoRender?.controller.abort();
   clearPhotoBoard();
-  lastRewardPage = 0;
   rewardEntry = undefined;
   document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();
   favourites = new Set();

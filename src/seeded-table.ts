@@ -68,6 +68,14 @@ export function addToolbarIcons(
       tools.querySelector('[data-history="redo"]')!,
       '<path d="m15 6 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3"/>',
     ],
+    [
+      tools.querySelector(".turn-left"),
+      '<path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5"/>',
+    ],
+    [
+      tools.querySelector(".turn-right"),
+      '<path d="M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 4v4.5h-4.5"/>',
+    ],
     [picture, pictureIcon],
     [
       tools.querySelector(".piece-hint"),
@@ -262,8 +270,8 @@ export function seededTable(
   }
 
   const turnButtons = groups.turning
-    ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
-        <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
+    ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled>Turn left</button>
+        <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled>Turn right</button>
         <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
     : "";
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${playroom ? " playroom-table" : ""}${scatter ? " seeded-playroom" : ""}${pagedPlayroom ? " playroom-paged" : ""}${hasPieceTray ? " piece-tray-table" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
