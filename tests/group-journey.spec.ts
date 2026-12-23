@@ -702,7 +702,6 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
         pinnedMode: "Studio",
         help: {
           pieces: 6,
-          turning: true,
           snap: "Precise",
           ghost: "Off",
           hints: false,
@@ -715,6 +714,9 @@ test("#20 applies current permission floors across tabs and keeps the open cut a
   await parent.goto("/");
   await setup(page);
   await chooseSetupSize(page, 35);
+  const more = page.getByRole("button", { name: "More options", exact: true });
+  if (await more.isVisible()) await more.click();
+  await page.getByRole("checkbox", { name: /Turn pieces/ }).check();
   await button(page, "Play 35 pieces").click();
   await expect(board(page)).toBeEnabled();
   await showMore(page);
