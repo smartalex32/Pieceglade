@@ -6,8 +6,6 @@ Playwright drives the seeded table through Puzzle Setup. Its mouse and touch tes
 
 In Playroom, a touch that holds no piece and has stayed within 8 px for 250 ms does not stop another finger from selecting, dragging or placing. A tap beside it needs it to stay still, and a tap on the board must also lift within 500 ms. These timings are untested on hardware. Record missed and accidental placements with a resting hand, noting where it rests.
 
-To diagnose a resting-hand failure, open a test or preview build in a Safari tab with `?touchlog` added to the address and screenshot the log after the failure. The log shows each touch's place, size, eligibility and the gesture owner. It is not stored or sent.
-
 A carry uses the existing cut outline for placement. A missed carry returns to its original shelf position. The current fixed table has no pan or zoom to hand off to on an early second contact.
 
 ## Physical validation tracked in #69

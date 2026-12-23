@@ -83,12 +83,6 @@ type Gesture = {
   restingSince?: number;
 };
 
-// Opt-in diagnostics for hardware sessions: open the page with ?touchlog.
-// The log stays on screen and is never stored or sent.
-const touchLog =
-  typeof location !== "undefined" &&
-  new URLSearchParams(location.search).has("touchlog");
-
 // Where a touch last settled, and when.
 type Contact = { anchor: TablePoint; since: number };
 
@@ -484,35 +478,6 @@ export function bindTableGesture(
       )
         cancel();
     });
-  }
-  if (touchLog) logTouches();
-  function logTouches() {
-    const log = document.createElement("pre");
-    log.setAttribute("aria-hidden", "true");
-    log.className = "touch-log";
-    table.append(log);
-    const lines: string[] = [];
-    // Bubbling after the handlers above, so each line shows the resulting state.
-    for (const type of [
-      "pointerdown",
-      "pointerup",
-      "pointercancel",
-      "lostpointercapture",
-    ] as const)
-      table.addEventListener(type, (event) => {
-        const target = event.target as Element;
-        const on = target.closest("[data-piece]")
-          ? "piece"
-          : target.closest(".seeded-board")
-            ? "board"
-            : target.closest(".seeded-shelf")
-              ? "tray"
-              : "table";
-        lines.push(
-          `${Math.round(event.timeStamp)} ${type} #${event.pointerId} ${event.pointerType} ${on} ${Math.round(event.width)}x${Math.round(event.height)} ok=${eligibleContact(event) ? 1 : 0} owner=${gesture ? `#${gesture.id}${gesture.carry ? " carry" : gesture.hit ? " piece" : ""}` : "-"} tracked=${[...touchContacts.keys()].join(",") || "-"}`,
-        );
-        log.textContent = lines.slice(-16).join("\n");
-      });
   }
   table.addEventListener("contextmenu", (event) => {
     if (gesture?.hit) event.preventDefault();

@@ -46,13 +46,8 @@ test("Just play lets a new guest pick a size before starting", async ({
   await expect(progress(page)).toHaveText("0 of 48 pieces placed");
 });
 
-async function openSetup(
-  page: Page,
-  title = "Fern Creek",
-  action = "Play",
-  path = "/",
-) {
-  await page.goto(path);
+async function openSetup(page: Page, title = "Fern Creek", action = "Play") {
+  await page.goto("/");
   await page.getByRole("button", { name: "See all 12 collections" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
@@ -1772,7 +1767,7 @@ test("Playroom taps and drags beside a resting touch, not a competing one", asyn
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad resting hand");
-  await openSetup(page, "Fern Creek", "Play", "/?touchlog");
+  await openSetup(page);
   await page
     .getByRole("button", { name: "12 pieces, 4 columns by 3 rows" })
     .click();
@@ -1917,7 +1912,6 @@ test("Playroom taps and drags beside a resting touch, not a competing one", asyn
   await expect(progress(page)).toHaveText("4 of 12 pieces placed");
   await send("pointerup", 1, fourth.palm);
   await expect(progress(page)).toHaveText("4 of 12 pieces placed");
-  await expect(page.locator(".touch-log")).toContainText("pointerup #1");
 });
 
 test("touch pickup respects the hold, movement, edge, padding and ownership thresholds", async ({
