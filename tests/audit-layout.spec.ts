@@ -1,7 +1,7 @@
 import { seedSaveRecord } from "./save-fixtures";
 import { expect, test, type Locator, type Page } from "./layout-test";
 import type { TestInfo } from "@playwright/test";
-import { startJustPlay } from "./seeded-helpers";
+import { chooseSetupSize, playSetup, startJustPlay } from "./seeded-helpers";
 
 // The whole-app audit states (#208–#222) at the iPad landscape heights.
 test.beforeEach(({}, info) => {
@@ -307,6 +307,81 @@ async function captureLargeText(page: Page, info: TestInfo) {
   ).toBeVisible();
   await page.screenshot({
     path: info.outputPath("preferences-654-150.png"),
+  });
+}
+
+/** The board takes the free height and every loose piece stays on screen. */
+async function expectFilledTable(page: Page, count: number) {
+  const board = page.getByRole("button", { name: "Puzzle board", exact: true });
+  const pieces = page.locator(".seeded-shelf-pieces button[data-piece]");
+  await expect(board).toBeEnabled();
+  await expect(pieces).toHaveCount(count);
+  await expect
+    .poll(async () => {
+      const header = (await page.locator(".puzzle-header").boundingBox())!;
+      const free = page.viewportSize()!.height - header.y - header.height;
+      return (await board.boundingBox())!.height / free;
+    })
+    .toBeGreaterThan(0.65);
+  expect(await pageFits(page)).toBeLessThanOrEqual(0);
+  await reachable(board);
+  for (const piece of await pieces.all()) await reachable(piece);
+}
+
+async function openSize(
+  page: Page,
+  collection: string,
+  index: number,
+  count: number,
+) {
+  await nav(page, "Puzzles").click();
+  const tile = page.locator(`[data-collection="${collection}"]`);
+  if (await tile.isVisible()) await tile.click();
+  await page.locator(".library button[data-picture]").nth(index).click();
+  await chooseSetupSize(page, count);
+  await playSetup(page);
+}
+
+for (const height of [606, 654]) {
+  test(`small boards fill ${height} at normal and 150% table text`, async ({
+    page,
+  }, info) => {
+    test.slow();
+    await page.setViewportSize({ width: 1133, height });
+    await page.goto("/");
+    const check = async (count: number, scale: number, name = "board") => {
+      await expectFilledTable(page, count);
+      await page.screenshot({
+        path: info.outputPath(`${name}-${count}-${scale}.png`),
+      });
+    };
+    for (const [index, count] of [12, 6, 4].entries()) {
+      if (index) await button(page, "Home").click();
+      await openSize(page, "space", index, count);
+      await check(count, 100);
+    }
+
+    // Enlarging the text on an open table, without changing size.
+    await button(page, "Settings").click();
+    const settings = page.getByRole("dialog", { name: "Settings" });
+    await settings
+      .locator("summary")
+      .filter({ hasText: /^Table accessibility$/ })
+      .click();
+    await settings.getByLabel("Table text size").selectOption("150");
+    await settings.getByRole("button", { name: "Done" }).click();
+    await expect(page.locator(".seeded-table")).toHaveAttribute(
+      "data-table-scaled",
+      "",
+    );
+    await check(4, 150, "enlarged");
+
+    // Switching size with the larger text already on.
+    for (const [index, count] of [12, 6, 4].entries()) {
+      await button(page, "Home").click();
+      await openSize(page, "dinosaurs", index + 1, count);
+      await check(count, 150);
+    }
   });
 }
 

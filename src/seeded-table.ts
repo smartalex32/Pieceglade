@@ -1595,6 +1595,26 @@ export function seededTable(
     );
     header.append(tools);
     if (playroom) header.after(root.querySelector(".board-hint")!);
+    if (smallPlayroom) {
+      const frame = area.querySelector<HTMLElement>(".seeded-board-frame")!;
+      // Enlarged table text grows and wraps the header, so measure the height
+      // left for the board instead of assuming the normal header.
+      const fitSmallBoard = () => {
+        if (!table.hasAttribute("data-table-scaled"))
+          return void area.style.removeProperty("--small-board-chrome");
+        area.style.setProperty(
+          "--small-board-chrome",
+          `${Math.ceil(area.getBoundingClientRect().top + window.scrollY + parseFloat(getComputedStyle(table).paddingBottom) + frame.offsetHeight - board.offsetHeight) + 16}px`,
+        );
+      };
+      const observer = new ResizeObserver(() => {
+        if (table.isConnected) fitSmallBoard();
+        else observer.disconnect();
+      });
+      // Neither grows with the board, so measuring cannot feed back.
+      observer.observe(header);
+      observer.observe(root.querySelector(".board-hint")!);
+    }
     const reference = root.querySelector("#board-reference");
     if (reference) root.querySelector(".board-viewport")!.append(reference);
     if (hasPieceTray) {

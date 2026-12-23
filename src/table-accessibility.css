@@ -476,7 +476,7 @@
 
 /* Keep each loose piece at its tray size and give spare tablet space to the board. */
 @media (min-width: 700px) and (min-height: 600px) {
-  .seeded-playroom[data-table-mode]:not([data-table-scaled])
+  .seeded-playroom[data-table-mode]
     [data-small-playroom]:not(:has(#group-work-area:not([hidden]))) {
     --scatter-piece-width: calc(
       var(--scatter-reference-size) * var(--piece-width)
@@ -488,7 +488,7 @@
 }
 
 @media (orientation: landscape) and (min-width: 700px) and (min-height: 600px) {
-  .seeded-playroom[data-table-mode]:not([data-table-scaled])
+  .seeded-playroom[data-table-mode]
     [data-small-playroom]:not(:has(#group-work-area:not([hidden]))) {
     --board-size: max(
       var(--scatter-reference-size),
