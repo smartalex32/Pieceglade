@@ -549,10 +549,9 @@ function syncSaveStatus() {
   syncStudioSave();
 }
 
+// Guest saving is quiet: only progress, errors and recovery speak.
 function savedCopy() {
-  return activePlayer || look().appearance !== "playful"
-    ? voice().saved
-    : "Guest table saved.";
+  return activePlayer ? voice().saved : "";
 }
 
 function saveMessage() {
@@ -692,6 +691,8 @@ function persist(
         const pendingNote =
           openDialog?.querySelector(".dialog-pending") ??
           (saveNote?.closest(".table") ? null : saveNote);
+        // A quiet save leaves any failure or retry notice in place.
+        if (!pendingMessage) return;
         if (pendingNote) {
           pendingNote.removeAttribute("data-save-idle");
           pendingNote.textContent = pendingMessage;
