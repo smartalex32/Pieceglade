@@ -145,8 +145,10 @@ async function start(page: Page, detail = false, turning = false) {
     const { mode, snap, ghost, outlines, hints, peek } = current.boardHelp;
     payload.push([mode, snap, ghost, outlines, hints, peek]);
   }
+  // The UI starts a Hand-cut puzzle; freeze it as the classic cut these use.
   await table(page, {
     ...current,
+    engineVersion: classicEngineVersion,
     grid: grid.id,
     seed,
     order,

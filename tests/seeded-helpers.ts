@@ -142,9 +142,9 @@ export async function reshuffleFinishedPicture(
     .getByRole("navigation", { name: "Main navigation" })
     .getByRole("button", { name: /^(Puzzles)$/ })
     .click();
+  // A second attempt at the same picture changes the card's label.
   const picture = page.getByRole("button", {
-    name: `See finished puzzle: ${title}`,
-    exact: true,
+    name: new RegExp(`^(See finished puzzle|Choose an attempt): ${title}$`),
   });
   if (!(await picture.isVisible()))
     await page
