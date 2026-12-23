@@ -2298,9 +2298,8 @@ for (const scope of ["timing", "journal"] as const) {
     await page.reload();
     await page
       .getByRole("navigation")
-      .getByRole("button", { name: "Stickers" })
+      .getByRole("button", { name: "Journal" })
       .click();
-    await page.getByRole("button", { name: "Puzzle Journal" }).click();
     const metric = (label: string) =>
       page
         .locator(".journal-metrics div")
@@ -2409,9 +2408,8 @@ for (const scope of ["timing", "journal"] as const) {
     await page.reload();
     await page
       .getByRole("navigation")
-      .getByRole("button", { name: "Stickers" })
+      .getByRole("button", { name: "Journal" })
       .click();
-    await page.getByRole("button", { name: "Puzzle Journal" }).click();
     await expect(metric("Completed attempts")).toHaveText("1");
     await expect(metric("Active playtime")).toHaveText("20 s");
   });

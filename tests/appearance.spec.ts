@@ -42,8 +42,11 @@ test("age suggestions and appearance are editable without replacing a player’s
     "Pictures",
     "Make",
     "Stickers",
+    "Journal",
   ]);
-  await page.getByRole("button", { name: "Set up players" }).click();
+  await page
+    .getByRole("button", { name: "Switch player, current player Guest" })
+    .click();
   await page.getByRole("button", { name: "Add a player" }).click();
   const newPlayer = page.getByRole("dialog", { name: "New player" });
   await expect(newPlayer.getByRole("radio", { name: "Skip" })).toBeChecked();
@@ -80,7 +83,9 @@ test("age suggestions and appearance are editable without replacing a player’s
   await page
     .getByRole("button", { name: "Play 4 pieces", exact: true })
     .click();
-  await expect(page.getByRole("img", { name: "Nubbin" })).toBeVisible();
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("0 of 4 pieces placed");
   const saveNote = page.locator('[data-table-mode="Playroom"] .save-note');
   await expect(saveNote).toHaveAttribute("data-save-idle", "");
   await expect(saveNote).toBeHidden();
@@ -152,6 +157,7 @@ test("age suggestions and appearance are editable without replacing a player’s
     "Library",
     "Create",
     "Profile",
+    "Journal",
   ]);
   const homeTitle = await page
     .getByRole("heading", { name: "Your puzzles" })
@@ -168,6 +174,8 @@ test("age suggestions and appearance are editable without replacing a player’s
   await expect(
     page.getByText("1 of 4 pieces placed", { exact: true }),
   ).toBeVisible();
+  await nav(page).getByRole("button", { name: "Home" }).click();
+  await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
   await expect(
     preferences(page).getByRole("radio", { name: "8–12" }),
@@ -207,6 +215,9 @@ test("age suggestions and appearance are editable without replacing a player’s
   ).toBeVisible();
   await expect(
     page.locator(".finish-copy").getByText("4 pieces", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".finish").getByRole("img", { name: "Nubbin" }),
   ).toBeVisible();
   await expect(page.locator(".reward-stamp")).toContainText(
     "New picture award",
@@ -315,6 +326,7 @@ test("Guest defaults, themes and artwork work offline in the production shell", 
     "Explore",
     "Create",
     "Badges",
+    "Journal",
   ]);
 
   for (const [theme, family] of [
@@ -409,7 +421,9 @@ test("saving a look from a stale tab preserves another tab's age and snap edits"
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Set up players" }).click();
+  await page
+    .getByRole("button", { name: "Switch player, current player Guest" })
+    .click();
   await page.getByRole("button", { name: "Add a player" }).click();
   const create = page.getByRole("dialog", { name: "New player" });
   await create.getByRole("textbox", { name: "Name" }).fill("Mia");
@@ -462,7 +476,9 @@ test("the new player form fits a narrow screen at 200 percent text", async ({
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  await page.getByRole("button", { name: "Set up players" }).click();
+  await page
+    .getByRole("button", { name: "Switch player, current player Guest" })
+    .click();
   await page.getByRole("button", { name: "Add a player" }).click();
   const form = page.getByRole("dialog", { name: "New player" });
   await form.getByText("5", { exact: true }).click();
@@ -523,7 +539,13 @@ test("all catalog pages share the same navigation rail and active icon", async (
   await page.evaluate(() => document.fonts.ready);
   const rail = nav(page);
   const expectedHeight = page.viewportSize()!.width <= 640 ? 56 : 68;
-  for (const destination of ["Home", "Pictures", "Make", "Stickers"]) {
+  for (const destination of [
+    "Home",
+    "Pictures",
+    "Make",
+    "Stickers",
+    "Journal",
+  ]) {
     const active = rail.getByRole("button", { name: destination, exact: true });
     if (destination !== "Home") await active.click();
     await expect(rail.locator("img")).toHaveCount(0);

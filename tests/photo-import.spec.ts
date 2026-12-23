@@ -374,7 +374,7 @@ test("checks Off, Ask each time and Allow before all three native pickers", asyn
 }, info) => {
   test.setTimeout(60_000);
   await page.goto("/");
-  await button(page, "Set up players").click();
+  await button(page, "Switch player, current player Guest").click();
   await button(page, "Add a player").click();
   await page.getByRole("textbox", { name: "Name" }).fill("Mia");
   await button(page, "Create player").click();
@@ -498,7 +498,7 @@ test("revoked approval cannot open a picker before another tab's notification", 
     };
   });
   await page.goto("/");
-  await button(page, "Set up players").click();
+  await button(page, "Switch player, current player Guest").click();
   await button(page, "Add a player").click();
   await page.getByRole("textbox", { name: "Name" }).fill("Mia");
   await button(page, "Create player").click();
@@ -863,7 +863,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   };
 
   await page.goto("/");
-  await button(page, "Set up players").click();
+  await button(page, "Switch player, current player Guest").click();
   await add("Mia");
   await switcher(page).click();
   await add("Noah");
@@ -946,8 +946,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
       .filter({ has: tab.getByText(label, { exact: true }) })
       .locator("dd");
   const openJournal = async (tab: Page) => {
-    await button(tab, "Stickers").click();
-    await button(tab, "Puzzle Journal").click();
+    await button(tab, "Journal").click();
     await journal(tab)
       .getByRole("button", { name: "History", exact: true })
       .click();
@@ -1135,10 +1134,9 @@ test("shares only after consent and removes photo bytes across profiles and stal
   };
   await seedPhotoUndoCopies();
   expect((await photoUndoRecords()).safety).toBeDefined();
-  await page
-    .locator(".reward-profile-actions")
-    .getByRole("button", { name: "Play permissions", exact: true })
-    .click();
+  await button(page, "Home").click();
+  await openHomeSettings(page);
+  await button(page, "Play permissions").click();
   await readingCheck(page);
   await page.getByLabel("Make photo puzzles").selectOption("off");
   await page.getByLabel("Allow keeping uncropped photos").uncheck();

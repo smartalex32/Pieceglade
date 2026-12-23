@@ -20,17 +20,6 @@
   font-weight: 400;
 }
 
-.settings-heading .offline-help-trigger {
-  display: grid;
-  place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  padding: 0;
-  border-radius: 50%;
-}
-
 .offline-help-dialog {
   width: min(90vw, 470px);
   max-height: 90dvh;
@@ -55,6 +44,10 @@
   font-size: 1.35rem;
   font-weight: 900;
   line-height: 1.15;
+}
+
+.offline-help-heading h2:focus {
+  outline: none;
 }
 
 .offline-help-steps {

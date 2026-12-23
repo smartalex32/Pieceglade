@@ -97,7 +97,7 @@ test("ages 6–7 can choose 48 pieces with the reference closed in Studio", asyn
   test.skip(info.project.name !== "tablet");
   await page.setViewportSize({ width: 1133, height: 702 });
   await page.goto("/");
-  await button(page, "Set up players").click();
+  await button(page, "Switch player, current player Guest").click();
   const players = page.getByRole("dialog");
   await players.getByRole("button", { name: "Add a player" }).click();
   await players.getByRole("textbox", { name: "Name" }).fill("Sam");

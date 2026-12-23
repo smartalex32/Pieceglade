@@ -226,7 +226,10 @@ test("the larger success Nubbin is available offline", async ({
 }, info) => {
   test.skip(!["desktop", "tablet"].includes(info.project.name));
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText("0 of 4 pieces placed");
   await context.setOffline(true);
   try {
     for (const name of [

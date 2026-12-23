@@ -7,10 +7,6 @@
   --card-line: #173c32;
 }
 
-.destination:has(.library) {
-  padding: clamp(16px, 2.25vw, 24px);
-}
-
 .library {
   display: grid;
   gap: 12px;
@@ -22,17 +18,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-}
-
-.library-controls h1 {
-  align-self: center;
-  font-size: clamp(1.875rem, 3.6vw, 2.375rem);
-  line-height: 1;
-  margin: 0;
-}
-
-.library-controls [data-toggle-filters] {
-  border-radius: min(18px, var(--surface-radius));
 }
 
 .library button {
@@ -55,8 +40,38 @@
   gap: 16px;
 }
 
+.library .collection-picker-title {
+  margin: 4px 0 12px;
+}
+
 .collection-picker {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+  grid-template-rows: auto;
   grid-auto-rows: 1fr;
+}
+
+/* Favourites leads as a banner, so the twelve worlds fill even rows. */
+.collection-picker .collection-choice[data-collection="favourites"] {
+  grid-column: 1 / -1;
+  grid-template: auto / auto 1fr;
+  align-items: center;
+  background: linear-gradient(120deg, #fadbd0, #fffdf9 70%);
+}
+
+.collection-picker
+  .collection-choice[data-collection="favourites"]
+  .collection-cover {
+  grid-area: 1 / 1;
+  width: 72px;
+  aspect-ratio: 1;
+  background: transparent;
+}
+
+.collection-picker
+  .collection-choice[data-collection="favourites"]
+  .collection-caption {
+  grid-area: 1 / 2;
+  background: none;
 }
 
 .collection-picker .collection-choice,
@@ -87,6 +102,7 @@
 .collection-picker .collection-cover {
   position: relative;
   grid-row: 1;
+  aspect-ratio: 16 / 11;
   width: 100%;
   border-radius: 0;
   overflow: hidden;
@@ -184,16 +200,7 @@
   }
 
   .library-controls .library-search {
-    flex: 1 0 100%;
-  }
-
-  .library-controls > button {
-    flex: 1 1 5.5rem;
-    padding-inline: 8px;
-  }
-
-  .library-controls [data-toggle-filters] {
-    overflow-wrap: normal;
+    flex: 1 1 calc(100% - 60px);
   }
 }
 
@@ -429,8 +436,8 @@
 .welcome .home-browse {
   min-height: 44px;
   padding: 8px 16px;
-  border: 2px solid var(--ink);
-  border-radius: min(18px, var(--surface-radius));
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
   background: #fff;
   color: var(--ink);
   font-weight: 900;
@@ -585,7 +592,6 @@
   min-width: 0;
 }
 
-.library-controls input[type="search"],
 .library-filters select,
 .favourites-filter {
   min-height: var(--library-target);
@@ -598,9 +604,20 @@
   font: inherit;
 }
 
+/* Search matches the player menu's height and edge. */
 .library-controls input[type="search"] {
-  border-width: 2px;
-  border-radius: min(18px, var(--surface-radius));
+  height: 48px;
+  align-self: center;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
+  background: white;
+  color: var(--ink);
+  padding-inline: 18px;
+  font: inherit;
+}
+
+.library-search button {
+  min-height: 48px;
 }
 
 .library-filters :is(input, select):focus-visible,
@@ -780,4 +797,25 @@ button.favourite-button {
   .destination:has(.library) {
     max-width: none;
   }
+}
+
+/* Soft pill controls, like the Stickers chips and the player menu. */
+.library
+  :is(
+    .library-back,
+    .collection-statuses button,
+    .library-view-actions > button
+  ) {
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
+  background: white;
+  font-size: 1rem;
+  padding-block: 8px;
+  min-height: 56px;
+}
+
+.library .collection-statuses [aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fffdf9;
 }

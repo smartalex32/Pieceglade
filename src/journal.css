@@ -1,54 +1,77 @@
-.destination.journal {
-  max-width: 1440px;
-  padding: max(20px, env(safe-area-inset-top))
-    max(clamp(16px, 3vw, 48px), env(safe-area-inset-right))
-    max(24px, env(safe-area-inset-bottom))
-    max(clamp(16px, 3vw, 48px), env(safe-area-inset-left));
-}
-
 .journal-tabs {
   display: flex;
-  gap: 16px;
+  gap: 8px;
   overflow-x: auto;
-  border-bottom: 1px solid #d9cfbb;
-  margin-block-end: 16px;
+  padding: 6px;
+  margin: 0 -6px 10px;
 }
 
 .journal-tabs button {
   flex: none;
-  min-height: 44px;
-  padding: 4px 8px;
-  background: transparent;
-  border: 0;
-  border-bottom: 3px solid transparent;
+  min-height: 48px;
+  padding: 4px 18px;
+  background: white;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
+  font-weight: 900;
 }
 
 .journal-tabs button[aria-current] {
-  border-color: currentColor;
-}
-
-.journal-tabs button:focus-visible {
-  outline-offset: -3px;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fffdf9;
 }
 
 .journal-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 8px;
-  margin-block: 0 20px;
+  gap: 12px;
+  margin-block: 0 16px;
 }
 
+/* Cards share the Home, Make and Stickers edge and pastel grounds. */
 .journal-metrics div,
-.journal-surface {
-  background: #fffdf9;
-  border-radius: 12px;
-  padding: 12px;
+.journal-surface,
+.journal-table-wrap {
+  border: 2px solid var(--card-line);
+  border-radius: var(--surface-radius);
+  box-shadow: 0 2px 0 #1e24400f;
+  background: #fff;
 }
 
 .journal-metrics div {
   display: flex;
   flex-direction: column-reverse;
   justify-content: start;
+  padding: 10px 14px;
+  background: #cdebd8;
+}
+
+.journal-metrics div:nth-child(5n + 2) {
+  background: #d3edf9;
+}
+.journal-metrics div:nth-child(5n + 3) {
+  background: #e9e0f9;
+}
+.journal-metrics div:nth-child(5n + 4) {
+  background: #f8dfd5;
+}
+.journal-metrics div:nth-child(5n) {
+  background: #f8e9ba;
+}
+
+[data-appearance="classic"] .journal-metrics div {
+  background: #fffdf9;
+}
+
+.journal-surface {
+  padding: 16px 20px;
+}
+
+@media (min-width: 880px) {
+  .journal-metrics {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 .journal-metrics dd {
@@ -89,6 +112,10 @@
 
 .journal-filters {
   margin-block-end: 16px;
+  padding: 12px;
+  border: 2px solid var(--card-line);
+  border-radius: var(--surface-radius);
+  background: #fff;
 }
 
 .journal-filters label {
@@ -98,7 +125,8 @@
 .journal-filters label:has([type="checkbox"]) {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 48px;
+  gap: 4px;
 }
 
 .journal :is(select, input[type="search"]),
@@ -112,6 +140,15 @@
   background: #fffdf9;
   color: var(--ink);
   font: inherit;
+}
+
+.journal :is(select, input[type="search"]),
+.journal-layout button {
+  min-height: 48px;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
+  background-color: white;
+  padding-inline: 16px;
 }
 
 .journal-filters :is(input[type="search"], select),
@@ -131,8 +168,6 @@
 
 .journal-table-wrap {
   overflow-x: auto;
-  border-radius: 12px;
-  background: #fffdf9;
 }
 
 .journal-table {
@@ -370,26 +405,6 @@
 
   .journal-filters input[type="search"] {
     width: 100%;
-  }
-}
-
-@media (max-width: 640px) {
-  .appearance-shell:has(.journal) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
-    height: 100dvh;
-    min-height: 0;
-  }
-
-  .appearance-shell:has(.journal) .appearance-page {
-    grid-row: 1;
-    overflow: auto;
-  }
-
-  .appearance-shell:has(.journal) .appearance-nav {
-    grid-row: 2;
-    padding-block-end: max(8px, env(safe-area-inset-bottom));
   }
 }
 

@@ -437,10 +437,6 @@ dialog .secondary {
   margin-inline-start: auto;
 }
 
-.player-menu-anchor.setup-player {
-  max-inline-size: 100%;
-}
-
 .player-menu-anchor .current-player {
   display: flex;
   align-items: center;
@@ -473,10 +469,6 @@ dialog .secondary {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.setup-player .player-switch-label {
-  white-space: normal;
 }
 
 .player-switch-chevron {
@@ -571,6 +563,11 @@ dialog .secondary {
     /* Room for the 3px focus ring at its 3px offset. */
     padding: 6px;
     scroll-padding-block: 6px;
+  }
+
+  /* Large text must not squeeze the list below one tall card; the menu scrolls. */
+  .player-menu .player-list:has(> :nth-child(2)) {
+    min-block-size: 8rem;
   }
 
   .player-menu .player-actions {

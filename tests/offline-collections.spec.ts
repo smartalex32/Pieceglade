@@ -467,7 +467,9 @@ test("gates Offline collections with the reading check and configured Parent PIN
   await expect(offlineEntry(page)).toBeFocused();
   await expect(offlineTitle(page)).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Set up players" }).click();
+  await page
+    .getByRole("button", { name: "Switch player, current player Guest" })
+    .click();
   const picker = page.locator(".player-dialog");
   await picker.getByRole("button", { name: "Grown-ups" }).click();
   await answerOfflineCheck(page);
