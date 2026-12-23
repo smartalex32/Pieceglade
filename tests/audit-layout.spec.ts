@@ -332,19 +332,27 @@ async function captureLargeText(page: Page, info: TestInfo) {
   });
 }
 
-/** The board takes the free height and every loose piece stays on screen. */
+/**
+ * The board takes the free height, or for four pieces the width that is left
+ * between two columns of half-board pieces, with every loose piece on screen.
+ */
 async function expectFilledTable(page: Page, count: number) {
   const board = page.getByRole("button", { name: "Puzzle board", exact: true });
   const pieces = page.locator(".seeded-shelf-pieces button[data-piece]");
   await expect(board).toBeEnabled();
   await expect(pieces).toHaveCount(count);
+  // puzzle-setup.spec.ts holds the minimum widths for each size.
   await expect
     .poll(async () => {
       const header = (await page.locator(".puzzle-header").boundingBox())!;
-      const free = page.viewportSize()!.height - header.y - header.height;
-      return (await board.boundingBox())!.height / free;
+      const { width, height } = page.viewportSize()!;
+      const bounds = (await board.boundingBox())!;
+      return (
+        bounds.height / (height - header.y - header.height) > 0.65 ||
+        (count === 4 && bounds.width / width > 0.43)
+      );
     })
-    .toBeGreaterThan(0.65);
+    .toBe(true);
   expect(await pageFits(page)).toBeLessThanOrEqual(0);
   await reachable(board);
   for (const piece of await pieces.all()) await reachable(piece);
@@ -357,8 +365,12 @@ async function openSize(
   count: number,
 ) {
   await nav(page, "Puzzles").click();
+  // Puzzles reopens the last collection, where another tile would be saved art.
+  const all = button(page, "All collections");
   const tile = page.locator(`[data-collection="${collection}"]`);
-  if (await tile.isVisible()) await tile.click();
+  await expect(all.or(tile).first()).toBeVisible();
+  if (await all.isVisible()) await all.click();
+  await tile.click();
   await page.locator(".library button[data-picture]").nth(index).click();
   await chooseSetupSize(page, count);
   await playSetup(page);
@@ -372,6 +384,9 @@ for (const height of [606, 654]) {
     await page.setViewportSize({ width: 1133, height });
     await page.goto("/");
     const check = async (count: number, scale: number, name = "board") => {
+      await expect(
+        page.locator(".seeded-table[data-table-scaled]"),
+      ).toHaveCount(scale > 100 ? 1 : 0);
       await expectFilledTable(page, count);
       await page.screenshot({
         path: info.outputPath(`${name}-${count}-${scale}.png`),
