@@ -134,6 +134,27 @@ test("finished puzzles are viewed, not continued", async ({ page }, info) => {
   await expect(button(page, "View finished puzzle")).toBeVisible();
   await expect(button(page, /^Continue/)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("home-finished.png") });
+  // Focus lands on the heading, and a tap's lingering hover cannot ring a tile.
+  await expect(page.locator("#app h1")).toBeFocused();
+  const hoverOutlines = await page.evaluate(() => {
+    const media: string[] = [];
+    const walk = (rules: CSSRuleList, condition: string) => {
+      for (const rule of rules)
+        if (rule instanceof CSSMediaRule)
+          walk(rule.cssRules, rule.conditionText);
+        else if (
+          rule instanceof CSSStyleRule &&
+          rule.selectorText.includes(
+            ".home-collection-grid .collection-choice:hover",
+          ) &&
+          rule.style.outlineStyle
+        )
+          media.push(condition);
+    };
+    for (const sheet of document.styleSheets) walk(sheet.cssRules, "");
+    return media;
+  });
+  expect(hoverOutlines).toEqual([expect.stringMatching(/hover:\s*hover/)]);
 });
 
 for (const height of [606, 654]) {

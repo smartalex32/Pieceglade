@@ -105,9 +105,13 @@
   background: var(--collection);
 }
 
-.collection-picker .collection-choice:hover:not(:focus-visible),
-.home-collection-grid .collection-choice:hover:not(:focus-visible) {
-  outline: 2px solid var(--ink);
+/* Safari keeps :hover where a finger last tapped, so a new screen's tile would
+   look focused. Outline on hover for real pointers only. */
+@media (hover: hover) {
+  .collection-picker .collection-choice:hover:not(:focus-visible),
+  .home-collection-grid .collection-choice:hover:not(:focus-visible) {
+    outline: 2px solid var(--ink);
+  }
 }
 
 .collection-picker .collection-cover {
