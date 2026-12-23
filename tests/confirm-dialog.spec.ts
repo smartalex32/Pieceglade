@@ -109,14 +109,16 @@ test("leaving an unsaved crop and removing downloads ask first", async ({
     buffer: Buffer.from(png, "base64"),
   });
   const crop = page.locator('.photo-import[data-make-phase="crop"]');
-  await expect(crop).toBeVisible();
+  // The editor takes focus once the photo opens, which closes an open menu.
+  await expect(
+    page.getByRole("heading", { name: "Crop your photo" }),
+  ).toBeFocused();
 
   await openHomeSettings(page);
   const clear = button(page, "Clear Guest table");
   await clear.click();
   await captureConfirmation(page, info, "leave-photo");
-  await page.keyboard.press("Escape");
-  await expect(confirmation(page)).toHaveCount(0);
+  await answerConfirmation(page, "Keep editing");
   await expect(crop).toBeVisible();
   await expect(clear).toBeFocused();
 
