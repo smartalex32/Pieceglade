@@ -374,7 +374,8 @@ test("an aborted final transaction leaves the previous board and retry wins once
   });
   await second.reload();
   const damagedSave = await read(second, "table");
-  await openFinishedBoard(second);
+  // Home offers the older, unfinished copy; opening it shows the attempt is sealed.
+  await openGuestBoard(second);
   await expect(second.locator(".picture-feedback")).toContainText(
     "This attempt is finished.",
   );
@@ -1014,6 +1015,7 @@ test("reward books show the highest ring and its first qualifying finish across 
     path: info.outputPath("classic-rewards.png"),
     fullPage: true,
   });
+  await expectGladeDetail();
   expect((await read(page, "completions:table")).records).toEqual(records);
 });
 
@@ -1372,11 +1374,20 @@ test("Classic records and pace use this player's saved finishes and follow analy
   await finish(page)
     .getByRole("button", { name: "View picture rewards" })
     .click();
-  await expect(dinoCard(page)).toContainText("ring");
+  await expect(
+    page.locator(".reward-book").getByRole("heading", { name: "Dinosaurs" }),
+  ).toBeVisible();
+  await expect(dinoCard(page)).toContainText("Found");
   await page.screenshot({
     path: info.outputPath("classic-reward-sheet.png"),
     fullPage: true,
   });
+  await dinoCard(page).click();
+  await expect(dinoDetail(page)).toContainText(
+    /Found \S+ \S+ · finished 2 times/,
+  );
+  await expect(dinoDetail(page)).toContainText("Next: Bronze at 24 pieces");
+  await dinoDetail(page).getByRole("button", { name: "Close" }).click();
 
   await home(page).click();
   await openHomeSettings(page);
