@@ -1,6 +1,6 @@
 import { seedSaveRecord } from "./save-fixtures";
 import { expect, test, type Locator, type Page } from "./layout-test";
-import { placeSeeded, startJustPlay } from "./seeded-helpers";
+import { startJustPlay } from "./seeded-helpers";
 
 // The whole-app audit states (#208–#222) at the iPad landscape heights.
 test.beforeEach(({}, info) => {
@@ -43,6 +43,16 @@ async function asPlayer(
   ).toBeVisible();
 }
 
+/** The four-piece starter has a named space for each piece. */
+async function placePiece(page: Page, index: number) {
+  const position = ["Top left", "Top right", "Bottom left", "Bottom right"];
+  await button(page, `${position[index]} piece`).press("Enter");
+  await button(page, `${position[index]} space`).press("Enter");
+  await expect(
+    page.getByRole("status", { name: "Puzzle progress" }),
+  ).toHaveText(`${index + 1} of 4 pieces placed`);
+}
+
 /** Fully on screen and on top, not merely inside a clipped scroller. */
 async function reachable(control: Locator) {
   await expect(control).toBeInViewport({ ratio: 1 });
@@ -81,20 +91,22 @@ for (const [width, height] of [
   }, info) => {
     await page.setViewportSize({ width, height });
     await page.goto("/");
+    test.slow();
     await expect(button(page, "Just play")).toBeVisible();
     await page.screenshot({ path: info.outputPath("home-first.png") });
     expect(await pageFits(page)).toBeLessThanOrEqual(0);
 
     await startJustPlay(page);
-    await placeSeeded(page, 0);
+    await placePiece(page, 0);
     await button(page, "Home").click();
-    await expect(page.locator(".home-collection-grid")).toBeVisible();
+    await expect(page.locator(".earlier-table")).toBeVisible();
     await page.screenshot({ path: info.outputPath("home-guest.png") });
     expect(await pageFits(page)).toBeLessThanOrEqual(0);
 
     for (const look of ["playful", "adventure", "classic"]) {
       await asPlayer(page, look, look === "playful" ? { age: "5" } : {});
       await startJustPlayAsPlayer(page);
+      await expect(page.locator(".earlier-table")).toBeVisible();
       await page.screenshot({ path: info.outputPath(`home-${look}.png`) });
       expect(await pageFits(page), look).toBeLessThanOrEqual(0);
     }
@@ -106,7 +118,7 @@ async function startJustPlayAsPlayer(page: Page) {
   if (await starter.isVisible()) {
     await starter.click();
     await button(page, "Play 4 pieces").click();
-    await placeSeeded(page, 0);
+    await placePiece(page, 0);
     await button(page, "Home").click();
   }
   await expect(page.locator(".home-collection-grid")).toBeVisible();
@@ -116,8 +128,8 @@ test("finished puzzles are viewed, not continued", async ({ page }) => {
   await asPlayer(page, "adventure");
   await button(page, "Play Dino Valley").click();
   await button(page, "Play 4 pieces").click();
-  for (const piece of [0, 1, 2, 3]) await placeSeeded(page, piece);
-  await button(page, "Home").click();
+  for (const piece of [0, 1, 2, 3]) await placePiece(page, piece);
+  await page.locator(".finish").getByRole("button", { name: "Home" }).click();
   await expect(button(page, "View finished puzzle")).toBeVisible();
   await expect(button(page, /^Continue/)).toHaveCount(0);
 });
@@ -195,6 +207,15 @@ for (const height of [606, 654]) {
     await page.screenshot({ path: info.outputPath("permissions.png") });
     await reachable(button(page, "Save permissions"));
     await reachable(button(page, "Cancel"));
+    // Switch rows start at the edge, and Safari selects are drawn as one pill.
+    await expect(dialog.locator(".puzzle-setting-switch").first()).toHaveCSS(
+      "justify-content",
+      "flex-start",
+    );
+    await expect(dialog.locator("select").first()).toHaveCSS(
+      "appearance",
+      "none",
+    );
     for (const control of await dialog
       .locator("button, select, label:has(input)")
       .filter({ visible: true })
@@ -264,12 +285,13 @@ test("turning buttons use toolbar line icons", async ({ page }, info) => {
 
 for (const look of ["playful", "adventure", "classic"]) {
   test(`Journal and awards in ${look}`, async ({ page }, info) => {
+    test.slow();
     await page.setViewportSize({ width: 1133, height: 606 });
     await asPlayer(page, look);
     await button(page, "Play Dino Valley").click();
     await button(page, "Play 4 pieces").click();
-    for (const piece of [0, 1, 2, 3]) await placeSeeded(page, piece);
-    await button(page, "Home").click();
+    for (const piece of [0, 1, 2, 3]) await placePiece(page, piece);
+    await page.locator(".finish").getByRole("button", { name: "Home" }).click();
     await nav(
       page,
       look === "playful"

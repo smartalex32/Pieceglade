@@ -1304,7 +1304,7 @@ body:has(.appearance-dialog[open]) .settings-panel {
   min-height: 44px;
 }
 
-.permissions-dialog .puzzle-setting-switch {
+.permissions-dialog .player-form label.puzzle-setting-switch {
   flex-wrap: nowrap;
   justify-content: flex-start;
   cursor: pointer;
@@ -1313,10 +1313,17 @@ body:has(.appearance-dialog[open]) .settings-panel {
 .permissions-dialog select {
   min-height: 44px;
   max-inline-size: 100%;
-  padding-inline: 14px;
+  /* Safari draws its own box over a styled select, so draw the arrow too. */
+  appearance: none;
+  padding-inline: 14px 36px;
   border: 1.5px solid #e8dfcc;
   border-radius: 999px;
-  background: var(--paper);
+  background:
+    linear-gradient(45deg, transparent 50%, currentcolor 50%) right 19px
+      center / 6px 6px no-repeat,
+    linear-gradient(-45deg, transparent 50%, currentcolor 50%) right 13px
+      center / 6px 6px no-repeat,
+    var(--paper);
   color: var(--ink);
   font: inherit;
   font-weight: 800;
