@@ -388,12 +388,15 @@ dialog .secondary {
   font-weight: 900;
 }
 
-.clear-undo .secondary {
+.clear-undo > button {
   min-width: 44px;
   min-height: 44px;
-  padding: 4px 14px;
-  border-radius: 12px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
   font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
 }
 
 .welcome-copy > .current-player {

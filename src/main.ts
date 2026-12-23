@@ -2552,7 +2552,6 @@ function welcome(
         message.textContent = "Board cleared";
         const undo = document.createElement("button");
         undo.type = "button";
-        undo.className = "secondary";
         undo.textContent = "Undo";
         undo.setAttribute("aria-label", "Undo board clear");
         notice.append(message, undo);

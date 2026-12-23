@@ -277,6 +277,7 @@ test("a cleared board offers Undo beside the Home action for ten seconds", async
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   await expect(play).toHaveText("Just play");
   await expect(undo).toHaveText("Undo");
+  await expect(undo).toHaveCSS("text-decoration-line", "underline");
   const action = (await play.boundingBox())!;
   const beside = (await notice.boundingBox())!;
   const target = (await undo.boundingBox())!;
