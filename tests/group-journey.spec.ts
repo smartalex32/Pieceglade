@@ -983,7 +983,7 @@ test("#20 a finished board opens under its original rules while New shuffle obey
     original,
   );
   await page.reload();
-  await button(page, "Continue puzzle").click();
+  await button(page, "View finished puzzle").click();
   await expect(button(page, "Choose a puzzle size")).toBeVisible();
   await expect(button(page, "Again")).toHaveCount(0);
   expect((await readRecord<Record>(page, "table:mia")).current).toEqual(

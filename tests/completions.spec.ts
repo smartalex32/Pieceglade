@@ -78,6 +78,10 @@ async function openGuestBoard(page: Page) {
   await page.getByRole("button", { name: "Continue Guest table" }).click();
 }
 
+async function openFinishedBoard(page: Page) {
+  await page.getByRole("button", { name: "View finished puzzle" }).click();
+}
+
 async function clear(page: Page, label = "Guest table") {
   await openHomeSettings(page);
   await page
@@ -189,7 +193,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
 
   await home(page).click();
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(favourite).toHaveAttribute("aria-pressed", "true");
   await expect(celebration(page)).toHaveCount(0);
   await expect(reward(page)).toContainText("Sticker earned");
@@ -353,7 +357,7 @@ test("an aborted final transaction leaves the previous board and retry wins once
     finish(second).getByRole("button", { name: "Retry saving finish" }),
   ).toHaveCount(0);
   await second.reload();
-  await openGuestBoard(second);
+  await openFinishedBoard(second);
   await expect(
     finish(second).getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
@@ -370,7 +374,7 @@ test("an aborted final transaction leaves the previous board and retry wins once
   });
   await second.reload();
   const damagedSave = await read(second, "table");
-  await openGuestBoard(second);
+  await openFinishedBoard(second);
   await expect(second.locator(".picture-feedback")).toContainText(
     "This attempt is finished.",
   );
@@ -399,7 +403,7 @@ test("legacy active and archived finishes are undated and clear preserves the ac
   const archived = (await read(page, "attempts:table")).pairs[0].current;
   await replaceHistory(page);
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(
     finish(page).getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
@@ -773,7 +777,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await expect(result.getByRole("dialog")).toHaveCount(0);
     await goHome.click();
     await expect(result).toBeHidden();
-    await openGuestBoard(page);
+    await openFinishedBoard(page);
     await expect(result).toBeVisible();
     if (appearance === "Playful") {
       const burst = await result.evaluate((node) => {
@@ -1297,7 +1301,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
   await home(page).click();
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
 
   const metric = (name: string) =>
     finish(page)
@@ -1354,7 +1358,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
     await page.screenshot({ path: info.outputPath("performance-privacy.png") });
   });
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(metric("Pace")).toHaveCount(0);
   await expect(metric("Picture record")).toHaveCount(0);
   await expect(metric("Comparable record")).toHaveCount(0);
@@ -1381,7 +1385,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
       .getByRole("checkbox", { name: "Performance analytics" })
       .check();
   });
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(metric("Picture record")).toContainText(improvement);
 
   await replaceHistory(page, {
@@ -1390,7 +1394,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
   await home(page).click();
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(metric("Picture record")).toContainText("First record");
   await expect(metric("Picture record").locator("small")).toHaveText(
     `This picture · ${conditions}`,
