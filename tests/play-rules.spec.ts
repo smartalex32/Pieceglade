@@ -4,7 +4,6 @@ import {
   checkNewAttempt,
   effectiveLiveHelp,
   existingPlayExceptions,
-  justPlayGrid,
   newPlayDefaults,
   permittedGrids,
   quickPlayGrid,
@@ -88,7 +87,6 @@ test("named limits are inclusive and quick Play clamps to an exact permitted gri
 test("three table defaults work without saved preferences or permissions", () => {
   expect(newPlayDefaults(named(), findGrid("2x2")!)).toEqual({
     mode: "Playroom",
-    turning: false,
     choices: {
       snap: "Gentle",
       ghost: "Faint",
@@ -99,7 +97,6 @@ test("three table defaults work without saved preferences or permissions", () =>
   });
   expect(newPlayDefaults(named(), findGrid("7x5")!)).toEqual({
     mode: "Studio",
-    turning: false,
     choices: {
       snap: "Normal",
       ghost: "Faint",
@@ -110,7 +107,6 @@ test("three table defaults work without saved preferences or permissions", () =>
   });
   expect(newPlayDefaults(named(), findGrid("30x25")!)).toEqual({
     mode: "Workshop",
-    turning: false,
     choices: {
       snap: "Normal",
       ghost: "Faint",
@@ -121,7 +117,7 @@ test("three table defaults work without saved preferences or permissions", () =>
   });
 });
 
-test("Guest can save defaults and a table pin while Just play still starts at four", () => {
+test("Legacy size and mode preferences do not affect new puzzles", () => {
   const owner: PlayOwner = {
     kind: "guest",
     preferences: {
@@ -129,28 +125,26 @@ test("Guest can save defaults and a table pin while Just play still starts at fo
       help: { pieces: 750, snap: "Precise", ghost: "Clear", turning: true },
     },
   };
-  const grid = quickPlayGrid(owner)!;
-  expect(grid.id).toBe("30x25-tabs");
+  expect(quickPlayGrid(owner)?.id).toBe("2x2");
+  const grid = findGrid("30x25-tabs")!;
   expect(newPlayDefaults(owner, grid)).toEqual({
-    mode: "Studio",
-    turning: true,
+    mode: "Workshop",
     choices: {
       snap: "Normal",
       ghost: "Faint",
-      outlines: true,
+      outlines: false,
       hints: false,
       peek: true,
     },
   });
-  expect(justPlayGrid.id).toBe("2x2");
-  expect(justPlayGrid.count).toBe(4);
+  expect(quickPlayGrid({ kind: "guest" })?.count).toBe(4);
   expect(
     quickPlayGrid({
       kind: "named",
       preferences: owner.preferences,
       permissions: { maxPieces: 75 },
     })?.id,
-  ).toBe("10x7");
+  ).toBe("2x2");
 });
 
 test("mandatory aids apply live and reveal the original choices when lifted", () => {
@@ -220,7 +214,7 @@ test("the saved mode determines snap despite older preferences and permissions",
   expect(effectiveLiveHelp(owner, "Playroom", { snap: layout.snap }).snap).toBe(
     "Gentle",
   );
-  expect(newPlayDefaults(owner, findGrid("7x5")!).choices.snap).toBe("Gentle");
+  expect(newPlayDefaults(owner, findGrid("7x5")!).choices.snap).toBe("Normal");
 });
 
 test("saved boards keep fixed rules while fresh starts are checked again", () => {
@@ -244,16 +238,6 @@ test("saved boards keep fixed rules while fresh starts are checked again", () =>
     reasons: ["turning-forbidden"],
   });
   expect(checkNewAttempt(now, { grid: "6x4", turning: false }).ok).toBe(true);
-  expect(
-    newPlayDefaults(
-      {
-        kind: "named",
-        preferences: { help: { turning: true } },
-        permissions: { allowTurning: false },
-      },
-      findGrid("6x4")!,
-    ).turning,
-  ).toBe(false);
 });
 
 test("timer permission and player visibility are independent of turning and each other", () => {

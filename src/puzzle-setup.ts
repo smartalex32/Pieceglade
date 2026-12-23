@@ -94,7 +94,7 @@ export function chooseCut(
                 .join("")}</div></fieldset>`,
           )
           .join("")}
-        <label class="setup-turning"><span><strong>Turn pieces</strong> <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></span><input type="checkbox" name="turning" ${newPlayDefaults(owner, grid).turning ? "checked" : ""} ${allowTurning ? "" : "disabled"} /></label>
+        <label class="setup-turning"><span><strong>Turn pieces</strong> <small>${allowTurning ? "Fixed when this puzzle starts" : "Turning is off for new puzzles"}</small></span><input type="checkbox" name="turning" ${allowTurning ? "" : "disabled"} /></label>
       </div>
       <p class="setup-soft-warning" hidden>The photo may look soft at this size.</p>
       <p class="visually-hidden" role="status"></p>
@@ -160,7 +160,7 @@ export function chooseCut(
     const width = preview.getBoundingClientRect().width;
     const soft = crop !== undefined && !sharpAt(crop, grid);
     softWarning.hidden = !soft;
-    const details = `${countLabel(grid.count)} pieces · ${grid.columns} columns × ${grid.rows} rows · ${Math.round(width / grid.columns)} × ${Math.round((width * 0.75) / grid.rows)} px at preview fit · ${owner.preferences?.pinnedMode ?? grid.mode} · Turning ${turning.checked ? "on" : "off"}${soft ? " · The photo may look soft at this size." : ""}`;
+    const details = `${countLabel(grid.count)} pieces · ${grid.columns} columns × ${grid.rows} rows · ${Math.round(width / grid.columns)} × ${Math.round((width * 0.75) / grid.rows)} px at preview fit · ${grid.mode} · Turning ${turning.checked ? "on" : "off"}${soft ? " · The photo may look soft at this size." : ""}`;
     if (fit.textContent !== details) fit.textContent = details;
   }
   function update() {

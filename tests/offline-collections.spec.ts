@@ -8,7 +8,7 @@ import {
   offlineList,
   offlineTitle,
 } from "./offline-helpers";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import { startJustPlay, placeSeeded, playSetup } from "./seeded-helpers";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
@@ -301,7 +301,7 @@ test("closing the size picker reconciles a collection removed in another tab", a
 }, info) => {
   test.skip(info.project.name !== "desktop", "One cross-tab dialog check");
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await manage(page);
   await download(page).click();
@@ -646,7 +646,8 @@ test("captures clean collection list and per-picture management", async ({
   await expect(offlineBack(page)).toHaveAccessibleDescription("Return to Home");
   const heading = await offlineTitle(page).boundingBox();
   const back = await offlineBack(page).boundingBox();
-  expect(back!.x + back!.width).toBeLessThan(heading!.x);
+  // The title starts the header like the other pages; Back sits opposite.
+  expect(back!.x).toBeGreaterThan(heading!.x + heading!.width);
   expect(back!.y + back!.height / 2).toBeGreaterThan(heading!.y);
   expect(back!.y + back!.height / 2).toBeLessThan(heading!.y + heading!.height);
   const capture = (name: string) => captureOffline(page, info, name);
@@ -851,4 +852,123 @@ test("downloads and removes one picture from its puzzle screen", async ({
   await expect(
     panel.getByRole("button", { name: "Download for offline" }),
   ).toBeVisible();
+});
+
+test("keyboard focus stays on the summary when the bulk control goes away", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "Keyboard check in Chromium");
+  await page.goto("/");
+  await offlineList(page);
+  const summary = page.locator(".offline-all");
+  const all = page.getByRole("button", { name: /^Download all collections/ });
+  await all.press("Enter");
+  const stop = page.getByRole("button", { name: "Stop after this one" });
+  await expect(stop).toBeFocused();
+  // Progress redraws replace the button, so press on whatever holds focus.
+  await page.keyboard.press("Enter");
+  await expect(summary).toBeFocused();
+  await expect(all).toBeVisible();
+  await expect(summary).toBeFocused();
+  await all.press("Enter");
+  await expect(summary).toContainText(/(\d+) of \1 collections/, {
+    timeout: 60_000,
+  });
+  await expect(summary).toBeFocused();
+});
+
+test("installs the shell behind a host that redirects index.html to the root", async ({
+  page,
+  baseURL,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "Service worker check in Chromium",
+  );
+  // Cloudflare's static assets answer /index.html with a 307 to /.
+  const server = createServer(async (request, response) => {
+    try {
+      if (request.url === "/index.html") {
+        response.writeHead(307, { Location: "/" }).end();
+        return;
+      }
+      const upstream = await fetch(new URL(request.url!, baseURL));
+      response.statusCode = upstream.status;
+      const contentType = upstream.headers.get("content-type");
+      if (contentType) response.setHeader("Content-Type", contentType);
+      response.end(Buffer.from(await upstream.arrayBuffer()));
+    } catch {
+      response.writeHead(502).end();
+    }
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Expected a local server address");
+  const origin = `http://127.0.0.1:${address.port}`;
+  try {
+    await page.goto(origin);
+    await manage(page);
+    await expect(download(page)).toBeVisible();
+  } finally {
+    await new Promise<void>((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    });
+  }
+  // With the host gone, both shell addresses come from the cache.
+  for (const path of ["/", "/index.html"]) {
+    await page.goto(origin + path);
+    await expect(page.getByRole("button", { name: "Just play" })).toBeVisible();
+  }
+});
+
+test("offline Home offers every playable picture world and follows the connection", async ({
+  page,
+  context,
+}, info) => {
+  await page.goto("/");
+  await offlineList(page);
+  // Storybook is outside the featured worlds that Home shows online.
+  await page.getByRole("button", { name: /^Storybook / }).click();
+  await page
+    .getByRole("button", { name: /^Download (?!all)/ })
+    .first()
+    .click();
+  await expect(
+    page.getByRole("button", { name: /^Remove (?!all)/ }),
+  ).toBeVisible();
+  await offlineBack(page).click();
+  await offlineBack(page).click();
+
+  const worlds = page.getByRole("region", { name: "Puzzle collections" });
+  const tiles = worlds.locator(".collection-choice");
+  const dinosaurs = worlds.getByRole("button", { name: /^Dinosaurs/ });
+  const storybook = worlds.getByRole("button", { name: /^Storybook/ });
+  const seeAll = (count: string) =>
+    worlds.getByRole("button", { name: `See all ${count}`, exact: true });
+  await expect(tiles).toHaveCount(5);
+  await expect(seeAll("12 collections")).toBeVisible();
+
+  await dinosaurs.focus();
+  await context.setOffline(true);
+  await expect(tiles).toHaveCount(2);
+  await expect(seeAll("2 collections")).toBeVisible();
+  await expect(dinosaurs).toContainText("1 puzzle");
+  await expect(storybook).toContainText("1 puzzle");
+  await expect(dinosaurs).toBeFocused();
+  await page.screenshot({
+    path: info.outputPath("offline-home.png"),
+    scale: "css",
+  });
+  // WebKit in Playwright cannot reload a controlled page while offline.
+  if (info.project.name === "desktop") {
+    await page.reload();
+    await expect(tiles).toHaveCount(2);
+    await expect(seeAll("2 collections")).toBeVisible();
+  }
+  await context.setOffline(false);
+  await expect(tiles).toHaveCount(5);
+  await expect(storybook).toHaveCount(0);
+  await expect(seeAll("12 collections")).toBeVisible();
 });

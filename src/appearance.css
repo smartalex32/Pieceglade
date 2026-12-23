@@ -832,13 +832,8 @@
   padding: 12px;
 }
 
-.age-summary,
-.help-defaults p {
+.age-summary {
   margin: 0 0 8px;
-}
-
-.help-defaults p {
-  margin: 8px 0 0;
 }
 
 .age-preferences {
@@ -1049,7 +1044,7 @@
   flex: none;
 }
 
-.appearance-dialog .preference-section {
+.preference-section {
   min-width: 0;
   border: 1px solid var(--stroke, #ded6c6);
   border-radius: 0.85rem;
@@ -1111,6 +1106,110 @@ body:has(.appearance-dialog[open]) .settings-panel {
 .appearance-dialog .appearance-toggles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+}
+
+/* Player preferences: every setting on one page. */
+.player-dialog.appearance-dialog:has(.preference-grid) {
+  width: min(calc(100% - 24px), 920px);
+  padding-block-start: 12px;
+
+  h2 {
+    margin-block: 0 8px;
+    font-size: 1.75rem;
+  }
+
+  .player-form {
+    max-width: none;
+    gap: 8px;
+  }
+
+  p {
+    margin-block: 0;
+  }
+
+  h2:focus {
+    outline: none;
+  }
+
+  .preference-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    align-items: start;
+    gap: 10px;
+  }
+
+  .preference-column {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .preference-column > * {
+    min-width: 0;
+    gap: 2px;
+    padding: 10px 12px;
+    border: 1px solid #e8dfcc;
+    border-radius: 16px;
+    background: white;
+  }
+
+  legend {
+    float: left;
+    width: 100%;
+    margin-block-end: 8px;
+    padding: 0;
+    font-weight: 900;
+  }
+
+  legend + * {
+    clear: both;
+  }
+
+  legend span {
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  .preference-grid label {
+    min-height: 44px;
+  }
+
+  .preference-grid small {
+    display: block;
+  }
+
+  .age-options {
+    gap: 8px;
+  }
+
+  .appearance-choice {
+    flex-basis: 96px;
+  }
+
+  .player-actions {
+    padding-block: 8px;
+  }
+
+  .age-suggestions:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block: 4px 0;
+    padding: 6px 10px;
+
+    .age-summary {
+      flex: 1 1 11rem;
+      margin: 0;
+    }
+
+    button {
+      min-height: 44px;
+      margin: 0;
+      padding: 6px 14px;
+    }
+  }
 }
 
 /* One frame and header for the main pages, so switching pages keeps the title

@@ -19,11 +19,10 @@ export function progressText(attempt: TableAttempt) {
 }
 
 export function collectionButton(collection: Collection) {
-  const cover = collection.pictures[0];
-  const showCover = navigator.onLine || isDownloaded(cover);
+  const available = availablePictures(collection);
   return `<div class="collection-tile" data-tint="${collection.tint}"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}">
-    ${showCover ? pictureImage(cover, "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
-    <span><strong>${collection.title}</strong><small>${collection.pictures.length} puzzles</small></span>
+    ${available[0] ? pictureImage(available[0], "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
+    <span><strong>${collection.title}</strong><small>${available.length} ${available.length === 1 ? "puzzle" : "puzzles"}</small></span>
   </button></div>`;
 }
 

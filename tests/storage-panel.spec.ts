@@ -1,6 +1,13 @@
+import { startJustPlay } from "./seeded-helpers";
 import { openHomeSettings } from "./home-settings";
 import { readFile } from "node:fs/promises";
-import { allowCompactLayout, expect, test, type Page } from "./layout-test";
+import {
+  allowCompactLayout,
+  expect,
+  test,
+  type Locator,
+  type Page,
+} from "./layout-test";
 import {
   achievementProgress,
   readAchievementEvidence,
@@ -57,18 +64,25 @@ async function storagePanel(page: Page, entry: string) {
   const digit = { two: "2", four: "4", seven: "7", nine: "9" }[word]!;
   await gate.getByRole("button", { name: digit, exact: true }).click();
   const panel = page.getByRole("dialog", { name: "Storage and backup" });
-  await expect(panel.locator(".storage-totals")).toContainText(
-    "Estimated item usage",
-  );
+  await expect(panel.locator(".storage-totals")).toContainText("used");
   return panel;
 }
+
+// Inline in Storage and backup, or a dialog from first launch.
+const restoreView = (page: Page) =>
+  page.locator(
+    '.restore-dialog, section[aria-labelledby="storage-restore-title"]',
+  );
+
+const manageGuest = (panel: Locator) =>
+  panel.getByRole("button", { name: "Manage Guest’s saved data" }).click();
 
 test("full storage keeps playing and retries two moves with undo after reload", async ({
   page,
 }, info) => {
   await page.clock.install();
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await expect(
     page.getByRole("button", { name: "Top left piece" }),
   ).toBeEnabled();
@@ -172,7 +186,7 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
 }, info) => {
   await page.clock.install();
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   for (let index = 0; index < 4; index++) await place(page, index);
   await expect(page.locator(".finish")).toBeVisible();
   const finishes = async () =>
@@ -183,6 +197,7 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
     .getByRole("button", { name: "Home", exact: true })
     .click();
   const panel = await storagePanel(page, "Storage and backup");
+  await manageGuest(panel);
   const inventoryImage = info.outputPath("storage-inventory.png");
   await page.screenshot({ path: inventoryImage });
   await info.attach("Storage inventory", {
@@ -228,10 +243,11 @@ test("a stale clear leaves another tab's newer save intact", async ({
   test.skip(info.project.name !== "desktop", "Cross-tab check in Chromium");
   await page.clock.install();
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, 0);
   await page.getByRole("button", { name: "Home", exact: true }).last().click();
   const panel = await storagePanel(page, "Storage and backup");
+  await manageGuest(panel);
   const other = await context.newPage();
   await other.goto("/");
   await other.getByRole("button", { name: "Continue Guest table" }).click();
@@ -305,6 +321,7 @@ test("deleting the qualifying finish retains its achievement and recalculates re
   ).toBeUndefined();
   const panel = await storagePanel(page, "Storage and backup");
   page.on("dialog", (dialog) => dialog.accept());
+  await manageGuest(panel);
   const buttons = panel.getByRole("button", { name: "Delete attempt" });
   await expect(buttons).toHaveCount(3);
   await buttons.first().click();
@@ -438,6 +455,7 @@ for (const source of ["Home", "Storage and backup"]) {
         .click();
     } else {
       page.on("dialog", (dialog) => dialog.accept());
+      await manageGuest(panel as Locator);
       await panel.getByRole("button", { name: "Clear board" }).click();
     }
     const undo = panel.getByRole("button", {
@@ -970,15 +988,8 @@ test("downloads and round-trips scoped backups with only permitted photo data", 
       const restorePage = await clean.newPage();
       await restorePage.clock.install({ time: now });
       await restorePage.goto(page.url());
-      const restore = restorePage.getByRole("dialog", {
-        name: "Restore from a backup",
-      });
-      const openRestore = async () => {
-        const storage = await storagePanel(restorePage, "Storage and backup");
-        await storage
-          .getByRole("button", { name: "Restore from a backup" })
-          .click();
-      };
+      const restore = restoreView(restorePage);
+      const openRestore = () => storagePanel(restorePage, "Storage and backup");
       await openHomeSettings(restorePage);
       await restorePage
         .getByRole("button", { name: "Restore from a backup" })
@@ -1107,7 +1118,7 @@ test("checks older backups and salvages only selected intact records", async ({
     await page.getByRole("button", { name: "Restore from a backup" }).click();
   };
   await open();
-  const restore = page.getByRole("dialog", { name: "Restore from a backup" });
+  const restore = restoreView(page);
   const digest = (data: unknown) =>
     hashText(JSON.stringify(data)).toString(16).padStart(8, "0");
   const manifest = {
@@ -1256,8 +1267,7 @@ test("checks older backups and salvages only selected intact records", async ({
     touched: 15,
   });
   await restore.getByRole("button", { name: "Done", exact: true }).click();
-  const storage = await storagePanel(page, "Storage and backup");
-  await storage.getByRole("button", { name: "Restore from a backup" }).click();
+  await storagePanel(page, "Storage and backup");
   const next = {
     ...current,
     placed: [0, 1],
@@ -1309,11 +1319,7 @@ test("checks older backups and salvages only selected intact records", async ({
       ?.awards[0][1].date,
   ).toBe(10);
   await restore.getByRole("button", { name: "Done", exact: true }).click();
-  await (
-    await storagePanel(page, "Storage and backup")
-  )
-    .getByRole("button", { name: "Restore from a backup" })
-    .click();
+  await storagePanel(page, "Storage and backup");
   await provideBackup(page, valid);
   await expect(restore.getByText("No changes to merge.")).toBeVisible();
   expect(await getRecord(page, "table")).toMatchObject({
@@ -1452,9 +1458,8 @@ async function seedReplacement(page: Page) {
 }
 
 async function previewReplacement(page: Page, file: unknown) {
-  const storage = await storagePanel(page, "Storage and backup");
-  await storage.getByRole("button", { name: "Restore from a backup" }).click();
-  const restore = page.getByRole("dialog", { name: "Restore from a backup" });
+  await storagePanel(page, "Storage and backup");
+  const restore = restoreView(page);
   await provideBackup(page, file);
   await restore.getByRole("button", { name: "Replace…" }).click();
   await expect(
@@ -2207,16 +2212,19 @@ for (const scope of ["timing", "journal"] as const) {
     });
     await page.reload();
     const panel = await storagePanel(page, "Storage and backup");
-    const forAda = panel.locator("li").filter({ hasText: "· Ada ·" });
+    const forAda = panel.locator(".storage-items li");
     const timing = forAda.getByRole("button", {
       name: "Delete time and activity",
     });
-    await expect(timing).toBeVisible();
-    await expect(forAda.getByText("Finishes and awards")).toBeVisible();
     const backupUndo = panel.getByRole("button", {
       name: "Undo last backup restore",
     });
     await expect(backupUndo).toBeVisible();
+    await panel
+      .getByRole("button", { name: "Manage Ada’s saved data" })
+      .click();
+    await expect(timing).toBeVisible();
+    await expect(forAda.getByText("Finishes and awards")).toBeVisible();
 
     if (scope === "timing") {
       await timing.scrollIntoViewIfNeeded();
@@ -2274,6 +2282,7 @@ for (const scope of ["timing", "journal"] as const) {
     await expect(panel.locator(".storage-status")).toContainText(
       "deleted for Ada",
     );
+    await panel.getByRole("button", { name: "Back", exact: true }).click();
     const undoRecord = await getRecord(page, "backup-merge-safety");
     if (scope === "journal") {
       await expect(backupUndo).toBeHidden();
@@ -2436,6 +2445,7 @@ test("Journal erasure rolls back together and rejects pre-erasure writes and arc
   await undoPage.clock.install();
   await undoPage.goto("/");
   const undoPanel = await storagePanel(undoPage, "Storage and backup");
+  await manageGuest(undoPanel);
   const clear = undoPanel
     .locator("li")
     .filter({ hasText: /Fern Creek/i })
@@ -2470,6 +2480,7 @@ test("Journal erasure rolls back together and rejects pre-erasure writes and arc
       set.call(this, key, value);
     };
   }, checkpointKey);
+  await manageGuest(panel);
   const erase = panel.getByRole("button", { name: "Delete time and activity" });
   page.on("dialog", (dialog) => dialog.accept());
   await erase.click();
@@ -2586,4 +2597,89 @@ test("backs up and restores a photo saved without a piece count", async ({
   } finally {
     await clean.close();
   }
+});
+
+test("the overview flags unreadable saves and keeps device details one step away", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".home-settings")).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("pieceglade");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const write = open.result.transaction("guest", "readwrite");
+          write.objectStore("guest").put("broken", "table");
+          write.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await page.reload();
+  const panel = await storagePanel(page, "Storage and backup");
+  await panel
+    .getByRole("button", { name: "Review Guest’s unreadable saved items" })
+    .click();
+  await expect(panel.getByText("They have been left unchanged")).toBeVisible();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  const details = panel.getByRole("button", { name: "Storage details" });
+  await details.click();
+  await expect(panel.getByText("Keeping your data")).toBeVisible();
+  await expect(panel.getByText("Installed app", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(details).toBeFocused();
+});
+
+test("a large household starts short and can show every player", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".home-settings")).toBeVisible();
+  const names = ["Mia", "Leo", "Anna", "Sam", "Dad", "Gran", "Alex", "Bo"];
+  await page.evaluate(
+    (names) =>
+      new Promise<void>((resolve, reject) => {
+        const profiles = names.map((name, index) => ({
+          id: `00000000-0000-4000-8000-00000000000${index}`,
+          name,
+          avatar: "Rabbit",
+        }));
+        const open = indexedDB.open("pieceglade");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const write = open.result.transaction("guest", "readwrite");
+          write
+            .objectStore("guest")
+            .put(
+              { schema: 1, active: profiles.at(-1)!.id, profiles },
+              "players",
+            );
+          write.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+    names,
+  );
+  await page.reload();
+  const panel = await storagePanel(page, "Storage and backup");
+  const manage = (name: string) =>
+    panel.getByRole("button", { name: `Manage ${name}’s saved data` });
+  await expect(panel.locator(".storage-estimate")).toContainText("8 players");
+  await expect(manage("Bo")).toBeVisible();
+  await expect(manage("Anna")).toBeHidden();
+  const all = panel.getByRole("button", { name: "View all players" });
+  await all.press("Enter");
+  for (const name of ["Guest", ...names])
+    await expect(manage(name)).toBeVisible();
+  await manage("Anna").click();
+  await panel.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(manage("Anna")).toBeFocused();
+  await panel.getByRole("button", { name: "Show fewer" }).click();
+  await expect(manage("Anna")).toBeHidden();
 });

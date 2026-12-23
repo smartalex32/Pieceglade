@@ -14,7 +14,7 @@ import {
 const privacy =
   "Profiles have no lock. Anyone using this device can open any profile and see its puzzles and progress. Local data, including photos, is not encrypted.";
 const pinPurpose =
-  "The optional PIN helps prevent accidental changes to grown-up settings and player setup and deletion. It stays on this device and can be reset with the hold and reading check.";
+  "The optional PIN helps prevent accidental changes to grown-up settings and players. It can be reset with the hold and reading check.";
 
 export const profilePrivacy = privacy;
 
@@ -146,16 +146,15 @@ export function grownUpGate(
     render(
       "Grown-ups",
       `
-      <section class="gate-card">
-        <h3>Privacy and PIN</h3>
-        <p>${privacy}</p>
-        <p>${pinPurpose}</p>
+      <p class="gate-note">${privacy}</p>
+      <div class="gate-card gate-pin-row">
         <p><strong>Parent PIN is ${pin.hash ? "on" : "off"}.</strong></p>
         <div class="gate-actions">
           <button class="primary edit-pin" type="button">${pin.hash ? "Change PIN" : "Set PIN"}</button>
           ${pin.hash ? '<button class="secondary remove-pin" type="button">Remove PIN</button>' : ""}
         </div>
-      </section>`,
+      </div>
+      <p class="gate-note">${pinPurpose}</p>`,
       "Lock and go back",
     );
     button(".edit-pin").addEventListener("click", () => editPin());

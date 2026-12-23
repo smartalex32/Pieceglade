@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { openHomeSettings } from "./home-settings";
 import { chromium, expect, test, type Page } from "./layout-test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -98,7 +99,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
       ),
     ),
   ).toBe(true);
-  await offline.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(offline);
   await offline.getByRole("button", { name: "Top left piece" }).click();
   await offline.getByRole("button", { name: "Top left space" }).click();
   await expect(
@@ -263,7 +264,7 @@ test("a closed browser can relaunch and resume its Guest table offline", async (
         (await openHelp(page)).getByText(/ready to play offline/),
       ).toBeVisible();
       await page.getByRole("button", { name: "Done" }).click();
-      await page.getByRole("button", { name: "Just play" }).click();
+      await startJustPlay(page);
       await page.getByRole("button", { name: "Top left piece" }).click();
       await page.getByRole("button", { name: "Top left space" }).click();
       await expect(

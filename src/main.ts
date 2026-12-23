@@ -80,6 +80,8 @@ import {
   offlineCollections,
   refreshCollections,
   renderDownloads,
+  downloadAllCollections,
+  stopDownloadingAll,
 } from "./offline-collections";
 import { addOfflineHelp } from "./offline-help";
 import {
@@ -1196,12 +1198,12 @@ async function replayJournalFinish(
     document.querySelector("dialog[open]")
   )
     return;
-  const { turning, choices } = newPlayDefaults(playOwner, grid);
+  const { choices } = newPlayDefaults(playOwner, grid);
   const cut = seededAttemptCut(art.id, grid.id, randomWords);
   await start(
     art,
     fromKeyboard,
-    { ...cut, layout: emptyLayout(turning, choices.snap) },
+    { ...cut, layout: emptyLayout(false, choices.snap) },
     openingOrder(cut, randomWords),
   );
 }
@@ -1254,16 +1256,21 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
-    const { pack, downloadAction, picture } = button.dataset;
-    if (pack) view(pack);
-    else if (downloadAction && panel.dataset.selected) {
+    const { pack, managePack, downloadAction, picture } = button.dataset;
+    const id =
+      button.closest<HTMLElement>("[data-card]")?.dataset.card ??
+      panel.dataset.selected;
+    if (pack || managePack) view(pack ?? managePack);
+    else if (downloadAction === "download-all") void downloadAllCollections();
+    else if (downloadAction === "stop-all") stopDownloadingAll();
+    else if (downloadAction && id) {
       if (
         button.hasAttribute("data-remove-all") &&
-        !confirmCollectionRemoval(panel.dataset.selected)
+        !confirmCollectionRemoval(id)
       )
         return;
       void changeDownload(
-        panel.dataset.selected,
+        id,
         downloadAction === "download" ? "download" : "remove",
         picture,
       );
@@ -1605,16 +1612,36 @@ function bindLibrary() {
   });
 }
 
-function bindCollectionButtons() {
-  app
-    .querySelectorAll<HTMLButtonElement>("[data-collection]")
-    .forEach((button) => {
-      button.addEventListener("click", () => {
-        if (tableSave.saving) return;
-        resetLibraryView(button.dataset.collection);
-        openDestination(1);
-      });
-    });
+/** Online keeps the featured five; offline shows everything playable. */
+function refreshHomeCollections() {
+  const section = app.querySelector<HTMLElement>(".home-collections");
+  if (!section) return;
+  const playable = collections.filter(
+    (collection) => availablePictures(collection).length,
+  );
+  const shown = navigator.onLine ? playable.slice(0, 5) : playable;
+  const grid = section.querySelector<HTMLElement>(".home-collection-grid")!;
+  const html = shown.map(collectionButton).join("");
+  section.querySelector(".home-browse")!.innerHTML =
+    `See all ${playable.length}<span class="visually-hidden"> ${playable.length === 1 ? "collection" : "collections"}</span><span aria-hidden="true"> ›</span>`;
+  if (grid.dataset.rendered === html) return;
+  const focused = grid.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.collection
+    : undefined;
+  grid.dataset.rendered = html;
+  grid.innerHTML = html;
+  grid.classList.toggle("five-across", shown.length !== 5);
+  if (focused)
+    (
+      grid.querySelector<HTMLElement>(`[data-collection="${focused}"]`) ??
+      section.querySelector<HTMLElement>(".home-browse")
+    )?.focus({ preventScroll: true });
+}
+
+function openCollection(id: string | undefined) {
+  if (tableSave.saving) return;
+  resetLibraryView(id);
+  openDestination(1);
 }
 
 async function refreshFavourites() {
@@ -1895,7 +1922,8 @@ async function saveBeforeNextMove() {
 async function openPicture(
   art: Artwork,
   fromKeyboard: boolean,
-  entry: "continue" | "library" | "change-size" | "shuffle" = "continue",
+  entry:
+    "continue" | "starter" | "library" | "change-size" | "shuffle" = "continue",
   source?: TableAttempt,
   onCancel?: () => void,
 ) {
@@ -1992,7 +2020,12 @@ async function openPicture(
     }
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
-    cut = choice;
+    cut =
+      entry === "starter" &&
+      choice.grid === fixedCut.grid &&
+      !choice.layout?.turning
+        ? fixedCut
+        : choice;
   }
   await start(art, fromKeyboard, cut, openingOrder(cut, randomWords));
 }
@@ -2194,7 +2227,6 @@ function welcome(
             placedCount && 1,
           ),
         );
-  const worlds = collections.slice(0, 5);
   shell(
     `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
     <header class="page-header home-attempt-header">
@@ -2245,14 +2277,8 @@ function welcome(
     ${hero && youngPlayer ? `<button type="button" class="preview home-history" aria-label="Puzzle details">${boardPreview(hero.attempt, boards.indexOf(hero))}</button>` : hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}</div>` : ""}
     <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Puzzle collections">
       <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Puzzle collections"}</h2>
-        <button type="button" class="home-browse">See all 12<span class="visually-hidden"> collections</span><span aria-hidden="true"> ›</span></button></div>
-      ${
-        navigator.onLine
-          ? `<div class="home-collection-grid">${worlds
-              .map((world) => collectionButton(world))
-              .join("")}</div>`
-          : ""
-      }
+        <button type="button" class="home-browse"></button></div>
+      <div class="home-collection-grid"></div>
     </section>
     ${
       viewingPaused && paused.length
@@ -2300,7 +2326,15 @@ function welcome(
     more.querySelector("summary")!.focus();
   });
   bindHeaderTools();
-  bindCollectionButtons();
+  refreshHomeCollections();
+  app
+    .querySelector(".home-collections")!
+    .addEventListener("click", ({ target }) => {
+      const tile = (target as Element).closest<HTMLElement>(
+        "[data-collection]",
+      );
+      if (tile) openCollection(tile.dataset.collection);
+    });
   app
     .querySelector(".home-browse")!
     .addEventListener("click", () => openDestination(1, true));
@@ -2320,19 +2354,22 @@ function welcome(
         );
       });
     });
+  function openStarter(event: MouseEvent) {
+    if (event.currentTarget instanceof HTMLElement)
+      event.currentTarget.focus({ preventScroll: true });
+    void openPicture(starter, event.detail === 0, "starter");
+  }
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
       if (tableSave.saving || tableSave.needsClear) return;
       if (hero) void openSavedBoard(hero, event.detail === 0);
-      else if (settingUp) void openPicture(starter, event.detail === 0);
+      else if (settingUp) openStarter(event);
       else openDestination(1);
     });
   app
     .querySelector<HTMLButtonElement>(".starter-play")
-    ?.addEventListener("click", (event) => {
-      void openPicture(starter, event.detail === 0);
-    });
+    ?.addEventListener("click", openStarter);
   app
     .querySelector<HTMLButtonElement>(".home-history")
     ?.addEventListener("click", (event) => {
@@ -3517,6 +3554,7 @@ function refreshLibraryAvailability() {
 function refreshDownloadsUI() {
   const panel = app.querySelector<HTMLElement>(".offline-collections");
   if (panel) renderDownloads(panel);
+  refreshHomeCollections();
   reconcileLibraryAvailability();
 }
 
@@ -3552,6 +3590,7 @@ function refreshDownloadedPictures() {
 }
 
 window.addEventListener("offline-pictures-change", () => {
+  refreshHomeCollections();
   downloadedPicturesChanged = true;
   refreshDownloadedPictures();
 });
@@ -3683,5 +3722,6 @@ app.addEventListener("click", (event) => {
     reloadAfterRestore,
     refreshErasedJournal,
     (id) => id !== playerId() || canRestoreBackup(),
+    playerId(),
   );
 });

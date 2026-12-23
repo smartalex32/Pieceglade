@@ -376,6 +376,14 @@
   gap: 12px;
 }
 
+/* Any offline count keeps the featured five-across tile size. */
+.welcome .home-collection-grid.five-across {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(min(100%, 10rem), calc((100% - 48px) / 5)), 1fr)
+  );
+}
+
 .home-collection-grid .collection-choice {
   display: grid;
   grid-template-rows: 1fr auto;

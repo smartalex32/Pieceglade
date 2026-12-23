@@ -83,6 +83,9 @@ test("Home settings restores keyboard focus without a lingering tap outline", as
   const helpDialog = page.getByRole("dialog", {
     name: "Add to your Home Screen",
   });
+  const helpTitle = helpDialog.getByRole("heading", {
+    name: "Add to your Home Screen",
+  });
   const preferencesDialog = page.getByRole("dialog", {
     name: "Player preferences",
   });
@@ -104,6 +107,10 @@ test("Home settings restores keyboard focus without a lingering tap outline", as
 
     if (hasTouch) await opener.tap();
     else await opener.click();
+    if (dialog === helpDialog) {
+      await expect(helpTitle).toBeFocused();
+      await expect(helpTitle).toHaveCSS("outline-style", "none");
+    }
     const dismiss = button(dialog, close);
     if (hasTouch) await dismiss.tap();
     else await dismiss.click();

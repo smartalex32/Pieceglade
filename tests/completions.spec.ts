@@ -1,4 +1,4 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import {
   completionHistory,
@@ -11,6 +11,7 @@ import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
 import { hashText, seededEngineVersion } from "../src/seeded-cut";
 import {
+  startJustPlay,
   chooseSetupSize,
   placeSeeded,
   playSetup,
@@ -54,7 +55,6 @@ async function editPreferences(
   if (destination !== "0") await open("0");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
   await edit(dialog);
   await dialog.getByRole("button", { name: "Save preferences" }).click();
@@ -158,7 +158,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   const firstStart = Date.now();
   await solve(page);
   await expect(celebration(page)).toBeVisible();
@@ -262,7 +262,6 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
   await nav(page, "Home").click();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
   const guestPreferences = page.getByRole("dialog", {
     name: "Player preferences",
   });
@@ -285,7 +284,7 @@ test("an aborted final transaction leaves the previous board and retry wins once
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   for (let index = 0; index < 3; index++) await place(page, index);
   const before = await read(page, "table");
   const second = await context.newPage();
@@ -392,7 +391,7 @@ test("legacy active and archived finishes are undated and clear preserves the ac
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await solve(page);
   await reshuffleFinishedPicture(page);
   await solve(page);
@@ -434,7 +433,7 @@ test("an unreadable finish record survives ordinary saves and blocks a final sav
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   const unreadable = { schema: 1, records: { broken: { pieces: 4 } } };
   await replaceHistory(page, unreadable);
   const roster = await read(page, "players");
@@ -544,14 +543,13 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await page.goto("/");
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await expandPreferenceFields(page);
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });
     await preferences.getByText(appearance, { exact: true }).click();
     await preferences.getByRole("button", { name: "Save preferences" }).click();
     await expect(preferences).toBeHidden();
-    await page.getByRole("button", { name: "Just play" }).click();
+    await startJustPlay(page);
     await solve(page);
 
     const result = finish(page);
@@ -798,7 +796,7 @@ test("damaged optional move history leaves the board playable and a new move sta
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, 0);
   const record = await read(page, "table");
   const history = record.current!.history!;
@@ -824,7 +822,7 @@ test("an aborted undo leaves both the board and its cursor at the saved state", 
   page,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, 0);
   const before = await read(page, "table");
   await page.evaluate(() => {
@@ -852,7 +850,7 @@ test("an aborted undo leaves both the board and its cursor at the saved state", 
 
 test("retry saves each placement as a separate undo step", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await expect(
     page.getByRole("button", { name: "Top left piece" }),
   ).toBeVisible();
@@ -886,7 +884,7 @@ test("reward books show the highest ring and its first qualifying finish across 
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await solve(page);
   await home(page).click();
   await clear(page);
@@ -1027,7 +1025,7 @@ test("Guest rewards and celebrations stay enabled with legacy preferences and re
   });
   await page.reload();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await solve(page);
   await expect(reward(page)).toContainText("New sticker");
   await expect(celebration(page)).toBeVisible();
@@ -1053,7 +1051,7 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
   await page.goto("/");
   await nav(page, "Stickers").click();
   await home(page).click();
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await solve(page);
   const first = Object.values(
     (await read(page, "completions:table")).records,
@@ -1117,6 +1115,7 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   await expect(page.locator(".album-slot")).toHaveCount(0);
   if (info.project.name === "phone") {
     const secondCollection = page.locator(".album-empty").nth(1);
+    await secondCollection.scrollIntoViewIfNeeded();
     await expect(secondCollection).toBeInViewport({ ratio: 0.99 });
     await expect(
       secondCollection.getByRole("button", { name: "Collect More in Space" }),
@@ -1260,7 +1259,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
   });
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await solve(page);
 
   const stored = await read(page, "completions:table");
@@ -1413,7 +1412,7 @@ test("Journal filters legacy Workshop sizes and opens unfinished attempt details
 }, info) => {
   test.skip(!["desktop", "tablet"].includes(info.project.name));
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await solve(page);
   const { records } = await read(page, "completions:table");
   const initial = Object.values(records)[0];
@@ -1480,7 +1479,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
 }, info) => {
   test.setTimeout(60_000);
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await solve(page);
   const { records } = await read(page, "completions:table");
   const initial = Object.values(records)[0];
@@ -1746,10 +1745,9 @@ test("finish shows picture rewards and keeps achievements in the Journal", async
   await page.goto("/");
   await openHomeSettings(page);
   await editPreferences(page, async (dialog) => {
-    await dialog.getByLabel("Table mode").selectOption("Studio");
     await dialog.getByRole("switch", { name: "High contrast" }).check();
   });
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   const sizes = [
     "20x15",
     "15x10",

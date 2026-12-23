@@ -14,11 +14,15 @@ export function openBackupPreview(
   onlyPlayer?: string | null,
 ) {
   const dialog = document.createElement("dialog");
-  dialog.className = "storage-panel";
+  dialog.className = "storage-panel storage-manager backup-preview";
   dialog.setAttribute("aria-labelledby", "backup-title");
   dialog.innerHTML = `
-    <h2 id="backup-title" tabindex="-1">What should the backup include?</h2>
+    <header class="storage-header">
+      <h2 id="backup-title" tabindex="-1">What should the backup include?</h2>
+    </header>
     <form class="player-form backup-form">
+      <div class="backup-columns">
+      <div class="backup-choices">
       <label>Backup scope <select name="scope">
         <option value="everything">Everything</option>
         <option value="player">One player</option>
@@ -26,11 +30,15 @@ export function openBackupPreview(
       </select></label>
       <label hidden>Player <select name="player"></select></label>
       <label hidden>Puzzle <select name="puzzle"></select></label>
-      <p>Anyone with this unencrypted file can read its player data, progress and photos.</p>
       <label><input type="checkbox" name="photos"> Include permitted photos</label>
       <p class="backup-photo-note">Omitting a photo also omits its saved boards.</p>
+      </div>
+      <div class="backup-summary">
+      <p>Anyone with this unencrypted file can read its player data, progress and photos.</p>
       <p class="backup-estimate" role="status" tabindex="-1"></p>
       <ul class="backup-photos" aria-label="Included photos" hidden></ul>
+      </div>
+      </div>
       <div class="player-actions">
         <button type="button" class="secondary cancel-backup">Cancel</button>
         <button type="submit" class="primary" disabled>Save backup file</button>
