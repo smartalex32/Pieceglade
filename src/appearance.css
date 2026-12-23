@@ -1047,6 +1047,7 @@ body:has(.appearance-dialog[open]) .settings-panel {
 .player-dialog.appearance-dialog:has(.preference-grid) {
   width: min(calc(100% - 24px), 920px);
   padding-block-start: 12px;
+  overflow-wrap: anywhere;
 
   h2 {
     margin-block: 0 8px;
@@ -1054,6 +1055,7 @@ body:has(.appearance-dialog[open]) .settings-panel {
   }
 
   .player-form {
+    grid-template-columns: minmax(0, 1fr);
     max-width: none;
     gap: 8px;
   }
@@ -1075,6 +1077,7 @@ body:has(.appearance-dialog[open]) .settings-panel {
 
   .preference-column {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     min-width: 0;
   }
