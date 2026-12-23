@@ -457,3 +457,150 @@ test("a grown-up renames a player and changes their picture", async ({
   await expect(switcher(page)).toHaveAccessibleName(/Rosie/);
   await expect(switcher(page).locator(".player-avatar")).toHaveText("🦊");
 });
+
+test("each check state says why, keeps its controls on screen and cancels", async ({
+  page,
+}, info) => {
+  test.slow();
+  const landscape = info.project.name === "tablet";
+  // iPad landscape with its browser toolbars showing.
+  if (landscape) await page.setViewportSize({ width: 1133, height: 606 });
+  await page.goto("/");
+  await settings(page);
+  await holdWithKeyboard(page);
+  await readCheck(page);
+  await gate(page).getByRole("button", { name: "Set PIN" }).click();
+  await savePin(page, "7149");
+  await lock(page);
+
+  for (const size of ["100%", "150%"]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size;
+    }, size);
+    const check = async (state: string) => {
+      await page.screenshot({
+        path: info.outputPath(`check-${state}-${parseInt(size)}.png`),
+      });
+      const dialog = gate(page);
+      expect(
+        await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(0);
+      await expect(
+        dialog.getByRole("button", { name: "Cancel" }),
+      ).toBeInViewport({ ratio: 1 });
+      // Phones may scroll to the rest; the iPad and desktop fit it all.
+      if (!["compact-touch", "phone"].includes(info.project.name))
+        for (const control of await dialog.locator("button, input").all()) {
+          await expect(control).toBeInViewport({ ratio: 1 });
+          // The pinned footer must not cover it either.
+          expect(
+            await control.evaluate((node) => {
+              const { left, right, bottom } = node.getBoundingClientRect();
+              const x = (left + right) / 2;
+              return node.contains(document.elementFromPoint(x, bottom - 2));
+            }),
+          ).toBe(true);
+        }
+    };
+    const cancel = async (key?: "Escape") => {
+      if (key) await page.keyboard.press(key);
+      else await gate(page).getByRole("button", { name: "Cancel" }).click();
+      await expect(gate(page)).toHaveCount(0);
+      await expect(switcher(page)).toBeFocused();
+    };
+    const forgot = async () => {
+      await settings(page);
+      await gate(page).getByRole("button", { name: "Forgot PIN?" }).click();
+    };
+
+    await settings(page);
+    const field = gate(page).getByLabel("Four-digit PIN", { exact: true });
+    await expect(field).toBeFocused();
+    await expect(gate(page)).toHaveAccessibleDescription(
+      "A grown-up is needed to open grown-up settings.",
+    );
+    await field.fill("11");
+    await expect(gate(page).locator(".gate-dots .entered")).toHaveCount(2);
+    await check("pin");
+    const key = gate(page).getByRole("button", { name: "5", exact: true });
+    // Within the dialog, since a phone may also scroll it.
+    const place = () =>
+      key.evaluate((node: HTMLElement) => [node.offsetTop, node.offsetHeight]);
+    const before = await place();
+    await enterPin(page, "1111");
+    await expect(gate(page).getByRole("status")).toContainText("didn’t match");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toBeFocused();
+    await expect(gate(page).locator(".gate-dots .entered")).toHaveCount(0);
+    await check("pin-wrong");
+    // The message must not move the keypad under a finger.
+    expect(await place()).toEqual(before);
+    await key.click();
+    await expect(field).not.toHaveAttribute("aria-invalid");
+    await cancel();
+
+    await forgot();
+    await expect(hold(page)).toBeFocused();
+    await check("reset-hold");
+    await cancel("Escape");
+
+    await forgot();
+    await holdWithKeyboard(page);
+    await expect(gate(page).locator("#gate-question")).toBeFocused();
+    await check("reading");
+    await readCheck(page, true);
+    await expect(gate(page).getByRole("status")).toContainText("Try the hold");
+    await check("hold-retry");
+    await cancel();
+  }
+
+  await settings(page);
+  await enterPin(page, "7149");
+  await gate(page).getByRole("button", { name: "Remove PIN" }).click();
+  await gate(page).getByRole("button", { name: "Remove PIN" }).click();
+  await expect(gate(page).getByText("Parent PIN is off.")).toBeVisible();
+  await lock(page);
+  for (const size of ["100%", "150%"]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.fontSize = size;
+    }, size);
+    await settings(page);
+    await expect(hold(page)).toBeFocused();
+    await page.screenshot({
+      path: info.outputPath(`check-hold-${parseInt(size)}.png`),
+    });
+    await expect(
+      gate(page).getByRole("button", { name: "Cancel" }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.keyboard.down("Space");
+    await expect(hold(page)).toHaveClass(/holding/);
+    await page.waitForTimeout(1200);
+    await page.screenshot({
+      path: info.outputPath(`check-holding-${parseInt(size)}.png`),
+    });
+    await page.waitForTimeout(1000);
+    await page.screenshot({
+      path: info.outputPath(`check-held-${parseInt(size)}.png`),
+    });
+    await page.keyboard.up("Space");
+    await expect(gate(page)).toHaveAccessibleName("Reading check");
+    await page.keyboard.press("Escape");
+    await expect(gate(page)).toHaveCount(0);
+
+    await settings(page);
+    await gate(page)
+      .getByRole("button", { name: "Start two-second wait" })
+      .click();
+    await page.screenshot({
+      path: info.outputPath(`check-waiting-${parseInt(size)}.png`),
+    });
+    await expect(
+      gate(page).getByRole("button", { name: "Continue to reading check" }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: info.outputPath(`check-waited-${parseInt(size)}.png`),
+    });
+    await page.keyboard.press("Escape");
+    await expect(gate(page)).toHaveCount(0);
+  }
+});
