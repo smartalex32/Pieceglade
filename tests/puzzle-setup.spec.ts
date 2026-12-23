@@ -46,8 +46,13 @@ test("Just play lets a new guest pick a size before starting", async ({
   await expect(progress(page)).toHaveText("0 of 48 pieces placed");
 });
 
-async function openSetup(page: Page, title = "Fern Creek", action = "Play") {
-  await page.goto("/");
+async function openSetup(
+  page: Page,
+  title = "Fern Creek",
+  action = "Play",
+  path = "/",
+) {
+  await page.goto(path);
   await page.getByRole("button", { name: "See all 12 collections" }).click();
   await page
     .getByRole("navigation", { name: "Collections" })
@@ -1763,11 +1768,11 @@ for (const browser of ["Safari", "Chrome"]) {
   });
 }
 
-test("Playroom places on a short second-touch tap only beside a resting touch", async ({
+test("Playroom taps and drags beside a resting touch, not a competing one", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "tablet", "iPad resting hand");
-  await openSetup(page);
+  await openSetup(page, "Fern Creek", "Play", "/?touchlog");
   await page
     .getByRole("button", { name: "12 pieces, 4 columns by 3 rows" })
     .click();
@@ -1868,6 +1873,51 @@ test("Playroom places on a short second-touch tap only beside a resting touch", 
   await expect(progress(page)).toHaveText("2 of 12 pieces placed");
   await send("pointerup", 1, second.palm);
   await expect(progress(page)).toHaveText("2 of 12 pieces placed");
+
+  // A finger parked before anything is selected does not block select or drag.
+  const third = await pick();
+  await third.source.press("Escape");
+  await send("pointerdown", 1, third.palm);
+  await page.clock.runFor(300);
+  const box = (await third.source.boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await tap(from);
+  await expect(third.source).toHaveAttribute("aria-pressed", "true");
+  const lifted = { x: third.home.x, y: third.home.y + 24 };
+  const held = page.locator(".seeded-held-piece");
+  // A competing contact still cancels a pickup that has not started.
+  await send("pointerdown", 2, from);
+  await send("pointerdown", 3, { x: third.palm.x + 40, y: third.palm.y });
+  await send("pointermove", 2, lifted);
+  await expect(held).toHaveCount(0);
+  await send("pointerup", 2, lifted);
+  await send("pointerup", 3, { x: third.palm.x + 40, y: third.palm.y });
+  await expect(progress(page)).toHaveText("2 of 12 pieces placed");
+  await send("pointerdown", 2, from);
+  await send("pointermove", 2, lifted);
+  await expect(held).toBeVisible();
+  await send("pointerup", 2, lifted);
+  await expect(progress(page)).toHaveText("3 of 12 pieces placed");
+  await send("pointerup", 1, third.palm);
+  await expect(progress(page)).toHaveText("3 of 12 pieces placed");
+
+  // A finger that lands after the pickup does not take the carry away.
+  const fourth = await pick();
+  const source = (await fourth.source.boundingBox())!;
+  const end = { x: fourth.home.x, y: fourth.home.y + 24 };
+  await send("pointerdown", 2, {
+    x: source.x + source.width / 2,
+    y: source.y + source.height / 2,
+  });
+  await page.clock.runFor(120);
+  await expect(held).toBeVisible();
+  await send("pointerdown", 1, fourth.palm);
+  await send("pointermove", 2, end);
+  await send("pointerup", 2, end);
+  await expect(progress(page)).toHaveText("4 of 12 pieces placed");
+  await send("pointerup", 1, fourth.palm);
+  await expect(progress(page)).toHaveText("4 of 12 pieces placed");
+  await expect(page.locator(".touch-log")).toContainText("pointerup #1");
 });
 
 test("touch pickup respects the hold, movement, edge, padding and ownership thresholds", async ({

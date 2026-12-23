@@ -83,6 +83,12 @@ type Gesture = {
   restingSince?: number;
 };
 
+// Opt-in diagnostics for hardware sessions: open the page with ?touchlog.
+// The log stays on screen and is never stored or sent.
+const touchLog =
+  typeof location !== "undefined" &&
+  new URLSearchParams(location.search).has("touchlog");
+
 // Where a touch last settled, and when.
 type Contact = { anchor: TablePoint; since: number };
 
@@ -107,8 +113,6 @@ export function bindTableGesture(
     available: () => boolean;
     hit: (target: Element, at: TablePoint, alt?: boolean) => Hit | undefined;
     destination: (target: Element) => boolean;
-    /** A short tap here may act while other touches rest on the screen. */
-    restingTap?: (target: Element) => boolean;
     lift: (piece: number, extract?: boolean) => Carry;
     tap: (
       target: Element,
@@ -276,7 +280,10 @@ export function bindTableGesture(
   table.addEventListener("pointerdown", (event) => {
     const target = event.target as Element;
     const touch = event.pointerType === "touch";
-    const restingTap =
+    // Playroom has no pan or pinch, so a still touch that holds no piece must
+    // not stop another finger from selecting, dragging or placing.
+    const besideResting =
+      !navigation &&
       touch &&
       touchContacts.size > 0 &&
       (!gesture ||
@@ -284,12 +291,11 @@ export function bindTableGesture(
           gesture.id !== event.pointerId &&
           !gesture.hit &&
           !gesture.carry)) &&
-      actions.restingTap?.(target) &&
       actions.available() &&
       eligibleContact(event) &&
       othersRestedBy(event.pointerId, performance.now() - restDelay);
     // Drop a resting owner so that lifting it later cannot act as a tap.
-    if (restingTap) cancel();
+    if (besideResting) cancel();
     if (gesture) {
       if (event.pointerId === gesture.id) return;
       if (gesture.touch && touch && eligibleContact(event)) {
@@ -314,7 +320,7 @@ export function bindTableGesture(
     }
     if (
       !eligibleContact(event) ||
-      (touch ? touchContacts.size > 0 && !restingTap : !event.isPrimary) ||
+      (touch ? touchContacts.size > 0 && !besideResting : !event.isPrimary) ||
       !actions.available()
     )
       return;
@@ -341,7 +347,7 @@ export function bindTableGesture(
       hit,
       area,
       moved: false,
-      restingSince: restingTap ? performance.now() : undefined,
+      restingSince: besideResting ? performance.now() : undefined,
     };
     if (area) navigation?.start?.(area, at);
     actions.changed?.();
@@ -441,12 +447,12 @@ export function bindTableGesture(
     cancel(!current.carry);
     const target = document.elementFromPoint(current.last.x, current.last.y);
     const since = current.restingSince;
+    // A tap beside a resting touch also needs that touch to stay still. One
+    // that places rather than selects must be short.
     const deliberate =
       since === undefined ||
-      (performance.now() - since < restingTapLimit &&
-        othersRestedBy(current.id, since) &&
-        !!target &&
-        actions.restingTap?.(target));
+      (othersRestedBy(current.id, since) &&
+        (!!current.hit || performance.now() - since < restingTapLimit));
     if (!current.moved && !current.panOnly) {
       if (target && deliberate) {
         const released = actions.hit(target, current.last);
@@ -478,6 +484,35 @@ export function bindTableGesture(
       )
         cancel();
     });
+  }
+  if (touchLog) logTouches();
+  function logTouches() {
+    const log = document.createElement("pre");
+    log.setAttribute("aria-hidden", "true");
+    log.className = "touch-log";
+    table.append(log);
+    const lines: string[] = [];
+    // Bubbling after the handlers above, so each line shows the resulting state.
+    for (const type of [
+      "pointerdown",
+      "pointerup",
+      "pointercancel",
+      "lostpointercapture",
+    ] as const)
+      table.addEventListener(type, (event) => {
+        const target = event.target as Element;
+        const on = target.closest("[data-piece]")
+          ? "piece"
+          : target.closest(".seeded-board")
+            ? "board"
+            : target.closest(".seeded-shelf")
+              ? "tray"
+              : "table";
+        lines.push(
+          `${Math.round(event.timeStamp)} ${type} #${event.pointerId} ${event.pointerType} ${on} ${Math.round(event.width)}x${Math.round(event.height)} ok=${eligibleContact(event) ? 1 : 0} owner=${gesture ? `#${gesture.id}${gesture.carry ? " carry" : gesture.hit ? " piece" : ""}` : "-"} tracked=${[...touchContacts.keys()].join(",") || "-"}`,
+        );
+        log.textContent = lines.slice(-16).join("\n");
+      });
   }
   table.addEventListener("contextmenu", (event) => {
     if (gesture?.hit) event.preventDefault();

@@ -1374,9 +1374,6 @@ export function seededTable(
       changed: () => refreshHistory(),
       available: () => ready && !pending,
       destination: (target) => board.contains(target),
-      restingTap: playroom
-        ? (target) => selection !== undefined && board.contains(target)
-        : undefined,
       hit(target, at, alt) {
         const extracting = (piece: number) =>
           !!(workshop && alt && (groups.group(piece)?.members.length ?? 0) > 1);

@@ -4,7 +4,9 @@
 
 Playwright drives the seeded table through Puzzle Setup. Its mouse and touch tests cover correct placement, quiet misses with an unchanged save, keyboard selection and cancellation, and carry feedback with reduced motion. Chromium touch emulation checks the 12 px shelf-control padding, 24 px lift and edge boundary, 120 ms hold, 8 px movement, rejection of large contacts, cancellation on early second contact, and continued ownership after pickup. The palm size heuristic uses a contact at least 28 px across both axes or 44 px across either axis. Verify reported contact sizes on each physical browser before tuning it.
 
-With a piece selected, a second touch that taps the board places it when every other tracked touch has stayed within 8 px for 250 ms, the tap stays within 8 px, and it lifts within 500 ms. These timings are untested on hardware. Record missed and accidental placements with a resting hand, including hands resting on the board itself.
+In Playroom, a touch that holds no piece and has stayed within 8 px for 250 ms does not stop another finger from selecting, dragging or placing. A tap beside it needs it to stay still, and a tap on the board must also lift within 500 ms. These timings are untested on hardware. Record missed and accidental placements with a resting hand, noting where it rests.
+
+To diagnose a resting-hand failure, open a test or preview build in a Safari tab with `?touchlog` added to the address and screenshot the log after the failure. The log shows each touch's place, size, eligibility and the gesture owner. It is not stored or sent.
 
 A carry uses the existing cut outline for placement. A missed carry returns to its original shelf position. The current fixed table has no pan or zoom to hand off to on an early second contact.
 
