@@ -1605,7 +1605,18 @@ export function seededTable(
         if (!scaled && !table.classList.contains("playroom-compact"))
           return void area.style.removeProperty("--small-board-chrome");
         const bounds = area.getBoundingClientRect();
-        const below = (credit ?? area).getBoundingClientRect().bottom;
+        // Own art has no credit, yet the empty items under the board still
+        // each take a grid gap, so measure the last item in the flow.
+        const below = Math.max(
+          ...Array.from(table.children)
+            .filter(
+              (child) =>
+                !["absolute", "fixed"].includes(
+                  getComputedStyle(child).position,
+                ),
+            )
+            .map((child) => child.getBoundingClientRect().bottom),
+        );
         const chrome = Math.ceil(
           below -
             bounds.height +

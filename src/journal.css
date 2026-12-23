@@ -731,6 +731,14 @@
   grid-area: delete;
 }
 
+.journal-privacy p {
+  line-height: 1.35;
+}
+
+.privacy-stored {
+  margin-block: 4px 0;
+}
+
 .privacy-notes {
   display: grid;
   grid-area: notes;
@@ -777,7 +785,8 @@ label.privacy-row {
 
 .journal-privacy .privacy-note {
   margin: 0;
-  padding: 8px 12px;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
   border-radius: 14px;
   background: #dff0ee;
 }

@@ -72,6 +72,33 @@ const pageFits = (page: Page) =>
     () => document.documentElement.scrollHeight - window.innerHeight,
   );
 
+/** Where everything sits, for the message of a failed fit assertion. */
+const layout = (page: Page) =>
+  page.evaluate(() => {
+    const box = (node: Element) => {
+      const { left, top, width, height } = node.getBoundingClientRect();
+      const name = `${node.tagName.toLowerCase()}.${node.getAttribute("class") ?? ""}`;
+      return `${name} ${getComputedStyle(node).position} ${[left, top, width, height].map(Math.round).join(",")}`;
+    };
+    const containers = document.querySelectorAll(
+      ".seeded-table, .seeded-play-area, .destination.journal, .journal-privacy",
+    );
+    return [
+      `window ${innerWidth}x${innerHeight}, page ${document.documentElement.scrollHeight}`,
+      ...Array.from(containers, (node) => {
+        const { rowGap, paddingBottom } = getComputedStyle(node);
+        return [
+          `${box(node)} gap ${rowGap} pad ${paddingBottom}`,
+          ...Array.from(node.children, (child) => `  ${box(child)}`),
+        ].join("\n");
+      }),
+      ...Array.from(
+        document.querySelectorAll(".seeded-board, .seeded-shelf-pieces button"),
+        box,
+      ),
+    ].join("\n");
+  });
+
 async function readCheck(page: Page) {
   const gate = page.locator(".grown-up-dialog");
   await button(page, "Hold for two seconds").press("Space", { delay: 2100 });
@@ -345,7 +372,8 @@ async function expectFilledTable(page: Page, count: number) {
   await expect(board).toBeEnabled();
   await expect(pieces).toHaveCount(count);
   // puzzle-setup.spec.ts holds the minimum widths for each size.
-  await expect
+  // Soft, so one bad size does not hide the sizes after it.
+  await expect.soft
     .poll(async () => {
       const header = (await page.locator(".puzzle-header").boundingBox())!;
       const { width, height } = page.viewportSize()!;
@@ -356,7 +384,7 @@ async function expectFilledTable(page: Page, count: number) {
       );
     })
     .toBe(true);
-  expect(await pageFits(page)).toBeLessThanOrEqual(0);
+  expect.soft(await pageFits(page), await layout(page)).toBeLessThanOrEqual(0);
   await reachable(board);
   for (const piece of await pieces.all()) await reachable(piece);
 }
@@ -390,10 +418,17 @@ for (const height of [606, 654]) {
       await expect(
         page.locator(".seeded-table[data-table-scaled]"),
       ).toHaveCount(scale > 100 ? 1 : 0);
-      await expectFilledTable(page, count);
+      await expect(
+        page.locator(".seeded-shelf-pieces button[data-piece]"),
+      ).toHaveCount(count);
+      await expect(
+        page.getByRole("button", { name: "Puzzle board", exact: true }),
+      ).toBeEnabled();
+      // Taken first, so a failed size still leaves its picture.
       await page.screenshot({
         path: info.outputPath(`${name}-${count}-${scale}.png`),
       });
+      await expectFilledTable(page, count);
     };
     for (const [index, count] of [12, 6, 4].entries()) {
       if (index) await button(page, "Home").click();
@@ -491,13 +526,13 @@ for (const look of ["playful", "adventure", "classic"]) {
     );
     for (const height of [654, 606]) {
       await page.setViewportSize({ width: 1133, height });
-      expect(await pageFits(page), `Privacy at ${height}`).toBeLessThanOrEqual(
-        0,
-      );
-      await reachable(button(page, "Delete Journal…"));
       await page.screenshot({
         path: info.outputPath(`privacy-${height}.png`),
       });
+      expect
+        .soft(await pageFits(page), await layout(page))
+        .toBeLessThanOrEqual(0);
+      await reachable(button(page, "Delete Journal…"));
     }
     const tracking = journal.getByRole("switch", { name: /Time tracking/ });
     await tracking.uncheck();
@@ -565,8 +600,8 @@ test("Privacy waits for a grown-up under the teen age band", async ({
   await reachable(journal.getByRole("switch", { name: /Performance/ }));
   await reachable(button(page, "Delete time and activity"));
   await reachable(button(page, "Delete Journal…"));
-  expect(await pageFits(page)).toBeLessThanOrEqual(0);
   await page.screenshot({ path: info.outputPath("privacy-606.png") });
+  expect.soft(await pageFits(page), await layout(page)).toBeLessThanOrEqual(0);
   await journal.getByRole("switch", { name: /Time tracking/ }).uncheck();
   await expect(
     journal.getByRole("switch", { name: /Time tracking/ }),
