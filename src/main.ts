@@ -549,10 +549,9 @@ function syncSaveStatus() {
   syncStudioSave();
 }
 
+// Guest saving is quiet: only progress, errors and recovery speak.
 function savedCopy() {
-  return activePlayer || look().appearance !== "playful"
-    ? voice().saved
-    : "Guest table saved.";
+  return activePlayer ? voice().saved : "";
 }
 
 function saveMessage() {

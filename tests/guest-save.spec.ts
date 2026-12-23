@@ -21,9 +21,12 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   await startJustPlay(page);
   await place(page, "Top left", 1);
   await place(page, "Bottom right", 2);
-  await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
-    "Guest table saved.",
-  );
+  const announced = page.getByRole("status", { name: "Guest save status" });
+  await expect(page.locator(".save-note[data-save-idle]")).toBeEmpty();
+  await expect(announced).toBeEmpty();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(page.locator(".save-note[data-save-idle]")).toBeEmpty();
+  await expect(announced).toBeEmpty();
   const shelf = page
     .getByRole("group", { name: "Loose pieces" })
     .getByRole("button");
@@ -148,9 +151,7 @@ test("a stale Guest tab cannot overwrite the table saved in another tab", async 
 }) => {
   await page.goto("/");
   await startJustPlay(page);
-  await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
-    "Guest table saved.",
-  );
+  await expect(page.locator(".save-note[data-save-idle]")).toBeEmpty();
 
   const stale = await context.newPage();
   await stale.goto("/");

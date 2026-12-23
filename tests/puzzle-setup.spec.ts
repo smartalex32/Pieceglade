@@ -880,7 +880,7 @@ test("Studio reference overlays the board and preserves focus", async ({
   await expect(pictureToggle).toBeFocused();
 });
 
-test("fitted Studio announces committed saves briefly without a visible title note", async ({
+test("fitted Studio keeps committed Guest saves quiet", async ({
   page,
 }, info) => {
   await page.clock.install();
@@ -910,7 +910,8 @@ test("fitted Studio announces committed saves briefly without a visible title no
     ]);
   const confirm = async () => {
     await expect(titleNote).toHaveCount(0);
-    await expect(live).toHaveText("Guest table saved.");
+    await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
+    await expect(live).toBeEmpty();
     await expect(footerNote).toBeHidden();
   };
 
@@ -919,9 +920,8 @@ test("fitted Studio announces committed saves briefly without a visible title no
   await page.evaluate(() => document.fonts.ready);
   const initial = await boxes();
   await capture("landscape-success");
-  await page.clock.fastForward(3100);
-  await expect(live).toBeEmpty();
-  expect(await boxes()).toEqual(initial);
+  const placed = () =>
+    expect.poll(async () => (await tableRecord(page)).current.placed);
 
   const piece = Number(
     await page
@@ -965,20 +965,15 @@ test("fitted Studio announces committed saves briefly without a visible title no
     );
   }
   await confirm();
-  expect((await tableRecord(page)).current.placed).toContain(piece);
+  await placed().toContain(piece);
 
-  await page.clock.fastForward(2000);
   await control("Undo").click();
+  await placed().toEqual([]);
   await confirm();
-  expect((await tableRecord(page)).current.placed).toEqual([]);
-  await page.clock.fastForward(1100);
-  await confirm();
-  await page.clock.fastForward(2000);
-  await expect(live).toBeEmpty();
 
   await control("Redo").click();
+  await placed().toContain(piece);
   await confirm();
-  expect((await tableRecord(page)).current.placed).toContain(piece);
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
     let fail = true;
@@ -1011,6 +1006,7 @@ test("fitted Studio announces committed saves briefly without a visible title no
   await expect(control("Undo")).toBeInViewport({ ratio: 1 });
   await control("Reference picture").click();
   await control("Undo").click();
+  await placed().toEqual([]);
   await confirm();
   await expect(control("Reference picture")).toHaveAttribute(
     "aria-expanded",
@@ -1044,9 +1040,7 @@ test("Studio keeps footer save feedback outside the fitted toolbar", async ({
   }
   await startDino108(page);
   await expect(page.locator(".studio-save-confirmation")).toBeHidden();
-  await expect(page.locator(".studio-table .save-note")).toHaveText(
-    "Guest table saved.",
-  );
+  await expect(page.locator(".studio-table .save-note")).toBeEmpty();
   await expect(page.locator(".studio-table .save-note")).toBeHidden();
   await page.screenshot({
     path: info.outputPath("studio-save-reflow.png"),
