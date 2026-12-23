@@ -572,6 +572,33 @@
   color: inherit;
 }
 
+/* Beside the picture, the panel is one screen tall: the history and sizes
+   scroll, and Replay and Save stay in place. */
+@media (min-width: 761px) and (min-height: 30rem) {
+  .journal-viewer[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .journal-viewer-controls {
+    flex: none;
+  }
+
+  .journal-viewer-body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .journal-viewer-info {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    /* Room for the size chips' focus ring inside the scroll box. */
+    margin-inline: -4px;
+    padding: 4px;
+  }
+}
+
 @media (max-width: 760px) {
   .journal-gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));

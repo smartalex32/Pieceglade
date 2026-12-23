@@ -321,6 +321,10 @@ for (const look of ["playful", "adventure", "classic"]) {
     await page.screenshot({ path: info.outputPath("artwork.png") });
     await reachable(button(page, /^Replay at/));
     await reachable(page.getByRole("link", { name: "Save image" }));
+    // The biggest size scrolls into reach while both actions stay put.
+    await page.locator(".journal-size").last().click();
+    await reachable(button(page, "Replay at 4,015"));
+    await reachable(page.getByRole("link", { name: "Save image" }));
     await button(page, "Back to gallery").click();
 
     await journal.getByRole("button", { name: "Privacy", exact: true }).click();

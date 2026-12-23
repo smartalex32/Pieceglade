@@ -422,6 +422,7 @@ export function mountJournal(
           <button type="button" data-step="1" aria-label="Next picture" ${viewIndex === galleryRows.length - 1 ? "disabled" : ""}>›</button>
         </div>
         <section class="journal-viewer-details" ${detailsHidden ? "hidden" : ""}>
+          <div class="journal-viewer-info">
           <small>${row.category ?? ""}</small><h2>${row.title}</h2>${ringText(row)}
           <ul>${finishes
             .map((entry) => {
@@ -441,11 +442,12 @@ export function mountJournal(
             <p>Smaller sizes are in the Library. Replay starts a new attempt and keeps these finishes.</p></form>`
               : "<p>These replay sizes exceed this player’s piece limit.</p>"
           }
+          ${pictureCredit(art)}
+          </div>
           <div class="journal-viewer-actions">
           ${grids.length ? `<button type="submit" form="journal-replay" class="primary">Replay at ${countLabel(grids[0].count)}</button>` : ""}
           <a class="save-picture" href="${art.src}" download="${art.filename}">Save image</a>
           </div>
-          ${pictureCredit(art)}
         </section>
       </div>`;
   }
