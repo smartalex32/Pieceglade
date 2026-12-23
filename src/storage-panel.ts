@@ -32,6 +32,8 @@ export async function openStoragePanel(
   journalChanged: (owner: string | null) => Promise<void>,
   canErase: (owner: string | null) => boolean,
   current: string | null,
+  // The Journal's Privacy tab starts straight at one of the delete actions.
+  erasing?: "timing" | "journal",
 ) {
   if (document.querySelector("dialog[open]")) return;
   const pin = await grownUpGate("storage");
@@ -524,10 +526,12 @@ export async function openStoragePanel(
           )
             await erase(owner, "timing");
         });
+        timing.querySelector("button")!.dataset.eraseAction = "timing";
         const control = document.createElement("button");
         control.type = "button";
         control.className = "secondary";
         control.textContent = "Delete Journal";
+        control.dataset.eraseAction = "journal";
         control.onclick = () => {
           if (!busy && canErase(owner.id))
             confirmJournal(owner, owners, control);
@@ -639,8 +643,13 @@ export async function openStoragePanel(
   dialog.showModal();
   title.focus();
   try {
+    if (erasing) view = current ?? "guest";
     await refresh();
     if (status.textContent === "Checking storage…") status.textContent = "";
+    if (erasing)
+      dialog
+        .querySelector<HTMLButtonElement>(`[data-erase-action="${erasing}"]`)
+        ?.click();
   } catch {
     status.textContent =
       "Storage usage could not be read. Close and try again.";

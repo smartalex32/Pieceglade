@@ -1137,7 +1137,39 @@ function renderJournal() {
         ),
     (finish, grid, fromKeyboard) =>
       void replayJournalFinish(finish, grid, fromKeyboard),
+    {
+      player: playerId(),
+      name: activePlayer?.name ?? "Guest",
+      trackTime: owner().preferences?.trackTime !== false,
+      analytics: owner().preferences?.performanceAnalytics !== false,
+      save: saveJournalPreference,
+    },
   );
+}
+
+/** The Privacy tab's switches save the same preferences as Player preferences. */
+async function saveJournalPreference(
+  key: "trackTime" | "performanceAnalytics",
+  on: boolean,
+) {
+  const initial = {
+    ...owner().preferences,
+    age: activePlayer?.age,
+    look: look(),
+  };
+  const result = await changePlayer(() =>
+    savePlayerPreferences(playerId(), initial, { ...initial, [key]: on }),
+  );
+  if (result.player) acceptProfile(result.player);
+  else {
+    ++playRead;
+    guestPlay = result.guestPlay;
+    playChannel.postMessage("changed");
+  }
+  profiles = result.profiles;
+  if (!app.querySelector(".journal")) return;
+  refreshPage();
+  app.querySelector<HTMLInputElement>(`.journal [name="${key}"]`)?.focus();
 }
 
 async function replayJournalFinish(
@@ -3668,12 +3700,11 @@ requirePlayWidth(() => {
 void reopen();
 
 app.addEventListener("click", (event) => {
-  if (
-    !(event.target instanceof Element) ||
-    !event.target.closest("[data-open-storage]") ||
-    tableSave.saving
-  )
-    return;
+  if (!(event.target instanceof Element) || tableSave.saving) return;
+  const opener = event.target.closest<HTMLElement>("[data-open-storage]");
+  if (!opener) return;
+  // Safari does not focus a tapped button; the panel returns focus to it.
+  opener.focus({ preventScroll: true });
   void openStoragePanel(
     (owner, board) =>
       owner.id === playerId() &&
@@ -3711,5 +3742,6 @@ app.addEventListener("click", (event) => {
     refreshErasedJournal,
     (id) => id !== playerId() || canRestoreBackup(),
     playerId(),
+    opener.dataset.erase as "timing" | "journal" | undefined,
   );
 });

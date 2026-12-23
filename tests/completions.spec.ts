@@ -1694,10 +1694,10 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
     viewer.getByText("2 m · Not fully timed · Light", { exact: true }),
   ).toBeVisible();
   await expect(
-    viewer.getByRole("option", { name: "4 pieces", exact: true }),
+    viewer.getByRole("radio", { name: "4 pieces", exact: true }),
   ).toHaveCount(0);
   await viewer.getByRole("button", { name: "Previous picture" }).click();
-  await viewer.getByRole("button", { name: "Replay", exact: true }).click();
+  await viewer.getByRole("button", { name: /^Replay at/ }).click();
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   const replay = (await read(page, "table")).current!;
   expect(replay.id).not.toBe(initial.attemptId);
