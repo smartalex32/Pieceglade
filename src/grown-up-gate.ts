@@ -113,7 +113,7 @@ export function grownUpGate(
       <button type="button" class="primary gate-hold">${holdRing}Hold for two seconds</button>
       <p class="gate-note">If holding is difficult, start a two-second wait instead.</p>`,
       reset,
-      '<button type="button" class="secondary gate-wait">Start two-second wait</button>',
+      '<button type="button" class="secondary gate-wait">Start wait</button>',
     );
     const control = button(".gate-hold");
     const stopHolding = bindHold(control, () => reading(reset));
@@ -127,7 +127,7 @@ export function grownUpGate(
         feedback("Wait two seconds before continuing.");
         timer = window.setTimeout(() => {
           wait.removeAttribute("aria-disabled");
-          wait.textContent = "Continue to reading check";
+          wait.textContent = "Continue";
           feedback("The reading check is ready.");
         }, holdDuration);
       } else if (performance.now() - waitStarted >= holdDuration) {

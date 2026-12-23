@@ -407,14 +407,14 @@ test("click-only activation waits two seconds before the reading check", async (
   await settings(page);
   await page.clock.install();
   const wait = gate(page).getByRole("button", {
-    name: "Start two-second wait",
+    name: "Start wait",
   });
   await wait.evaluate((button: HTMLButtonElement) => button.click());
   await wait.evaluate((button: HTMLButtonElement) => button.click());
   await expect(gate(page)).toHaveAccessibleName("Grown-ups");
   await page.clock.fastForward(2100);
   await gate(page)
-    .getByRole("button", { name: "Continue to reading check" })
+    .getByRole("button", { name: "Continue" })
     .evaluate((button: HTMLButtonElement) => button.click());
   await expect(gate(page)).toHaveAccessibleName("Reading check");
   await readCheck(page);
@@ -588,15 +588,19 @@ test("each check state says why, keeps its controls on screen and cancels", asyn
     await expect(gate(page)).toHaveCount(0);
 
     await settings(page);
-    await gate(page)
-      .getByRole("button", { name: "Start two-second wait" })
-      .click();
+    await gate(page).getByRole("button", { name: "Start wait" }).click();
+    const waiting = await gate(page).locator(".gate-wait").boundingBox();
     await page.screenshot({
       path: info.outputPath(`check-waiting-${parseInt(size)}.png`),
     });
     await expect(
-      gate(page).getByRole("button", { name: "Continue to reading check" }),
+      gate(page).getByRole("button", { name: "Continue" }),
     ).toBeInViewport({ ratio: 1 });
+    const waited = await gate(page).locator(".gate-wait").boundingBox();
+    expect(waited!.x).toBeCloseTo(waiting!.x, 0);
+    expect(waited!.y).toBeCloseTo(waiting!.y, 0);
+    expect(waited!.width).toBeCloseTo(waiting!.width, 0);
+    expect(waited!.height).toBeCloseTo(waiting!.height, 0);
     await page.screenshot({
       path: info.outputPath(`check-waited-${parseInt(size)}.png`),
     });

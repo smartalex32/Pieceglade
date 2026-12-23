@@ -179,6 +179,10 @@
   font-size: 1rem;
 }
 
+.gate-check .gate-wait {
+  flex: 1 1 0;
+}
+
 .gate-check :is(.gate-wait, .forgot-pin) {
   border: 0;
   background: #f1ebdc;
