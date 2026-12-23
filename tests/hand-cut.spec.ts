@@ -158,11 +158,31 @@ test("classic and Hand-cut geometry are frozen", ({}, info) => {
     ["c85c7b3e", 2287627861],
   ]);
   expect(ids.map((id) => fingerprint(cutFor(id, 3)))).toEqual([
-    ["8b3b1ab2", 467457237],
-    ["492aa365", 2350003049],
-    ["df0a3230", 1393715859],
+    ["8b3b1ab2", 1358099935],
+    ["492aa365", 3910572165],
+    ["df0a3230", 3016066613],
     ["06559766", 334412591],
   ]);
+});
+
+test("Hand-cut standard tabs stand nearly as tall as Workshop tabs", ({}, info) => {
+  test.skip(info.project.name !== "desktop", "Pure Node geometry check");
+  // Height of each horizontal knob as a share of the shorter piece side.
+  const heights = (id: string) => {
+    const cut = cutFor(id, 3);
+    const shorter = Math.min(cut.x[1], cut.y[1]);
+    return Array.from({ length: cut.grid.columns }, (_, cell) => {
+      const knob = geometry.gridEdge(cut, true, 1, cell);
+      return Math.abs(knob[2][3][1] - knob[0][0][1]) / shorter;
+    });
+  };
+  for (const { id, largerTabs } of gridPresets) {
+    const [least, most] = largerTabs ? [0.217, 0.27] : [0.213, 0.25];
+    for (const height of heights(id)) {
+      expect(height, id).toBeGreaterThanOrEqual(least);
+      expect(height, id).toBeLessThanOrEqual(most);
+    }
+  }
 });
 
 test("Hand-cut neighbours interlock and keep corner, edge and tab classes", ({}, info) => {
@@ -222,7 +242,7 @@ test("Hand-cut outlines stay inside tray padding without crossing", ({}, info) =
   for (const grid of gridPresets) {
     for (let seed = 0; seed < 8; seed++) {
       const cut = cutFor(grid.id, 3, seed);
-      const padding = geometry.tabPadding(grid) * units;
+      const padding = geometry.tabPadding(grid, 3) * units;
       const step = Math.max(1, Math.floor(grid.count / 60));
       for (let piece = 0; piece < grid.count; piece += step) {
         const points = sample(geometry.pieceSides(cut, piece), 8);

@@ -158,7 +158,7 @@ export function seededTable(
   const pagedPlayroom = playroom && grid.count >= 20;
   const scatter = playroom && !pagedPlayroom;
   const smallPlayroom = scatter && grid.count <= 12;
-  const padding = Math.ceil(tabPadding(grid) + 2);
+  const padding = Math.ceil(tabPadding(grid, cut.engineVersion) + 2);
   let pieceWidth = Math.ceil(boardWidth / grid.columns) + 2 * padding;
   let pieceHeight = Math.ceil(boardHeight / grid.rows) + 2 * padding;
   if (groups.turning)

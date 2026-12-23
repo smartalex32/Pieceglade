@@ -66,10 +66,12 @@ export function createCut(grid: GridPreset, inputs: SeededCutInputs) {
 
 export type SeededCut = ReturnType<typeof createCut>;
 
-export function tabPadding(grid: GridPreset) {
+export function tabPadding(grid: GridPreset, engineVersion: number) {
+  // Hand-cut stands taller than the classic tab on the standard-tab grids.
+  const standard = engineVersion === handCutEngineVersion ? 0.29 : 0.24;
   return (
     Math.min(boardWidth / grid.columns, boardHeight / grid.rows) *
-    (grid.largerTabs ? 0.36 : 0.24)
+    (grid.largerTabs ? 0.36 : standard)
   );
 }
 
@@ -178,7 +180,10 @@ export function handCutCurve(
   const dy = Math.sign(end[1] - y);
   const length = Math.abs(end[0] - x + end[1] - y);
   // Larger tabs keep the classic bulge; taller ones would thin the walls.
-  const height = (depth * (largerTabs ? 750 : 900)) / 1000;
+  // Standard tabs are shallower, so lift them most of the way to that height.
+  const height = largerTabs
+    ? (depth * 750) / 1000
+    : (Math.sign(depth) * shorter * 142 + depth * 450) / 1000;
   const part = (value: number, of = shorter) => Math.floor((of * value) / 1000);
   const point = (along: number, rise: number): Point => {
     const offset = Math.trunc((height * rise) / 1000);

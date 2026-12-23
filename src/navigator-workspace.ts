@@ -39,7 +39,7 @@ export function navigatorWorkspace(
 ): NavigatorWorkspace[] {
   const width = boardWidth / cut.grid.columns;
   const height = boardHeight / cut.grid.rows;
-  const tabs = tabPadding(cut.grid);
+  const tabs = tabPadding(cut.grid, cut.engineVersion);
   return entries.map((group) => {
     const padX = (group.rotation % 2 ? height : width) / 2 + tabs;
     const padY = (group.rotation % 2 ? width : height) / 2 + tabs;
