@@ -1597,23 +1597,37 @@ export function seededTable(
     if (playroom) header.after(root.querySelector(".board-hint")!);
     if (smallPlayroom) {
       const frame = area.querySelector<HTMLElement>(".seeded-board-frame")!;
-      // Enlarged table text grows and wraps the header, so measure the height
-      // left for the board instead of assuming the normal header.
+      const credit = table.querySelector<HTMLElement>(":scope > .image-credit");
+      // Enlarged text grows the header and linked picture credits are taller
+      // than plain ones, so measure what surrounds the board.
       const fitSmallBoard = () => {
-        if (!table.hasAttribute("data-table-scaled"))
+        const scaled = table.hasAttribute("data-table-scaled");
+        if (!scaled && !table.classList.contains("playroom-compact"))
           return void area.style.removeProperty("--small-board-chrome");
+        const bounds = area.getBoundingClientRect();
+        const below = (credit ?? area).getBoundingClientRect().bottom;
+        const chrome = Math.ceil(
+          below -
+            bounds.height +
+            window.scrollY +
+            parseFloat(getComputedStyle(table).paddingBottom) +
+            frame.offsetHeight -
+            board.offsetHeight,
+        );
+        // 142px is the normal-text compact header, padding and one-line credit.
         area.style.setProperty(
           "--small-board-chrome",
-          `${Math.ceil(area.getBoundingClientRect().top + window.scrollY + parseFloat(getComputedStyle(table).paddingBottom) + frame.offsetHeight - board.offsetHeight) + 16}px`,
+          `${scaled ? chrome : Math.max(142, chrome)}px`,
         );
       };
       const observer = new ResizeObserver(() => {
         if (table.isConnected) fitSmallBoard();
         else observer.disconnect();
       });
-      // Neither grows with the board, so measuring cannot feed back.
+      // None of these grows with the board, so measuring cannot feed back.
       observer.observe(header);
       observer.observe(root.querySelector(".board-hint")!);
+      if (credit) observer.observe(credit);
     }
     const reference = root.querySelector("#board-reference");
     if (reference) root.querySelector(".board-viewport")!.append(reference);
