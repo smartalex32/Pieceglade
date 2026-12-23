@@ -16,71 +16,113 @@
 
 .photo-editor {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
 }
 
 .photo-frame {
-  display: grid;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
   gap: 0.5rem;
-  margin: 0;
-  text-align: center;
-}
-
-.photo-stage {
-  box-sizing: border-box;
-  display: grid;
-  justify-items: center;
-  width: 100%;
-  padding: 0.75rem;
-  background: #181e35;
-  border-radius: 0.75rem;
-}
-
-.photo-canvas,
-.photo-result img {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  border-radius: 0.5rem;
-}
-
-.photo-canvas {
-  cursor: move;
-  touch-action: none;
-}
-
-.photo-controls,
-.photo-zoom {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.photo-pan {
   min-width: 0;
   margin: 0;
 }
 
-.photo-pan button {
-  min-width: 44px;
-  padding-inline: 0.45rem;
+/* The canvas is taken out of flow so the picture never sets the page height. */
+.photo-stage {
+  position: relative;
+  height: 55svh;
+  min-height: 14rem;
+  background: #181e35;
+  border-radius: 0.75rem;
 }
 
-.photo-thirds[aria-pressed="true"] {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
+.photo-canvas {
+  position: absolute;
+  inset: 0.75rem;
+  max-width: calc(100% - 1.5rem);
+  max-height: calc(100% - 1.5rem);
+  margin: auto;
+  border-radius: 0.5rem;
+  cursor: move;
+  touch-action: none;
 }
 
-.photo-result img {
-  width: min(100%, 46rem);
-  margin-block-end: 1rem;
+.photo-canvas:focus-visible {
+  outline: 3px solid #ffd47d;
+  outline-offset: 2px;
 }
 
-@media (max-width: 45rem) {
-  .photo-editor {
-    grid-template-columns: minmax(0, 1fr);
+.photo-controls,
+.photo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.photo-controls :is(h2, p) {
+  margin: 0;
+}
+
+.photo-editor .photo-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.5rem), 1fr));
+  gap: 0.5rem;
+}
+
+.photo-editor .photo-tools button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 64px;
+  padding-inline: 0.25rem;
+}
+
+.photo-editor .photo-tools .photo-thirds[aria-pressed="true"] {
+  color: var(--paper, #fff);
+  background: var(--ink, #181e35);
+}
+
+.photo-actions {
+  margin-block-start: auto;
+}
+
+/* A message takes the helper text's room, so the actions stay on screen. */
+.photo-editor
+  .photo-controls:has(.photo-status:not(:empty))
+  :is(#photo-crop-help, .photo-privacy) {
+  display: none;
+}
+
+/* The picture takes whatever height is left; enlarged text still scrolls. */
+@media (min-width: 45rem) {
+  .make-page:has([data-make-phase="crop"])
+    :is(.photo-import, .photo-body, .photo-editor) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    margin-block: 0;
+  }
+
+  .photo-frame {
+    flex: 1;
+  }
+
+  .photo-stage {
+    flex: 1;
+    height: auto;
+    min-height: min(14rem, 40svh);
+  }
+}
+
+@media (orientation: landscape) and (min-width: 45rem) {
+  .make-page:has([data-make-phase="crop"]) .photo-editor {
+    flex-direction: row;
+  }
+
+  .photo-editor > .photo-controls {
+    width: min(17rem, 42%);
   }
 }
 
@@ -89,30 +131,6 @@
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   align-items: start;
   gap: 1.5rem;
-}
-
-.photo-size {
-  display: block;
-  max-width: 100%;
-  min-height: 44px;
-  font: inherit;
-}
-
-.photo-quick-sizes button {
-  display: grid;
-  gap: 0.15rem;
-}
-
-.photo-quick-sizes [aria-pressed="true"] {
-  color: var(--paper, #fff);
-  background: var(--ink, #181e35);
-}
-
-.photo-space,
-.photo-sharpness,
-.photo-generating p,
-.photo-ready p {
-  margin: 0;
 }
 
 .photo-output-picture {
@@ -146,11 +164,6 @@
   }
 }
 
-.photo-generating progress {
-  width: 100%;
-  accent-color: var(--teal);
-}
-
 .photo-saved-list > div {
   display: grid;
   justify-items: start;
@@ -169,13 +182,21 @@
   margin-block: 0.75rem 0.5rem;
 }
 
-.photo-original {
-  display: flex;
-  align-items: baseline;
-  gap: 0.5rem;
+.library-photo-puzzles .photo-saved-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  align-items: start;
+  gap: 16px;
 }
 
-.photo-original[hidden],
+.library-photo-puzzles .photo-saved-list > div {
+  justify-items: stretch;
+  padding: 8px;
+  border: 2px solid var(--card-line);
+  border-radius: var(--surface-radius);
+  background: #fff;
+}
+
 .confirm-originals[hidden] {
   display: none;
 }
@@ -195,4 +216,21 @@
 
 .photo-manage-dialog > button + button {
   margin-block-start: 0.5rem;
+}
+
+.library-photo-puzzles .photo-saved-list > div > button:first-child {
+  justify-content: center;
+  border-color: transparent;
+  box-shadow: none;
+  text-align: center;
+}
+
+.library-photo-puzzles .manage-photo {
+  justify-self: center;
+  align-content: center;
+  padding-inline: 18px;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
+  box-shadow: none;
+  background: #fffdf9;
 }

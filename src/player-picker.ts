@@ -2,14 +2,10 @@ import type { TableAccessibility } from "./table-accessibility";
 import { appearances, defaultLook } from "./appearance";
 import { bindPreferences, preferencesFields } from "./appearance-form";
 import { grownUpGate, profilePrivacy } from "./grown-up-gate";
+import { avatar, avatarOptions } from "./player-avatar";
 import { avatars, profileLimit, type Profile } from "./guest-save";
 
-const avatarIcons = ["🦕", "🚀", "🐰", "🦊", "🐢", "🦋"];
-
-export function avatar(name: Profile["avatar"]) {
-  const index = avatars.indexOf(name);
-  return `<span class="player-avatar avatar-${index}" aria-hidden="true">${avatarIcons[index]}</span>`;
-}
+export { avatar };
 
 export const guestAvatar =
   '<span class="player-avatar guest-avatar" aria-hidden="true">👤</span>';
@@ -32,6 +28,7 @@ export function playerPicker(
       keepGuest: boolean,
       pinRevision: number,
     ) => Promise<void>;
+    grownUps: () => Promise<void>;
   },
   keepGuest: boolean,
   guestLook = defaultLook,
@@ -149,9 +146,11 @@ export function playerPicker(
     dialog
       .querySelector(".add-player")!
       .addEventListener("click", () => void openForm(false));
-    dialog
-      .querySelector(".grown-ups-entry")!
-      .addEventListener("click", () => void grownUpGate("settings"));
+    dialog.querySelector(".grown-ups-entry")!.addEventListener("click", () => {
+      if (!dismissPlayerMenu(dialog)) return;
+      opener.focus({ preventScroll: true });
+      void actions.grownUps();
+    });
     dialog
       .querySelector(".close-players")!
       .addEventListener("click", () => dismissPlayerMenu(dialog));
@@ -198,9 +197,7 @@ export function playerPicker(
         <div class="player-identity">
         <label for="player-name">Name</label>
         <input id="player-name" name="name" maxlength="40" required autocomplete="off" />
-        <fieldset><legend>Picture</legend><div class="avatar-options">
-          ${avatars.map((name, index) => `<label><input type="radio" name="avatar" value="${name}" aria-label="${name}" ${index === 0 ? "checked" : ""} />${avatar(name)}</label>`).join("")}
-        </div></fieldset>
+        ${avatarOptions(avatars[0])}
         </div>
         ${preferencesFields(initial, true)}
         <p class="player-feedback" id="player-form-status" role="status"></p>

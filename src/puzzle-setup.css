@@ -282,11 +282,38 @@
   }
 
   .setup-options > .setup-play {
-    min-height: 5rem;
+    min-height: max(64px, 4rem);
   }
 
   .setup-all fieldset {
     margin-block-start: 0.5rem;
+  }
+
+  /* The quick step never scrolls More options out of sight, with or without a
+     piece limit and at large text: its pictures and gaps give way first. */
+  .puzzle-setup:not(.setup-expanded) .setup-choices,
+  .puzzle-setup:not(.setup-expanded) .setup-options {
+    gap: 8px;
+  }
+
+  .puzzle-setup:not(.setup-expanded) .puzzle-offline {
+    margin-block-end: 0;
+  }
+
+  .setup-quick .size-choice canvas {
+    width: auto;
+    max-width: 100%;
+    max-height: 11dvh;
+    margin-inline: auto;
+  }
+
+  .setup-choices #size-limit {
+    margin: 0;
+  }
+
+  /* At large text the picture gives up height so its credit stays in view. */
+  .puzzle-setup .setup-preview {
+    max-width: min(78dvh, (100dvh - 15rem) * 4 / 3);
   }
 }
 
@@ -381,4 +408,40 @@
   .setup-turning input::after {
     content: none;
   }
+}
+
+.puzzle-offline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+.puzzle-offline p {
+  margin: 0;
+}
+.puzzle-offline-state {
+  margin-inline-end: auto;
+  font-weight: 800;
+}
+.puzzle-offline > div {
+  display: contents;
+}
+.puzzle-offline [role="alert"] {
+  flex-basis: 100%;
+}
+.puzzle-offline button {
+  min-width: 48px;
+  min-height: 48px;
+}
+/* More options needs the whole column on a short screen; Fewer brings it back. */
+.setup-expanded .puzzle-offline {
+  display: none;
+}
+.setup-options > .puzzle-offline {
+  margin-block-start: auto;
+}
+.puzzle-setup:not(.setup-expanded) .puzzle-offline + .setup-play {
+  margin-block-start: 0;
 }

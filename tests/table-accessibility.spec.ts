@@ -1,4 +1,4 @@
-import { openPreferenceSection, openHomeSettings } from "./home-settings";
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import { seedSaveRecord } from "./save-fixtures";
 import {
@@ -16,7 +16,6 @@ async function preferences(page: Page, scene: "home" | "table" = "home") {
     .locator(scene === "home" ? ".home-settings" : ".table")
     .getByRole("button", { name: "Player preferences", exact: true })
     .click();
-  await openPreferenceSection(page, "Table accessibility");
   return page.getByRole("dialog", { name: "Player preferences" });
 }
 
@@ -164,9 +163,7 @@ test("profile access and Guest access survive independent appearance and access 
   ).not.toBeChecked();
   await current.getByRole("switch", { name: "Thick outlines" }).check();
   await savePreferences(page);
-  await openPreferenceSection(other, "Look and feel");
   await stale.getByText("Classic", { exact: true }).click();
-  await openPreferenceSection(other, "Table accessibility");
   await stale.getByRole("switch", { name: "High contrast" }).check();
   await savePreferences(other);
 

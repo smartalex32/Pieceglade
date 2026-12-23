@@ -6,10 +6,10 @@ import {
   type Collection,
 } from "./catalogue";
 import { pieceCount, type TableAttempt } from "./guest-save";
-import { recordedPieceCounts } from "./puzzle-grids";
 import { favouriteButton } from "./favourites";
 import { isDownloaded } from "./offline-collections";
 import { pictureMetadata } from "./picture-metadata";
+import { photoPuzzles } from "./photo-puzzles";
 
 export function progressText(attempt: TableAttempt) {
   const count = pieceCount(attempt);
@@ -19,11 +19,10 @@ export function progressText(attempt: TableAttempt) {
 }
 
 export function collectionButton(collection: Collection) {
-  const cover = collection.pictures[0];
-  const showCover = navigator.onLine || isDownloaded(cover);
+  const available = availablePictures(collection);
   return `<div class="collection-tile" data-tint="${collection.tint}"><button type="button" class="collection-choice" data-collection="${collection.id}" data-tint="${collection.tint}">
-    ${showCover ? pictureImage(cover, "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
-    <span><strong>${collection.title}</strong><small>${collection.pictures.length} pictures</small></span>
+    ${available[0] ? pictureImage(available[0], "collection-cover", true, "") : '<span class="collection-cover" aria-hidden="true"></span>'}
+    <span><strong>${collection.title}</strong><small>${available.length} ${available.length === 1 ? "puzzle" : "puzzles"}</small></span>
   </button></div>`;
 }
 
@@ -48,10 +47,7 @@ export function availablePictures(collection: Collection) {
 
 export const defaultFilters = {
   query: "",
-  category: "",
   status: "",
-  size: "",
-  favourites: false,
   downloaded: false,
   order: "",
 };
@@ -63,42 +59,65 @@ export function hasFilters(filters: LibraryFilters) {
   return Boolean(query.trim()) || Object.values(options).some(Boolean);
 }
 
-export const collectionStatuses = [
+/** Typing searches everywhere; inside a view the other filters narrow it in place. */
+export function showsResults(view: string, filters: LibraryFilters) {
+  return Boolean(filters.query.trim()) || (!view && hasFilters(filters));
+}
+
+export function viewTitle(view: string) {
+  if (view === "custom") return "Custom";
+  if (view === "favourites") return "Favourites";
+  return collections.find(({ id }) => id === view)?.title;
+}
+
+const statuses = [
   ["", "All"],
-  ["favourites", "Favourites"],
   ["started", "In progress"],
   ["done", "Done"],
   ["other", "Not started"],
 ];
 
-export function library(title: string, player: string, filtersOpen: boolean) {
+const icon = (path: string) =>
+  `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+
+export function library(
+  title: string,
+  tools: string,
+  filtersOpen: boolean,
+  footer: string,
+) {
   return `<div class="library" data-online="${navigator.onLine}">
+    <div class="library-top">
     <header class="page-header library-controls">
-      <h1 id="library-title" tabindex="-1">${title}</h1>
+      <div class="library-heading">
+        <button type="button" class="library-back" data-library-back hidden>${icon("m15 5-7 7 7 7")}</button>
+        <h1 id="library-title" tabindex="-1">${title}</h1>
+      </div>
       <div class="library-search">
-        <input aria-label="Search pictures" type="search" autocomplete="off" spellcheck="false" aria-describedby="local-search-note" data-library-filter="query" placeholder="Search pictures">
+        <input aria-label="Search puzzles" type="search" autocomplete="off" spellcheck="false" aria-describedby="local-search-note" data-library-filter="query" placeholder="Search puzzles">
         <button type="button" data-clear-query aria-label="Clear search" hidden>×</button>
       </div>
       <small class="visually-hidden" id="local-search-note">Search stays on this device.</small>
-      <button type="button" class="secondary" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="library-filters" aria-label="Filters" title="Filters"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M6.5 12h11M10 18h4"/></svg></button>
-      ${player}
+      <button type="button" class="secondary" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="library-filters" aria-label="Filters" title="Filters">${icon("M3 6h18M6.5 12h11M10 18h4")}</button>
+      ${tools}
     </header>
+    </div>
+    <div class="library-scroll">
       <div class="library-filters" id="library-filters" ${filtersOpen ? "" : "hidden"}>
-        <label><span id="library-category-label">Category</span> <select aria-labelledby="library-category-label" data-library-filter="category"><option value="">All categories</option>${collections.map((world) => `<option value="${world.id}">${world.title}</option>`).join("")}</select></label>
-        <label><span id="library-status-label">Status</span> <select aria-labelledby="library-status-label" data-library-filter="status"><option value="">Any status</option><option value="started">In progress</option><option value="done">Done</option><option value="other">Not started</option></select></label>
-        <label><span id="library-size-label">Size</span> <select aria-labelledby="library-size-label" data-library-filter="size"><option value="">Any size</option>${recordedPieceCounts.map((count) => `<option value="${count}">${count.toLocaleString("en-US")} pieces</option>`).join("")}</select></label>
-        <label><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
-        <label class="favourites-filter"><input type="checkbox" data-library-filter="favourites"> Favourites</label>
-        <label class="favourites-filter"><input type="checkbox" data-library-filter="downloaded"> Downloaded</label>
+        <fieldset class="filter-status"><legend class="visually-hidden">Status</legend>${statuses.map(([value, label]) => `<label class="filter-pill"><input type="radio" name="library-status" value="${value}" data-library-filter="status"><span>${label}</span></label>`).join("")}</fieldset>
+        <label class="filter-pill"><input type="checkbox" data-library-filter="downloaded"><span>Downloaded</span></label>
+        <label class="filter-sort"><span id="library-order-label">Sort</span> <select aria-labelledby="library-order-label" data-library-filter="order"><option value="">Collection order</option><option value="az">Title A–Z</option><option value="za">Title Z–A</option></select></label>
       </div>
       <div class="library-active-filters" aria-label="Active filters"></div>
-    <section class="collection-content" aria-label="Pictures library">
+    <section class="collection-content" aria-label="Puzzles library">
       <p class="picture-feedback" role="status"></p>
       <p class="library-count visually-hidden" role="status"></p>
       <div class="library-photo-puzzles" hidden></div>
       <div class="library-results"></div>
       <p class="library-loading" role="status"></p>
     </section>
+    ${footer}
+    </div>
   </div>`;
 }
 
@@ -109,32 +128,27 @@ function searchKey(value: string) {
 function search(
   filters: LibraryFilters,
   attempts: readonly TableAttempt[],
-  favourites: ReadonlySet<string>,
   scope = collections,
 ) {
   const terms = searchKey(filters.query.trim()).split(/\s+/).filter(Boolean);
   const matches = scope.flatMap((world) => {
-    if (filters.category && filters.category !== world.id) return [];
     return world.pictures
       .filter((art) => {
         const matching = attempts.filter(({ artwork }) => artwork === art.id);
         if (filters.status === "other" && matching.length) return false;
-        if (matching.length || (filters.status && filters.status !== "other")) {
-          if (
-            !matching.some((attempt) => {
-              const count = pieceCount(attempt);
-              const status =
-                attempt.placed.length === count ? "done" : "started";
-              return (
-                (!filters.status || filters.status === status) &&
-                (!filters.size || filters.size === String(count))
-              );
-            })
+        if (
+          filters.status &&
+          filters.status !== "other" &&
+          !matching.some(
+            (attempt) =>
+              filters.status ===
+              (attempt.placed.length === pieceCount(attempt)
+                ? "done"
+                : "started"),
           )
-            return false;
-        }
+        )
+          return false;
         if (filters.downloaded && !isDownloaded(art)) return false;
-        if (filters.favourites && !favourites.has(art.id)) return false;
         const { description, artist, place } = pictureMetadata[art.id] ?? {};
         const indexed = searchKey(
           [
@@ -167,43 +181,39 @@ const surprise = (
 
 export function libraryResults(
   view: string,
-  collectionStatus: string,
   filters: LibraryFilters,
   attempts: readonly TableAttempt[],
   needsClear: boolean,
   favourites: ReadonlySet<string>,
   showNubbin: string,
 ) {
-  const results = hasFilters(filters);
+  const results = showsResults(view, filters);
+  const clearFilters =
+    '<button type="button" class="primary" data-clear-search>Clear search and filters</button>';
   if (results || view === "favourites") {
-    const matches = search(
-      results ? filters : { ...defaultFilters, favourites: true },
-      attempts,
-      favourites,
-    );
-    const title = results ? "Search results" : "Favourites";
-    const emptyFavourites =
-      !filters.query.trim() &&
-      (view === "favourites" || filters.favourites) &&
-      !favourites.size;
-    return `<button type="button" class="secondary library-back" data-library-back>← ${results && view ? "Back" : "All collections"}</button>
-      <h2 id="collection-title" tabindex="-1">${title}</h2>
-      <p class="results-count${matches.length ? "" : " visually-hidden"}" aria-hidden="true">${matches.length} ${matches.length === 1 ? "picture" : "pictures"} found</p>
+    const all = search(filters, attempts);
+    const matches = results
+      ? all
+      : all.filter(({ art }) => favourites.has(art.id));
+    const emptyFavourites = !results && !favourites.size;
+    return `${results ? '<h2 id="collection-title" tabindex="-1">Search results</h2>' : ""}
+      <p class="results-count${matches.length ? "" : " visually-hidden"}" aria-hidden="true">${matches.length} ${matches.length === 1 ? "puzzle" : "puzzles"} found</p>
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
       ${
         matches.length
-          ? `${!navigator.onLine ? "<p>You’re offline. Downloaded pictures and Dino Valley are available to play.</p>" : ""}
+          ? `${!navigator.onLine ? "<p>You’re offline. Downloaded puzzles and Dino Valley are available to play.</p>" : ""}
         <div class="library-grid">${matches.map(({ art, world }) => card(art, attempts, needsClear, favourites.has(art.id), world)).join("")}</div>`
           : `<div class="destination-panel library-empty">
           ${emptyFavourites ? showNubbin : ""}
-          <h3>${emptyFavourites ? "No favourites yet" : 'No pictures match<span class="no-match-query"></span>'}</h3>
-          <p>${emptyFavourites ? "Tap the heart on any picture to keep it here." : "Try fewer words or clear the filters to browse again."}</p>
-          <button type="button" class="primary" ${results ? "data-clear-search" : "data-library-back"}>${emptyFavourites ? "Find a picture" : "Clear search and filters"}</button>
+          <h3>${emptyFavourites ? "No favourites yet" : 'No puzzles match<span class="no-match-query"></span>'}</h3>
+          <p>${emptyFavourites ? "Tap the heart on any puzzle to keep it here." : "Try fewer words or clear the filters to browse again."}</p>
+          ${emptyFavourites ? '<button type="button" class="primary" data-library-back>Find a puzzle</button>' : clearFilters}
         </div>`
       }
     `;
   }
 
+  if (view === "custom") return "";
   const collection = collections.find(({ id }) => id === view);
   const done = new Set(
     attempts
@@ -212,9 +222,12 @@ export function libraryResults(
   );
   const started = new Set(attempts.map(({ artwork }) => artwork));
   if (!collection) {
-    return `<h2 class="collection-picker-title">Picture collections</h2>
-    <nav class="collection-picker" aria-label="Collections">
+    const photos = photoPuzzles();
+    return `<nav class="collection-picker" aria-label="Collections">
+      <div class="collection-shortcuts">
+      ${photos.length ? collectionTile("custom", "Custom", `${photos.length} photo ${photos.length === 1 ? "puzzle" : "puzzles"}`, `<img class="collection-cover custom-cover" src="${photos[0].artwork.thumb}" alt="">`) : ""}
       ${collectionTile("favourites", "Favourites", `${favourites.size} saved`, `<span class="collection-cover favourites-cover" aria-hidden="true">${favourites.size ? "♥" : "♡"}</span>`)}
+      </div>
       ${collections
         .map((world) => {
           const count = world.pictures.length;
@@ -238,39 +251,22 @@ export function libraryResults(
   }
 
   const available = availablePictures(collection);
-  const shown = search(
-    {
-      ...defaultFilters,
-      favourites: collectionStatus === "favourites",
-      status: collectionStatus === "favourites" ? "" : collectionStatus,
-    },
-    attempts,
-    favourites,
-    [collection],
-  ).map(({ art }) => art);
+  const shown = search(filters, attempts, [collection]).map(({ art }) => art);
   const saved = collection.pictures.filter(({ id }) => started.has(id)).length;
-  return `<div class="library-view-actions">
-      <button type="button" class="secondary library-back" data-library-back>← All collections</button>
-      <header class="collection-heading" data-tint="${collection.tint}">
-        <h2 id="collection-title" tabindex="-1">${collection.title}</h2>
-        <p>${collection.description}${saved ? ` · ${saved} with saved attempts` : ""}</p>
-      </header>
-      <button type="button" class="secondary" data-collection="favourites">Favourites (all collections)</button>
-    </div>
-      <div class="collection-statuses" role="group" aria-label="Collection status">
-        ${collectionStatuses.map(([value, label]) => `<button type="button" class="secondary" data-collection-status="${value}" aria-pressed="${value === collectionStatus}">${label}</button>`).join("")}
-      </div>
+  return `<p class="collection-description">${collection.description}${saved ? ` · ${saved} with saved attempts` : ""}</p>
       ${needsClear ? "<p>Open Home to clear the damaged table.</p>" : ""}
-      ${!navigator.onLine && available.length ? "<p>You’re offline. Reconnect for pictures you haven’t downloaded.</p>" : ""}
+      ${!navigator.onLine && available.length ? "<p>You’re offline. Reconnect for puzzles you haven’t downloaded.</p>" : ""}
       ${
-        available.length
-          ? `${shown.length ? "" : '<p role="status">No pictures match this status.</p>'}<div class="library-grid">${shown.map((art) => card(art, attempts, needsClear, favourites.has(art.id))).join("")}
-          ${surprise(needsClear)}</div>`
-          : `<div class="destination-panel"><h3>No pictures available here offline</h3>
-          <p>Reconnect to download ${collection.title}, or choose a picture already on this device.</p>
+        !available.length
+          ? `<div class="destination-panel"><h3>No puzzles available here offline</h3>
+          <p>Reconnect to download ${collection.title}, or choose a puzzle already on this device.</p>
           <button type="button" class="secondary" data-collection="dinosaurs">Find Dino Valley</button>
-          <button type="button" class="secondary" data-show-downloaded>See downloaded pictures</button>
+          <button type="button" class="secondary" data-show-downloaded>See downloaded puzzles</button>
         </div>`
+          : shown.length
+            ? `<div class="library-grid">${shown.map((art) => card(art, attempts, needsClear, favourites.has(art.id))).join("")}
+          ${surprise(needsClear)}</div>`
+            : `<div class="destination-panel library-empty"><p role="status">No puzzles match these filters.</p>${clearFilters}</div>`
       }
   `;
 }

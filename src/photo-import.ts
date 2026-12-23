@@ -17,26 +17,21 @@ import {
   type Point,
   type Size,
 } from "./photo-crop";
-import type {
-  PhotoOutput,
-  PhotoRequest,
-  PhotoResponse,
-} from "./photo-import-worker";
-import { findGrid, type GridPreset } from "./puzzle-grids";
-import { permittedGrids, quickPlayGrid, type PlayOwner } from "./play-rules";
-import { countLabel, gridLabel } from "./puzzle-setup";
+import type { PhotoRequest, PhotoResponse } from "./photo-import-worker";
+import type { PlayOwner } from "./play-rules";
 import {
   photoPuzzle,
   photoPuzzles,
   setPhotoPuzzles,
-  sharpAt,
   type ListedPhoto,
   type PhotoPuzzle,
 } from "./photo-puzzles";
-import { renderPhoto } from "./photo-render";
 import PhotoWorker from "./photo-import-worker?worker";
 
 import { makeChoices, sources } from "./make-view";
+
+const cropIcon = (path: string) =>
+  `<svg class="make-icon" aria-hidden="true" viewBox="0 0 24 24">${path}</svg>`;
 
 export function mountPhotoImport(
   panel: HTMLElement,
@@ -45,12 +40,7 @@ export function mountPhotoImport(
   classic: boolean,
   playSettings: BroadcastChannel,
   owner: () => PlayOwner,
-  play: (
-    id: string,
-    fromKeyboard: boolean,
-    grid?: GridPreset,
-    output?: PhotoOutput,
-  ) => void,
+  play: (id: string, fromKeyboard: boolean) => void,
 ) {
   const status = panel.querySelector<HTMLElement>(".photo-status")!;
   const body = panel.querySelector<HTMLElement>(".photo-body")!;
@@ -59,11 +49,8 @@ export function mountPhotoImport(
   let url: string | undefined;
   let invalidatePicker: (() => void) | undefined;
   let disposed = false;
-  let generation: AbortController | undefined;
 
   function clear() {
-    generation?.abort();
-    generation = undefined;
     worker?.terminate();
     worker = undefined;
     preview?.close();
@@ -383,82 +370,52 @@ export function mountPhotoImport(
     version: string,
   ) {
     body.innerHTML = `
-      <div class="photo-crop-intro">
-        <h2 tabindex="-1">Crop your photo</h2>
-        <p>Location and camera details are removed from saved copies. Photos stay on this device.</p>
-      </div>
       <div class="photo-editor">
         <figure class="photo-frame">
-          <div class="photo-stage"><canvas class="photo-canvas" role="img" aria-label="Photo with a landscape crop frame"></canvas></div>
-          <figcaption>Drag the frame or use the move buttons. Pinch or use Zoom to adjust.</figcaption>
+          <div class="photo-stage"><canvas class="photo-canvas" tabindex="0" role="application" aria-label="Crop area" aria-describedby="photo-crop-help photo-crop-keys"></canvas></div>
         </figure>
         <div class="photo-controls">
-          <p class="photo-dimensions"></p>
-          <label class="photo-zoom">Zoom <input type="range" min="1" max="4" step="0.05" value="1"></label>
-          <fieldset class="photo-pan"><legend>Move crop</legend>
-            <button class="secondary" type="button" data-pan="-1,0" aria-label="Move crop left">←</button>
-            <button class="secondary" type="button" data-pan="0,-1" aria-label="Move crop up">↑</button>
-            <button class="secondary" type="button" data-pan="0,1" aria-label="Move crop down">↓</button>
-            <button class="secondary" type="button" data-pan="1,0" aria-label="Move crop right">→</button>
-          </fieldset>
+          <h2 tabindex="-1">Crop your photo</h2>
+          <p id="photo-crop-help">Drag the picture to move the crop. Drag a corner or pinch to resize it.</p>
+          <p class="visually-hidden" id="photo-crop-keys">Arrow keys move the crop. Plus and minus zoom.</p>
+          <p class="visually-hidden photo-crop-moved" aria-live="polite"></p>
           <div class="photo-tools">
-            <button class="secondary photo-turn" type="button" aria-label="Turn photo 90 degrees clockwise">Turn</button>
-            <button class="secondary photo-reset" type="button" aria-label="Reset to suggested crop">Reset</button>
-            <button class="secondary photo-thirds" type="button" aria-pressed="false">Thirds</button>
+            <button class="secondary photo-turn" type="button" aria-label="Turn photo 90 degrees clockwise">${cropIcon('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3.5V9h-5.5"/>')}Turn</button>
+            <button class="secondary photo-reset" type="button" aria-label="Reset to suggested crop">${cropIcon('<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 3.5V9h5.5"/><path d="M12 8v4l3 2"/>')}Reset</button>
+            <button class="secondary photo-thirds" type="button" aria-label="Thirds overlay" aria-pressed="false">${cropIcon('<path d="M3 4h18v16H3zM9 4v16M15 4v16M3 9.3h18M3 14.7h18"/>')}Thirds</button>
           </div>
-          <label class="photo-original"><input type="checkbox"> Also keep the uncropped photo</label>
-          <button class="primary photo-export" type="button">Preview crop</button>
-          <button class="secondary photo-replace" type="button">Choose another photo</button>
+          <p class="photo-privacy">Location and camera details are removed. Photos stay on this device.</p>
+          <div class="photo-actions">
+            <button class="primary photo-create" type="button">Create puzzle</button>
+            <button class="secondary photo-replace" type="button">Choose another photo</button>
+          </div>
         </div>
       </div>
-      <section class="photo-result" aria-labelledby="photo-result-title" hidden>
-        <h2 id="photo-result-title" tabindex="-1">Choose a puzzle size</h2>
-        <div class="photo-result-layout">
-          <img alt="Your cropped photo">
-          <div class="photo-controls">
-            <label>All sizes <select class="photo-size"></select></label>
-            <div class="photo-tools photo-quick-sizes" aria-label="Suggested sizes"></div>
-            <p class="photo-sharpness" aria-live="polite"></p>
-            <p class="photo-space"></p>
-            <div class="photo-tools">
-              <button class="primary photo-make" type="button">Make puzzle</button>
-              <button class="secondary photo-smaller" type="button" hidden></button>
-              <button class="secondary photo-back" type="button">Back to crop</button>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section class="photo-generating photo-result-layout" aria-labelledby="photo-progress-title" hidden>
-        <img alt="" class="photo-output-picture">
-        <div class="photo-controls">
-          <h2 id="photo-progress-title" tabindex="-1">Making your puzzle</h2>
-          <progress max="100" value="0" aria-label="Puzzle generation"></progress>
-          <p class="photo-cancel-note">Cancel keeps your crop and size.</p>
-          <div><button class="secondary" type="button">Cancel</button></div>
-        </div>
-      </section>
       <section class="photo-ready photo-result-layout" aria-labelledby="photo-ready-title" hidden>
         <img class="photo-output-picture" alt="Your saved photo puzzle">
         <div class="photo-controls">
           <h2 id="photo-ready-title" tabindex="-1">Your puzzle is ready</h2>
-          <p class="photo-ready-size"></p>
-          <p>Your crop is saved on this device for replay at other sizes.</p>
+          <p class="photo-ready-name"></p>
+          <p>Saved on this device. Find it in Puzzles under Custom, and choose a piece count when you play.</p>
           <div class="photo-tools">
             <button class="primary photo-play" type="button">Play now</button>
             <button class="secondary photo-later" type="button">Later</button>
           </div>
         </div>
       </section>`;
-    const intro = body.querySelector<HTMLElement>(".photo-crop-intro")!;
     const editor = body.querySelector<HTMLElement>(".photo-editor")!;
-    const result = body.querySelector<HTMLElement>(".photo-result")!;
     const canvas = body.querySelector("canvas")!;
-    const dimensions = body.querySelector(".photo-dimensions")!;
-    const slider = body.querySelector("input")!;
-    const thirdsButton =
-      body.querySelector<HTMLButtonElement>(".photo-thirds")!;
-    const exportButton =
-      body.querySelector<HTMLButtonElement>(".photo-export")!;
+    const moved = body.querySelector(".photo-crop-moved")!;
+    const button = (name: string) =>
+      body.querySelector<HTMLButtonElement>(`.photo-${name}`)!;
+    const thirdsButton = button("thirds");
+    const create = button("create");
+    const replace = button("replace");
+    const tools = [
+      body.querySelector<HTMLElement>(".photo-frame")!,
+      body.querySelector<HTMLElement>(".photo-controls .photo-tools")!,
+    ];
+    editor.querySelector(".photo-actions")!.before(status);
     const ctx = canvas.getContext("2d")!;
     let turns = 0;
     let zoom = 1;
@@ -472,20 +429,18 @@ export function mountPhotoImport(
       1,
       Math.min(4, Math.min(original.width, original.height) / 4),
     );
-    slider.max = String(maxZoom);
 
     function render() {
       size = turnedSize(original, turns);
       frame = cropFrame(size, center, zoom);
       center = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
-      const units = Math.floor(
-        Math.min(1008, frame.width / 4, frame.height / 3),
-      );
-      dimensions.textContent = `4:3 · ${units * 4} × ${units * 3} pixels`;
-      slider.value = String(zoom);
-      scale = Math.min(760 / size.width, 440 / size.height);
+      scale = Math.min(1200 / size.width, 900 / size.height);
       canvas.width = Math.max(1, Math.round(size.width * scale));
       canvas.height = Math.max(1, Math.round(size.height * scale));
+      // The crop in source pixels, for tests; nothing shows it on screen.
+      canvas.dataset.crop = [frame.x, frame.y, frame.width, frame.height]
+        .map((value) => Math.round(value))
+        .join(" ");
       ctx.save();
       ctx.scale(scale, scale);
       drawTurned(ctx, photo, size, turns);
@@ -504,6 +459,12 @@ export function mountPhotoImport(
         width * scale - 2,
         height * scale - 2,
       );
+      // Corner handles, about 14 CSS pixels wide however the canvas is scaled.
+      const handle = (14 * canvas.width) / (canvas.clientWidth || canvas.width);
+      ctx.fillStyle = "white";
+      for (const cornerX of [x * scale, (x + width) * scale - handle])
+        for (const cornerY of [y * scale, (y + height) * scale - handle])
+          ctx.fillRect(cornerX, cornerY, handle, handle);
       if (thirds) {
         ctx.beginPath();
         for (const third of [1 / 3, 2 / 3]) {
@@ -521,24 +482,113 @@ export function mountPhotoImport(
       render();
     }
 
-    slider.addEventListener("input", () => setZoom(Number(slider.value)));
+    // The corner being dragged resizes about the opposite, fixed corner.
+    let corner: { x: number; y: number; anchor: Point } | undefined;
+    function sourcePoint(event: PointerEvent) {
+      const box = canvas.getBoundingClientRect();
+      const unit = box.width / size.width;
+      return {
+        x: (event.clientX - box.left) / unit,
+        y: (event.clientY - box.top) / unit,
+      };
+    }
+    function cornerAt(event: PointerEvent) {
+      const point = sourcePoint(event);
+      const unit = canvas.clientWidth / size.width;
+      const reach = Math.min(44, (frame.width * unit) / 4) / unit;
+      for (const x of [-1, 1])
+        for (const y of [-1, 1])
+          if (
+            Math.hypot(
+              point.x - (center.x + (x * frame.width) / 2),
+              point.y - (center.y + (y * frame.height) / 2),
+            ) <= reach
+          )
+            return {
+              x,
+              y,
+              anchor: {
+                x: center.x - (x * frame.width) / 2,
+                y: center.y - (y * frame.height) / 2,
+              },
+            };
+    }
+    function resize(event: PointerEvent) {
+      const { x, y, anchor } = corner!;
+      const point = sourcePoint(event);
+      const widest = cropFrame(size, center, 1).width;
+      const wanted = Math.max(
+        1,
+        (point.x - anchor.x) * x,
+        ((point.y - anchor.y) * y * 4) / 3,
+      );
+      zoom = Math.max(1, Math.min(maxZoom, widest / wanted));
+      const width = widest / zoom;
+      center = {
+        x: anchor.x + (x * width) / 2,
+        y: anchor.y + (y * width * 3) / 8,
+      };
+      render();
+    }
     canvas.addEventListener(
       "wheel",
       (event) => {
-        if (editor.inert) return;
+        if (creating) return;
         event.preventDefault();
         setZoom(zoom * Math.exp(-event.deltaY * 0.002));
       },
       { passive: false },
     );
+    canvas.addEventListener("keydown", (event) => {
+      if (creating || event.altKey || event.ctrlKey || event.metaKey) return;
+      const step = {
+        ArrowLeft: [-1, 0, "left"],
+        ArrowRight: [1, 0, "right"],
+        ArrowUp: [0, -1, "up"],
+        ArrowDown: [0, 1, "down"],
+      }[event.key] as [number, number, string] | undefined;
+      const zoomStep = { "+": 1.1, "=": 1.1, "-": 1 / 1.1 }[event.key];
+      if (!step && !zoomStep) return;
+      event.preventDefault();
+      const before = frame;
+      if (step) {
+        center = {
+          x: center.x + (step[0] * frame.width) / 12,
+          y: center.y + (step[1] * frame.height) / 12,
+        };
+        render();
+      } else setZoom(zoom * zoomStep!);
+      const still =
+        before.x === frame.x &&
+        before.y === frame.y &&
+        before.width === frame.width;
+      const text = step
+        ? still
+          ? `Crop is at the ${{ left: "left", right: "right", up: "top", down: "bottom" }[step[2]]} edge.`
+          : `Crop moved ${step[2]}.`
+        : still
+          ? "Zoom is at its limit."
+          : `Zoomed ${zoomStep! > 1 ? "in" : "out"}.`;
+      // A repeated message is only announced again if the text changes.
+      moved.textContent = moved.textContent === text ? `${text}\u00a0` : text;
+    });
     canvas.addEventListener("pointerdown", (event) => {
-      if (editor.inert || event.button !== 0 || pointers.size >= 2) return;
+      if (creating || event.button !== 0 || pointers.size >= 2) return;
+      corner = pointers.size ? undefined : cornerAt(event);
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener("pointermove", (event) => {
       const previous = pointers.get(event.pointerId);
-      if (!previous) return;
+      if (!previous) {
+        const over = !creating && cornerAt(event);
+        canvas.style.cursor = over
+          ? over.x === over.y
+            ? "nwse-resize"
+            : "nesw-resize"
+          : "";
+        return;
+      }
       const next = { x: event.clientX, y: event.clientY };
       const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
       pointers.set(event.pointerId, next);
@@ -547,7 +597,8 @@ export function mountPhotoImport(
         const before = Math.hypot(previous.x - other.x, previous.y - other.y);
         const after = Math.hypot(next.x - other.x, next.y - other.y);
         if (before > 0) setZoom((zoom * after) / before);
-      } else {
+      } else if (corner) resize(event);
+      else {
         center = {
           x: center.x + (next.x - previous.x) / pixelsPerUnit,
           y: center.y + (next.y - previous.y) / pixelsPerUnit,
@@ -559,22 +610,12 @@ export function mountPhotoImport(
       pointers.delete(event.pointerId),
     );
 
-    body.querySelectorAll<HTMLButtonElement>("[data-pan]").forEach((button) =>
-      button.addEventListener("click", () => {
-        const [x, y] = button.dataset.pan!.split(",").map(Number);
-        center = {
-          x: center.x + (x * frame.width) / 12,
-          y: center.y + (y * frame.height) / 12,
-        };
-        render();
-      }),
-    );
-    body.querySelector(".photo-turn")!.addEventListener("click", () => {
+    button("turn").addEventListener("click", () => {
       center = { x: size.height - center.y, y: center.x };
       turns = (turns + 1) % 4;
       render();
     });
-    body.querySelector(".photo-reset")!.addEventListener("click", () => {
+    button("reset").addEventListener("click", () => {
       turns = 0;
       zoom = 1;
       center = suggestion;
@@ -585,217 +626,85 @@ export function mountPhotoImport(
       thirdsButton.setAttribute("aria-pressed", String(thirds));
       render();
     });
-    body
-      .querySelector(".photo-replace")!
-      .addEventListener("click", () => choose("", true));
-    const select = result.querySelector("select")!;
-    const sharpness = result.querySelector(".photo-sharpness")!;
-    const space = result.querySelector(".photo-space")!;
-    const make = result.querySelector<HTMLButtonElement>(".photo-make")!;
-    const smaller = result.querySelector<HTMLButtonElement>(".photo-smaller")!;
-    const generating = body.querySelector<HTMLElement>(".photo-generating")!;
-    const progress = generating.querySelector("progress")!;
-    const cancel = generating.querySelector("button")!;
-    const cancelNote = generating.querySelector(".photo-cancel-note")!;
-    const ready = body.querySelector<HTMLElement>(".photo-ready")!;
-    const quick = result.querySelector(".photo-quick-sizes")!;
-    let master: Blob;
-    let uncropped: Blob | undefined;
-    const retain = body.querySelector<HTMLInputElement>(
-      ".photo-original input",
-    )!;
-    const canKeepOriginal = () => {
-      const player = owner();
-      return (
-        player.kind === "guest" ||
-        player.permissions?.keepPhotoOriginals !== false
-      );
-    };
-    retain.parentElement!.hidden = !canKeepOriginal();
-    let chosen = quickPlayGrid(owner());
-    let free: number | undefined;
-    let retry = false;
-    let suggestSmaller = false;
 
-    function phaseStatus(section: HTMLElement) {
-      const controls = section.querySelector(".photo-controls")!;
-      controls.insertBefore(status, controls.lastElementChild);
+    // The crop being created; a late worker reply for a cancelled one is ignored.
+    let creating = 0;
+    let request = 0;
+    function setCreating(id: number) {
+      creating = id;
+      pointers.clear();
+      for (const part of tools) part.inert = Boolean(id);
+      create.disabled = Boolean(id);
+      replace.disabled = false;
+      replace.textContent = id ? "Cancel" : "Choose another photo";
+      editor.toggleAttribute("aria-busy", Boolean(id));
     }
-    const megabytes = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
-    const estimate = () =>
-      master.size +
-      (uncropped?.size ?? 0) +
-      480 * 360 * 4 +
-      160 * 120 * 4 +
-      4096;
-
-    function showSizes() {
-      const allowed = permittedGrids(owner());
-      if (!chosen || !allowed.includes(chosen)) chosen = quickPlayGrid(owner());
-      select.replaceChildren(
-        ...allowed.map(
-          (grid) =>
-            new Option(
-              `${countLabel(grid.count)} pieces · ${gridLabel(grid)}${sharpAt(frame, grid) ? "" : " · Soft"}`,
-              grid.id,
-            ),
-        ),
-      );
-      if (chosen) select.value = chosen.id;
-      select.disabled = !chosen;
-      make.disabled = !chosen;
-      const sharp = allowed.filter((size) => sharpAt(frame, size)).at(-1);
-      sharpness.textContent = chosen
-        ? `${sharpAt(frame, chosen) ? "Sharp" : "Soft"} at ${countLabel(chosen.count)} pieces. ${Math.floor(frame.width / chosen.columns)} × ${Math.floor(frame.height / chosen.rows)} source pixels per piece. ${sharp ? `Sharp up to ${countLabel(sharp.count)} pieces.` : "Even the smallest size will look soft."} Sharp needs 48 pixels on each side.`
-        : "The current piece limit leaves no available sizes.";
-      make.textContent = chosen
-        ? `${retry ? "Retry" : "Make"} ${countLabel(chosen.count)}-piece puzzle`
-        : "Make puzzle";
-      const suggested = allowed
-        .filter((grid) => grid.mode === chosen?.mode)
-        .slice(0, 3);
-      if (chosen && !suggested.includes(chosen)) suggested.splice(2, 1, chosen);
-      if (sharp && !suggested.includes(sharp)) suggested.push(sharp);
-      suggested.sort((a, b) => a.count - b.count);
-      const fallback =
-        suggestSmaller && chosen
-          ? allowed.filter((grid) => grid.count < chosen!.count).at(-1)
-          : undefined;
-      smaller.hidden = !fallback;
-      if (fallback) {
-        smaller.textContent = `Try ${countLabel(fallback.count)} pieces`;
-        smaller.onclick = () => {
-          chosen = fallback;
-          retry = suggestSmaller = false;
-          showSizes();
-          make.click();
-        };
-      }
-      quick.replaceChildren(
-        ...suggested.map((grid) => {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "secondary";
-          const dimensions = document.createElement("small");
-          dimensions.textContent = gridLabel(grid);
-          button.append(countLabel(grid.count), dimensions);
-          button.setAttribute("aria-label", `${countLabel(grid.count)} pieces`);
-          button.setAttribute("aria-pressed", String(grid === chosen));
-          button.addEventListener("click", () => {
-            chosen = grid;
-            retry = suggestSmaller = false;
-            showSizes();
-            quick
-              .querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-              ?.focus();
-          });
-          return button;
-        }),
-      );
+    function failed(text: string) {
+      setCreating(0);
+      message(text);
+      create.focus();
     }
-
-    async function checkSpace() {
-      const report = await navigator.storage
-        ?.estimate?.()
-        .catch(() => undefined);
-      free =
-        report?.quota !== undefined && report.usage !== undefined
-          ? Math.max(0, report.quota - report.usage)
-          : undefined;
-      space.textContent = `Estimated storage up to ${megabytes(estimate())}. ${free === undefined ? "Free space could not be estimated." : `${megabytes(free)} available.`}`;
-    }
-
-    select.addEventListener("change", () => {
-      chosen = findGrid(select.value);
-      retry = suggestSmaller = false;
-      showSizes();
+    replace.addEventListener("click", () => {
+      if (!creating) return choose("", true);
+      failed("Cancelled. Your crop is still here.");
+    });
+    create.addEventListener("click", () => {
+      if (creating) return;
+      setCreating(++request);
+      replace.focus();
+      message("Creating your puzzle.");
+      session.postMessage({
+        crop: frame,
+        turns,
+        id: creating,
+      } satisfies PhotoRequest);
     });
 
-    function endGeneration(text: string) {
-      generating.hidden = true;
-      result.hidden = false;
-      phaseStatus(result);
-      showSizes();
-      message(text);
-      make.focus();
-    }
-
-    cancel.addEventListener("click", () => generation?.abort());
-    make.addEventListener("click", async () => {
-      const grid = chosen;
-      if (generation || !grid) return;
-      if (!permittedGrids(owner()).includes(grid)) {
-        showSizes();
-        message("The piece limit changed. Choose an available size.");
-        return;
-      }
-      const run = new AbortController();
-      generation = run;
-      result.hidden = true;
-      generating.hidden = false;
-      phaseStatus(generating);
-      progress.value = 0;
-      cancel.disabled = false;
-      cancelNote.textContent = "Cancel keeps your crop and size.";
-      generating.querySelector("img")!.src = url!;
-      generating.querySelector("h2")!.textContent =
-        `Making your ${countLabel(grid.count)}-piece puzzle`;
-      generating.querySelector("h2")!.focus();
-      message("Checking storage.");
+    async function save(master: Blob, thumbnails: [Blob, Blob]) {
+      const id = creating;
       try {
-        await checkSpace();
-        run.signal.throwIfAborted();
-        if (free !== undefined && free < estimate())
-          throw new DOMException("Insufficient space", "QuotaExceededError");
-        const output = await renderPhoto(master, grid, {
-          thumbnails: true,
-          signal: run.signal,
-          progress(value, stage) {
-            progress.value = value;
-            message(stage);
-          },
-        });
-        run.signal.throwIfAborted();
-        const thumbnails = output.thumbnails!;
+        const report = await navigator.storage
+          ?.estimate?.()
+          .catch(() => undefined);
+        if (!current() || creating !== id) return;
         if (
-          free !== undefined &&
-          free <
-            master.size +
-              (uncropped?.size ?? 0) +
-              thumbnails[0].size +
-              thumbnails[1].size
+          report?.quota !== undefined &&
+          report.usage !== undefined &&
+          report.quota - report.usage <
+            master.size + thumbnails[0].size + thumbnails[1].size
         )
           throw new DOMException("Insufficient space", "QuotaExceededError");
-        progress.value = 90;
+        replace.disabled = true;
         message("Saving your puzzle.");
-        cancel.disabled = true;
-        cancelNote.textContent = "Your puzzle is being saved.";
-        const photo: PhotoPuzzle = {
+        const saved: PhotoPuzzle = {
           id: `photo-${newId()}`,
           crop: frame,
           source: original,
           turns,
           master,
-          original: uncropped,
           thumbnails,
-          grid: grid.id,
         };
-        const records = await savePhotoPuzzle(player, version, photo);
+        const records = await savePhotoPuzzle(player, version, saved);
         if (!current()) return;
         setPhotoPuzzles(records);
+        setCreating(0);
         worker?.terminate();
         worker = undefined;
         preview?.close();
         preview = undefined;
-        generating.hidden = true;
+        url = URL.createObjectURL(master);
+        panel.dataset.makePhase = "saved";
+        const ready = body.querySelector<HTMLElement>(".photo-ready")!;
+        editor.hidden = true;
         ready.hidden = false;
-        phaseStatus(ready);
-        ready.querySelector("img")!.src = url!;
-        ready.querySelector(".photo-ready-size")!.textContent =
-          `${photoPuzzle(photo.id)!.artwork.title} · ${countLabel(grid.count)} pieces`;
-        ready.querySelector<HTMLButtonElement>(".photo-play")!.onclick = (
-          event,
-        ) => play(photo.id, event.detail === 0, grid, output);
+        ready
+          .querySelector(".photo-controls")!
+          .lastElementChild!.before(status);
+        ready.querySelector("img")!.src = url;
+        ready.querySelector(".photo-ready-name")!.textContent = photoPuzzle(
+          saved.id,
+        )!.artwork.title;
+        button("play").onclick = (event) => play(saved.id, event.detail === 0);
         message("Photo puzzle saved.");
         ready.querySelector("h2")!.focus();
       } catch (error) {
@@ -804,85 +713,32 @@ export function mountPhotoImport(
           choose(error.message, true);
           return;
         }
-        const quota =
-          error instanceof DOMException && error.name === "QuotaExceededError";
-        retry = !run.signal.aborted;
-        suggestSmaller = retry && !quota && !cancel.disabled;
-        endGeneration(
-          run.signal.aborted
-            ? "Generation cancelled. Your crop and size are still here."
-            : quota
-              ? "There is not enough storage. Free some space and try again. Your crop and size are still here."
-              : error instanceof Error
-                ? error.message
-                : "Could not save the puzzle. Try again.",
+        failed(
+          error instanceof DOMException && error.name === "QuotaExceededError"
+            ? "There is not enough storage. Free some space and try again. Your crop is still here."
+            : error instanceof Error
+              ? error.message
+              : "Could not save the puzzle. Try again.",
         );
-      } finally {
-        if (generation === run) generation = undefined;
       }
-    });
-    ready
-      .querySelector(".photo-later")!
-      .addEventListener("click", () =>
-        choose("Photo puzzle saved. Find it under Your photo puzzles.", true),
-      );
+    }
+    button("later").addEventListener("click", () =>
+      choose("Photo puzzle saved. Find it in Puzzles under Custom.", true),
+    );
     session.onerror = () => {
       if (!current() || worker !== session) return;
-      editor.inert = false;
-      editor.removeAttribute("aria-busy");
-      exportButton.disabled = true;
+      setCreating(0);
+      create.disabled = true;
       message(
         "The photo worker stopped. Choose the photo again or try a smaller copy.",
       );
     };
-    exportButton.addEventListener("click", () => {
-      pointers.clear();
-      editor.inert = true;
-      editor.setAttribute("aria-busy", "true");
-      body.querySelector("h2")!.focus();
-      message("Preparing the crop.");
-      if (!canKeepOriginal()) {
-        retain.checked = false;
-        retain.parentElement!.hidden = true;
-      }
-      session.postMessage({
-        crop: frame,
-        turns,
-        keepOriginal: retain.checked,
-      } satisfies PhotoRequest);
-    });
     session.onmessage = ({ data }: MessageEvent<PhotoResponse>) => {
-      if (!current() || worker !== session) return;
-      editor.inert = false;
-      editor.removeAttribute("aria-busy");
-      if ("error" in data) {
-        message(data.error);
-        exportButton.focus();
-      } else if ("jpeg" in data) {
-        master = data.jpeg;
-        uncropped = data.uncropped;
-        url = URL.createObjectURL(master);
-        result.querySelector("img")!.src = url;
-        intro.hidden = true;
-        editor.hidden = true;
-        result.hidden = false;
-        phaseStatus(result);
-        showSizes();
-        void checkSpace();
-        message("");
-        result.querySelector("h2")!.focus();
-      }
+      if (!current() || worker !== session || !creating) return;
+      if ("error" in data) failed(data.error);
+      else if ("jpeg" in data && data.id === creating)
+        void save(data.jpeg, data.thumbnails);
     };
-    body.querySelector(".photo-back")!.addEventListener("click", () => {
-      if (url) URL.revokeObjectURL(url);
-      url = undefined;
-      result.querySelector("img")!.removeAttribute("src");
-      result.hidden = true;
-      panel.insertBefore(status, body);
-      intro.hidden = false;
-      editor.hidden = false;
-      exportButton.focus();
-    });
     render();
     message("");
     body.querySelector("h2")!.focus();
@@ -935,10 +791,7 @@ export function renderPhotoLists(
       const thumb = new Image();
       thumb.src = artwork.thumb;
       thumb.alt = "";
-      button.append(
-        thumb,
-        `${artwork.title} · ${countLabel(findGrid(photo.grid)!.count)} pieces`,
-      );
+      button.append(thumb, artwork.title);
       button.addEventListener("click", (event) =>
         play(photo.id, event.detail === 0),
       );
@@ -969,14 +822,27 @@ export function renderPhotoLists(
     )?.focus();
 }
 
+/** The delete step of Manage photo, for use over an open puzzle dialog. */
+export function deletePhotoPuzzle(
+  ...args: Parameters<typeof managePhoto> extends [...infer Rest, unknown?]
+    ? Rest
+    : never
+) {
+  managePhoto(...args, true);
+}
+
 function managePhoto(
   player: string | null,
   owner: () => PlayOwner,
   photo: Pick<ListedPhoto, "id" | "visibility" | "hasOriginal">,
   title: string,
   message: (text: string) => void,
+  deleteOnly = false,
 ) {
-  if (document.querySelector("dialog[open]")) return;
+  if (
+    document.querySelector(deleteOnly ? ".photo-manage-dialog" : "dialog[open]")
+  )
+    return;
   const dialog = document.createElement("dialog");
   dialog.className = "player-dialog photo-manage-dialog";
   dialog.setAttribute("aria-labelledby", "manage-photo-title");
@@ -1070,21 +936,22 @@ function managePhoto(
         "Uncropped photo removed.",
       ),
     );
+  const confirmDelete = () =>
+    confirm(
+      "delete",
+      "Delete photo puzzle",
+      `This permanently removes this photo${photo.hasOriginal ? ", its uncropped copy" : ""} and its saved puzzles from every player profile. Finished puzzles keep a text-only entry.`,
+      "Photo puzzle deleted.",
+    );
   dialog
     .querySelector(".delete-photo")!
-    .addEventListener("click", () =>
-      confirm(
-        "delete",
-        "Delete photo puzzle",
-        "This permanently removes this photo, its uncropped copy and its saved puzzles from every player profile. Finished puzzles keep a text-only entry.",
-        "Photo puzzle deleted.",
-      ),
-    );
+    .addEventListener("click", confirmDelete);
   dialog.addEventListener("cancel", (event) => {
     if (pending) event.preventDefault();
   });
   dialog.addEventListener("close", () => dialog.remove(), { once: true });
   document.body.append(dialog);
   dialog.showModal();
+  if (deleteOnly) confirmDelete();
   dialog.querySelector<HTMLButtonElement>(".photo-dialog-cancel")!.focus();
 }

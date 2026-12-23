@@ -7,17 +7,57 @@
   --card-line: #173c32;
 }
 
-.library {
-  display: grid;
+.library,
+.library-scroll {
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.library-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+/*
+ * Safari paints a scrolled document behind its toolbar, so wide screens keep the
+ * document still and scroll the list in its own box under the header.
+ */
+@media (min-width: 641px) and (min-height: 521px) {
+  #app:has(.library) {
+    grid-template-rows: minmax(0, 1fr);
+    height: 100dvh;
+    min-height: 0;
+    overflow: clip;
+  }
+
+  #app:has(.library) .appearance-page {
+    min-height: 0;
+  }
+
+  #app:has(.library) .appearance-page .destination {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    padding-block-end: 0;
+  }
+
+  .library {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .library-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* Room for focus rings and card shadows inside the clip. */
+    margin-inline: -8px;
+    padding: 6px 8px max(24px, env(safe-area-inset-bottom));
+  }
+
+  .library-scroll > * {
+    flex: none;
+  }
 }
 
 .library button {
@@ -40,44 +80,15 @@
   gap: 16px;
 }
 
-.library .collection-picker-title {
-  margin: 4px 0 12px;
-}
-
 .collection-picker {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
   grid-template-rows: auto;
   grid-auto-rows: 1fr;
 }
 
-/* Favourites leads as a banner, so the twelve worlds fill even rows. */
-.collection-picker .collection-choice[data-collection="favourites"] {
-  grid-column: 1 / -1;
-  grid-template: auto / auto 1fr;
-  align-items: center;
-  background: linear-gradient(120deg, #fadbd0, #fffdf9 70%);
-}
-
-.collection-picker
-  .collection-choice[data-collection="favourites"]
-  .collection-cover {
-  grid-area: 1 / 1;
-  width: 72px;
-  aspect-ratio: 1;
-  background: transparent;
-}
-
-.collection-picker
-  .collection-choice[data-collection="favourites"]
-  .collection-caption {
-  grid-area: 1 / 2;
-  background: none;
-}
-
 .collection-picker .collection-choice,
 .home-collection-grid .collection-choice,
-.library-card,
-.library-filters {
+.library-card {
   border: 2px solid var(--card-line);
   border-radius: var(--surface-radius);
   box-shadow: 0 2px 0 #1e24400f;
@@ -94,9 +105,13 @@
   background: var(--collection);
 }
 
-.collection-picker .collection-choice:hover:not(:focus-visible),
-.home-collection-grid .collection-choice:hover:not(:focus-visible) {
-  outline: 2px solid var(--ink);
+/* Safari keeps :hover where a finger last tapped, so a new screen's tile would
+   look focused. Outline on hover for real pointers only. */
+@media (hover: hover) {
+  .collection-picker .collection-choice:hover:not(:focus-visible),
+  .home-collection-grid .collection-choice:hover:not(:focus-visible) {
+    outline: 2px solid var(--ink);
+  }
 }
 
 .collection-picker .collection-cover {
@@ -139,69 +154,12 @@
   color: #545a73;
 }
 
-.library-active-filters,
-.collection-statuses,
-.library-view-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.library-view-actions {
-  align-items: center;
-}
-
-.library-view-actions .collection-heading {
-  flex: 1 1 15rem;
-  margin: 0;
-}
-
-.library-active-filters:empty,
 .library-loading:empty {
-  display: none;
-}
-
-.collection-statuses button {
-  padding-inline: 16px;
-}
-
-.collection-statuses [aria-pressed="true"],
-.library-controls [data-toggle-filters][aria-expanded="true"] {
-  background: var(--ink);
-  color: #fffdf9;
-}
-
-.library-back,
-.library-view-actions,
-.collection-statuses {
-  margin-block-end: 16px;
-}
-
-.library-view-actions .library-back {
-  margin: 0;
-}
-
-.library-filters[hidden] {
   display: none;
 }
 
 .library .picture-feedback:not(:empty) {
   margin: 0 0 12px;
-}
-
-@media (max-width: 880px) {
-  .library-controls h1 {
-    flex: 1 0 auto;
-    order: -2;
-  }
-
-  .library-controls .player-menu-anchor {
-    order: -1;
-  }
-
-  .library-controls .library-search {
-    flex: 1 1 calc(100% - 60px);
-  }
 }
 
 @media (min-width: 881px) {
@@ -284,18 +242,6 @@
   flex: none;
   border-radius: 8px;
   background: var(--collection);
-}
-
-.collection-heading {
-  border-radius: var(--surface-radius);
-  border: 2px solid var(--card-line);
-  background: linear-gradient(120deg, var(--collection) 30%, #fff);
-  padding: 16px 20px;
-  margin-block-end: 16px;
-}
-
-.collection-heading p {
-  margin: 4px 0 0;
 }
 
 [data-appearance="playful"] [data-tint="sky"] {
@@ -479,6 +425,14 @@
   gap: 12px;
 }
 
+/* Any offline count keeps the featured five-across tile size. */
+.welcome .home-collection-grid.five-across {
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(max(min(100%, 10rem), calc((100% - 48px) / 5)), 1fr)
+  );
+}
+
 .home-collection-grid .collection-choice {
   display: grid;
   grid-template-rows: 1fr auto;
@@ -509,31 +463,6 @@
 
 .replace-dialog {
   width: min(480px, calc(100% - 32px));
-}
-
-@media (max-width: 540px) {
-  .library-view-actions .collection-heading {
-    order: 1;
-    flex: 1 0 100%;
-    padding-block: 10px;
-  }
-
-  .library-view-actions > button {
-    flex: 1 1 10rem;
-    padding-inline: 8px;
-    overflow-wrap: normal;
-  }
-
-  .collection-statuses {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 6px;
-    margin-inline: -6px;
-  }
-
-  .collection-statuses > button {
-    flex: none;
-  }
 }
 
 @media (max-width: 540px) {
@@ -579,95 +508,10 @@
   }
 }
 
-.library-controls input[type="search"] {
-  width: 100%;
-  min-width: 0;
-}
-
-.library-filters select,
-.favourites-filter {
-  min-height: var(--library-target);
-  max-width: 100%;
-  border: 1px solid #b7ad9c;
-  border-radius: 10px;
-  background: #fffdf9;
-  color: #202640;
-  padding: 8px 12px;
-  font: inherit;
-}
-
 /* Search matches the player menu's height and edge. */
-.library-controls input[type="search"] {
-  height: 48px;
-  align-self: center;
-  border: 1.5px solid var(--stroke, #e8dfcc);
-  border-radius: 999px;
-  background: white;
-  color: var(--ink);
-  padding-inline: 18px;
-  font: inherit;
-}
 
 .library-search button {
   min-height: 48px;
-}
-
-.library-filters :is(input, select):focus-visible,
-.favourites-filter:has(:focus-visible) {
-  outline: 3px solid currentColor;
-  outline-offset: 3px;
-}
-
-.library-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: end;
-  margin-block: 4px 12px;
-  padding: 12px;
-  background: #fff;
-}
-
-.library-filters label:not(.favourites-filter) {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  max-width: 100%;
-  gap: 4px;
-  font-weight: 700;
-}
-
-.library-filters select {
-  appearance: none;
-  width: 100%;
-  padding-inline-end: 32px;
-}
-
-.library-filters label:has(select)::after {
-  content: "";
-  position: absolute;
-  inset-inline-end: 14px;
-  inset-block-end: calc(var(--library-target) / 2);
-  width: 7px;
-  height: 7px;
-  border-inline-end: 2px solid currentColor;
-  border-block-end: 2px solid currentColor;
-  transform: rotate(45deg);
-  pointer-events: none;
-}
-
-.favourites-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.favourites-filter input {
-  inline-size: 1.15em;
-  block-size: 1.15em;
-  accent-color: #982c21;
 }
 
 .library-card {
@@ -692,8 +536,9 @@ button.favourite-button {
 
 .library-card .favourite-button {
   position: absolute;
-  inset-block-start: 14px;
-  inset-inline-end: 14px;
+  /* The 44px circle sits 12px in; the larger hit target surrounds it. */
+  inset-block-start: max(0px, 12px - (var(--library-target) - 44px) / 2);
+  inset-inline-end: max(0px, 12px - (var(--library-target) - 44px) / 2);
   border: 0;
   background: transparent;
 }
@@ -792,22 +637,302 @@ button.favourite-button {
 }
 
 /* Soft pill controls, like the Stickers chips and the player menu. */
-.library
-  :is(
-    .library-back,
-    .collection-statuses button,
-    .library-view-actions > button
-  ) {
-  border: 1.5px solid var(--stroke, #e8dfcc);
-  border-radius: 999px;
-  background: white;
-  font-size: 1rem;
-  padding-block: 8px;
-  min-height: 56px;
+
+/* Keep the Puzzles viewport steady at the ends of a touch scroll. */
+:root:has(#app .library) {
+  overscroll-behavior-y: none;
 }
 
-.library .collection-statuses [aria-pressed="true"] {
+@media (min-width: 641px) {
+  #app:has(.library) .appearance-nav {
+    height: 100dvh;
+    overscroll-behavior-y: none;
+  }
+}
+
+/* Only the header row stays put; filters and pills scroll with the list. */
+.library-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin-block-start: -16px;
+  padding-block: max(16px, env(safe-area-inset-top)) 8px;
+  background: var(--paper);
+}
+
+.library-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.library-heading {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.library-heading h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#app .library-back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 48px;
+  block-size: 48px;
+  min-inline-size: 48px;
+  min-block-size: 48px;
+  padding: 0;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 50%;
+  background: white;
+}
+
+#app .library-back[hidden] {
+  display: none;
+}
+
+.library[data-view="custom"] :is(.library-search, [data-toggle-filters]) {
+  visibility: hidden;
+}
+
+.collection-description {
+  margin: 0 0 12px;
+}
+
+.library-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 2px solid var(--card-line);
+  border-radius: var(--surface-radius);
+  box-shadow: 0 2px 0 #1e24400f;
+  background: #fff;
+}
+
+.library-filters[hidden] {
+  display: none;
+}
+
+.filter-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filter-sort > span {
+  font-weight: 800;
+}
+
+.filter-pill {
+  position: relative;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.filter-pill input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.filter-pill span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 14px;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
+  background: #fffdf9;
+  font-weight: 800;
+  pointer-events: none;
+}
+
+.filter-pill input:checked + span {
   border-color: var(--ink);
   background: var(--ink);
   color: #fffdf9;
+}
+
+.filter-pill input:focus-visible + span,
+.filter-sort select:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.filter-sort {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.filter-sort::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 16px;
+  width: 7px;
+  height: 7px;
+  margin-block-end: 4px;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.filter-sort select {
+  appearance: none;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 16px 38px;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
+  background: #fffdf9;
+  color: #202640;
+  font: inherit;
+}
+
+.library-active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.library-active-filters:empty {
+  display: none;
+}
+
+.library .library-active-filters button {
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 0.875rem;
+}
+
+.library-controls [data-toggle-filters][aria-expanded="true"] {
+  background: var(--ink);
+  color: #fffdf9;
+}
+
+.library-controls input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  align-self: center;
+  border: 1.5px solid var(--stroke, #e8dfcc);
+  border-radius: 999px;
+  background: white;
+  color: var(--ink);
+  padding-inline: 18px;
+  font: inherit;
+}
+
+@media (max-width: 880px) {
+  .library-controls .library-heading {
+    order: -3;
+  }
+
+  .library-controls .header-tools {
+    order: -1;
+    margin-inline-start: auto;
+  }
+
+  .library-controls .library-search {
+    flex: 1 1 calc(100% - 60px);
+  }
+}
+
+@media (min-width: 881px) {
+  .library-search {
+    flex: 1 1 8rem;
+    max-width: 18rem;
+  }
+}
+
+/* Short screens keep the whole height for puzzles. */
+@media (max-height: 520px) {
+  .library-top {
+    position: static;
+  }
+}
+
+/* Narrow screens scroll the page: focus must not land under the stuck header. */
+@media (max-width: 640px) and (min-height: 521px) {
+  /* Safari draws scrolled content above a stuck header, behind its address bar. */
+  .library-top::before {
+    content: "";
+    position: absolute;
+    inset-inline: -8px;
+    bottom: 100%;
+    height: 120px;
+    background: var(--paper);
+    pointer-events: none;
+  }
+
+  .library-scroll :is(a, button, input, select, summary, h2) {
+    scroll-margin-block-start: 11rem;
+  }
+}
+
+@media (max-width: 540px) and (min-height: 521px) {
+  .library-scroll :is(a, button, input, select, summary, h2) {
+    scroll-margin-block-start: 13.5rem;
+  }
+}
+
+.collection-shortcuts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.collection-picker .collection-shortcuts .collection-choice {
+  display: flex;
+  flex: 1 1 15rem;
+  width: auto;
+  align-items: center;
+  background: linear-gradient(120deg, #fadbd0, #fffdf9 70%);
+}
+
+.collection-picker .collection-shortcuts [data-collection="custom"] {
+  background: linear-gradient(120deg, #d3edf9, #fffdf9 70%);
+}
+
+.collection-shortcuts .collection-cover {
+  width: 72px;
+  aspect-ratio: 1;
+  flex: none;
+}
+
+.collection-shortcuts .favourites-cover {
+  background: transparent;
+}
+
+.collection-shortcuts .custom-cover {
+  margin: 8px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.collection-shortcuts .collection-caption {
+  background: none;
 }

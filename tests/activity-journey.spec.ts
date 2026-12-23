@@ -1,4 +1,4 @@
-import { openPreferenceSection, openHomeSettings } from "./home-settings";
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import { chooseSetupSize, startJustPlay, placeSeeded } from "./seeded-helpers";
 import type { PlayActivity } from "../src/active-play";
@@ -60,17 +60,14 @@ async function changePrivacy(
   await openHomeSettings(page);
   await prefs(page).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
-  await openPreferenceSection(page, "Puzzle setup");
   const showTimer = dialog.getByLabel("Show timer");
   if ((await showTimer.isChecked()) !== timer) await showTimer.press("Space");
-  await openPreferenceSection(page, "Privacy");
   const tracking = dialog.getByLabel("Track active play time");
   if ((await tracking.isChecked()) !== enabled) await tracking.press("Space");
   await dialog.getByLabel("Track active play time").evaluate((input) => {
     input.scrollIntoView({ block: "center" });
   });
   await capture(page, project, "tracking-privacy");
-  await openPreferenceSection(page, "Look and feel");
   await dialog.getByRole("radio", { name: /^Classic/ }).press("Space");
   await dialog.getByRole("button", { name: "Save preferences" }).press("Enter");
   await expect(dialog).toBeHidden();
@@ -311,7 +308,6 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   await expect(permissions).toBeHidden();
   await openHomeSettings(page);
   await prefs(page).press("Enter");
-  await openPreferenceSection(page, "Puzzle setup");
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await expect(preferences.getByLabel("Show timer")).toBeChecked();
   await preferences

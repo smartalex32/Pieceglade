@@ -1,4 +1,5 @@
-import type { AchievementEvidence } from "./achievements";
+import type { AchievementEvidence, achievementProgress } from "./achievements";
+import { mountAchievements } from "./achievement-view";
 import { activeMilliseconds, activeTimeLabel } from "./active-play";
 import {
   collections,
@@ -25,6 +26,7 @@ import {
   type GridPreset,
 } from "./puzzle-grids";
 import { countLabel } from "./puzzle-setup";
+import { mountJournalPrivacy, type JournalPrivacy } from "./journal-privacy";
 import "./journal.css";
 
 const collectionByPicture = new Map<string, (typeof collections)[number]>(
@@ -139,7 +141,9 @@ export function mountJournal(
   owner: PlayOwner,
   rewardHistory: readonly Completion[] | undefined,
   evidence: AchievementEvidence | undefined,
+  achievements: ReturnType<typeof achievementProgress> | undefined,
   replay: (finish: Completion, grid: GridPreset, fromKeyboard: boolean) => void,
+  privacy: JournalPrivacy,
 ) {
   const analytics = owner.preferences?.performanceAnalytics !== false;
   const rows = [...history]
@@ -161,11 +165,15 @@ export function mountJournal(
     ownPhotos.filter(({ photo }) => !excluded.has(photo.id)).length +
       (evidence?.removedPhotos ?? 0),
   );
-  const tabs = analytics
-    ? ["Overview", "History", "Records"]
-    : ["Overview", "History"];
+  const tabs = ["Overview", "Finishes", "Achievements", "Privacy"];
   root.innerHTML = `
-    <nav class="journal-tabs" aria-label="Journal sections">${tabs.map((tab) => `<button type="button" data-tab="${tab}">${tab}</button>`).join("")}</nav>
+    <div class="journal-bar">
+      <nav class="journal-tabs" aria-label="Journal sections">${tabs.map((tab) => `<button type="button" data-tab="${tab}">${tab}</button>`).join("")}</nav>
+      <div class="journal-layout" role="group" aria-label="Finishes view" hidden>
+        <button type="button" data-layout="table" aria-pressed="true">Table</button>
+        <button type="button" data-layout="gallery" aria-pressed="false">Gallery</button>
+      </div>
+    </div>
     <div class="journal-content"></div>
     <dialog data-dismiss-outside class="journal-detail" aria-labelledby="journal-detail-title"></dialog>
     <dialog data-dismiss-outside class="journal-viewer" aria-label="Completed artwork"></dialog>
@@ -173,6 +181,7 @@ export function mountJournal(
   const content = root.querySelector<HTMLElement>(".journal-content")!;
   const detail = root.querySelector<HTMLDialogElement>(".journal-detail")!;
   const viewer = root.querySelector<HTMLDialogElement>(".journal-viewer")!;
+  const layout = root.querySelector<HTMLElement>(".journal-layout")!;
   let tab = "Overview";
   let gallery = false;
   let query = "";
@@ -223,7 +232,9 @@ export function mountJournal(
       ["Photo puzzles finished", countLabel(totals.finishedPhotos)],
     ];
     content.innerHTML = `<dl class="journal-metrics">${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl>
-      <section class="journal-surface"><h2>Recently finished</h2>
+      <section class="journal-surface"><div class="journal-recent-head"><h2>Recently finished</h2>
+      ${rows.length ? `<button type="button" class="secondary" data-goto="all">All finishes</button>` : ""}
+      ${rows.some((row) => row.records) ? `<button type="button" class="secondary" data-goto="records">Records</button>` : ""}</div>
       ${
         rows.length
           ? `<ul class="journal-recent">${rows
@@ -246,11 +257,10 @@ export function mountJournal(
         (!collection || row.collection?.id === collection) &&
         (!size || row.finish.pieces === Number(size)) &&
         (!photos || row.photo) &&
-        (!(tab === "Records" || records) || row.records),
+        (!records || row.records),
     );
     const results = content.querySelector<HTMLElement>(".journal-results")!;
-    const showGallery = tab === "History" && gallery;
-    if (showGallery) {
+    if (gallery) {
       const groups = new Map<string, JournalFinish[]>();
       for (const row of matching) {
         const key = row.finish.artwork;
@@ -293,7 +303,7 @@ export function mountJournal(
     }
     content.querySelector(".journal-result-count")!.textContent =
       matching.length
-        ? `${showGallery ? `${galleryRows.length} ${galleryRows.length === 1 ? "picture" : "pictures"} · ` : ""}${finishCount(matching.length)} · newest first`
+        ? `${gallery ? `${galleryRows.length} ${galleryRows.length === 1 ? "picture" : "pictures"} · ` : ""}${finishCount(matching.length)} · newest first`
         : "No matching finishes.";
   }
 
@@ -303,24 +313,30 @@ export function mountJournal(
         button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     });
+    layout.hidden = tab !== "Finishes";
     if (tab === "Overview") {
       overview();
       return;
     }
+    if (tab === "Privacy") {
+      mountJournalPrivacy(content, privacy, history, achievements);
+      return;
+    }
+    if (tab === "Achievements") {
+      if (achievements) mountAchievements(content, achievements, history);
+      else
+        content.innerHTML =
+          '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>';
+      return;
+    }
+    const pill = (name: string, label: string) =>
+      `<label class="filter-pill"><input type="checkbox" name="${name}" /><span>${label}</span></label>`;
     content.innerHTML = `<div class="journal-filters">
-      <label>Search titles<input type="search" aria-label="Search titles" /></label>
-      <label>Collection<select aria-label="Collection"><option value="">All collections</option>${collections.map(({ id, title }) => `<option value="${id}">${title}</option>`).join("")}</select></label>
-      <label>Size<select aria-label="Size"><option value="">All sizes</option>${recordedPieceCounts.map((count) => `<option value="${count}">${countLabel(count)} pieces</option>`).join("")}</select></label>
-      <label><input type="checkbox" name="photos" /> Photos only</label>
-      ${analytics && tab === "History" ? '<label><input type="checkbox" name="records" /> Records only</label>' : ""}
-      ${
-        tab === "History"
-          ? `<div class="journal-layout" role="group" aria-label="History view">
-        <button type="button" data-layout="table" aria-pressed="${!gallery}">Table</button>
-        <button type="button" data-layout="gallery" aria-pressed="${gallery}">Gallery</button>
-      </div>`
-          : ""
-      }
+      <input type="search" aria-label="Search titles" placeholder="Search titles" />
+      <span class="journal-select"><select aria-label="Collection"><option value="">All collections</option>${collections.map(({ id, title }) => `<option value="${id}">${title}</option>`).join("")}</select></span>
+      <span class="journal-select"><select aria-label="Size"><option value="">All sizes</option>${recordedPieceCounts.map((count) => `<option value="${count}">${countLabel(count)} pieces</option>`).join("")}</select></span>
+      ${pill("photos", "Photos only")}
+      ${analytics ? pill("records", "Records only") : ""}
     </div><div class="journal-results"></div><p class="journal-result-count" role="status"></p>`;
     const search = content.querySelector<HTMLInputElement>('[type="search"]')!;
     const [collectionSelect, sizeSelect] = content.querySelectorAll("select");
@@ -357,9 +373,12 @@ export function mountJournal(
 
   function openDetail(row: JournalFinish) {
     const { finishes, ongoing } = pictureAttempts(row);
-    detail.innerHTML = `<form method="dialog"><button class="secondary" autofocus>Close</button></form>
-      <h2 id="journal-detail-title">${row.title}</h2>
-      <p>${row.category ?? ""} · ${finishes.length} finished · ${ongoing.length} in progress</p>
+    detail.innerHTML = `<header class="journal-detail-head">
+        ${row.art ? pictureImage(row.art, "", true, "") : ""}
+        <div><h2 id="journal-detail-title">${row.title}</h2>
+        <p>${row.category ?? ""} · ${finishes.length} finished · ${ongoing.length} in progress</p>${ringText(row)}</div>
+        <form method="dialog"><button class="secondary" autofocus>Close</button></form>
+      </header>
       ${[...finishes]
         .reverse()
         .map(
@@ -392,6 +411,7 @@ export function mountJournal(
       <header class="journal-viewer-controls">
         <form method="dialog"><button autofocus>Back to gallery</button></form>
         <span role="status">${viewIndex + 1} of ${galleryRows.length} · ${row.title}</span>
+        <button type="button" data-detail="${row.index}">Attempt details</button>
         <button type="button" data-toggle-details>${detailsHidden ? "Show details" : "Hide details"}</button>
       </header>
       <div class="journal-viewer-body">
@@ -401,6 +421,7 @@ export function mountJournal(
           <button type="button" data-step="1" aria-label="Next picture" ${viewIndex === galleryRows.length - 1 ? "disabled" : ""}>›</button>
         </div>
         <section class="journal-viewer-details" ${detailsHidden ? "hidden" : ""}>
+          <div class="journal-viewer-info">
           <small>${row.category ?? ""}</small><h2>${row.title}</h2>${ringText(row)}
           <ul>${finishes
             .map((entry) => {
@@ -416,13 +437,16 @@ export function mountJournal(
             .join("")}</ul>
           ${
             grids.length
-              ? `<form class="journal-replay"><label>Replay at the same or a larger size<select name="grid" aria-label="Replay size">${grids.map((grid) => `<option value="${grid.id}">${countLabel(grid.count)} pieces</option>`).join("")}</select></label>
-            <p>Smaller sizes are in the Library. Replay starts a new attempt and keeps these finishes.</p>
-            <button type="submit" class="primary">Replay</button></form>`
+              ? `<form class="journal-replay" id="journal-replay"><fieldset><legend>Replay at the same or a bigger size</legend>${grids.map((grid, index) => `<label class="journal-size"><input type="radio" name="grid" value="${grid.id}" aria-label="${countLabel(grid.count)} pieces" ${index ? "" : "checked"} /><span>${countLabel(grid.count)}</span></label>`).join("")}</fieldset>
+            <p>Smaller sizes are in the Library. Replay starts a new attempt and keeps these finishes.</p></form>`
               : "<p>These replay sizes exceed this player’s piece limit.</p>"
           }
-          <a class="save-picture" href="${art.src}" download="${art.filename}">Save image</a>
           ${pictureCredit(art)}
+          </div>
+          <div class="journal-viewer-actions">
+          ${grids.length ? `<button type="submit" form="journal-replay" class="primary">Replay at ${countLabel(grids[0].count)}</button>` : ""}
+          <a class="save-picture" href="${art.src}" download="${art.filename}">Save image</a>
+          </div>
         </section>
       </div>`;
   }
@@ -443,13 +467,32 @@ export function mountJournal(
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.dataset.tab) {
-      tab = button.dataset.tab;
+    const next = button.dataset.tab;
+    if (next === "Privacy" && !privacy.unlocked) {
+      // Nothing private is built until the grown-up check passes.
+      button.focus();
+      void privacy.unlock().then((allowed) => {
+        if (!allowed || !root.isConnected) return;
+        privacy.unlocked = true;
+        tab = next;
+        renderTab();
+        button.focus();
+      });
+    } else if (next) {
+      tab = next;
       renderTab();
+    }
+    if (button.dataset.goto) {
+      records = button.dataset.goto === "records";
+      query = collection = size = "";
+      photos = false;
+      tab = "Finishes";
+      renderTab();
+      root.querySelector<HTMLButtonElement>('[data-tab="Finishes"]')!.focus();
     }
     if (button.dataset.layout) {
       gallery = button.dataset.layout === "gallery";
-      content
+      layout
         .querySelectorAll<HTMLButtonElement>("[data-layout]")
         .forEach((choice) => {
           choice.setAttribute("aria-pressed", String(choice === button));
@@ -475,6 +518,14 @@ export function mountJournal(
       button.textContent = detailsHidden ? "Show details" : "Hide details";
     }
   });
+  viewer.addEventListener("change", (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    const grid = gridPresets.find(({ id }) => id === input.value);
+    const button = viewer.querySelector('button[form="journal-replay"]');
+    if (grid && button)
+      button.textContent = `Replay at ${countLabel(grid.count)}`;
+  });
   viewer.addEventListener("submit", (event) => {
     if (
       !(event.target instanceof HTMLFormElement) ||
@@ -494,7 +545,7 @@ export function mountJournal(
   });
   viewer.addEventListener("keydown", (event) => {
     if (
-      event.target instanceof HTMLSelectElement ||
+      event.target instanceof HTMLInputElement ||
       !["ArrowLeft", "ArrowRight"].includes(event.key)
     )
       return;

@@ -1,4 +1,4 @@
-import { openPreferenceSection, openHomeSettings } from "./home-settings";
+import { openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import {
   completionHistory,
@@ -35,14 +35,16 @@ const dinoCard = (page: Page) =>
   page.locator(".reward-card, .album-slot").filter({ hasText: "Dino Valley" });
 const dinoDetail = (page: Page) =>
   page.getByRole("dialog", { name: "Dino Valley" });
-const chip = (page: Page, label: RegExp) =>
-  page
-    .getByRole("navigation", { name: "Jump to collection" })
-    .getByRole("link", { name: label });
+const openAchievements = async (page: Page) => {
+  await nav(page, "Journal").click();
+  await page
+    .locator(".journal-tabs")
+    .getByRole("button", { name: "Achievements" })
+    .click();
+};
 
 async function editPreferences(
   page: Page,
-  section: string,
   edit: (dialog: ReturnType<Page["getByRole"]>) => Promise<void>,
 ) {
   // Preferences live in Home settings; return to the page the test was on.
@@ -53,7 +55,6 @@ async function editPreferences(
   if (destination !== "0") await open("0");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await openPreferenceSection(page, section);
   const dialog = page.getByRole("dialog", { name: "Player preferences" });
   await edit(dialog);
   await dialog.getByRole("button", { name: "Save preferences" }).click();
@@ -75,6 +76,10 @@ async function solve(page: Page) {
 
 async function openGuestBoard(page: Page) {
   await page.getByRole("button", { name: "Continue Guest table" }).click();
+}
+
+async function openFinishedBoard(page: Page) {
+  await page.getByRole("button", { name: "View finished puzzle" }).click();
 }
 
 async function clear(page: Page, label = "Guest table") {
@@ -188,7 +193,7 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
 
   await home(page).click();
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(favourite).toHaveAttribute("aria-pressed", "true");
   await expect(celebration(page)).toHaveCount(0);
   await expect(reward(page)).toContainText("Sticker earned");
@@ -243,7 +248,6 @@ test("a replay counts as a second attempt, with one picture, and clear and Keep 
     }),
   );
   await dinoDetail(page).getByRole("button", { name: "Close" }).click();
-  await chip(page, /^Space/).click();
   await expect(
     page.getByRole("heading", { name: "Space", exact: true }),
   ).toBeVisible();
@@ -353,7 +357,7 @@ test("an aborted final transaction leaves the previous board and retry wins once
     finish(second).getByRole("button", { name: "Retry saving finish" }),
   ).toHaveCount(0);
   await second.reload();
-  await openGuestBoard(second);
+  await openFinishedBoard(second);
   await expect(
     finish(second).getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
@@ -370,6 +374,7 @@ test("an aborted final transaction leaves the previous board and retry wins once
   });
   await second.reload();
   const damagedSave = await read(second, "table");
+  // Home offers the older, unfinished copy; opening it shows the attempt is sealed.
   await openGuestBoard(second);
   await expect(second.locator(".picture-feedback")).toContainText(
     "This attempt is finished.",
@@ -399,7 +404,7 @@ test("legacy active and archived finishes are undated and clear preserves the ac
   const archived = (await read(page, "attempts:table")).pairs[0].current;
   await replaceHistory(page);
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(
     finish(page).getByRole("heading", { name: "You did it!" }),
   ).toBeVisible();
@@ -543,7 +548,6 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await page.goto("/");
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await openPreferenceSection(page, "Look and feel");
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });
@@ -774,7 +778,7 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await expect(result.getByRole("dialog")).toHaveCount(0);
     await goHome.click();
     await expect(result).toBeHidden();
-    await openGuestBoard(page);
+    await openFinishedBoard(page);
     await expect(result).toBeVisible();
     if (appearance === "Playful") {
       const burst = await result.evaluate((node) => {
@@ -966,26 +970,21 @@ test("reward books show the highest ring and its first qualifying finish across 
   await page.reload();
   await nav(page, "Stickers").click();
   await expect(page.getByText(/1 of 60 found/)).toBeVisible();
-  await chip(page, /^Unavailable pictures/).click();
   const retired = page
     .locator(".reward-card")
-    .filter({ hasText: "Unavailable picture" });
+    .filter({ hasText: "Unavailable puzzle" });
   await expect(retired).toContainText("Date unknown");
   await expect(retired).toContainText("Silver ring");
   await expect(retired.getByRole("img")).toHaveCount(0);
-  await page.locator(".album-jump").screenshot({
-    path: info.outputPath("reward-picker-unavailable.png"),
-  });
   await page.screenshot({
     path: info.outputPath("unavailable-pictures.png"),
     fullPage: true,
   });
-  await editPreferences(page, "Look and feel", async (dialog) => {
+  await editPreferences(page, async (dialog) => {
     await dialog.getByText("Adventure", { exact: true }).click();
   });
   await expect(page.getByRole("heading", { name: "Badges" })).toBeVisible();
   await expect(retired).toContainText("Silver ring");
-  await chip(page, /^Dinosaurs/).click();
   await expectGladeDetail();
   await page.screenshot({
     path: info.outputPath("badge-book.png"),
@@ -1003,23 +1002,20 @@ test("reward books show the highest ring and its first qualifying finish across 
     path: info.outputPath("badge-book-200.png"),
     fullPage: true,
   });
-  await chip(page, /^Unavailable pictures/).click();
-  await page.locator(".album-jump").screenshot({
-    path: info.outputPath("reward-picker-unavailable-200.png"),
-  });
-  await chip(page, /^Dinosaurs/).click();
-  await editPreferences(page, "Look and feel", async (dialog) => {
+  await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
   });
   await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
-  await expect(dinoCard(page)).toContainText(
-    `Glade ring · ${firstGlade.toLocaleDateString()}`,
+  await expect(dinoCard(page)).toContainText("Glade ring");
+  // Classic awards show the picture itself.
+  await expect(dinoCard(page).locator(".album-sticker img")).toHaveClass(
+    "album-sticker-fallback",
   );
-  await expect(dinoCard(page).locator("img")).toHaveCount(0);
   await page.screenshot({
     path: info.outputPath("classic-rewards.png"),
     fullPage: true,
   });
+  await expectGladeDetail();
   expect((await read(page, "completions:table")).records).toEqual(records);
 });
 
@@ -1061,7 +1057,6 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
   test.slow();
   await page.goto("/");
   await nav(page, "Stickers").click();
-  await chip(page, /^Space/).click();
   await home(page).click();
   await startJustPlay(page);
   await solve(page);
@@ -1070,7 +1065,7 @@ test("finishing a larger Dino Valley replay upgrades its existing sticker", asyn
   )[0];
 
   await home(page).click();
-  await nav(page, "Pictures").click();
+  await nav(page, "Puzzles").click();
   await page
     .getByRole("navigation", { name: "Collections" })
     .getByRole("button", { name: /^Dinosaurs/ })
@@ -1130,7 +1125,7 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
     await secondCollection.scrollIntoViewIfNeeded();
     await expect(secondCollection).toBeInViewport({ ratio: 0.99 });
     await expect(
-      secondCollection.getByRole("button", { name: "Find one in Space" }),
+      secondCollection.getByRole("button", { name: "Collect More in Space" }),
     ).toBeInViewport({ ratio: 1 });
   }
 
@@ -1150,17 +1145,13 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   };
   await capture("empty");
   const historySize = await page.evaluate(() => history.length);
-  await chip(page, /^Space/).press("Enter");
-  await expect(chip(page, /^Space/)).toHaveAttribute(
-    "aria-current",
-    "location",
-  );
+  // Jump chips are gone; the pages simply scroll.
   await expect(
-    page.getByRole("heading", { name: "Space", exact: true }),
-  ).toBeFocused();
-  await expect(page.locator(".album-jump")).toBeInViewport({ ratio: 1 });
+    page.getByRole("navigation", { name: "Jump to collection" }),
+  ).toHaveCount(0);
+  await expect(page.locator(".achievement-family")).toHaveCount(0);
   expect(await page.evaluate(() => history.length)).toBe(historySize);
-  await page.getByRole("button", { name: "Find one in Space" }).click();
+  await page.getByRole("button", { name: "Collect More in Space" }).click();
   await expect(page.locator("#collection-title")).toHaveText("Space");
   await expect(page.locator("#collection-title")).toBeFocused();
 
@@ -1260,28 +1251,9 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
   await expect(page.getByRole("dialog", { name: "Fern Creek" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dino).toBeFocused();
-  await chip(page, /^Storybook/).click();
-  await expect(chip(page, /^Storybook/)).toHaveAttribute(
-    "aria-current",
-    "location",
-  );
-  await expect
-    .poll(async () => {
-      const active = (await chip(page, /^Storybook/).boundingBox())!;
-      const bar = (await page
-        .getByRole("navigation", { name: "Jump to collection" })
-        .boundingBox())!;
-      return active.x >= bar.x && active.x + active.width <= bar.x + bar.width;
-    })
-    .toBe(true);
-  await capture("scrolled");
-  await chip(page, /^Achievements/).click();
-  await expect(
-    page.getByRole("heading", { name: "Achievements", exact: true }),
-  ).toBeFocused();
+  await openAchievements(page);
+  await expect(page.locator(".achievement-family")).toHaveCount(12);
   await capture("achievements");
-  await page.getByRole("button", { name: "See all 12" }).click();
-  await expect(page.locator(".achievement-family").first()).toBeVisible();
   for (const name of ["Browse puzzles", "Player preferences"])
     await expect(page.getByRole("button", { name })).toHaveCount(0);
 });
@@ -1291,7 +1263,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
 }, info) => {
   await page.goto("/");
   await openHomeSettings(page);
-  await editPreferences(page, "Look and feel", async (dialog) => {
+  await editPreferences(page, async (dialog) => {
     await dialog.getByText("Classic", { exact: true }).click();
   });
   await startJustPlay(page);
@@ -1331,7 +1303,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
   await home(page).click();
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
 
   const metric = (name: string) =>
     finish(page)
@@ -1379,7 +1351,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
 
   await home(page).click();
   await openHomeSettings(page);
-  await editPreferences(page, "Privacy", async (dialog) => {
+  await editPreferences(page, async (dialog) => {
     const field = dialog.getByRole("checkbox", {
       name: "Performance analytics",
     });
@@ -1388,7 +1360,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
     await page.screenshot({ path: info.outputPath("performance-privacy.png") });
   });
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(metric("Pace")).toHaveCount(0);
   await expect(metric("Picture record")).toHaveCount(0);
   await expect(metric("Comparable record")).toHaveCount(0);
@@ -1403,22 +1375,28 @@ test("Classic records and pace use this player's saved finishes and follow analy
     .getByRole("button", { name: "View picture rewards" })
     .click();
   await expect(
-    page.locator(".reward-book").getByRole("heading", { level: 2 }),
-  ).toHaveText("Dinosaurs");
-  await expect(dinoCard(page)).toContainText("Earned:");
+    page.locator(".reward-book").getByRole("heading", { name: "Dinosaurs" }),
+  ).toBeVisible();
+  await expect(dinoCard(page)).toContainText("Found");
   await page.screenshot({
     path: info.outputPath("classic-reward-sheet.png"),
     fullPage: true,
   });
+  await dinoCard(page).click();
+  await expect(dinoDetail(page)).toContainText(
+    /Found \S+ \S+ · finished 2 times/,
+  );
+  await expect(dinoDetail(page)).toContainText("Next: Bronze at 24 pieces");
+  await dinoDetail(page).getByRole("button", { name: "Close" }).click();
 
   await home(page).click();
   await openHomeSettings(page);
-  await editPreferences(page, "Privacy", async (dialog) => {
+  await editPreferences(page, async (dialog) => {
     await dialog
       .getByRole("checkbox", { name: "Performance analytics" })
       .check();
   });
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(metric("Picture record")).toContainText(improvement);
 
   await replaceHistory(page, {
@@ -1427,7 +1405,7 @@ test("Classic records and pace use this player's saved finishes and follow analy
   });
   await home(page).click();
   await page.reload();
-  await openGuestBoard(page);
+  await openFinishedBoard(page);
   await expect(metric("Picture record")).toContainText("First record");
   await expect(metric("Picture record").locator("small")).toHaveText(
     `This picture · ${conditions}`,
@@ -1497,7 +1475,7 @@ test("Journal filters legacy Workshop sizes and opens unfinished attempt details
   await page.reload();
   await nav(page, "Journal").click();
   const journal = page.locator(".journal");
-  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await journal.getByRole("button", { name: "Finishes", exact: true }).click();
   await journal.getByLabel("Size", { exact: true }).selectOption("1000");
   await journal.getByRole("button", { name: /Dino Valley/ }).click();
   await expect(dinoDetail(page)).toContainText(
@@ -1611,7 +1589,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
       fullPage: true,
     });
 
-  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await journal.getByRole("button", { name: "Finishes", exact: true }).click();
   await journal.getByLabel("Records only").check();
   await expect(journal.getByRole("row")).toHaveCount(3);
   await journal.getByLabel("Records only").uncheck();
@@ -1731,10 +1709,10 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
     viewer.getByText("2 m · Not fully timed · Light", { exact: true }),
   ).toBeVisible();
   await expect(
-    viewer.getByRole("option", { name: "4 pieces", exact: true }),
+    viewer.getByRole("radio", { name: "4 pieces", exact: true }),
   ).toHaveCount(0);
   await viewer.getByRole("button", { name: "Previous picture" }).click();
-  await viewer.getByRole("button", { name: "Replay", exact: true }).click();
+  await viewer.getByRole("button", { name: /^Replay at/ }).click();
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   const replay = (await read(page, "table")).current!;
   expect(replay.id).not.toBe(initial.attemptId);
@@ -1756,7 +1734,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await home(page).click();
   await clear(page);
   await nav(page, "Stickers").click();
-  await editPreferences(page, "Privacy", async (dialog) => {
+  await editPreferences(page, async (dialog) => {
     await dialog
       .getByRole("checkbox", { name: "Performance analytics" })
       .uncheck();
@@ -1767,19 +1745,19 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await expect(
     journal.getByRole("button", { name: "Records", exact: true }),
   ).toHaveCount(0);
-  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await journal.getByRole("button", { name: "Finishes", exact: true }).click();
   await expect(journal.getByLabel("Records only")).toHaveCount(0);
   await expect(
     journal.getByText("Picture record", { exact: false }),
   ).toHaveCount(0);
 });
 
-test("finish shows picture rewards and keeps achievements in the Sticker book", async ({
+test("finish shows picture rewards and keeps achievements in the Journal", async ({
   page,
 }, info) => {
   await page.goto("/");
   await openHomeSettings(page);
-  await editPreferences(page, "Table accessibility", async (dialog) => {
+  await editPreferences(page, async (dialog) => {
     await dialog.getByRole("switch", { name: "High contrast" }).check();
   });
   await startJustPlay(page);
@@ -1846,7 +1824,7 @@ test("finish shows picture rewards and keeps achievements in the Sticker book", 
     fullPage: true,
   });
   await book.click();
-  await page.getByRole("button", { name: "See all 12" }).click();
+  await openAchievements(page);
   await expect(page.locator(".achievement-family")).toHaveCount(12);
   const lifetime = page
     .locator(".achievement-family")
@@ -1857,7 +1835,9 @@ test("finish shows picture rewards and keeps achievements in the Sticker book", 
   ).toBeVisible();
   await page.screenshot({ path: info.outputPath("achievement-catalogue.png") });
   await page.reload();
-  await nav(page, "Stickers").click();
+  await openAchievements(page);
   await expect(page.locator(".achievement-family")).toHaveCount(12);
+  await nav(page, "Stickers").click();
+  await expect(page.locator(".achievement-family")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Dinosaurs" })).toBeVisible();
 });

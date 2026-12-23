@@ -9,7 +9,6 @@ import {
   type AttemptCut,
 } from "./attempt-start";
 import { achievementProgress } from "./achievements";
-import { mountAchievements } from "./achievement-view";
 import type { PlayActivity } from "./active-play";
 import { bindTableActivity } from "./table-activity";
 import { emptyLayout } from "./attempt-layout";
@@ -47,7 +46,12 @@ import {
 } from "./photo-puzzles";
 import { renderPhoto } from "./photo-render";
 import type { PhotoOutput } from "./photo-import-worker";
-import { mountPhotoImport, renderPhotoLists } from "./photo-import";
+import {
+  deletePhotoPuzzle,
+  mountPhotoImport,
+  renderPhotoLists,
+} from "./photo-import";
+import { mountPuzzleOffline } from "./puzzle-offline";
 import { editPlayPermissions } from "./play-permissions";
 import {
   effectiveLiveHelp,
@@ -76,6 +80,8 @@ import {
   offlineCollections,
   refreshCollections,
   renderDownloads,
+  downloadAllCollections,
+  stopDownloadingAll,
 } from "./offline-collections";
 import { addOfflineHelp } from "./offline-help";
 import {
@@ -93,6 +99,8 @@ import {
   library,
   defaultFilters,
   hasFilters,
+  showsResults,
+  viewTitle,
   libraryResults,
   progressText,
   watchThumbnails,
@@ -130,13 +138,10 @@ import {
 import type { Completion } from "./completions";
 import { finishActivity } from "./finish-activity";
 import { mountJournal } from "./journal";
-import {
-  finishReward,
-  mountRewardBook,
-  pictureRewards,
-} from "./picture-rewards";
+import { finishReward, pictureRewards } from "./picture-rewards";
 import { favouriteButton, loadFavourites, saveFavourite } from "./favourites";
 import { grownUpGate } from "./grown-up-gate";
+import { isGrownUpAge } from "./player-roster";
 import { readPin } from "./household-pin";
 import { pinKey } from "./save-keys";
 import { readOrWrite } from "./save-transaction";
@@ -286,7 +291,6 @@ const playerAccessibility = () =>
 const tableAccessibility = () => readTableAccessibility(playerAccessibility());
 let destination: Destination = 0;
 let libraryView = "";
-let collectionStatus = "";
 let filters = { ...defaultFilters };
 let filtersOpen = false;
 type LibraryPosition = { scroll: number; focus?: string };
@@ -865,11 +869,7 @@ function usePhotoBoard(id: string, grid: string, board: Blob) {
   photoBoard = { id, grid, url: URL.createObjectURL(board) };
 }
 
-let closeStickerAlbum: (() => void) | undefined;
-
 function shell(content: string, active: Destination | null) {
-  closeStickerAlbum?.();
-  closeStickerAlbum = undefined;
   clearStudioSave();
   if (active !== null && !tableSave.hasUnsavedChanges) releasePlayLock();
   closePhotoImport?.();
@@ -905,7 +905,15 @@ function permissionsButton(inSettings = false) {
     : "";
 }
 
-function bindPreferencesButton(onSaved = () => openDestination(destination)) {
+// Past choosing a source, Make holds a photo and crop that a re-render would drop.
+const makingPhoto = () =>
+  Boolean(app.querySelector('.photo-import[data-make-phase="crop"]'));
+const keepsCrop = () =>
+  makingPhoto() && !window.confirm("Leave this photo? Your crop will be lost.");
+
+function bindPreferencesButton(
+  onSaved: () => void = () => openDestination(destination),
+) {
   const button = app.querySelector<HTMLButtonElement>(".preferences-button");
   button?.addEventListener("click", () => {
     if (tableSave.saving || document.querySelector("dialog[open]")) return;
@@ -921,9 +929,24 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
       initial,
       Boolean(activePlayer),
       async (preferences) => {
+        const id = activePlayer?.id ?? null;
+        let pinRevision: number | undefined;
+        if (
+          activePlayer &&
+          !isGrownUpAge(activePlayer.age) &&
+          isGrownUpAge(preferences.age)
+        ) {
+          pinRevision = await grownUpGate("permissions");
+          if (pinRevision === undefined)
+            throw new Error(
+              "A grown-up needs to check that age. Nothing was saved.",
+            );
+          if (id !== playerId() || tableSave.saving)
+            throw new Error("The player changed. Nothing was saved.");
+        }
         if (tableActivity) await saveActivity();
         const result = await changePlayer(() =>
-          savePlayerPreferences(activePlayer?.id ?? null, initial, preferences),
+          savePlayerPreferences(id, initial, preferences, pinRevision),
         );
         if (result.player) acceptProfile(result.player);
         else {
@@ -950,14 +973,17 @@ function bindPreferencesButton(onSaved = () => openDestination(destination)) {
       activePlayer?.permissions,
     );
   });
-  app.querySelector(".permissions-button")?.addEventListener(
-    "click",
-    () =>
-      void openPlayPermissions(() => {
-        if (app.querySelector(".welcome")) welcome();
-        app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
-      }),
-  );
+  const permissions = app.querySelector(".permissions-button");
+  permissions?.addEventListener("click", () => {
+    const inSettings = Boolean(permissions.closest(".home-settings"));
+    void openPlayPermissions(() => {
+      if (inSettings) {
+        if (!makingPhoto()) refreshPage();
+        app.querySelector<HTMLDetailsElement>(".home-settings")!.open = true;
+      }
+      app.querySelector<HTMLButtonElement>(".permissions-button")?.focus();
+    });
+  });
 }
 
 async function openPlayPermissions(onSaved: () => void) {
@@ -988,7 +1014,6 @@ function applyAppearance() {
   document.documentElement.dataset.appearance = look().appearance;
 }
 
-let lastRewardPage = 0;
 let rewardEntry: { artwork: string; earned: string } | undefined;
 
 function deletedPhotoFinishes() {
@@ -1014,31 +1039,32 @@ function renderDestination() {
   const make = destination === 2;
   const appearance = look().appearance;
   const showBook = profile && style.rewards && !tableSave.completionDamaged;
-  const illustratedBook = showBook && appearance !== "classic";
   const content =
     destination === 1
-      ? library(style.destinations[destination], playerButton(), filtersOpen)
+      ? library(
+          style.destinations[destination],
+          headerTools(),
+          filtersOpen,
+          saveStatus(),
+        )
       : destination === 2
         ? '<section class="destination-panel photo-import" aria-label="Photo puzzles"><p class="photo-status" role="status"></p><div class="photo-body"></div></section>'
         : `<section class="destination-panel">
-          ${look().appearance === "classic" ? `<h2>Current table</h2><p>${tableSave.currentAttempt ? progressText(tableSave.currentAttempt) : "No puzzle started."}</p>` : ""}
           ${
-            style.rewards
-              ? tableSave.completionDamaged
-                ? '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>'
-                : '<section class="reward-book" aria-label="Picture rewards"></section>'
-              : look().appearance === "classic"
-                ? ""
-                : "<h2>Rewards are off</h2><p>You can turn rewards on in Player preferences.</p>"
+            tableSave.completionDamaged
+              ? '<p role="status">Saved rewards could not be read. Their data is still on this device.</p>'
+              : '<section class="reward-book" aria-label="Picture rewards"></section>'
           }
           ${deletedPhotoFinishes()}<p class="picture-feedback" role="status"></p>
         </section>`;
+  // A redraw of the list itself keeps its place, as the page's own scroll does.
+  const kept = app.querySelector(".library-scroll")?.scrollTop;
   shell(
-    `<section class="destination${make ? " make-page" : ""}${illustratedBook ? " sticker-album" : ""}">
-    ${destination === 1 ? "" : `<header class="page-header destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${illustratedBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${playerButton()}</header>`}
-    ${profile && !illustratedBook ? '<p class="profile-name"></p>' : ""}
+    `<section class="destination${make ? " make-page" : ""}${showBook ? " sticker-album" : ""}">
+    ${destination === 1 ? "" : `<header class="page-header destination-header"><h1 tabindex="-1">${make ? (appearance === "classic" ? "Create a puzzle" : "Make a puzzle") : style.destinations[destination]}</h1>${make ? makeSteps() : ""}${showBook ? '<span class="album-count" data-tint="butter"></span>' : ""}${headerTools()}</header>`}
+    ${profile && (!showBook || appearance === "classic") ? '<p class="profile-name"></p>' : ""}
     ${content}
-    ${make ? quotaStatus() : saveStatus()}
+    ${make ? quotaStatus() : destination === 1 ? "" : saveStatus()}
   </section>`,
     destination,
   );
@@ -1051,19 +1077,9 @@ function renderDestination() {
       appearance === "classic",
       playChannel,
       owner,
-      (id, fromKeyboard, grid, output) => {
+      (id, fromKeyboard) => {
         const entry = photoPuzzle(id);
-        if (!entry) return;
-        if (grid) {
-          const cut = seededAttemptCut(id, grid.id, randomWords);
-          void start(
-            entry.artwork,
-            fromKeyboard,
-            cut,
-            openingOrder(cut, randomWords),
-            output,
-          );
-        } else void openPicture(entry.artwork, fromKeyboard, "library");
+        if (entry) void openPicture(entry.artwork, fromKeyboard, "library");
       },
     );
     photoPanel.addEventListener("photo-settings", () => {
@@ -1075,85 +1091,51 @@ function renderDestination() {
       });
     });
   }
-  bindPlayerButton();
+  bindHeaderTools();
   if (showBook) {
     const book = app.querySelector<HTMLElement>(".reward-book")!;
-    const progress = achievementProgress(
+    mountStickerAlbum(
+      book,
+      app.querySelector(".album-count")!,
+      style.reward,
+      tableSave.rewardHistory,
       tableSave.completions,
-      photoPuzzles()
-        .map(({ photo }) => photo)
-        .filter(({ owner }) => owner === playerId())
-        .reverse(),
-      tableSave.achievementEvidence,
-      achievementCatalogue,
-      owner().preferences?.performanceAnalytics !== false,
+      {
+        browse: (id) => {
+          if (tableSave.saving) return;
+          resetLibraryView(id);
+          openDestination(1);
+        },
+        play: (picture, fromKeyboard, replay) =>
+          void openPicture(
+            picture,
+            fromKeyboard,
+            replay ? "change-size" : "continue",
+          ),
+        see: (picture, fromKeyboard) =>
+          void openPicture(picture, fromKeyboard, "library"),
+      },
+      rewardEntry,
     );
-    if (illustratedBook) {
-      closeStickerAlbum = mountStickerAlbum(
-        book,
-        app.querySelector(".album-count")!,
-        style.reward,
-        tableSave.rewardHistory,
-        tableSave.completions,
-        progress,
-        {
-          browse: (id) => {
-            if (tableSave.saving) return;
-            resetLibraryView(id);
-            openDestination(1);
-          },
-          play: (picture, fromKeyboard, replay) =>
-            void openPicture(
-              picture,
-              fromKeyboard,
-              replay ? "change-size" : "continue",
-            ),
-          see: (picture, fromKeyboard) =>
-            void openPicture(picture, fromKeyboard, "library"),
-        },
-        rewardEntry,
-      );
-      const families = book.querySelector<HTMLElement>(
-        "#album-achievement-families",
-      )!;
-      const toggle = book.querySelector<HTMLButtonElement>(
-        "[aria-controls=album-achievement-families]",
-      )!;
-      mountAchievements(families, progress, tableSave.completions, false);
-      toggle.addEventListener("click", () => {
-        families.hidden = !families.hidden;
-        toggle.setAttribute("aria-expanded", String(!families.hidden));
-        toggle.textContent = families.hidden
-          ? `See all ${progress.families.length} ›`
-          : "Hide achievement families";
-      });
-    } else {
-      mountRewardBook(
-        book,
-        tableSave.rewardHistory,
-        style.reward,
-        lastRewardPage,
-        (page) => {
-          lastRewardPage = page;
-        },
-        rewardEntry,
-      );
-      const section = document.createElement("section");
-      section.className = "achievement-section";
-      book.after(section);
-      mountAchievements(section, progress, tableSave.completions);
-    }
     rewardEntry = undefined;
   }
   const name = app.querySelector(".profile-name");
   if (name) name.textContent = activePlayer?.name ?? "Guest";
-  if (destination === 1) bindLibrary();
+  if (destination === 1) {
+    bindLibrary();
+    if (kept) pageScroller().scrollTop = kept;
+  }
 }
 
 function renderJournal() {
+  // A grown-up check lasts while this player's Journal stays on screen.
+  const player = playerId() ?? "";
+  const checked =
+    app.querySelector<HTMLElement>(".journal")?.dataset.privacy === player;
+  const age = activePlayer?.age;
   shell(
     `<section class="destination journal">
-      <header class="page-header destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${playerButton()}</header>
+      <header class="page-header destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${headerTools()}</header>
       ${tableSave.completionDamaged || tableSave.archiveDamaged ? '<p role="status">Some saved puzzle history could not be read. The Journal shows the history available on this device.</p>' : ""}
       <div class="journal-body"></div>
       <p class="picture-feedback" role="status"></p>
@@ -1161,7 +1143,9 @@ function renderJournal() {
     </section>`,
     4,
   );
-  bindPlayerButton();
+  bindHeaderTools();
+  const section = app.querySelector<HTMLElement>(".journal")!;
+  if (checked) section.dataset.privacy = player;
   mountJournal(
     app.querySelector<HTMLElement>(".journal-body")!,
     tableSave.completions,
@@ -1172,9 +1156,65 @@ function renderJournal() {
       ? tableSave.rewardHistory
       : undefined,
     tableSave.achievementEvidence,
+    tableSave.completionDamaged
+      ? undefined
+      : achievementProgress(
+          tableSave.completions,
+          photoPuzzles()
+            .map(({ photo }) => photo)
+            .filter(({ owner }) => owner === playerId())
+            .reverse(),
+          tableSave.achievementEvidence,
+          achievementCatalogue,
+          owner().preferences?.performanceAnalytics !== false,
+        ),
     (finish, grid, fromKeyboard) =>
       void replayJournalFinish(finish, grid, fromKeyboard),
+    {
+      player: playerId(),
+      name: activePlayer?.name ?? "Guest",
+      trackTime: owner().preferences?.trackTime !== false,
+      analytics: owner().preferences?.performanceAnalytics !== false,
+      unlocked: checked || isGrownUpAge(age),
+      unlock: async () => {
+        const granted = await grownUpGate("privacy");
+        if (
+          granted === undefined ||
+          !section.isConnected ||
+          player !== (playerId() ?? "")
+        )
+          return false;
+        section.dataset.privacy = player;
+        return true;
+      },
+      save: saveJournalPreference,
+    },
   );
+}
+
+/** The Privacy tab's switches save the same preferences as Player preferences. */
+async function saveJournalPreference(
+  key: "trackTime" | "performanceAnalytics",
+  on: boolean,
+) {
+  const initial = {
+    ...owner().preferences,
+    age: activePlayer?.age,
+    look: look(),
+  };
+  const result = await changePlayer(() =>
+    savePlayerPreferences(playerId(), initial, { ...initial, [key]: on }),
+  );
+  if (result.player) acceptProfile(result.player);
+  else {
+    ++playRead;
+    guestPlay = result.guestPlay;
+    playChannel.postMessage("changed");
+  }
+  profiles = result.profiles;
+  if (!app.querySelector(".journal")) return;
+  refreshPage();
+  app.querySelector<HTMLInputElement>(`.journal [name="${key}"]`)?.focus();
 }
 
 async function replayJournalFinish(
@@ -1211,12 +1251,12 @@ async function replayJournalFinish(
     document.querySelector("dialog[open]")
   )
     return;
-  const { turning, choices } = newPlayDefaults(playOwner, grid);
+  const { choices } = newPlayDefaults(playOwner, grid);
   const cut = seededAttemptCut(art.id, grid.id, randomWords);
   await start(
     art,
     fromKeyboard,
-    { ...cut, layout: emptyLayout(turning, choices.snap) },
+    { ...cut, layout: emptyLayout(false, choices.snap) },
     openingOrder(cut, randomWords),
   );
 }
@@ -1224,7 +1264,7 @@ async function replayJournalFinish(
 async function showOfflineCollections(opener: HTMLButtonElement) {
   if (tableSave.saving || document.querySelector("dialog[open]")) return;
   opener.focus({ preventScroll: true });
-  const scroll = window.scrollY;
+  const scroll = pageScroller().scrollTop;
   if (
     (await grownUpGate("offline")) === undefined ||
     !opener.isConnected ||
@@ -1232,8 +1272,29 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
   )
     return;
 
-  shell(offlineCollections(), 0);
+  const origin = destination;
+  // Over an unsaved crop this opens as a dialog, so Make stays as it is.
+  const dialog = makingPhoto() ? document.createElement("dialog") : undefined;
+  if (dialog) {
+    dialog.className = "offline-dialog";
+    dialog.setAttribute("aria-label", "Offline collections");
+    dialog.innerHTML = offlineCollections();
+    app.append(dialog);
+    dialog.showModal();
+  } else shell(offlineCollections(), origin);
+  const returnToSettings = () => {
+    app.querySelector<HTMLDetailsElement>(".home-settings")!.open = true;
+    app
+      .querySelector<HTMLElement>("[data-open-offline]")
+      ?.focus({ preventScroll: true });
+    pageScroller().scrollTo(0, scroll);
+  };
+  dialog?.addEventListener("close", () => {
+    dialog.remove();
+    returnToSettings();
+  });
   const panel = app.querySelector<HTMLElement>(".offline-collections")!;
+  panel.dataset.origin = voice().destinations[origin];
   const title = panel.querySelector<HTMLElement>("h1")!;
   function view(id?: string) {
     panel.dataset.selected = id ?? "";
@@ -1241,22 +1302,28 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     (panel.querySelector<HTMLElement>("#offline-pack-title") ?? title).focus({
       preventScroll: true,
     });
-    window.scrollTo(0, 0);
+    if (dialog) dialog.scrollTop = 0;
+    else window.scrollTo(0, 0);
   }
   panel.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
-    const { pack, downloadAction, picture } = button.dataset;
-    if (pack) view(pack);
-    else if (downloadAction && panel.dataset.selected) {
+    const { pack, managePack, downloadAction, picture } = button.dataset;
+    const id =
+      button.closest<HTMLElement>("[data-card]")?.dataset.card ??
+      panel.dataset.selected;
+    if (pack || managePack) view(pack ?? managePack);
+    else if (downloadAction === "download-all") void downloadAllCollections();
+    else if (downloadAction === "stop-all") stopDownloadingAll();
+    else if (downloadAction && id) {
       if (
         button.hasAttribute("data-remove-all") &&
-        !confirmCollectionRemoval(panel.dataset.selected)
+        !confirmCollectionRemoval(id)
       )
         return;
       void changeDownload(
-        panel.dataset.selected,
+        id,
         downloadAction === "download" ? "download" : "remove",
         picture,
       );
@@ -1267,12 +1334,10 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
         panel
           .querySelector<HTMLElement>(`button[data-pack="${selected}"]`)
           ?.focus();
-      } else {
-        welcome(true);
-        app
-          .querySelector<HTMLElement>("[data-open-offline]")
-          ?.focus({ preventScroll: true });
-        window.scrollTo(0, scroll);
+      } else if (dialog) dialog.close();
+      else {
+        openDestination(origin);
+        returnToSettings();
       }
     }
   });
@@ -1280,8 +1345,49 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
   void refreshCollections();
 }
 
+// Wide screens scroll the Puzzles list in its own box; everything else scrolls the page.
+function pageScroller() {
+  const list = app.querySelector(".library-scroll");
+  return list && getComputedStyle(list).overflowY === "auto"
+    ? list
+    : document.scrollingElement!;
+}
+
+// Keys pressed on the heading above the list would otherwise scroll the still page.
+document.addEventListener("keydown", (event) => {
+  const list = app.querySelector(".library") && pageScroller();
+  const target = event.target as Element;
+  if (
+    !list ||
+    list === document.scrollingElement ||
+    event.defaultPrevented ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    !(target === document.body || target.closest(".library-top")) ||
+    target.closest(
+      "a, button, input, select, textarea, summary, .home-panel, dialog",
+    ) ||
+    document.querySelector("dialog[open]")
+  )
+    return;
+  const page = list.clientHeight * 0.875;
+  const by = {
+    PageDown: page,
+    PageUp: -page,
+    " ": event.shiftKey ? -page : page,
+    ArrowDown: 40,
+    ArrowUp: -40,
+    Home: -list.scrollHeight,
+    End: list.scrollHeight,
+  }[event.key];
+  if (by === undefined) return;
+  event.preventDefault();
+  list.scrollBy(0, by);
+});
+
 function currentLibraryPosition(): LibraryPosition {
-  return { scroll: window.scrollY, focus: libraryFocus };
+  return { scroll: pageScroller().scrollTop, focus: libraryFocus };
 }
 
 function restoreLibraryPosition({ scroll, focus }: LibraryPosition) {
@@ -1292,13 +1398,12 @@ function restoreLibraryPosition({ scroll, focus }: LibraryPosition) {
     section.querySelector<HTMLElement>("#collection-title") ||
     section.querySelector<HTMLElement>("#library-title")!
   ).focus({ preventScroll: true });
-  window.scrollTo({ top: scroll, behavior: "instant" });
+  pageScroller().scrollTo({ top: scroll, behavior: "instant" });
 }
 
 function resetLibraryView(view = "") {
   pictureRequest++;
   libraryView = view;
-  collectionStatus = "";
   filters = { ...defaultFilters };
   filtersOpen = false;
   libraryPosition = {
@@ -1314,24 +1419,35 @@ function resetLibraryView(view = "") {
 }
 
 function showLibraryPhotos(panel: HTMLElement) {
-  if (hasFilters(filters) || libraryView) {
+  if (showsResults(libraryView, filters) || libraryView !== "custom") {
     panel.hidden = true;
     panel.replaceChildren();
     return;
   }
-  renderPhotoLists(panel, (id, fromKeyboard) => {
-    const entry = photoPuzzle(id);
-    if (entry) void openPicture(entry.artwork, fromKeyboard, "library");
-  });
+  renderPhotoLists(
+    panel,
+    (id, fromKeyboard) => {
+      const entry = photoPuzzle(id);
+      if (entry) void openPicture(entry.artwork, fromKeyboard, "library");
+    },
+    playerId(),
+    owner,
+    (text) => {
+      const feedback = app.querySelector(".picture-feedback");
+      if (feedback) feedback.textContent = text;
+    },
+  );
 }
 
 function renderLibraryResults() {
+  // A deleted or hidden last photo leaves nothing to list.
+  if (libraryView === "custom" && !photoPuzzles().length) libraryView = "";
   const results = app.querySelector<HTMLElement>(".library-results")!;
-  const filtering = hasFilters(filters);
+  const filtering = showsResults(libraryView, filters);
+  syncLibraryHeader();
   const html = document.createElement("div");
   html.innerHTML = libraryResults(
     libraryView,
-    collectionStatus,
     filters,
     savedBoards().map(({ attempt }) => attempt),
     tableSave.needsClear,
@@ -1349,6 +1465,22 @@ function renderLibraryResults() {
   const feedback = app.querySelector<HTMLElement>(".library-loading")!;
   feedback.textContent = "";
   watchThumbnails(html, feedback, filtering || libraryView === "favourites");
+}
+
+function syncLibraryHeader() {
+  const section = app.querySelector<HTMLElement>(".library")!;
+  const results = showsResults(libraryView, filters);
+  const title = section.querySelector<HTMLElement>("h1")!;
+  const name = viewTitle(libraryView);
+  title.textContent = name ?? voice().destinations[1];
+  title.id = name && !results ? "collection-title" : "library-title";
+  const back = section.querySelector<HTMLButtonElement>(".library-back")!;
+  back.hidden = !libraryView && !results;
+  const label = results && libraryView ? "Back" : "All collections";
+  back.setAttribute("aria-label", label);
+  back.title = label;
+  // Custom photos have no search or filters; keep their space so nothing moves.
+  section.dataset.view = libraryView;
 }
 
 function toggleLibraryFilters(open: boolean) {
@@ -1384,8 +1516,12 @@ function bindLibrary() {
       const value = filters[key];
       if (control instanceof HTMLInputElement && control.type === "checkbox")
         control.checked = Boolean(value);
+      else if (control instanceof HTMLInputElement && control.type === "radio")
+        control.checked = control.value === value;
       else control.value = String(value);
       if (key === "query" || !value) continue;
+      if (control instanceof HTMLInputElement && control.type === "radio")
+        if (!control.checked) continue;
       const label =
         control instanceof HTMLSelectElement
           ? control.selectedOptions[0].textContent!.trim()
@@ -1406,11 +1542,11 @@ function bindLibrary() {
   }
 
   function applyFilters(next: LibraryFilters, returnFocus = false) {
-    const hadResults = hasFilters(filters);
-    const hasResults = hasFilters(next);
+    const hadResults = showsResults(libraryView, filters);
+    const hasResults = showsResults(libraryView, next);
     if (!hadResults && hasResults) {
       beforeResults = {
-        scroll: window.scrollY,
+        scroll: pageScroller().scrollTop,
         focus: libraryView
           ? "#collection-title"
           : "[data-library-filter=query]",
@@ -1437,7 +1573,6 @@ function bindLibrary() {
       "data-library-filter",
       "data-toggle-filters",
       "data-collection",
-      "data-collection-status",
       "data-picture",
       "data-favourite",
     ]) {
@@ -1470,7 +1605,11 @@ function bindLibrary() {
     applyFilters({ ...filters, [key]: value });
   });
   section.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && (filtersOpen || filters.query)) {
+    if (
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      (filtersOpen || filters.query)
+    ) {
       event.preventDefault();
       if (filtersOpen) {
         toggleLibraryFilters(false);
@@ -1518,9 +1657,13 @@ function bindLibrary() {
       section.querySelector<HTMLElement>("#collection-title")?.focus();
     } else if (
       button.hasAttribute("data-library-back") &&
-      hasFilters(filters)
+      showsResults(libraryView, filters)
     ) {
-      applyFilters({ ...defaultFilters }, true);
+      // Back from a search keeps the filters of the view underneath.
+      applyFilters(
+        libraryView ? { ...filters, query: "" } : { ...defaultFilters },
+        true,
+      );
     } else if (
       button.dataset.collection ||
       button.hasAttribute("data-library-back")
@@ -1529,24 +1672,17 @@ function bindLibrary() {
       const next = button.dataset.collection ?? "";
       if (!libraryView)
         gridPosition = {
-          scroll: window.scrollY,
+          scroll: pageScroller().scrollTop,
           focus: `[data-collection="${next}"]`,
         };
       libraryView = next;
-      collectionStatus = "";
+      filters = { ...defaultFilters };
+      toggleLibraryFilters(false);
+      syncControls();
       renderLibraryResults();
       restoreLibraryPosition(
         next ? { scroll: 0, focus: "#collection-title" } : gridPosition,
       );
-    } else if (button.dataset.collectionStatus !== undefined) {
-      pictureRequest++;
-      collectionStatus = button.dataset.collectionStatus;
-      const position = {
-        scroll: window.scrollY,
-        focus: `[data-collection-status="${collectionStatus}"]`,
-      };
-      renderLibraryResults();
-      restoreLibraryPosition(position);
     } else if (button.dataset.picture) {
       button.focus({ preventScroll: true });
       void openPicture(
@@ -1570,16 +1706,36 @@ function bindLibrary() {
   });
 }
 
-function bindCollectionButtons() {
-  app
-    .querySelectorAll<HTMLButtonElement>("[data-collection]")
-    .forEach((button) => {
-      button.addEventListener("click", () => {
-        if (tableSave.saving) return;
-        resetLibraryView(button.dataset.collection);
-        openDestination(1);
-      });
-    });
+/** Online keeps the featured five; offline shows everything playable. */
+function refreshHomeCollections() {
+  const section = app.querySelector<HTMLElement>(".home-collections");
+  if (!section) return;
+  const playable = collections.filter(
+    (collection) => availablePictures(collection).length,
+  );
+  const shown = navigator.onLine ? playable.slice(0, 5) : playable;
+  const grid = section.querySelector<HTMLElement>(".home-collection-grid")!;
+  const html = shown.map(collectionButton).join("");
+  section.querySelector(".home-browse")!.innerHTML =
+    `See all ${playable.length}<span class="visually-hidden"> ${playable.length === 1 ? "collection" : "collections"}</span><span aria-hidden="true"> ›</span>`;
+  if (grid.dataset.rendered === html) return;
+  const focused = grid.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement).dataset.collection
+    : undefined;
+  grid.dataset.rendered = html;
+  grid.innerHTML = html;
+  grid.classList.toggle("five-across", shown.length !== 5);
+  if (focused)
+    (
+      grid.querySelector<HTMLElement>(`[data-collection="${focused}"]`) ??
+      section.querySelector<HTMLElement>(".home-browse")
+    )?.focus({ preventScroll: true });
+}
+
+function openCollection(id: string | undefined) {
+  if (tableSave.saving) return;
+  resetLibraryView(id);
+  openDestination(1);
 }
 
 async function refreshFavourites() {
@@ -1594,10 +1750,7 @@ async function refreshFavourites() {
     favourites = next;
     if (
       changed &&
-      (filters.favourites ||
-        libraryView === "favourites" ||
-        !libraryView ||
-        collectionStatus === "favourites") &&
+      (libraryView === "favourites" || !libraryView) &&
       app.querySelector(".library-results")
     ) {
       const active = document.activeElement;
@@ -1758,6 +1911,27 @@ function openHistory(
   );
   document.body.append(dialog);
   dialog.showModal();
+  mountPuzzleOffline(
+    dialog,
+    dialog.querySelector(".attempt-history-actions")!,
+    art,
+    photoDeletion(art),
+  );
+}
+
+// Only the player who added a photo gets a delete action for it.
+function photoDeletion(art: Artwork) {
+  const photo = photoPuzzle(art.id)?.photo;
+  if (!photo || photo.owner !== playerId()) return;
+  return () =>
+    deletePhotoPuzzle(playerId(), owner, photo, art.title, () => {
+      void syncPhotoLibrary(true)
+        .then(() => {
+          saveAnnouncements.textContent = "Photo puzzle deleted.";
+          app.querySelector<HTMLElement>("h1")?.focus();
+        })
+        .catch(() => {});
+    });
 }
 
 async function openSavedBoard(entry: SavedAttempt, fromKeyboard: boolean) {
@@ -1931,6 +2105,7 @@ async function openPicture(
       last,
       playOwner,
       fromKeyboard,
+      photoDeletion(art),
     );
     if (!isCurrent()) return;
     if (!choice) {
@@ -1949,72 +2124,31 @@ async function openPicture(
   await start(art, fromKeyboard, cut, openingOrder(cut, randomWords));
 }
 
-function welcome(
-  settingsOpen = Boolean(app.querySelector(".home-settings[open]")),
-) {
-  if (tableSave.saving) return;
-  clearGesture();
-  status.textContent = "";
-  destination = 0;
-  applyAppearance();
-  const boards = savedBoards();
-  const recent = boards.filter((entry) => !isOnHold(entry));
-  const paused = boards.filter(isOnHold);
-  const hero = viewingPaused ? undefined : recent[0];
-  const art = artOf(hero?.attempt ?? null);
-  const keepGuest =
+function canKeepGuest() {
+  return (
     !activePlayer &&
-    (boards.length > 0 ||
+    (savedBoards().length > 0 ||
       tableSave.archiveDamaged ||
       tableSave.completions.length > 0 ||
-      tableSave.completionDamaged);
-  const settingUp =
+      tableSave.completionDamaged)
+  );
+}
+
+function isSettingUp() {
+  return (
     !activePlayer &&
     profiles.length === 0 &&
-    !keepGuest &&
+    !canKeepGuest() &&
     !tableSave.needsClear &&
-    !viewingPaused;
-  const canRestore =
-    tableSave.earlierAttempt &&
-    tableSave.currentAttempt &&
-    (!tableSave.sealedAttemptIds.has(tableSave.earlierAttempt.id) ||
-      isFinished(tableSave.earlierAttempt)) &&
-    (!isFinished(tableSave.currentAttempt) ||
-      tableSave.earlierAttempt.id !== tableSave.currentAttempt.id);
-  const age = activePlayer?.age;
-  const youngPlayer =
-    age === "2–3" || age === "4" || age === "5" || age === "6–7";
-  const puzzleActions = youngPlayer
-    ? '<button class="secondary change-size" type="button">New puzzle</button>'
-    : '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>';
-  const heroCount = hero ? pieceCount(hero.attempt) : 0;
-  // Young players see one dot per piece, scaled down to 48 dots for bigger puzzles.
-  const dots = Math.min(heroCount, 48);
-  const placedCount = hero?.attempt.placed.length ?? 0;
-  // Never show done before it is, or empty after the first piece.
-  const filledDots =
-    placedCount === heroCount
-      ? dots
-      : Math.min(
-          dots - 1,
-          Math.max(
-            Math.round((placedCount / heroCount) * dots),
-            placedCount && 1,
-          ),
-        );
-  const worlds = collections.slice(0, 5);
-  shell(
-    `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
-    <header class="page-header home-attempt-header">
-      <div>${
-        settingUp
-          ? brand
-          : `<h1 tabindex="-1">${viewingPaused ? "Paused" : look().appearance === "adventure" ? "Ready to explore?" : look().appearance === "classic" ? "Your puzzles" : "Let’s puzzle!"}</h1>`
-      }
-      </div>
-      <div class="home-header-actions">
-        ${!viewingPaused && recent.length > 1 ? `<details class="home-disclosure home-more-puzzles" name="home-tools"><summary class="secondary">More puzzles</summary><div class="home-panel">${attemptCards(recent.slice(1), boards, exceptionLabel)}</div></details>` : ""}
-        ${settingUp ? "" : `<button class="secondary paused-toggle" type="button">${viewingPaused ? "Back to Home" : `Paused${paused.length ? ` (${paused.length})` : ""}`}</button>`}
+    !viewingPaused
+  );
+}
+
+// The player menu and Settings share one corner on every main page.
+function headerTools(settingsOpen = false) {
+  const keepGuest = canKeepGuest();
+  const settingUp = isSettingUp();
+  return `<div class="header-tools">
         ${playerButton()}
         <details class="home-disclosure home-settings" name="home-tools" ${settingsOpen ? "open" : ""}>
           <summary class="secondary" aria-label="Settings &amp; recovery"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-.5 2 3.5-2 2v2l2 2-2 3.5-3-.5-2 1-1 3h-4l-1-3-2-1-3 .5L2 15l2-2v-2L2 9l2-3.5 3 .5 2-1z"/><circle cx="12" cy="12" r="3"/></svg></summary>
@@ -2043,6 +2177,163 @@ function welcome(
             </div>
           </div>
         </details>
+      </div>`;
+}
+
+function refreshPage() {
+  const tab = app.querySelector<HTMLElement>(".journal-tabs [aria-current]")
+    ?.dataset.tab;
+  if (destination !== 1) {
+    openDestination(destination);
+    if (tab)
+      app.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)?.click();
+    return;
+  }
+  const position = currentLibraryPosition();
+  renderDestination();
+  restoreLibraryPosition(position);
+}
+
+function bindHeaderTools() {
+  bindPlayerButton();
+  const settings = app.querySelector<HTMLDetailsElement>(".home-settings")!;
+  const pinLocks = settings.querySelectorAll<HTMLElement>(".settings-pin-lock");
+  if (pinLocks.length) {
+    const refreshPinLocks = () => {
+      if (!settings.open) return;
+      void readOrWrite("readonly", [pinKey], ([value]) =>
+        Boolean(readPin(value).hash),
+      ).then(
+        (hasPin) => {
+          for (const lock of pinLocks) {
+            lock.hidden = !hasPin;
+            if (hasPin)
+              lock.parentElement!.setAttribute(
+                "aria-describedby",
+                "settings-grown-up-check",
+              );
+            else lock.parentElement!.removeAttribute("aria-describedby");
+          }
+        },
+        () => {},
+      );
+    };
+    settings.addEventListener("toggle", refreshPinLocks);
+    settings.addEventListener("focusin", (event) => {
+      if (!settings.contains(event.relatedTarget as Node | null))
+        refreshPinLocks();
+    });
+    refreshPinLocks();
+  }
+  settings.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Escape" ||
+      !settings.open ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    event.preventDefault();
+    settings.open = false;
+    settings.querySelector("summary")!.focus();
+  });
+  settings.addEventListener("focusout", (event) => {
+    if (
+      event.relatedTarget instanceof HTMLElement &&
+      !settings.contains(event.relatedTarget) &&
+      !document.querySelector("dialog:modal")
+    )
+      settings.open = false;
+  });
+  bindPreferencesButton(() => {
+    if (!makingPhoto()) refreshPage();
+  });
+  const restore = settings.querySelector<HTMLButtonElement>(".launch-restore");
+  restore?.addEventListener("click", async () => {
+    if (!canRestoreBackup() || document.querySelector("dialog[open]")) return;
+    const pin = await grownUpGate("restore");
+    if (pin !== undefined && restore.isConnected && canRestoreBackup())
+      openBackupRestore(pin, restore, canRestoreBackup, reloadAfterRestore);
+  });
+  const offline = settings.querySelector<HTMLButtonElement>(
+    "[data-open-offline]",
+  )!;
+  offline.addEventListener("click", () => void showOfflineCollections(offline));
+  settings.querySelector(".keep-guest")?.addEventListener("click", () => {
+    if (!keepsCrop()) void openPlayers(true);
+  });
+  // The board and its undo live on Home, so other pages clear it from there.
+  if (destination !== 0)
+    settings.querySelector(".clear-table")?.addEventListener("click", () => {
+      if (keepsCrop()) return;
+      destination = 0;
+      welcome(true);
+      app.querySelector<HTMLButtonElement>(".clear-table")?.click();
+    });
+  addOfflineHelp(
+    settings.querySelector<HTMLElement>(".home-panel")!,
+    destination === 0 &&
+      tableSave.revision !== undefined &&
+      !activePlayer &&
+      !savedBoards().length &&
+      !tableSave.needsClear,
+  );
+}
+
+function welcome(
+  settingsOpen = Boolean(app.querySelector(".welcome .home-settings[open]")),
+) {
+  if (tableSave.saving) return;
+  clearGesture();
+  status.textContent = "";
+  destination = 0;
+  applyAppearance();
+  const boards = savedBoards();
+  const recent = boards.filter((entry) => !isOnHold(entry));
+  const paused = boards.filter(isOnHold);
+  const hero = viewingPaused ? undefined : recent[0];
+  const art = artOf(hero?.attempt ?? null);
+  const settingUp = isSettingUp();
+  const canRestore =
+    tableSave.earlierAttempt &&
+    tableSave.currentAttempt &&
+    (!tableSave.sealedAttemptIds.has(tableSave.earlierAttempt.id) ||
+      isFinished(tableSave.earlierAttempt)) &&
+    (!isFinished(tableSave.currentAttempt) ||
+      tableSave.earlierAttempt.id !== tableSave.currentAttempt.id);
+  const age = activePlayer?.age;
+  const youngPlayer =
+    age === "2–3" || age === "4" || age === "5" || age === "6–7";
+  const puzzleActions = youngPlayer
+    ? '<button class="secondary change-size" type="button">New puzzle</button>'
+    : '<button class="secondary home-history" type="button">Puzzle details</button><button class="secondary change-size" type="button">Choose a puzzle size</button>';
+  const heroCount = hero ? pieceCount(hero.attempt) : 0;
+  // Young players see one dot per piece, scaled down to 48 dots for bigger puzzles.
+  const dots = Math.min(heroCount, 48);
+  const placedCount = hero?.attempt.placed.length ?? 0;
+  // Never show done before it is, or empty after the first piece.
+  const filledDots =
+    placedCount === heroCount
+      ? dots
+      : Math.min(
+          dots - 1,
+          Math.max(
+            Math.round((placedCount / heroCount) * dots),
+            placedCount && 1,
+          ),
+        );
+  shell(
+    `<section class="welcome ${settingUp ? "first-launch" : hero ? "with-current saved-home" : "empty-home"} ${viewingPaused ? "paused-home" : ""}">
+    <header class="page-header home-attempt-header">
+      <div>${
+        settingUp
+          ? brand
+          : `<h1 tabindex="-1">${viewingPaused ? "Paused" : look().appearance === "adventure" ? "Ready to explore?" : look().appearance === "classic" ? "Your puzzles" : "Let’s puzzle!"}</h1>`
+      }
+      </div>
+      <div class="home-header-actions">
+        ${!viewingPaused && recent.length > 1 ? `<details class="home-disclosure home-more-puzzles" name="home-tools"><summary class="secondary">More puzzles</summary><div class="home-panel">${attemptCards(recent.slice(1), boards, exceptionLabel)}</div></details>` : ""}
+        ${settingUp ? "" : `<button class="secondary paused-toggle" type="button">${viewingPaused ? "Back to Home" : `Paused${paused.length ? ` (${paused.length})` : ""}`}</button>`}
+        ${headerTools(settingsOpen)}
       </div>
     </header>
     <div class="welcome-copy">
@@ -2062,7 +2353,7 @@ function welcome(
       }
       ${hero && !youngPlayer ? `<progress class="home-progress" aria-label="${art.title} progress" value="${hero.attempt.placed.length}" max="${pieceCount(hero.attempt)}"></progress>` : ""}
       <div class="welcome-actions">
-        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : hero.attempt.id === tableSave.currentAttempt?.id ? `Continue ${tableLabel()}` : isFinished(hero.attempt) ? "View finished puzzle" : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
+        <button class="${viewingPaused && paused.length ? "secondary" : "primary"} welcome-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${viewingPaused ? "Pick a picture" : hero ? (youngPlayer ? (isFinished(hero.attempt) ? "View finished puzzle" : "Keep going") : isFinished(hero.attempt) ? "View finished puzzle" : hero.attempt.id === tableSave.currentAttempt?.id ? `Continue ${tableLabel()}` : "Resume puzzle") : settingUp ? "Just play" : "Pick a picture"}</button>
         ${hero ? puzzleActions : !settingUp && !viewingPaused && !boards.length ? `<button class="secondary starter-play" type="button" ${tableSave.needsClear ? "disabled" : ""}>${activePlayer ? "Play Dino Valley" : "Just play"}</button>` : ""}
       </div>
       <p class="picture-feedback" role="status"></p>
@@ -2078,16 +2369,10 @@ function welcome(
     }
     </div>
     ${hero && youngPlayer ? `<button type="button" class="preview home-history" aria-label="Puzzle details">${boardPreview(hero.attempt, boards.indexOf(hero))}</button>` : hero || settingUp ? `<div class="preview">${hero ? boardPreview(hero.attempt, boards.indexOf(hero)) : pictureImage(art, "picture")}</div>` : ""}
-    <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Picture collections">
-      <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Picture collections"}</h2>
-        <button type="button" class="home-browse">See all 12<span class="visually-hidden"> collections</span><span aria-hidden="true"> ›</span></button></div>
-      ${
-        navigator.onLine
-          ? `<div class="home-collection-grid">${worlds
-              .map((world) => collectionButton(world))
-              .join("")}</div>`
-          : ""
-      }
+    <section class="home-collections" ${viewingPaused ? "hidden" : ""} aria-label="Puzzle collections">
+      <div class="home-collections-header"><h2>${look().appearance === "playful" ? "Pick a picture world" : "Puzzle collections"}</h2>
+        <button type="button" class="home-browse"></button></div>
+      <div class="home-collection-grid"></div>
     </section>
     ${
       viewingPaused && paused.length
@@ -2119,80 +2404,34 @@ function welcome(
   </section>`,
     0,
   );
-  const settings = app.querySelector<HTMLDetailsElement>(".home-settings")!;
-  const pinLocks = settings.querySelectorAll<HTMLElement>(".settings-pin-lock");
-  if (pinLocks.length) {
-    const refreshPinLocks = () => {
-      if (!settings.open) return;
-      void readOrWrite("readonly", [pinKey], ([value]) =>
-        Boolean(readPin(value).hash),
-      ).then(
-        (hasPin) => {
-          for (const lock of pinLocks) {
-            lock.hidden = !hasPin;
-            if (hasPin)
-              lock.parentElement!.setAttribute(
-                "aria-describedby",
-                "settings-grown-up-check",
-              );
-            else lock.parentElement!.removeAttribute("aria-describedby");
-          }
-        },
-        () => {},
-      );
-    };
-    settings.addEventListener("toggle", refreshPinLocks);
-    settings.addEventListener("focusin", (event) => {
-      if (!settings.contains(event.relatedTarget as Node | null))
-        refreshPinLocks();
-    });
-    refreshPinLocks();
-  }
   if (youngPlayer && !viewingPaused)
     app.querySelector(".home-attempt-header h1")!.textContent =
       `Hi, ${activePlayer!.name}!`;
-  app
-    .querySelectorAll<HTMLDetailsElement>(".home-disclosure")
-    .forEach((disclosure) => {
-      disclosure.addEventListener("keydown", (event) => {
-        if (
-          event.key !== "Escape" ||
-          !disclosure.open ||
-          document.querySelector("dialog[open]")
-        )
-          return;
-        event.preventDefault();
-        disclosure.open = false;
-        disclosure.querySelector("summary")!.focus();
-      });
-    });
-  bindPreferencesButton();
-  const restore = app.querySelector<HTMLButtonElement>(".launch-restore");
-  restore?.addEventListener("click", async () => {
-    if (!canRestoreBackup() || document.querySelector("dialog[open]")) return;
-    const pin = await grownUpGate("restore");
-    if (pin !== undefined && restore.isConnected && canRestoreBackup())
-      openBackupRestore(pin, restore, canRestoreBackup, reloadAfterRestore);
+  const more = app.querySelector<HTMLDetailsElement>(".home-more-puzzles");
+  more?.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Escape" ||
+      !more.open ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    event.preventDefault();
+    more.open = false;
+    more.querySelector("summary")!.focus();
   });
-  const offline = settings.querySelector<HTMLButtonElement>(
-    "[data-open-offline]",
-  )!;
-  offline.addEventListener("click", () => void showOfflineCollections(offline));
-  bindCollectionButtons();
+  bindHeaderTools();
+  refreshHomeCollections();
+  app
+    .querySelector(".home-collections")!
+    .addEventListener("click", ({ target }) => {
+      const tile = (target as Element).closest<HTMLElement>(
+        "[data-collection]",
+      );
+      if (tile) openCollection(tile.dataset.collection);
+    });
   app
     .querySelector(".home-browse")!
     .addEventListener("click", () => openDestination(1, true));
-  addOfflineHelp(
-    settings.querySelector<HTMLElement>(".home-panel")!,
-    tableSave.revision !== undefined &&
-      !activePlayer &&
-      !boards.length &&
-      !tableSave.needsClear,
-  );
-  bindPlayerButton();
-  app
-    .querySelector(".keep-guest")
-    ?.addEventListener("click", () => void openPlayers(true));
   paintPreviews(app, boards);
   app.querySelector(".paused-toggle")?.addEventListener("click", () => {
     viewingPaused = !viewingPaused;
@@ -2461,7 +2700,6 @@ async function start(
   fromKeyboard: boolean,
   cut: AttemptCut,
   order: number[],
-  preparedPhoto?: PhotoOutput,
 ) {
   if (tableSave.saving || tableSave.needsClear) return;
   const page = app.firstElementChild;
@@ -2481,8 +2719,8 @@ async function start(
     releaseIdlePlayLock();
     return;
   }
-  let output = preparedPhoto;
-  if (photo && !output) {
+  let output: PhotoOutput | undefined;
+  if (photo) {
     try {
       output = await preparePhotoBoard(photo, grid);
     } catch {
@@ -3318,6 +3556,7 @@ async function openPlayers(keepGuest = false) {
     profiles,
     activePlayer?.id ?? null,
     {
+      grownUps: openGrownUps,
       async select(id) {
         await saveBeforeSwitch();
         const result = await changePlayer(() => selectPlayer(id));
@@ -3337,6 +3576,19 @@ async function openPlayers(keepGuest = false) {
               "Reload to open the saved Guest table before keeping it.",
           );
         }
+        // Without a PIN, adding a player asks nothing. Keeping Guest as a teen
+        // or grown-up would open Guest's Journal privacy, so check then.
+        if (
+          converting &&
+          isGrownUpAge(details.age) &&
+          !(await readOrWrite("readonly", [pinKey], ([value]) =>
+            Boolean(readPin(value).hash),
+          )) &&
+          (await grownUpGate("permissions")) === undefined
+        )
+          throw new Error(
+            "A grown-up needs to check that age. Nothing was saved.",
+          );
         await saveBeforeSwitch(converting, pinRevision);
         const result = await changePlayer(() =>
           createProfile(
@@ -3355,6 +3607,18 @@ async function openPlayers(keepGuest = false) {
     inheritedGuestLook,
     inheritedGuestAccessibility,
   );
+}
+
+async function openGrownUps() {
+  let renamed = false;
+  await grownUpGate("settings", (player, saved) => {
+    profiles = saved;
+    if (activePlayer?.id === player.id) activePlayer = player;
+    renamed = true;
+  });
+  if (!renamed || tableSave.saving || makingPhoto()) return;
+  refreshPage();
+  app.querySelector<HTMLButtonElement>(".player-switch")?.focus();
 }
 
 async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
@@ -3381,7 +3645,6 @@ async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
 function returnHomeAfterSwitch() {
   photoRender?.controller.abort();
   clearPhotoBoard();
-  lastRewardPage = 0;
   rewardEntry = undefined;
   document.querySelector<HTMLDialogElement>(".player-dialog[open]")?.close();
   favourites = new Set();
@@ -3410,6 +3673,7 @@ function refreshLibraryAvailability() {
 function refreshDownloadsUI() {
   const panel = app.querySelector<HTMLElement>(".offline-collections");
   if (panel) renderDownloads(panel);
+  refreshHomeCollections();
   reconcileLibraryAvailability();
 }
 
@@ -3445,6 +3709,7 @@ function refreshDownloadedPictures() {
 }
 
 window.addEventListener("offline-pictures-change", () => {
+  refreshHomeCollections();
   downloadedPicturesChanged = true;
   refreshDownloadedPictures();
 });
@@ -3512,7 +3777,7 @@ async function refreshErasedJournal(id: string | null) {
     else renderTable();
   } else if (onJournal) {
     app.querySelector<HTMLDialogElement>(".journal dialog[open]")?.close();
-    renderJournal();
+    refreshPage();
   } else if (app.querySelector(".destination")) renderDestination();
   else welcome();
 }
@@ -3534,12 +3799,11 @@ requirePlayWidth(() => {
 void reopen();
 
 app.addEventListener("click", (event) => {
-  if (
-    !(event.target instanceof Element) ||
-    !event.target.closest("[data-open-storage]") ||
-    tableSave.saving
-  )
-    return;
+  if (!(event.target instanceof Element) || tableSave.saving) return;
+  const opener = event.target.closest<HTMLElement>("[data-open-storage]");
+  if (!opener) return;
+  // Safari does not focus a tapped button; the panel returns focus to it.
+  opener.focus({ preventScroll: true });
   void openStoragePanel(
     (owner, board) =>
       owner.id === playerId() &&
@@ -3557,7 +3821,7 @@ app.addEventListener("click", (event) => {
             loaded.state.revision !== tableSave.revision))
       ) {
         applyTable(loaded.state);
-        welcome();
+        if (!makingPhoto()) welcome();
         return;
       }
       tableSave.archived = loaded.state.archived;
@@ -3569,11 +3833,14 @@ app.addEventListener("click", (event) => {
       );
       if (app.querySelector(".welcome") && !app.querySelector(".table"))
         welcome();
+      else if (app.querySelector(".journal")) renderJournal();
     },
     retryQuotaSave,
     canRestoreBackup,
     reloadAfterRestore,
     refreshErasedJournal,
     (id) => id !== playerId() || canRestoreBackup(),
+    playerId(),
+    opener.dataset.erase as "timing" | "journal" | undefined,
   );
 });

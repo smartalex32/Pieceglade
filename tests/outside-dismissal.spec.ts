@@ -18,6 +18,14 @@ async function tapBackdrop(page: Page, dialog: Locator, hasTouch: boolean) {
   else await page.mouse.click(x, y);
 }
 
+async function readingCheck(page: Page) {
+  await button(page, "Start two-second wait").click();
+  await button(page, "Continue to reading check").click();
+  const word = await page.locator("#gate-question strong").textContent();
+  const digits = { two: "2", four: "4", seven: "7", nine: "9" };
+  await button(page, digits[word as keyof typeof digits]).press("Enter");
+}
+
 test("outside taps close menus and leave the preferences form open", async ({
   page,
   hasTouch,
@@ -45,20 +53,20 @@ test("outside taps close menus and leave the preferences form open", async ({
   await button(preferences, "Cancel").click();
   await page
     .getByRole("navigation")
-    .getByRole("button", { name: "Pictures", exact: true })
+    .getByRole("button", { name: "Puzzles", exact: true })
     .click();
 
   const filters = button(page, "Filters");
   await filters.click();
-  const category = page.getByLabel("Category", { exact: true });
-  await category.selectOption("space");
-  await expect(category).toBeVisible();
+  const notStarted = page.getByRole("radio", { name: "Not started" });
+  await notStarted.check();
+  await expect(notStarted).toBeVisible();
   await page.screenshot({ path: info.outputPath("pictures-filters-open.png") });
-  const search = page.getByRole("searchbox", { name: "Search pictures" });
+  const search = page.getByRole("searchbox", { name: "Search puzzles" });
   if (hasTouch) await search.tap();
   else await search.click();
   await expect(filters).toHaveAttribute("aria-expanded", "false");
-  await expect(button(page, "Remove filter: Space")).toBeVisible();
+  await expect(button(page, "Remove filter: Not started")).toBeVisible();
   await page.screenshot({
     path: info.outputPath("pictures-filters-dismissed.png"),
   });
@@ -169,4 +177,38 @@ test("outside taps close puzzle Settings and Workshop filters without clearing c
   await page.screenshot({
     path: info.outputPath("workshop-filters-dismissed.png"),
   });
+});
+
+test("every main page shares Home's Settings and returns to where it was opened", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const settings = page.locator(".home-settings");
+  for (const name of ["Puzzles", "Make", "Stickers", "Journal"]) {
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name, exact: true })
+      .click();
+    await openHomeSettings(page);
+    for (const action of ["Player preferences", /^Storage and backup/])
+      await expect(
+        settings.getByRole("button", { name: action }),
+      ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(settings.locator("summary")).toBeFocused();
+    await expect(settings).not.toHaveAttribute("open", "");
+  }
+  const achievements = page.locator('[data-tab="Achievements"]');
+  await achievements.click();
+  await openHomeSettings(page);
+  await button(page, "Player preferences").click();
+  await button(page, "Save preferences").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(achievements).toHaveAttribute("aria-current", "page");
+  await openHomeSettings(page);
+  await button(page, "Offline collections").click();
+  await readingCheck(page);
+  await button(page, "Back").click();
+  await expect(page.locator(".journal")).toBeVisible();
+  await expect(button(page, "Offline collections")).toBeFocused();
 });

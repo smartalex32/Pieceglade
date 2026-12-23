@@ -1,9 +1,117 @@
+.achievement-family {
+  min-width: 0;
+  border: 2px solid var(--card-line);
+  border-radius: var(--surface-radius);
+  box-shadow: 0 2px 0 #1e24400f;
+  background: #fff;
+  overflow-wrap: anywhere;
+  padding: 0 14px;
+}
+
+.achievement-families {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: 8px;
+}
+
+.achievement-family summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  min-block-size: 44px;
+  padding-block: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.achievement-family summary::-webkit-details-marker {
+  display: none;
+}
+
+.achievement-family summary > :is(progress, span:not(.achievement-square)) {
+  grid-column: 1 / -1;
+}
+
+.achievement-family progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--teal);
+}
+
+.achievement-square {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: #ffe9a8;
+  font-size: 1.25rem;
+}
+
+/* The sticker page's tints, which are scoped to it. */
+.achievement-square[data-tint="mint"] {
+  background: #cdebd8;
+}
+
+.achievement-square[data-tint="sky"] {
+  background: #bfe3f2;
+}
+
+.achievement-square[data-tint="lilac"] {
+  background: #dcd6f5;
+}
+
+.achievement-square[data-tint="blush"] {
+  background: #fadbd0;
+}
+
+.achievement-pips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.achievement-pips i {
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.achievement-pips i.got {
+  background: currentColor;
+}
+
+.achievement-family ol {
+  padding-inline-start: 1.25rem;
+}
+
+.achievement-family li span {
+  display: block;
+}
+
+.achievement-family li + li {
+  margin-block-start: 10px;
+}
+
+.journal-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 10px;
+}
+
 .journal-tabs {
   display: flex;
+  min-width: 0;
   gap: 8px;
   overflow-x: auto;
   padding: 6px;
-  margin: 0 -6px 10px;
+  margin: 0 -6px;
 }
 
 .journal-tabs button {
@@ -25,8 +133,8 @@
 .journal-metrics {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
-  gap: 12px;
-  margin-block: 0 16px;
+  gap: 8px;
+  margin-block: 0 10px;
 }
 
 /* Cards share the Home, Make and Stickers edge and pastel grounds. */
@@ -43,7 +151,7 @@
   display: flex;
   flex-direction: column-reverse;
   justify-content: start;
-  padding: 10px 14px;
+  padding: 8px 12px;
   background: #cdebd8;
 }
 
@@ -65,7 +173,23 @@
 }
 
 .journal-surface {
-  padding: 16px 20px;
+  padding: 12px 16px;
+}
+
+.journal-recent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.journal-recent-head h2 {
+  margin-inline-end: auto;
+}
+
+.journal-recent-head button {
+  min-height: 44px;
+  padding-block: 6px;
 }
 
 @media (min-width: 880px) {
@@ -92,8 +216,15 @@
   list-style: none;
 }
 
+.journal-recent {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  column-gap: 20px;
+  margin-block-end: 0;
+}
+
 .journal-recent li {
-  padding: 8px 0;
+  padding: 6px 0;
   border-bottom: 1px solid #e5dece;
 }
 
@@ -106,27 +237,42 @@
 .journal-layout {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   gap: 8px;
 }
 
 .journal-filters {
-  margin-block-end: 16px;
-  padding: 12px;
-  border: 2px solid var(--card-line);
-  border-radius: var(--surface-radius);
-  background: #fff;
+  margin-block-end: 10px;
 }
 
-.journal-filters label {
-  min-width: 0;
+.journal-layout[hidden] {
+  display: none;
 }
 
-.journal-filters label:has([type="checkbox"]) {
+/* Native select boxes ignore height in Safari, so draw the pill ourselves. */
+.journal-select {
+  position: relative;
   display: flex;
-  align-items: center;
-  min-height: 48px;
-  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.journal-select select {
+  appearance: none;
+  max-width: 100%;
+}
+
+.journal-select::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 15px;
+  inset-block-start: calc(50% - 6px);
+  width: 7px;
+  height: 7px;
+  border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor;
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 
 .journal :is(select, input[type="search"]),
@@ -151,14 +297,16 @@
   padding-inline: 16px;
 }
 
-.journal-filters :is(input[type="search"], select),
-.journal-replay select {
-  display: block;
-  max-width: 100%;
+/* Outranks the pill padding above, which would put the text under the arrow. */
+.journal .journal-select select {
+  padding-inline-end: 34px;
 }
 
-.journal-layout {
-  margin-inline-start: auto;
+.journal-filters input[type="search"] {
+  appearance: none;
+  flex: 1 1 10rem;
+  max-width: 20rem;
+  min-width: 0;
 }
 
 .journal-layout button[aria-pressed="true"] {
@@ -178,7 +326,7 @@
 
 .journal-table :is(th, td) {
   border-bottom: 1px solid #e5dece;
-  padding: 8px 12px;
+  padding: 6px 10px;
 }
 
 .journal-table thead {
@@ -260,7 +408,36 @@
 }
 
 .journal-detail {
-  width: min(680px, calc(100% - 32px));
+  width: min(900px, calc(100% - 32px));
+}
+
+.journal-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+  margin-block-end: 8px;
+}
+
+.journal-detail-head img {
+  width: 120px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.journal-detail-head > div {
+  flex: 1;
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+.journal-detail-head :is(h2, p) {
+  margin: 0;
+}
+
+.journal-detail-head button {
+  min-height: 44px;
 }
 
 .journal-detail details {
@@ -299,21 +476,22 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  margin-block-end: 12px;
+  margin-block-end: 8px;
 }
 
-.journal-viewer-controls > button {
+.journal-viewer-controls > [data-detail] {
   margin-inline-start: auto;
 }
 
 .journal-viewer-body {
   display: flex;
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .journal-viewer-art {
   flex: 1;
+  align-self: start;
   min-width: 0;
   position: relative;
   text-align: center;
@@ -347,10 +525,16 @@
 }
 
 .journal-viewer-details {
-  flex: 0 1 19rem;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 17rem;
   background: #202640;
   border-radius: 12px;
   padding: 16px;
+}
+
+.journal-viewer-details[hidden] {
+  display: none;
 }
 
 .journal-viewer-details ul {
@@ -363,21 +547,133 @@
   padding-block: 6px;
 }
 
-.journal-viewer .journal-replay .primary {
-  background: var(--orange);
+.journal-replay fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.journal-replay legend {
+  margin-block-end: 8px;
+  padding: 0;
+  font-weight: 800;
+}
+
+.journal-size {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+}
+
+.journal-size input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.journal-size span {
+  display: grid;
+  place-items: center;
+  min-width: 52px;
+  min-height: 48px;
+  padding-inline: 8px;
+  border-radius: 12px;
+  background: #343c5e;
+  font-weight: 900;
+  pointer-events: none;
+}
+
+.journal-size input:checked + span {
+  background: #fffaf0;
+  color: var(--ink);
+}
+
+.journal-size input:focus-visible + span {
+  outline: 3px solid #ffbb78;
+  outline-offset: 2px;
+}
+
+.journal-viewer-actions {
+  display: grid;
+  gap: 8px;
+  margin-block: auto 0;
+  padding-block-start: 12px;
+}
+
+.journal-viewer .journal-viewer-actions > :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
   border-color: transparent;
+  border-radius: 14px;
+  font-weight: 900;
+  text-decoration: none;
   box-shadow: none;
 }
 
-.journal-viewer .save-picture {
-  display: block;
-  text-align: center;
-  margin: 8px 0 0;
+.journal-viewer .journal-viewer-actions .primary {
+  background: var(--orange);
+  color: var(--ink);
+}
+
+.journal-viewer .journal-viewer-actions .save-picture {
+  background: #f1ebdc;
+  color: var(--ink);
 }
 
 .journal-viewer-details .image-credit,
 .journal-viewer-details .image-credit a {
   color: inherit;
+}
+
+/* Beside the picture, the panel is one screen tall: the history and sizes
+   scroll, and Replay and Save stay in place. */
+@media (min-width: 761px) and (min-height: 30rem) {
+  .journal-viewer[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .journal-viewer-controls {
+    flex: none;
+  }
+
+  .journal-viewer-body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* The picture takes everything the panel and controls leave. */
+  .journal-viewer-art {
+    align-self: stretch;
+  }
+
+  .journal-viewer-art img {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    max-height: none;
+  }
+
+  .journal-viewer-info {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    /* Room for the size chips' focus ring inside the scroll box. */
+    margin-inline: -4px;
+    padding: 4px;
+    /* Shows where the history and sizes scroll under the actions. */
+    border-bottom: 1px solid #464e6e;
+  }
 }
 
 @media (max-width: 760px) {
@@ -399,15 +695,155 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .journal-filters label:has(input[type="search"]) {
-    flex-basis: 100%;
-  }
-
   .journal-filters input[type="search"] {
-    width: 100%;
+    flex-basis: 100%;
   }
 }
 
 .journal-viewer-activity {
   display: block;
+}
+
+/* Delete spans both rows so the notes use the space beside it. */
+.journal-privacy {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  grid-template-areas:
+    "tracking stored delete"
+    "notes notes delete";
+  align-items: start;
+  gap: 10px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.journal-privacy > section {
+  grid-area: tracking;
+  padding: 10px 14px;
+}
+
+.journal-privacy > section:nth-of-type(2) {
+  grid-area: stored;
+}
+
+.journal-privacy > section:nth-of-type(3) {
+  grid-area: delete;
+}
+
+.journal-privacy p {
+  line-height: 1.35;
+}
+
+.privacy-stored {
+  margin-block: 4px 0;
+}
+
+.privacy-notes {
+  display: grid;
+  grid-area: notes;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* Status lines keep their place without adding height while empty. */
+.journal > p:empty {
+  margin: 0;
+}
+
+.journal-privacy h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.journal-privacy p {
+  margin-block: 4px 0;
+}
+
+.privacy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding-block: 6px;
+  border-bottom: 1px solid #e5dece;
+}
+
+label.privacy-row {
+  cursor: pointer;
+}
+
+.privacy-row span,
+.privacy-row small {
+  display: block;
+}
+
+.privacy-row [role="switch"] {
+  flex: none;
+}
+
+.journal-privacy .privacy-note {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+  border-radius: 14px;
+  background: #dff0ee;
+}
+
+.journal-privacy .privacy-note + .privacy-note {
+  background: #fff1c9;
+}
+
+.privacy-stored div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 4px;
+  border-bottom: 1px solid #e5dece;
+}
+
+.privacy-stored dd {
+  margin: 0;
+  font-weight: 800;
+  text-align: end;
+}
+
+.journal-privacy button {
+  width: 100%;
+  min-height: 44px;
+  margin-block-start: 6px;
+  padding: 6px 10px;
+  font-size: 0.875rem;
+}
+
+.journal-privacy [data-erase="journal"] {
+  border-color: transparent;
+  background: #a8281d;
+  color: white;
+}
+
+@media (max-width: 999px) {
+  .journal-privacy {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "tracking tracking"
+      "stored delete"
+      "notes notes";
+  }
+}
+
+@media (max-width: 640px) {
+  .journal-privacy {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "tracking"
+      "stored"
+      "delete"
+      "notes";
+  }
+
+  .privacy-notes {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

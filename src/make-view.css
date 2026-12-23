@@ -64,8 +64,8 @@
 }
 
 .make-step-line,
-.make-page:has([data-make-phase="crop"]) .make-steps,
-.make-page:has([data-make-phase="crop"]) .make-step-line {
+.make-page:has(:is([data-make-phase="crop"], [data-make-phase="saved"]))
+  :is(.make-steps, .make-step-line) {
   display: none;
 }
 
@@ -110,7 +110,10 @@
 .make-source {
   position: relative;
   display: grid;
-  grid-template-columns: clamp(96px, 13.25vw, 150px) minmax(0, 1fr) auto;
+  /* Large text narrows the picture before it can split a title. */
+  grid-template-columns:
+    minmax(64px, clamp(96px, 13.25vw, 150px))
+    minmax(min-content, 1fr) auto;
   align-items: center;
   min-height: 124px;
   padding: 0;
@@ -162,7 +165,6 @@
 }
 
 .make-source-title {
-  overflow-wrap: anywhere;
   font: var(--heading-weight) 1.875rem/1.1 var(--heading);
   letter-spacing: -0.02em;
 }

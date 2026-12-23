@@ -59,10 +59,42 @@ export function openBackupRestore(
   changed: () => void,
 ) {
   const dialog = document.createElement("dialog");
-  dialog.className = "storage-panel";
+  dialog.className = "storage-panel restore-dialog";
   dialog.setAttribute("aria-labelledby", "restore-title");
-  dialog.innerHTML = `
-    <h2 id="restore-title" tabindex="-1">Restore from a backup</h2>
+  dialog.innerHTML = `<h2 id="restore-title" tabindex="-1">Restore from a backup</h2><div></div>`;
+  const restore = mountBackupRestore(
+    dialog,
+    dialog.querySelector("div")!,
+    pinRevision,
+    canRestore,
+    () => dialog.close(),
+  );
+  dialog.addEventListener("cancel", (event) => {
+    if (restore.busy()) event.preventDefault();
+  });
+  dialog.addEventListener(
+    "close",
+    () => {
+      dialog.remove();
+      if (restore.saved()) changed();
+      else opener.focus();
+    },
+    { once: true },
+  );
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.querySelector<HTMLElement>("h2")!.focus();
+}
+
+export function mountBackupRestore(
+  dialog: HTMLDialogElement,
+  root: HTMLElement,
+  pinRevision: number,
+  canRestore: () => boolean,
+  close: () => void,
+) {
+  const open = () => dialog.open && root.isConnected;
+  root.innerHTML = `
     <div class="player-form backup-form">
       <div class="restore-content">
         <label class="restore-file">Open a Pieceglade backup file
@@ -91,28 +123,23 @@ export function openBackupRestore(
         <button type="button" class="primary restore-merge" hidden>Merge backup</button>
       </div>
     </div>`;
-  const title = dialog.querySelector<HTMLElement>("h2")!;
-  const input = dialog.querySelector("input")!;
-  const summary = dialog.querySelector<HTMLElement>(".restore-summary")!;
-  const differences = dialog.querySelector<HTMLElement>(
-    ".restore-differences",
-  )!;
-  const status = dialog.querySelector<HTMLElement>(".restore-status")!;
-  const salvage = dialog.querySelector("fieldset")!;
-  const cancel = dialog.querySelector<HTMLButtonElement>(".restore-cancel")!;
-  const merge = dialog.querySelector<HTMLButtonElement>(".restore-merge")!;
-  const undo = dialog.querySelector<HTMLButtonElement>(".restore-undo")!;
-  const replace = dialog.querySelector<HTMLButtonElement>(".restore-replace")!;
-  const confirm = dialog.querySelector<HTMLButtonElement>(".restore-confirm")!;
-  const replacement = dialog.querySelector<HTMLElement>(
-    ".restore-replacement",
-  )!;
-  const loss = dialog.querySelector<HTMLElement>(".restore-loss")!;
-  const space = dialog.querySelector<HTMLElement>(".restore-space")!;
-  const recovery = dialog.querySelector<HTMLElement>(".restore-recovery")!;
+  const input = root.querySelector("input")!;
+  const summary = root.querySelector<HTMLElement>(".restore-summary")!;
+  const differences = root.querySelector<HTMLElement>(".restore-differences")!;
+  const status = root.querySelector<HTMLElement>(".restore-status")!;
+  const salvage = root.querySelector("fieldset")!;
+  const cancel = root.querySelector<HTMLButtonElement>(".restore-cancel")!;
+  const merge = root.querySelector<HTMLButtonElement>(".restore-merge")!;
+  const undo = root.querySelector<HTMLButtonElement>(".restore-undo")!;
+  const replace = root.querySelector<HTMLButtonElement>(".restore-replace")!;
+  const confirm = root.querySelector<HTMLButtonElement>(".restore-confirm")!;
+  const replacement = root.querySelector<HTMLElement>(".restore-replacement")!;
+  const loss = root.querySelector<HTMLElement>(".restore-loss")!;
+  const space = root.querySelector<HTMLElement>(".restore-space")!;
+  const recovery = root.querySelector<HTMLElement>(".restore-recovery")!;
   const exportButton =
-    dialog.querySelector<HTMLButtonElement>(".restore-export")!;
-  const proof = dialog.querySelector<HTMLInputElement>(".restore-proof input")!;
+    root.querySelector<HTMLButtonElement>(".restore-export")!;
+  const proof = root.querySelector<HTMLInputElement>(".restore-proof input")!;
   const proofLabel = proof.parentElement!;
   let replaceScope: BackupScope | undefined;
   let replacePlan: typeof plan;
@@ -166,7 +193,7 @@ export function openBackupRestore(
         planBackupMerge(entries, pinRevision, backup.scope.kind),
         availableSpace(),
       ]);
-      if (!dialog.open || request !== revision) return;
+      if (!open() || request !== revision) return;
       plan = result;
       const { added, updated, players, finishes, photos, other, skipped } =
         plan.counts;
@@ -205,7 +232,7 @@ export function openBackupRestore(
       replace.hidden = !replaceScope || !salvage.hidden;
       replace.disabled = !canRestore();
     } catch (error) {
-      if (dialog.open && request === revision) fail(error);
+      if (open() && request === revision) fail(error);
     }
   }
 
@@ -222,7 +249,7 @@ export function openBackupRestore(
     if (!file) return;
     try {
       const inspected = await inspectBackup(file);
-      if (!dialog.open || request !== revision) return;
+      if (!open() || request !== revision) return;
       backup = inspected;
       const { items, damaged, envelopeIntact, scope, createdAt } = inspected;
       const damagedFile = damaged > 0 || !envelopeIntact;
@@ -269,7 +296,7 @@ export function openBackupRestore(
         });
       }
     } catch (error) {
-      if (dialog.open && request === revision) fail(error);
+      if (open() && request === revision) fail(error);
     }
   });
 
@@ -525,7 +552,7 @@ export function openBackupRestore(
         salvage.hidden =
         differences.hidden =
           true;
-      dialog.querySelector<HTMLElement>(".restore-file")!.hidden = true;
+      root.querySelector<HTMLElement>(".restore-file")!.hidden = true;
       undo.hidden = !safety;
       status.textContent = safety
         ? "Backup merged. You can undo this restore from Storage for seven days if these saves stay unchanged."
@@ -569,21 +596,7 @@ export function openBackupRestore(
     }
   });
   cancel.addEventListener("click", () => {
-    if (!busy) dialog.close();
+    if (!busy) close();
   });
-  dialog.addEventListener("cancel", (event) => {
-    if (busy) event.preventDefault();
-  });
-  dialog.addEventListener(
-    "close",
-    () => {
-      dialog.remove();
-      if (saved) changed();
-      else opener.focus();
-    },
-    { once: true },
-  );
-  document.body.append(dialog);
-  dialog.showModal();
-  title.focus();
+  return { busy: () => busy, saved: () => saved };
 }

@@ -1,4 +1,4 @@
-import { openPreferenceSection, openHomeSettings } from "./home-settings";
+import { openHomeSettings } from "./home-settings";
 import { manageSpace } from "./offline-helpers";
 import { expect, test, type Page } from "./layout-test";
 import { createHash } from "node:crypto";
@@ -331,6 +331,7 @@ test("retry resumes an interrupted migration without replacing post-checkpoint s
     page.getByRole("heading", { name: "Saved puzzles couldn’t be opened" }),
   ).toBeFocused();
   await capture(page, info.project.name + "-recovery");
+  await page.screenshot({ path: info.outputPath("recovery.png") });
   expect((await records(page))[updateJournalKey]).toEqual({
     ...journal,
     migration: 0,
@@ -388,7 +389,6 @@ for (const appearance of ["Playful", "Adventure", "Classic"]) {
     await seed(page);
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await openPreferenceSection(page, "Look and feel");
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });

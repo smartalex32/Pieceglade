@@ -68,6 +68,14 @@ export function addToolbarIcons(
       tools.querySelector('[data-history="redo"]')!,
       '<path d="m15 6 5 5-5 5m5-5H10a5 5 0 0 0 0 10h3"/>',
     ],
+    [
+      tools.querySelector(".turn-left"),
+      '<path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5"/>',
+    ],
+    [
+      tools.querySelector(".turn-right"),
+      '<path d="M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 4v4.5h-4.5"/>',
+    ],
     [picture, pictureIcon],
     [
       tools.querySelector(".piece-hint"),
@@ -262,8 +270,8 @@ export function seededTable(
   }
 
   const turnButtons = groups.turning
-    ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↶</span></button>
-        <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled><span aria-hidden="true">↷</span></button>
+    ? `<button type="button" class="secondary turn-left" aria-label="Turn left" aria-describedby="turn-instructions" disabled>Turn left</button>
+        <button type="button" class="secondary turn-right" aria-label="Turn right" aria-describedby="turn-instructions" disabled>Turn right</button>
         <span id="turn-instructions">Tap to turn a quarter. Hold for a half turn. On a keyboard, use Q / E or Shift + Q / E.</span>`
     : "";
   const markup = `<section class="table seeded-table${studio ? " studio-table" : workshop ? " advanced-table workshop-table" : ""}${playroom ? " playroom-table" : ""}${scatter ? " seeded-playroom" : ""}${pagedPlayroom ? " playroom-paged" : ""}${hasPieceTray ? " piece-tray-table" : ""}"${studio && grid.count <= 48 ? " data-large-dock-pieces" : ""}>
@@ -1587,6 +1595,46 @@ export function seededTable(
     );
     header.append(tools);
     if (playroom) header.after(root.querySelector(".board-hint")!);
+    if (smallPlayroom) {
+      const frame = area.querySelector<HTMLElement>(".seeded-board-frame")!;
+      const credit = table.querySelector<HTMLElement>(":scope > .image-credit");
+      // Enlarged text grows the header and linked picture credits are taller
+      // than plain ones, so measure what surrounds the board.
+      const fitSmallBoard = () => {
+        const scaled = table.hasAttribute("data-table-scaled");
+        if (!scaled && !table.classList.contains("playroom-compact"))
+          return void area.style.removeProperty("--small-board-chrome");
+        // Add up the grid's rows and gaps. Children of a display: contents
+        // section take rows but have no box here, and the table's minimum
+        // height adds slack that is not a row.
+        const style = getComputedStyle(table);
+        const rows = style.gridTemplateRows.split(" ").map(parseFloat);
+        const chrome = Math.ceil(
+          table.getBoundingClientRect().top +
+            window.scrollY +
+            parseFloat(style.paddingTop) +
+            parseFloat(style.paddingBottom) +
+            rows.reduce((sum, row) => sum + row, 0) +
+            parseFloat(style.rowGap) * (rows.length - 1) -
+            area.offsetHeight +
+            frame.offsetHeight -
+            board.offsetHeight,
+        );
+        // 142px is the normal-text compact header, padding and one-line credit.
+        area.style.setProperty(
+          "--small-board-chrome",
+          `${scaled ? chrome : Math.max(142, chrome)}px`,
+        );
+      };
+      const observer = new ResizeObserver(() => {
+        if (table.isConnected) fitSmallBoard();
+        else observer.disconnect();
+      });
+      // None of these grows with the board, so measuring cannot feed back.
+      observer.observe(header);
+      observer.observe(root.querySelector(".board-hint")!);
+      if (credit) observer.observe(credit);
+    }
     const reference = root.querySelector("#board-reference");
     if (reference) root.querySelector(".board-viewport")!.append(reference);
     if (hasPieceTray) {

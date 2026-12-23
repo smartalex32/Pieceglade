@@ -47,16 +47,7 @@ export function preferencesFields(
   creating = true,
 ) {
   const timer = permissions?.allowTimer !== false;
-  const section = (title: string, fields: string) =>
-    creating
-      ? fields
-      : `<details class="preference-section" name="player-preference-sections"><summary>${title}</summary><div class="preference-fields">${fields}</div></details>`;
-  return `
-    ${
-      named
-        ? section(
-            "Age suggestions",
-            `<div class="age-preferences">
+  const agePicker = `<div class="age-preferences">
       <fieldset><legend>How old? <span>Optional, only for suggestions</span></legend><div class="age-options">
         ${[...ageBands, "Skip"].map((age) => `<label><input type="radio" name="age" value="${age === "Skip" ? "" : age}" ${age === (player.age ?? "Skip") ? "checked" : ""} /><span>${age}</span></label>`).join("")}
       </div></fieldset>
@@ -64,38 +55,25 @@ export function preferencesFields(
         <p class="age-summary" aria-live="polite"></p>
         <button class="secondary" type="button">Use these suggestions</button>
       </div>
-
-    </div>`,
-          )
-        : ""
-    }
-    ${section(
-      "Puzzle setup",
-      `<fieldset class="play-profile-options help-defaults" ${creating ? "hidden" : ""}>
-      <legend>Starting help preferences</legend>
-      <label>Turning <select name="turning" ${permissions?.allowTurning === false ? 'disabled aria-describedby="turning-limit"' : ""}><option>Off</option><option>On</option></select></label>
-      ${permissions?.allowTurning === false ? '<small id="turning-limit">Turning is off for new puzzles.</small>' : ""}
-      <label><input type="checkbox" role="switch" name="showTimer" ${timer ? "" : 'disabled aria-describedby="timer-limit"'}> Show timer</label>
-      ${timer ? "" : '<small id="timer-limit">Timer display is off for this player.</small>'}
-    </fieldset>`,
-    )}
-    ${section(
-      "Privacy",
-      `<fieldset class="play-profile-options" ${creating ? "hidden" : ""}>
-      <legend>Privacy</legend>
-      <label><input type="checkbox" name="trackTime" aria-describedby="tracking-description" ${player.trackTime === false ? "" : "checked"}> Track active play time</label>
-      <small id="tracking-description">Studying the reference counts. Breaks and background time are excluded. Turning tracking off keeps time already recorded.</small>
-      <label><input type="checkbox" name="performanceAnalytics" aria-describedby="performance-description" ${player.performanceAnalytics === false ? "" : "checked"}> Performance analytics</label>
-      <small id="performance-description">See your pace and compare your fully timed finishes with the same grid, turning and help tier. Calculated on this device.</small>
-    </fieldset>`,
-    )}
-    ${section(
-      "Look and feel",
-      `<div class="look-preferences">
+    </div>`;
+  const look = `<div class="look-preferences">
       ${appearanceChoices(player.look.appearance)}
-    </div>`,
-    )}
-    ${section("Table accessibility", accessibilityFields(player.accessibility))}`;
+    </div>`;
+  const puzzle = `<fieldset class="play-profile-options" ${creating ? "hidden" : ""}>
+      <legend>While puzzling</legend>
+      <label><input type="checkbox" role="switch" name="showTimer" ${timer ? "" : 'disabled aria-describedby="timer-limit"'} ${timer && player.showTimer !== false ? "checked" : ""}> Show timer</label>
+      ${timer ? "" : '<small id="timer-limit">Timer display is off for this player.</small>'}
+      <label><input type="checkbox" name="trackTime" aria-describedby="tracking-description" ${player.trackTime === false ? "" : "checked"}> Track active play time</label>
+      <small id="tracking-description">Breaks don’t count. Turning this off keeps recorded time.</small>
+      <label><input type="checkbox" name="performanceAnalytics" aria-describedby="performance-description" ${player.performanceAnalytics === false ? "" : "checked"}> Performance analytics</label>
+      <small id="performance-description">Compare your pace on this device.</small>
+    </fieldset>`;
+  const access = accessibilityFields(player.accessibility);
+  if (creating) return `${named ? agePicker : ""}${puzzle}${look}${access}`;
+  return `<div class="preference-grid">
+      <div class="preference-column">${look}${named ? agePicker : ""}</div>
+      <div class="preference-column">${puzzle}${access}</div>
+    </div>`;
 }
 
 export function bindPreferences(
@@ -113,23 +91,11 @@ export function bindPreferences(
   const appearance = form.elements.namedItem("appearance") as RadioNodeList;
   const age = form.elements.namedItem("age") as RadioNodeList | null;
   const suggestion = form.querySelector<HTMLElement>(".age-suggestions");
-  const helpFields = form.querySelector<HTMLFieldSetElement>(".help-defaults");
-  const field = (name: string) =>
-    form.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
   const currentAge = () =>
     (age?.value || undefined) as PlayerPreferences["age"];
 
   function showLook() {
     appearance.value = look.appearance;
-  }
-
-  function showHelp() {
-    if (!helpFields) return;
-    helpFields.hidden = creating && !help;
-    field("turning").value =
-      help?.turning && !field("turning").disabled ? "On" : "Off";
-    const timer = form.querySelector<HTMLInputElement>('[name="showTimer"]')!;
-    timer.checked = !timer.disabled && showTimer !== false;
   }
 
   function showSuggestion() {
@@ -140,7 +106,7 @@ export function bindPreferences(
       (!creating && initial.help !== undefined && currentAge() === initial.age);
     if (!proposal || suggestion.hidden) return;
     suggestion.querySelector(".age-summary")!.textContent =
-      `Suggested for age ${currentAge()}: ${appearances[proposal.appearance].name}, ${proposal.help.ghost.toLowerCase()} ghost and turning off.`;
+      `Suggested for age ${currentAge()}: ${appearances[proposal.appearance].name}, ${proposal.help.ghost.toLowerCase()} ghost.`;
   }
 
   suggestion?.querySelector("button")!.addEventListener("click", () => {
@@ -151,15 +117,10 @@ export function bindPreferences(
     appearanceEdited = true;
     helpEdited = true;
     showLook();
-    showHelp();
   });
 
   form.addEventListener("change", (event) => {
     const input = event.target;
-    if (input instanceof HTMLSelectElement && input.name === "turning") {
-      helpEdited = true;
-      help = { ...help, turning: input.value === "On" };
-    }
     if (!(input instanceof HTMLInputElement)) return;
     if (input.name === "showTimer") showTimer = input.checked;
     if (input.name === "trackTime") trackTime = input.checked;
@@ -172,7 +133,6 @@ export function bindPreferences(
           look.appearance = proposal?.appearance ?? initial.look.appearance;
         if (!helpEdited) help = proposal?.help;
         showLook();
-        showHelp();
       }
       showSuggestion();
     }
@@ -183,7 +143,6 @@ export function bindPreferences(
     }
   });
   showLook();
-  showHelp();
   showSuggestion();
 
   return (): PlayerPreferences => ({

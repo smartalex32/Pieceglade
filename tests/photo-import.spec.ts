@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "./layout-test";
 import { completionComparison } from "../src/completion-comparisons";
 import { decodeCompletions, type Completion } from "../src/completions";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import { chooseSetupSize, placeSeeded, playSetup } from "./seeded-helpers";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -16,6 +16,14 @@ async function openCreate(page: Page) {
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Make", exact: true })
+    .click();
+}
+
+async function openAchievements(page: Page) {
+  await button(page, "Journal").click();
+  await page
+    .locator(".journal-tabs")
+    .getByRole("button", { name: "Achievements" })
     .click();
 }
 
@@ -103,37 +111,122 @@ async function taggedPortrait(page: Page) {
   };
 }
 
+async function createPuzzle(page: Page) {
+  await button(page, "Create puzzle").click();
+  await expect(
+    page.getByRole("heading", { name: "Your puzzle is ready" }),
+  ).toBeVisible();
+}
+
+async function storedPhotos(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("pieceglade");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const records = await new Promise<
+      import("../src/photo-puzzles").StoredPhoto[]
+    >((resolve) => {
+      const read = db
+        .transaction("guest")
+        .objectStore("guest")
+        .get("photo-puzzles:guest");
+      read.onsuccess = () => resolve(read.result ?? []);
+    });
+    db.close();
+    return Promise.all(
+      records.map(async (record) => ({
+        grid: record.grid,
+        original: Boolean(record.original),
+        images: await Promise.all(
+          [record.master, ...record.thumbnails].map(async (image) => {
+            const bitmap = await createImageBitmap(
+              new Blob([image.bytes], { type: image.type }),
+            );
+            const size = [bitmap.width, bitmap.height];
+            bitmap.close();
+            return size;
+          }),
+        ),
+      })),
+    );
+  });
+}
+
+// How many stored values are exactly as large as the saved master.
+async function masterCopies(page: Page) {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("pieceglade");
+      open.onsuccess = () => resolve(open.result);
+    });
+    const all = () =>
+      new Promise<unknown[]>((resolve) => {
+        const read = db.transaction("guest").objectStore("guest").getAll();
+        read.onsuccess = () => resolve(read.result);
+      });
+    const values = await all();
+    const [photo] = await new Promise<
+      import("../src/photo-puzzles").StoredPhoto[]
+    >((resolve) => {
+      const read = db
+        .transaction("guest")
+        .objectStore("guest")
+        .get("photo-puzzles:guest");
+      read.onsuccess = () => resolve(read.result);
+    });
+    db.close();
+    const sizeOf = (value: unknown): number =>
+      value instanceof ArrayBuffer || value instanceof Blob
+        ? Number(
+            (value instanceof Blob ? value.size : value.byteLength) ===
+              photo.master.bytes.byteLength,
+          )
+        : value && typeof value === "object"
+          ? Object.values(value).reduce<number>(
+              (sum, item) => sum + sizeOf(item),
+              0,
+            )
+          : 0;
+    return sizeOf(values);
+  });
+}
+
+// Reads the encoded crop without saving it, then cancels the creation.
 async function cropSample(page: Page, hold = false) {
-  if (hold)
-    await page.evaluate(() => Object.assign(window, { holdCrop: true }));
-  await button(page, "Preview crop").click();
+  await page.evaluate(
+    (holdCrop) => Object.assign(window, { inspectCrop: true, holdCrop }),
+    hold,
+  );
+  await button(page, "Create puzzle").click();
   if (hold) {
     await expect(page.locator(".photo-editor")).toHaveAttribute(
       "aria-busy",
-      "true",
+      "",
     );
-    await expect(page.locator(".photo-editor")).toHaveJSProperty("inert", true);
-    await expect(page.getByText("Preparing the crop.")).toBeVisible();
+    await expect(page.locator(".photo-frame")).toHaveJSProperty("inert", true);
+    await expect(page.getByText("Creating your puzzle.")).toBeVisible();
     const canvas = page.locator(".photo-canvas");
     await canvas.dispatchEvent("wheel", { deltaY: -100 });
-    await expect(page.getByText("4:3 · 120 × 90 pixels")).toBeVisible();
+    await expect(canvas).toHaveAttribute("data-crop", /120 90$/);
     await page.evaluate(() => {
       const held = window as Window & { releaseCrop?: () => void };
       held.releaseCrop?.();
     });
   }
-  const image = page.getByRole("img", { name: "Your cropped photo" });
-  await expect(image).toBeVisible();
-  const result = await image.evaluate(async (img: HTMLImageElement) => {
-    await img.decode();
+  await page.waitForFunction(() =>
+    Boolean((window as Window & { lastCrop?: Blob }).lastCrop),
+  );
+  const result = await page.evaluate(async () => {
     const { lastCrop } = window as Window & { lastCrop?: Blob };
-    if (!lastCrop) throw new Error("Encoded crop was not created.");
-    const encoded = new Uint8Array(await lastCrop.arrayBuffer());
+    const encoded = new Uint8Array(await lastCrop!.arrayBuffer());
+    const bitmap = await createImageBitmap(lastCrop!);
     const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
     const ctx = canvas.getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
     const markers = [];
     for (let offset = 2; offset < encoded.length && encoded[offset] === 255;) {
       const marker = encoded[offset + 1];
@@ -150,7 +243,8 @@ async function cropSample(page: Page, hold = false) {
       bottom: Array.from(ctx.getImageData(12, canvas.height - 12, 1, 1).data),
     };
   });
-  await button(page, "Back to crop").click();
+  await button(page, "Cancel").click();
+  await expect(button(page, "Create puzzle")).toBeFocused();
   return result;
 }
 
@@ -164,25 +258,29 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     Object.defineProperty(crypto, "randomUUID", { value: undefined });
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message: unknown) {
-      const held = window as Window & { holdCrop?: boolean };
-      if (
-        held.holdCrop &&
-        message &&
-        typeof message === "object" &&
-        "crop" in message
-      ) {
-        held.holdCrop = false;
-        Object.assign(window, { releaseCrop: () => send.call(this, message) });
-      } else {
-        send.call(this, message);
+      const state = window as Window & {
+        inspectCrop?: boolean;
+        holdCrop?: boolean;
+        lastCrop?: Blob;
+        releaseCrop?: () => void;
+      };
+      if (message && typeof message === "object" && "crop" in message) {
+        if (state.inspectCrop) {
+          state.inspectCrop = false;
+          state.lastCrop = undefined;
+          // A mismatched id makes the app ignore this reply.
+          message = { ...message, id: -1 };
+          this.addEventListener("message", ({ data }) => {
+            if (data.id === -1) state.lastCrop = data.jpeg;
+          });
+        }
+        if (state.holdCrop) {
+          state.holdCrop = false;
+          state.releaseCrop = () => send.call(this, message);
+          return;
+        }
       }
-    };
-    const create = URL.createObjectURL;
-    URL.createObjectURL = (value) => {
-      if (value instanceof Blob && value.type === "image/jpeg") {
-        Object.assign(window, { lastCrop: value });
-      }
-      return create(value);
+      send.call(this, message);
     };
   });
   await page.goto("/");
@@ -278,7 +376,8 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
   await expect(
     page.getByRole("heading", { name: "Crop your photo" }),
   ).toBeFocused();
-  await expect(page.getByText("4:3 · 120 × 90 pixels")).toBeVisible();
+  const canvas = page.getByRole("application", { name: "Crop area" });
+  await expect(canvas).toHaveAttribute("data-crop", /120 90$/);
 
   const suggested = await cropSample(page, true);
   expect(suggested.head).toEqual([0xff, 0xd8]);
@@ -288,25 +387,38 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
   expect([suggested.width, suggested.height]).toEqual([120, 90]);
   expect(suggested.bottom[0]).toBeGreaterThan(120);
   expect(suggested.bottom[2]).toBeLessThan(60);
-  for (let move = 0; move < 22; move++)
-    await button(page, "Move crop up").press("Enter");
+  await canvas.focus();
+  await canvas.press("ArrowUp");
+  await expect(page.locator(".photo-crop-moved")).toHaveText("Crop moved up.");
+  for (let move = 0; move < 21; move++) await canvas.press("ArrowUp");
+  await expect(page.locator(".photo-crop-moved")).toContainText(
+    "at the top edge",
+  );
   const moved = await cropSample(page);
   expect(moved.top[2]).toBeGreaterThan(150);
   expect(moved.bottom[2]).toBeGreaterThan(150);
 
   await button(page, "Reset to suggested crop").click();
-  await button(page, "Thirds").click();
-  await expect(button(page, "Thirds")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "Thirds overlay").click();
+  await expect(button(page, "Thirds overlay")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await page.screenshot({
     path: info.outputPath("photo-03-portrait-crop.png"),
     fullPage: true,
   });
-  await page.getByRole("slider", { name: "Zoom" }).press("End");
-  await expect(page.getByText("4:3 · 28 × 21 pixels")).toBeVisible();
+  await canvas.press("+");
+  await expect(canvas).not.toHaveAttribute("data-crop", /120 90$/);
+  await canvas.press("-");
+  await expect(canvas).toHaveAttribute("data-crop", /120 90$/);
+  await expect(page.getByRole("slider")).toHaveCount(0);
+  for (let step = 0; step < 16; step++) await canvas.press("+");
+  await expect(canvas).toHaveAttribute("data-crop", /30 23$/);
   await button(page, "Turn photo 90 degrees clockwise").click();
-  await expect(page.getByText("4:3 · 40 × 30 pixels")).toBeVisible();
+  await expect(canvas).toHaveAttribute("data-crop", /40 30$/);
   await button(page, "Reset to suggested crop").click();
-  await expect(page.getByText("4:3 · 120 × 90 pixels")).toBeVisible();
+  await expect(canvas).toHaveAttribute("data-crop", /120 90$/);
 
   if (info.project.name !== "compact-touch") {
     await page.evaluate(() => {
@@ -322,14 +434,6 @@ test("crops a tagged portrait locally and discards rejected inputs", async ({
     });
   }
 
-  await button(page, "Preview crop").click();
-  await expect(
-    page.getByRole("img", { name: "Your cropped photo" }),
-  ).toBeVisible();
-  await page.screenshot({
-    path: info.outputPath("photo-05-crop-preview.png"),
-    fullPage: true,
-  });
   await button(page, "Home").click();
   await openCreate(page);
   await expect(
@@ -570,7 +674,6 @@ test("revoked approval cannot open a picker before another tab's notification", 
   await button(other, "Set PIN").click();
   await savePin("3672");
   await button(other, "Lock and go back").click();
-  await button(other, "Close").click();
   await button(page, "Home").click();
   await openCreate(page);
 
@@ -596,10 +699,11 @@ test("revoked approval cannot open a picker before another tab's notification", 
   expect(opened).toBe(0);
 });
 
-test("saves before play, then replays a larger photo locally after reload", async ({
+test("saves one crop, then plays two sizes and resumes", async ({
   page,
   context,
 }, info) => {
+  test.setTimeout(90_000);
   const { gridPresets } = await import("../src/puzzle-grids");
   const { sharpAt } = await import("../src/photo-puzzles");
   for (const [width, height, expected] of [
@@ -631,8 +735,10 @@ test("saves before play, then replays a larger photo locally after reload", asyn
     };
     const send = Worker.prototype.postMessage;
     Worker.prototype.postMessage = function (message, ...options: []) {
-      if (message && typeof message === "object" && "master" in message) {
+      if (message && typeof message === "object" && "crop" in message) {
         if (state.photoTest!.hold) return;
+      }
+      if (message && typeof message === "object" && "master" in message) {
         if (state.photoTest!.fail) {
           queueMicrotask(() => this.dispatchEvent(new Event("error")));
           return;
@@ -696,111 +802,90 @@ test("saves before play, then replays a larger photo locally after reload", asyn
     mimeType: "image/png",
     buffer: Buffer.from(png, "base64"),
   });
-  await button(page, "Preview crop").click();
-  const sizes = page.getByLabel("All sizes");
-  await sizes.selectOption("73x55-tabs");
-  await expect(page.getByText(/^Soft at 4,015 pieces/)).toBeVisible();
-  await shot("01-soft");
-  await sizes.selectOption("2x2");
+  await expect(page.getByLabel("All sizes")).toHaveCount(0);
+  await expect(page.getByLabel("Also keep the uncropped photo")).toHaveCount(0);
   await controls({ free: 1 });
-  await button(page, "Make 4-piece puzzle").click();
+  await button(page, "Create puzzle").click();
   await expect(page.getByText(/There is not enough storage/)).toBeVisible();
-  await shot("02-quota");
+  await shot("01-quota");
   await controls({ free: 100_000_000, hold: true });
-  await button(page, "Retry 4-piece puzzle").click();
-  await expect(
-    page.getByRole("progressbar", { name: "Puzzle generation" }),
-  ).toBeVisible();
-  await shot("03-progress");
+  await button(page, "Create puzzle").click();
   await button(page, "Cancel").click();
-  await expect(sizes).toHaveValue("2x2");
-  await expect(page.getByText(/Generation cancelled/)).toBeVisible();
-  await controls({ hold: false, fail: true });
-  await sizes.selectOption("3x2");
-  await button(page, "Make 6-piece puzzle").click();
-  await expect(
-    page.getByText(/The puzzle could not be prepared/),
-  ).toBeVisible();
-  await shot("04-retry");
-  await controls({ fail: false });
-  await button(page, "Try 4 pieces").click();
-  await expect(
-    page.getByRole("heading", { name: "Your puzzle is ready" }),
-  ).toBeVisible();
-  await shot("05-ready");
-  await expect
-    .poll(() => page.evaluate(() => (window as any).photoTest.boards))
-    .toEqual([[1024, 768]]);
-  const saved = await page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve) => {
-      const open = indexedDB.open("pieceglade");
-      open.onsuccess = () => resolve(open.result);
-    });
-    const photos = await new Promise<
-      import("../src/photo-puzzles").StoredPhoto[]
-    >((resolve) => {
-      const read = db
-        .transaction("guest")
-        .objectStore("guest")
-        .get("photo-puzzles:guest");
-      read.onsuccess = () => resolve(read.result);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const write = db.transaction("guest", "readwrite");
-      write
-        .objectStore("guest")
-        .put([...photos, { id: "damaged" }], "photo-puzzles:guest");
-      write.oncomplete = () => resolve();
-      write.onabort = () => reject(write.error);
-    });
-    db.close();
-    return Promise.all(
-      [photos[0].master, ...photos[0].thumbnails].map(
-        async ({ bytes, type }) => {
-          const blob = new Blob([bytes], { type });
-          const bitmap = await createImageBitmap(blob);
-          const size = {
-            type: blob.type,
-            width: bitmap.width,
-            height: bitmap.height,
-          };
-          bitmap.close();
-          return size;
-        },
-      ),
-    );
-  });
-  expect(saved[0]).toEqual({ type: "image/jpeg", width: 1600, height: 1200 });
-  expect(saved.slice(1).map(({ width, height }) => [width, height])).toEqual([
-    [480, 360],
-    [160, 120],
-  ]);
+  await expect(page.getByText(/Cancelled/)).toBeVisible();
+  expect(await storedPhotos(page)).toEqual([]);
+  await controls({ hold: false });
+  await createPuzzle(page);
+  await shot("02-ready");
+  const saved = [
+    {
+      grid: undefined,
+      original: false,
+      images: [
+        [1600, 1200],
+        [480, 360],
+        [160, 120],
+      ],
+    },
+  ];
+  expect(await storedPhotos(page)).toEqual(saved);
+  expect(await page.evaluate(() => (window as any).photoTest.boards)).toEqual(
+    [],
+  );
   await button(page, "Later").click();
   await page.reload();
   await context.setOffline(true);
-  await openCreate(page);
-  await button(page, "See all").click();
-  await button(page, "Photo puzzle · 4 pieces").click();
-  await page.getByText("More options", { exact: true }).click();
-  await page
-    .getByRole("button", { name: "750 pieces, 30 columns by 25 rows" })
-    .click();
-  await button(page, "Play 750 pieces").click();
+  const openCustom = async () => {
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "Puzzles", exact: true })
+      .click();
+    // Puzzles reopens on Custom if that is where the player left it.
+    const tile = page.locator('[data-collection="custom"]');
+    const photo = button(page, "Photo puzzle");
+    await expect(tile.or(photo)).toBeVisible();
+    if (await tile.isVisible()) await tile.click();
+    await photo.click();
+  };
   const board = page.getByRole("button", { name: "Puzzle board" });
+  const boards = () =>
+    page.evaluate(() => (window as any).photoTest.boards as number[][]);
+
+  await openCustom();
+  await chooseSetupSize(page, 750);
+  await shot("03-size-picker");
+  await controls({ fail: true });
+  await playSetup(page);
+  await expect(page.locator(".picture-feedback")).toContainText(
+    "Couldn’t prepare the photo",
+  );
+  await controls({ fail: false });
+  await button(page, "Photo puzzle").click();
+  await chooseSetupSize(page, 750);
+  await playSetup(page);
   await expect(board).toBeEnabled();
-  await expect
-    .poll(() => page.evaluate(() => (window as any).photoTest.boards))
-    .toEqual([[1600, 1200]]);
-  const cut = await board.getAttribute("data-cut");
-  await shot("06-larger-offline-replay");
+  await expect.poll(boards).toEqual([[1600, 1200]]);
+  const large = await board.getAttribute("data-cut");
+  await shot("04-larger-offline");
+
+  await button(page, "Home").click();
+  await openCustom();
+  await button(page, "Change size").click();
+  await chooseSetupSize(page, 4);
+  await playSetup(page);
+  await expect(board).toBeEnabled();
+  await expect.poll(boards).toEqual([
+    [1600, 1200],
+    [1024, 768],
+  ]);
+  await expect(board).not.toHaveAttribute("data-cut", large!);
+
   await page.reload();
-  await button(page, "Continue puzzle")
-    .or(button(page, "Continue guest puzzle"))
-    .or(page.locator(".welcome-play"))
-    .first()
-    .click();
+  await openCustom();
+  await button(page, "Resume attempt 1").click();
   await expect(board).toBeEnabled();
-  await expect(board).toHaveAttribute("data-cut", cut!);
+  await expect(board).toHaveAttribute("data-cut", large!);
+  expect(await storedPhotos(page)).toEqual(saved);
+  expect(await masterCopies(page)).toBe(1);
   expect(
     requests.every(
       ({ url, method, body }) =>
@@ -810,6 +895,203 @@ test("saves before play, then replays a larger photo locally after reload", asyn
         !url.includes("local-replay"),
     ),
   ).toBe(true);
+});
+
+for (const height of [606, 654]) {
+  test(`crop actions fit iPad landscape at 1133×${height}`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== "tablet", "iPad landscape only");
+    await page.setViewportSize({ width: 1133, height });
+    await page.goto("/");
+    await openCreate(page);
+    await (
+      await openPicker(page, "Photos")
+    ).setFiles(await taggedPortrait(page));
+    const canvas = page.getByRole("application", { name: "Crop area" });
+    await expect(canvas).toBeVisible();
+    for (const control of [
+      button(page, "Reset to suggested crop"),
+      button(page, "Turn photo 90 degrees clockwise"),
+      button(page, "Thirds overlay"),
+      button(page, "Create puzzle"),
+      button(page, "Choose another photo"),
+      canvas,
+    ])
+      await expect(control).toBeInViewport({ ratio: 1 });
+    expect(
+      await page.evaluate(
+        () =>
+          document.documentElement.scrollHeight <= innerHeight &&
+          document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    expect((await canvas.boundingBox())!.height).toBeGreaterThan(250);
+
+    const before = (await canvas.getAttribute("data-crop"))!;
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y, { steps: 4 });
+    await page.mouse.up();
+    await expect(canvas).not.toHaveAttribute("data-crop", before);
+    await button(page, "Reset to suggested crop").click();
+    // Dragging a corner of the bright frame resizes the crop.
+    const full = (await canvas.boundingBox())!;
+    const [x, y, width, frameHeight] = before.split(" ").map(Number);
+    const unit = full.width / 120;
+    await page.mouse.move(
+      full.x + (x + width) * unit - 4,
+      full.y + (y + frameHeight) * unit - 4,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      full.x + (x + width / 2) * unit,
+      full.y + (y + frameHeight / 2) * unit,
+      { steps: 4 },
+    );
+    await page.mouse.up();
+    await expect
+      .poll(async () =>
+        Number((await canvas.getAttribute("data-crop"))!.split(" ")[2]),
+      )
+      .toBeLessThan(width);
+    const fits = async (name: string) => {
+      for (const control of [
+        button(page, "Reset to suggested crop"),
+        button(page, "Create puzzle"),
+        page.locator(".photo-replace"),
+        canvas,
+      ])
+        await expect(control).toBeInViewport({ ratio: 1 });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight <= innerHeight,
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: info.outputPath(`${name}-${height}.png`),
+      });
+    };
+    await fits("normal");
+    await button(page, "Thirds overlay").click();
+    await canvas.focus();
+    await canvas.press("ArrowDown");
+    await fits("thirds-pressed");
+
+    await page.evaluate(() => {
+      const send = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message: unknown) {
+        const hold = (window as Window & { holdCrop?: boolean }).holdCrop;
+        if (hold && message && typeof message === "object" && "crop" in message)
+          return;
+        send.call(this, message);
+      };
+      Object.assign(window, { holdCrop: true });
+    });
+    await button(page, "Create puzzle").click();
+    await expect(page.getByText("Creating your puzzle.")).toBeVisible();
+    await fits("creating");
+    await button(page, "Cancel").click();
+
+    // Patched on the prototype: WebKit can drop properties set on
+    // navigator.storage itself.
+    await page.evaluate(() => {
+      const storage = StorageManager.prototype;
+      Object.assign(window, {
+        holdCrop: false,
+        realEstimate: storage.estimate,
+      });
+      storage.estimate = () => Promise.resolve({ quota: 1, usage: 0 });
+    });
+    await button(page, "Create puzzle").click();
+    await expect(page.getByText(/There is not enough storage/)).toBeInViewport({
+      ratio: 1,
+    });
+    await fits("quota");
+    await page.evaluate(() => {
+      StorageManager.prototype.estimate = (window as any).realEstimate;
+    });
+    await createPuzzle(page);
+    await page.screenshot({ path: info.outputPath(`ready-${height}.png`) });
+    await button(page, "Play now").click();
+    await expect(page.locator(".puzzle-setup[open]")).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`sizes-${height}.png`) });
+  });
+}
+
+// Real devices this narrow get the rotate notice (orientation.spec.ts); this
+// reaches the layout only through the test fixture's compact-layout fallback.
+test("crop fits portrait and reflows with large text", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet-portrait", "Tablet portrait only");
+  await page.setViewportSize({ width: 810, height: 1080 });
+  await page.goto("/");
+  await openCreate(page);
+  await (await openPicker(page, "Photos")).setFiles(await taggedPortrait(page));
+  const canvas = page.getByRole("application", { name: "Crop area" });
+  const actions = [
+    button(page, "Turn photo 90 degrees clockwise"),
+    button(page, "Create puzzle"),
+    button(page, "Choose another photo"),
+  ];
+  for (const control of [canvas, ...actions])
+    await expect(control).toBeInViewport({ ratio: 1 });
+  expect((await canvas.boundingBox())!.height).toBeGreaterThan(300);
+  await page.screenshot({ path: info.outputPath("portrait-810.png") });
+
+  for (const [width, height] of [
+    [810, 1080],
+    [1133, 606],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    for (const control of actions) {
+      await control.scrollIntoViewIfNeeded();
+      await expect(control).toBeInViewport({ ratio: 1 });
+      await control.click({ trial: true });
+    }
+    await page.screenshot({
+      path: info.outputPath(`large-text-${width}x${height}.png`),
+      fullPage: true,
+    });
+  }
+});
+
+test("shared Settings on Make keep an unsaved crop", async ({ page }) => {
+  await page.goto("/");
+  await button(page, "Switch player, current player Guest").click();
+  await button(page, "Add a player").click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Mia");
+  await button(page, "Create player").click();
+  await openCreate(page);
+  await (await openPicker(page, "Photos")).setFiles(await taggedPortrait(page));
+  const thirds = button(page, "Thirds overlay");
+  await thirds.click();
+
+  await openHomeSettings(page);
+  await page.getByRole("button", { name: /^Play permissions/ }).click();
+  await readingCheck(page);
+  await button(page, "Save permissions").click();
+  await expect(thirds).toHaveAttribute("aria-pressed", "true");
+
+  await openHomeSettings(page);
+  await page.getByRole("button", { name: /^Offline collections/ }).click();
+  await readingCheck(page);
+  await button(page, "Back").click();
+  await expect(thirds).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: /^Offline collections/ }),
+  ).toBeFocused();
+  await createPuzzle(page);
 });
 
 test("shares only after consent and removes photo bytes across profiles and stale tabs", async ({
@@ -848,7 +1130,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
     await player(tab, name).click();
     await expect(switcher(tab)).toContainText(name);
   };
-  const photoButton = (tab: Page) => button(tab, "Photo puzzle · 4 pieces");
+  const photoButton = (tab: Page) => button(tab, "Photo puzzle");
   const manage = async () => {
     const seeAll = button(page, "See all");
     if (await seeAll.isVisible()) await seeAll.click();
@@ -870,14 +1152,40 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await switchTo(page, "Mia");
   await openCreate(page);
   await (await openPicker(page, "Photos")).setFiles(await taggedPortrait(page));
-  const retain = page.getByLabel("Also keep the uncropped photo");
-  await expect(retain).not.toBeChecked();
-  await retain.check();
-  await shot("01-retention");
-  await button(page, "Preview crop").click();
-  await page.getByLabel("All sizes").selectOption("2x2");
-  await button(page, "Make 4-piece puzzle").click();
+  await shot("01-crop");
+  await createPuzzle(page);
   await button(page, "Later").click();
+  // Earlier versions could keep the uncropped photo; give this record one.
+  await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 120;
+    canvas.height = 240;
+    canvas.getContext("2d")!.fillRect(0, 0, 120, 120);
+    const jpeg = await new Promise<Blob>((resolve) =>
+      canvas.toBlob((blob) => resolve(blob!), "image/jpeg"),
+    );
+    const original = { bytes: await jpeg.arrayBuffer(), type: jpeg.type };
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open("pieceglade");
+      open.onsuccess = () => resolve(open.result);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const write = db.transaction("guest", "readwrite");
+      const cursor = write.objectStore("guest").openCursor();
+      cursor.onsuccess = () => {
+        const row = cursor.result;
+        if (!row) return;
+        if (String(row.key).startsWith("photo-puzzles:"))
+          row.update(
+            row.value.map((photo: object) => ({ ...photo, original })),
+          );
+        row.continue();
+      };
+      write.oncomplete = () => resolve();
+      write.onabort = () => reject(write.error);
+    });
+    db.close();
+  });
   await button(page, "See all").click();
   await expect(photoButton(page)).toBeVisible();
 
@@ -898,7 +1206,8 @@ test("shares only after consent and removes photo bytes across profiles and stal
     const image = await createImageBitmap(
       new Blob([photo.original.bytes], { type: photo.original.type }),
     );
-    const text = new TextDecoder().decode(photo.original.bytes);
+    // The seeded original is raw canvas output; the app wrote the master.
+    const text = new TextDecoder().decode(photo.master.bytes);
     const size = [image.width, image.height];
     image.close();
     return {
@@ -911,6 +1220,13 @@ test("shares only after consent and removes photo bytes across profiles and stal
   expect(stored.containsMetadata).toBe(false);
 
   await switchTo(page, "Noah");
+  // Mia's private photo gives Noah no Custom card.
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Puzzles", exact: true })
+    .click();
+  await expect(page.locator('[data-collection="favourites"]')).toBeVisible();
+  await expect(page.locator('[data-collection="custom"]')).toHaveCount(0);
   await openCreate(page);
   await expect(page.getByText("No photo puzzles saved yet")).toBeVisible();
   await expect(button(page, "See all")).toBeHidden();
@@ -933,6 +1249,22 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await expect(
     page.getByRole("heading", { name: "Family photos" }),
   ).toBeVisible();
+  // A shared photo offers no delete action to anyone but its owner.
+  await switchTo(page, "Noah");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Puzzles", exact: true })
+    .click();
+  await page.locator('[data-collection="custom"]').click();
+  await photoButton(page).click();
+  const offline = page.locator(".puzzle-setup[open] .puzzle-offline");
+  await expect(offline).toContainText("On this device");
+  await expect(offline.getByRole("button")).toHaveCount(0);
+  await shot("non-owner");
+  await button(page, "Back").click();
+  await switchTo(page, "Mia");
+  await openCreate(page);
+  await button(page, "See all").click();
   await startPhoto(page);
   for (let piece = 0; piece < 4; piece++) await placeSeeded(page, piece);
   await expect(page.locator(".finish")).toBeVisible();
@@ -948,7 +1280,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   const openJournal = async (tab: Page) => {
     await button(tab, "Journal").click();
     await journal(tab)
-      .getByRole("button", { name: "History", exact: true })
+      .getByRole("button", { name: "Finishes", exact: true })
       .click();
     await journal(tab)
       .getByRole("button", { name: "Gallery", exact: true })
@@ -1058,7 +1390,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
       .filter({ hasText: "Personal Best" });
     await expect(best.locator("summary")).toContainText("0 of 1");
   };
-  await button(page, "Stickers").click();
+  await openAchievements(page);
   await expectNoRecordImprovement();
   const expectPictureRecordOnly = async () => {
     await button(page, "Table").click();
@@ -1139,7 +1471,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await button(page, "Play permissions").click();
   await readingCheck(page);
   await page.getByLabel("Make photo puzzles").selectOption("off");
-  await page.getByLabel("Allow keeping uncropped photos").uncheck();
+  await page.getByLabel("Keep uncropped photos saved earlier").uncheck();
   await expect(
     page.getByLabel(/Remove kept uncropped photos/),
   ).not.toBeChecked();
@@ -1179,7 +1511,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   });
   await other.goto("/");
   await switchTo(other, "Noah");
-  await button(other, "Stickers").click();
+  await openAchievements(other);
   const noahPhotographer = other
     .locator(".achievement-family")
     .filter({ hasText: "Photographer" });
@@ -1190,10 +1522,11 @@ test("shares only after consent and removes photo bytes across profiles and stal
       .getByRole("status")
       .filter({ hasText: "No matching finishes." }),
   ).toBeVisible();
-  await expect(journal(other).locator("img")).toHaveCount(0);
+  await expect(journal(other).locator(".journal-body img")).toHaveCount(0);
   await button(other, "Overview").click();
   await expect(journalMetric(other, "Photo puzzles created")).toHaveText("0");
-  await button(other, "Pictures").click();
+  await button(other, "Puzzles").click();
+  await other.locator('[data-collection="custom"]').click();
   await expect(
     other.getByRole("heading", { name: "Family photos" }),
   ).toBeVisible();
@@ -1303,7 +1636,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   await expect(
     page.getByText(/Photo puzzle \(deleted\) · 4 pieces/),
   ).toBeVisible();
-  await page.getByRole("button", { name: "See all 12" }).click();
+  await openAchievements(page);
   const photographer = page
     .locator(".achievement-family")
     .filter({ hasText: "Photographer" });
@@ -1321,7 +1654,9 @@ test("shares only after consent and removes photo bytes across profiles and stal
     "Photo puzzle (deleted) · 4 pieces",
   );
   await expect(
-    journal(page).locator("img, [data-view], .save-picture"),
+    journal(page)
+      .locator(".journal-body")
+      .locator("img, [data-view], .save-picture"),
   ).toHaveCount(0);
   await shot("05-text-only-finish");
   await journal(page).getByLabel("Photos only").uncheck();
@@ -1376,24 +1711,50 @@ test("Photos accepts a compact JPEG from a 48-megapixel camera", async ({
   await expect(
     page.getByRole("heading", { name: "Crop your photo" }),
   ).toBeVisible({ timeout: 15_000 });
-  await button(page, "Preview crop").click();
-  const image = page.getByRole("img", { name: "Your cropped photo" });
-  await expect(image).toBeVisible();
-  await expect
-    .poll(() =>
-      image.evaluate((photo: HTMLImageElement) => ({
-        width: photo.naturalWidth,
-        height: photo.naturalHeight,
-      })),
-    )
-    .toEqual({ width: 4032, height: 3024 });
   await page.screenshot({
-    path: info.outputPath("48mp-crop-preview.png"),
+    path: info.outputPath("48mp-crop.png"),
     scale: "css",
   });
-  await page.getByLabel("All sizes").selectOption("2x2");
-  await button(page, "Make 4-piece puzzle").click();
+  await createPuzzle(page);
+  expect((await storedPhotos(page))[0].images[0]).toEqual([4032, 3024]);
+});
+
+test("the owner deletes a photo and its save from the puzzle screen", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await openCreate(page);
+  await (await openPicker(page, "Photos")).setFiles(await taggedPortrait(page));
+  await createPuzzle(page);
+  await button(page, "Play now").click();
+  await playSetup(page);
   await expect(
-    page.getByRole("heading", { name: "Your puzzle is ready" }),
-  ).toBeVisible();
+    page.getByRole("button", { name: "Puzzle board" }),
+  ).toBeEnabled();
+  await button(page, "Home").click();
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Puzzles", exact: true })
+    .click();
+  await page.locator('[data-collection="custom"]').click();
+  await button(page, "Photo puzzle").click();
+  const trash = button(page, "Delete photo puzzle: Photo puzzle");
+  const confirm = page.getByRole("dialog", { name: "Delete photo puzzle?" });
+  await page.screenshot({ path: info.outputPath("owner-attempts.png") });
+  await trash.click();
+  await expect(confirm).not.toContainText("uncropped");
+  await page.screenshot({ path: info.outputPath("delete-confirm.png") });
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(trash).toBeFocused();
+  expect(await storedPhotos(page)).toHaveLength(1);
+  await trash.click();
+  await confirm.getByRole("button", { name: "Delete photo puzzle" }).click();
+  await readingCheck(page);
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator('[data-collection="custom"]')).toHaveCount(0);
+  expect(await storedPhotos(page)).toEqual([]);
+  // Only the anonymous "photo-deleted" achievement marker may remain.
+  expect(JSON.stringify(await databaseRecords(page))).not.toMatch(
+    /photo-[a-f0-9]{32}/,
+  );
 });

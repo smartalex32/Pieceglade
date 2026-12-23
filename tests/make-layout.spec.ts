@@ -176,7 +176,7 @@ for (const state of ["default", "approved", "off", "classic"] as const) {
       await page.getByRole("button", { name: "See all" }).click();
       await expect(
         page.getByRole("button", {
-          name: "Photo puzzle · 4 pieces",
+          name: "Photo puzzle",
           exact: true,
         }),
       ).toBeVisible();

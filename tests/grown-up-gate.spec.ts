@@ -102,9 +102,8 @@ test("short, repeated and cancelled holds cannot open the reading check", async 
   await readCheck(page);
   await expect(gate(page).getByText("Parent PIN is off.")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(
-    picker(page).getByRole("button", { name: "Grown-ups" }),
-  ).toBeFocused();
+  await expect(picker(page)).toHaveCount(0);
+  await expect(switcher(page)).toBeFocused();
   expect(await readStorage(page)).toEqual(before);
 });
 
@@ -242,7 +241,7 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
   await readCheck(page);
   await savePin(page, "8260", true);
   await lock(page);
-  await picker(page).getByRole("button", { name: "Grown-ups" }).click();
+  await settings(page);
   await enterPin(page, "7149");
   await expect(gate(page).getByRole("status")).toContainText("didn’t match");
   await enterPin(page, "8260");
@@ -255,6 +254,7 @@ test("offline household setup, wrong PIN, protected writes, reset and removal st
     hash: null,
   });
   await lock(page);
+  await switcher(page).click();
   await picker(page).getByRole("button", { name: "Add a player" }).click();
   await expect(
     picker(page).getByRole("textbox", { name: "Name" }),
@@ -421,4 +421,41 @@ test("click-only activation waits two seconds before the reading check", async (
   await expect(gate(page)).toHaveAccessibleName("Reading check");
   await readCheck(page);
   await expect(gate(page).getByText("Parent PIN is off.")).toBeVisible();
+});
+
+test("a grown-up renames a player and changes their picture", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await switcher(page).click();
+  await picker(page).getByRole("button", { name: "Add a player" }).click();
+  await picker(page).getByRole("textbox", { name: "Name" }).fill("Mia");
+  await picker(page).getByRole("button", { name: "Create player" }).click();
+  await expect(switcher(page)).toHaveAccessibleName(/Mia/);
+
+  await settings(page);
+  await expect(picker(page)).toHaveCount(0);
+  await holdWithKeyboard(page);
+  await readCheck(page);
+  await gate(page).getByRole("button", { name: "Edit Mia" }).click();
+  const name = gate(page).getByRole("textbox", { name: "Name" });
+  await name.fill("Guest");
+  await gate(page).getByRole("button", { name: "Save player" }).click();
+  await expect(gate(page).getByRole("status")).toHaveText(
+    "That name is already in use.",
+  );
+  await expect(name).toBeFocused();
+  await name.fill("Rosie");
+  await gate(page).locator('input[value="Fox"] + span').click();
+  await gate(page).getByRole("button", { name: "Save player" }).click();
+  await expect(gate(page).getByRole("status")).toHaveText("Rosie saved.");
+  await expect(
+    gate(page).getByRole("button", { name: "Edit Rosie" }),
+  ).toBeFocused();
+  await lock(page);
+  await expect(switcher(page)).toHaveAccessibleName(/Rosie/);
+  await expect(switcher(page)).toBeFocused();
+  await page.reload();
+  await expect(switcher(page)).toHaveAccessibleName(/Rosie/);
+  await expect(switcher(page).locator(".player-avatar")).toHaveText("🦊");
 });

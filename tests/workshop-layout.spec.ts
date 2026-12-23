@@ -1,7 +1,7 @@
 import { startJustPlay } from "./seeded-helpers";
 import { findGrid } from "../src/puzzle-grids";
 import { tabPadding } from "../src/seeded-cut";
-import { openPreferenceSection, openHomeSettings } from "./home-settings";
+import { openHomeSettings } from "./home-settings";
 import {
   expect,
   test,
@@ -483,7 +483,6 @@ for (const count of [750, 4015]) {
         await page.goto("/");
         await openHomeSettings(page);
         await button(page, "Player preferences").click();
-        await openPreferenceSection(page, "Table accessibility");
         const preferences = page.getByRole("dialog", {
           name: "Player preferences",
         });
@@ -805,7 +804,7 @@ test("wide desktop Playroom and collection pages use the available space", async
   ).toBeInViewport({ ratio: 1 });
   await capture(page, info, "desktop-playroom-12");
   await button(page, "Home").click();
-  await button(page, "Pictures").click();
+  await button(page, "Puzzles").click();
   expect((await page.locator(".library").boundingBox())!.width).toBeGreaterThan(
     1200,
   );

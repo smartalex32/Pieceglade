@@ -1,7 +1,7 @@
 export const appearances = {
   playful: {
     name: "Playful",
-    destinations: ["Home", "Pictures", "Make", "Stickers", "Journal"],
+    destinations: ["Home", "Puzzles", "Make", "Stickers", "Journal"],
     nubbin: true,
     rewards: true,
     celebrations: true,
@@ -12,7 +12,7 @@ export const appearances = {
   },
   adventure: {
     name: "Adventure",
-    destinations: ["Home", "Explore", "Create", "Badges", "Journal"],
+    destinations: ["Home", "Puzzles", "Create", "Badges", "Journal"],
     nubbin: false,
     rewards: true,
     celebrations: true,
@@ -23,7 +23,7 @@ export const appearances = {
   },
   classic: {
     name: "Classic",
-    destinations: ["Home", "Library", "Create", "Profile", "Journal"],
+    destinations: ["Home", "Puzzles", "Create", "Profile", "Journal"],
     nubbin: false,
     rewards: false,
     celebrations: false,

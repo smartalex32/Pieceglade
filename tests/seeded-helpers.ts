@@ -140,7 +140,7 @@ export async function reshuffleFinishedPicture(
     .click();
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: /^(Pictures|Explore|Library)$/ })
+    .getByRole("button", { name: /^(Puzzles)$/ })
     .click();
   const picture = page.getByRole("button", {
     name: `See finished puzzle: ${title}`,

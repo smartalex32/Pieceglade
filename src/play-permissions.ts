@@ -22,11 +22,13 @@ export function editPlayPermissions(
     requireGhost: initial.requireGhost === true ? true : undefined,
   };
   const dialog = document.createElement("dialog");
-  dialog.className = "player-dialog";
+  dialog.className = "player-dialog appearance-dialog permissions-dialog";
   dialog.setAttribute("aria-labelledby", "permissions-title");
   dialog.innerHTML = `<h2 id="permissions-title">Play permissions</h2>
     <p class="permissions-player"></p>
     <form class="player-form">
+      <div class="preference-grid">
+      <div class="preference-column">
       <fieldset class="play-profile-options">
         <legend>Rules and required help</legend>
         <label>Maximum pieces <select name="maxPieces">
@@ -36,17 +38,19 @@ export function editPlayPermissions(
             .map((count) => `<option>${count}</option>`)
             .join("")}
         </select></label>
-        <label><input type="checkbox" name="allowTurning"> Allow turning on new puzzles</label>
-        <label><input type="checkbox" name="allowTimer"> Allow timer display</label>
+        <label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="allowTurning"> Allow turning on new puzzles</label>
+        <label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="allowTimer"> Allow timer display</label>
         <label>Break reminder <select name="breakAfterMinutes">
           <option value="">Off</option>
           ${[15, 30, 60].map((minutes) => `<option value="${minutes}">${minutes} active minutes</option>`).join("")}
         </select></label>
-        <label><input type="checkbox" name="requireGhost"> Keep at least a Faint ghost</label>
+        <label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="requireGhost"> Keep at least a Faint ghost</label>
         <label>Hints <select name="hints">
           <option value="">Player choice</option><option value="required">Keep on</option><option value="off">Keep off</option>
         </select></label>
       </fieldset>
+      </div>
+      <div class="preference-column">
       <fieldset class="play-profile-options">
         <legend>Photos</legend>
         <label>Make photo puzzles <select name="photos">
@@ -65,14 +69,19 @@ export function editPlayPermissions(
           <option value="anyone">Anyone</option>
           <option value="never">Never include photos</option>
         </select></label>
-        <label><input type="checkbox" name="keepPhotoOriginals"> Allow keeping uncropped photos</label>
+        <label class="puzzle-setting-switch"><input type="checkbox" role="switch" name="keepPhotoOriginals"> Keep uncropped photos saved earlier</label>
+        <p>New photo puzzles keep only the crop.</p>
         <label class="confirm-originals" hidden><input type="checkbox" name="confirmOriginals"><span>Remove kept uncropped photos for this player. Their puzzle crops stay playable.</span></label>
       </fieldset>
-      <p>Open puzzles keep their size and turning. Required help applies to open puzzles too.</p>
-      <p class="player-feedback" role="status"></p>
-      <div class="player-actions">
-        <button type="button" class="secondary cancel-permissions">Cancel</button>
-        <button type="submit" class="primary">Save permissions</button>
+      </div>
+      </div>
+      <div class="permissions-footer">
+        <p>Open puzzles keep their size and turning. Required help applies to open puzzles too.</p>
+        <p class="player-feedback" role="status"></p>
+        <div class="player-actions">
+          <button type="button" class="secondary cancel-permissions">Cancel</button>
+          <button type="submit" class="primary">Save permissions</button>
+        </div>
       </div>
     </form>`;
   dialog.querySelector(".permissions-player")!.textContent = player.name;

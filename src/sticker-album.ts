@@ -1,5 +1,3 @@
-import type { achievementProgress } from "./achievements";
-import { achievementPreview } from "./achievement-view";
 import {
   collections,
   findArtwork,
@@ -32,8 +30,12 @@ const collectionTint = ({
 }: Pick<(typeof collections)[number], "tint">) =>
   tint === "peach" ? "blush" : tint;
 
+/** Classic awards show the picture itself; the others show its sticker art. */
 function sticker(picture: Artwork, reward: PictureReward) {
-  const url = art[`./stickers/${picture.id}.svg`];
+  const url =
+    document.documentElement.dataset.appearance === "classic"
+      ? undefined
+      : art[`./stickers/${picture.id}.svg`];
   return `<span class="album-sticker" data-ring="${reward.ring?.name ?? ""}" aria-hidden="true">${
     url
       ? `<img src="${url}" width="100" height="100" alt="" draggable="false">`
@@ -57,7 +59,6 @@ export function mountStickerAlbum(
   label: string,
   history: readonly Completion[],
   finishes: readonly Completion[],
-  progress: ReturnType<typeof achievementProgress>,
   actions: AlbumActions,
   finish?: { artwork: string; earned: string },
 ) {
@@ -86,9 +87,7 @@ export function mountStickerAlbum(
         ${recent ? '<span class="visually-hidden" id="album-awards"></span>' : ""}
       </button>`;
     });
-    return {
-      chip: `<a class="album-chip" data-tint="${tint}" href="#album-${id}">${emblem(id, 20)}${title}<b>${count}/${full}</b>${complete ? '<span class="album-done" aria-label="Complete">✓</span>' : ""}</a>`,
-      band: `<section class="album-band${complete ? " album-complete" : count === 0 ? " album-empty" : ""}" data-tint="${tint}" id="album-${id}" aria-labelledby="album-title-${id}">
+    return `<section class="album-band${complete ? " album-complete" : count === 0 ? " album-empty" : ""}" data-tint="${tint}" id="album-${id}" aria-labelledby="album-title-${id}">
         <div class="album-identity"><span class="album-badge">${emblem(id, 28)}</span><h2 id="album-title-${id}" tabindex="-1">${title}</h2>
           <div class="album-progress"><span aria-hidden="true">${"★".repeat(count)}${"☆".repeat(full - count)}</span> ${count} of ${full} found</div>
           ${complete ? '<span class="album-ribbon">✓ Page complete!</span>' : ""}</div>
@@ -96,18 +95,16 @@ export function mountStickerAlbum(
           count
             ? `<div class="album-row">${slots.join("")}</div>`
             : `<div class="album-minis">${pictures.map(() => hiding(id, "mini")).join("")}<span>${full} to find</span></div>
-            <button type="button" class="album-find" data-browse="${id}" aria-label="Find one in ${title}">Find one ›</button>`
+            <button type="button" class="album-find" data-browse="${id}" aria-label="Collect More in ${title}">Collect More ›</button>`
         }
-      </section>`,
-    };
+      </section>`;
   });
   if (retired.length)
-    tabs.push({
-      chip: '<a class="album-chip" href="#album-unavailable">Unavailable pictures</a>',
-      band: `<section class="album-band" id="album-unavailable" aria-labelledby="album-title-unavailable">
-      <h2 id="album-title-unavailable" tabindex="-1">Unavailable pictures</h2>
-      <ul class="reward-cards">${retired.map(([, reward]) => `<li class="reward-card"><strong>Unavailable picture</strong>${rewardDetails(reward)}</li>`).join("")}</ul></section>`,
-    });
+    tabs.push(
+      `<section class="album-band" id="album-unavailable" aria-labelledby="album-title-unavailable">
+      <h2 id="album-title-unavailable" tabindex="-1">Unavailable puzzles</h2>
+      <ul class="reward-cards">${retired.map(([, reward]) => `<li class="reward-card"><strong>Unavailable puzzle</strong>${rewardDetails(reward)}</li>`).join("")}</ul></section>`,
+    );
 
   book.innerHTML = `
     ${
@@ -115,19 +112,12 @@ export function mountStickerAlbum(
         ? ""
         : `<section class="album-hero" data-tint="mint">
       ${hiding("dinosaurs", "hero")}
-      <div><h2>Your ${label} album is ready!</h2><p>Every picture hides its own ${label}. Finish a picture to find it here. Start with Dino Valley.</p>
+      <div><h2>Your ${label} album is ready!</h2><p>Every puzzle hides its own ${label}. Finish a puzzle to find it here. Start with Dino Valley.</p>
       <div class="album-actions"><button type="button" class="album-play" data-starter><span aria-hidden="true">▶</span> Play Dino Valley</button>
-      <button type="button" class="album-link" data-browse="">Choose a picture ›</button></div></div>
+      <button type="button" class="album-link" data-browse="">Choose a puzzle ›</button></div></div>
     </section>`
     }
-    <div class="album-jump">
-      <nav class="album-chips" aria-label="Jump to collection">${tabs.map(({ chip }) => chip).join("")}
-        <a class="album-chip" href="#album-achievements"><span aria-hidden="true">🏆</span> Achievements</a>
-      </nav>
-      <button type="button" class="album-chip-next" aria-label="Show more collection chips">›</button>
-    </div>
-    <div class="album-collections">${tabs.map(({ band }) => band).join("")}</div>
-    ${achievementPreview(progress.families)}
+    <div class="album-collections">${tabs.join("")}</div>
     <dialog class="album-dialog" aria-labelledby="album-detail-title">
       <div class="album-sheet">
         <button type="button" class="album-close" aria-label="Close" autofocus>✕</button>
@@ -152,83 +142,6 @@ export function mountStickerAlbum(
   }
   const recent = book.querySelector("#album-awards");
   if (recent && finish) recent.textContent = finish.earned;
-
-  const jump = book.querySelector<HTMLElement>(".album-jump")!;
-  const chips = book.querySelector<HTMLElement>(".album-chips")!;
-  const more = book.querySelector<HTMLButtonElement>(".album-chip-next")!;
-  const links = [...chips.querySelectorAll("a")];
-  const sections = links.map(({ hash }) =>
-    book.querySelector<HTMLElement>(hash)!,
-  );
-  let current = -1;
-  let jumpAt: { index: number; y: number } | undefined;
-  function handleScroll() {
-    const stickyEdge = jump.getBoundingClientRect().bottom + 2;
-    const below = sections.findIndex(
-      (section) => section.getBoundingClientRect().top > stickyEdge,
-    );
-    if (jumpAt && Math.abs(jumpAt.y - window.scrollY) > 1) jumpAt = undefined;
-    const bottom =
-      window.scrollY + window.innerHeight >=
-      document.documentElement.scrollHeight - 1;
-    const index =
-      jumpAt?.index ??
-      (below < 0 || bottom ? sections.length - 1 : Math.max(0, below - 1));
-    if (current === index) return;
-    links[current]?.removeAttribute("aria-current");
-    current = index;
-    const link = links[index];
-    link.setAttribute("aria-current", "location");
-    const { left, right } = link.getBoundingClientRect();
-    const visible = chips.getBoundingClientRect();
-    if (left < visible.left || right > visible.right)
-      chips.scrollLeft += left - visible.left - 8;
-  }
-  function updateMore() {
-    more.hidden = chips.scrollWidth - chips.clientWidth - chips.scrollLeft < 2;
-  }
-  links.forEach((link, index) =>
-    link.addEventListener("click", (event) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
-        return;
-      event.preventDefault();
-      const section = sections[index];
-      section.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
-      section.scrollIntoView({ block: "start", behavior: "instant" });
-      jumpAt = { index, y: window.scrollY };
-      handleScroll();
-    }),
-  );
-  more.addEventListener("click", () => {
-    const { left, right } = chips.getBoundingClientRect();
-    const next = links.find(
-      (link) => link.getBoundingClientRect().right > right,
-    );
-    if (!next) return;
-    chips.scrollLeft += next.getBoundingClientRect().left - left - 8;
-    next.focus({ preventScroll: true });
-  });
-  chips.addEventListener("scroll", updateMore, { passive: true });
-  chips.addEventListener("focusin", (event) => {
-    const link = event.target;
-    if (!(link instanceof HTMLAnchorElement)) return;
-    const chip = link.getBoundingClientRect();
-    const bar = chips.getBoundingClientRect();
-    if (chip.right > bar.right) chips.scrollLeft += chip.right - bar.right + 8;
-    else if (chip.left < bar.left) chips.scrollLeft += chip.left - bar.left - 8;
-  });
-  const listeners = new AbortController();
-  window.addEventListener("scroll", handleScroll, {
-    passive: true,
-    signal: listeners.signal,
-  });
-  const resize = new ResizeObserver(() => {
-    updateMore();
-    handleScroll();
-  });
-  resize.observe(chips);
-  updateMore();
-  handleScroll();
 
   const dialog = book.querySelector("dialog")!;
   const sheet = dialog.querySelector(".album-sheet-content")!;
@@ -269,7 +182,7 @@ export function mountStickerAlbum(
         ${reward.ring ? `<strong>${reward.ring.name} ring · ${reward.ring.finish.pieces.toLocaleString()} pieces on ${displayDate(reward.ring.finish, dateOptions)}</strong>` : ""}
         <p>${ringProgress(reward)}. Playing again never adds a second ${label}.</p>
         <div class="album-actions"><button type="button" class="album-play"><span aria-hidden="true">▶</span> Play again</button>
-        <button type="button" class="album-see">See picture</button></div>
+        <button type="button" class="album-see">See puzzle</button></div>
       </div>`;
     for (const button of sheet.querySelectorAll("button"))
       button.addEventListener("click", (event) => {
@@ -310,8 +223,4 @@ export function mountStickerAlbum(
   dialog.addEventListener("close", () =>
     trigger?.focus({ preventScroll: true }),
   );
-  return () => {
-    listeners.abort();
-    resize.disconnect();
-  };
 }

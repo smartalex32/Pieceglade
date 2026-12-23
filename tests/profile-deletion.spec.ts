@@ -171,6 +171,16 @@ async function checkProfileDeletion(
     name: "Delete Leo’s profile?",
   });
   const open = async () => {
+    const manage = storage.getByRole("button", {
+      name: "Manage Leo’s saved data",
+    });
+    // The list fills after the panel opens; cancelling stays in the detail view.
+    const remove = storage.getByRole("button", {
+      name: "Delete Leo’s profile",
+      exact: true,
+    });
+    await expect(manage.or(remove)).toBeVisible();
+    if (await manage.isVisible()) await manage.click();
     await storage
       .getByRole("button", { name: "Delete Leo’s profile", exact: true })
       .click();
@@ -372,10 +382,6 @@ async function checkProfileDeletion(
       await records(clean, { "household-pin": householdPin("5678", 2) });
       await button(clean, "Storage and backup").click();
       await enterPIN(clean, "5678");
-      await clean
-        .getByRole("dialog", { name: "Storage and backup" })
-        .getByRole("button", { name: "Restore from a backup", exact: true })
-        .click();
       await clean.getByLabel("Open a Pieceglade backup file").setInputFiles({
         name: "synthetic.pgbackup",
         mimeType: "application/json",
@@ -415,7 +421,7 @@ async function checkProfileDeletion(
   });
   await expect(familyPhotos.getByRole("heading")).toBeVisible();
   await familyPhotos
-    .getByRole("button", { name: "Photo puzzle 2 · 4 pieces", exact: true })
+    .getByRole("button", { name: "Photo puzzle 2", exact: true })
     .click();
   await playSetup(page);
   await expect(button(page, "Puzzle board")).toBeEnabled();
