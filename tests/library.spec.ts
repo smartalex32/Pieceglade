@@ -1,8 +1,13 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import pictures from "../src/picture-lists";
 import { readdir } from "node:fs/promises";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import {
+  chooseSetupSize,
+  startJustPlay,
+  placeSeeded,
+  playSetup,
+} from "./seeded-helpers";
 
 const collection = (page: Page, name: RegExp) =>
   page
@@ -69,7 +74,7 @@ for (const height of [606, 654]) {
       .press("Escape");
     await expect(settings).toBeFocused();
 
-    await page.getByRole("button", { name: "Just play", exact: true }).click();
+    await startJustPlay(page);
     await page.getByRole("button", { name: "Home", exact: true }).click();
     await page.reload();
     await expect(
@@ -120,7 +125,7 @@ test("Home offers younger players fewer primary actions using their saved age", 
   await newPlayer.getByRole("textbox", { name: "Name" }).fill("Mia");
   await newPlayer.getByText("6–7", { exact: true }).click();
   await expect(newPlayer.getByText(/Suggested for age 6–7/)).toContainText(
-    "48 pieces",
+    "Playful",
   );
   await newPlayer.getByRole("button", { name: "Create player" }).click();
   await picturesNav(page).click();
@@ -128,14 +133,15 @@ test("Home offers younger players fewer primary actions using their saved age", 
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
   const setup = page.getByRole("dialog", { name: "Dino Valley" });
   const quick = setup.getByRole("group", { name: "Quick sizes" });
-  const fortyEight = quick.getByRole("button", { name: /^48 pieces,/ });
-  await expect(fortyEight).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    quick.getByRole("button", { name: /^4 pieces,/ }),
+  ).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({
     path: info.outputPath("young-landscape-quick-setup.png"),
     scale: "css",
   });
   await quick.getByRole("button", { name: /^12 pieces,/ }).click();
-  await fortyEight.click();
+  await chooseSetupSize(page, 48);
   await setup
     .getByRole("button", { name: "Play 48 pieces", exact: true })
     .click();
@@ -179,6 +185,7 @@ test("Home offers younger players fewer primary actions using their saved age", 
   });
   await page.locator(".home-settings > summary").click();
   await newPuzzle.click();
+  const fortyEight = quick.getByRole("button", { name: /^48 pieces,/ });
   await expect(fortyEight).toHaveAttribute("aria-pressed", "true");
   await expect(fortyEight).toContainText("Like last time");
   await setup.getByRole("button", { name: "Back", exact: true }).click();
@@ -190,7 +197,7 @@ test("Home offers younger players fewer primary actions using their saved age", 
 
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Age suggestions");
   const preferences = page.getByRole("dialog", { name: "Player preferences" });
   await preferences.getByText("8–12", { exact: true }).click();
   await preferences.getByRole("button", { name: "Save preferences" }).click();
@@ -224,7 +231,7 @@ test("Home and Pictures omit cover credits and setup credits the chosen artwork"
   if (info.project.name === "tablet")
     await page.setViewportSize({ width: 1133, height: 654 });
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play", exact: true }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   const homeCollections = page.getByRole("region", {
     name: "Puzzle collections",
@@ -491,7 +498,7 @@ test("Surprise me stays in the selected collection in Adventure and Classic", as
   ]) {
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await expandPreferenceFields(page);
+    await openPreferenceSection(page, "Look and feel");
     await page
       .getByRole("dialog")
       .getByText(appearance, { exact: true })
@@ -535,7 +542,7 @@ test.describe("when a picture request stalls", () => {
     context,
   }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "Just play" }).click();
+    await startJustPlay(page);
     await page.getByRole("button", { name: "Top left piece" }).press("Enter");
     await page.getByRole("button", { name: "Top left space" }).press("Enter");
     await expect(
@@ -681,7 +688,7 @@ test("the library reconciles connectivity once a prompt closes", async ({
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await picturesNav(page).click();
   await collection(page, /^Space/).click();
@@ -709,7 +716,7 @@ test("the Parent PIN still protects Clear after starting a second board", async 
     "Desktop keyboard hold and Clear gate.",
   );
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Top left piece" }).press("Enter");
   await page.getByRole("button", { name: "Top left space" }).press("Enter");
   await expect(
@@ -829,6 +836,45 @@ for (const [height, text] of [
     expect(await list.evaluate((node) => node.scrollTop)).toBe(gridScroll);
   });
 
+for (const [width, height] of [
+  [1133, 606],
+  [960, 640],
+] as const)
+  test(`keys on the Puzzles heading scroll the list at ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await picturesNav(page).click();
+    const list = page.locator(".library-scroll");
+    const top = () => list.evaluate((node) => node.scrollTop);
+    for (const view of ["overview", "collection"]) {
+      if (view === "collection")
+        await collection(page, /^Dinosaurs/).press("Enter");
+      await expect(page.locator("#app h1")).toBeFocused();
+      for (const [down, up] of [
+        ["PageDown", "PageUp"],
+        ["Space", "Shift+Space"],
+        ["ArrowDown", "ArrowUp"],
+        ["End", "Home"],
+      ]) {
+        await page.keyboard.press(down);
+        await expect.poll(top).toBeGreaterThan(0);
+        await page.keyboard.press(up);
+        await expect.poll(top).toBe(0);
+      }
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    }
+
+    const search = page.getByRole("searchbox", { name: "Search puzzles" });
+    const filters = page.getByRole("button", { name: "Filters", exact: true });
+    await filters.press("Space");
+    await expect(filters).toHaveAttribute("aria-expanded", "true");
+    await search.press("Space");
+    await expect(search).toHaveValue(" ");
+    expect(await top()).toBe(0);
+  });
+
 test("returns from collection and global search with the previous scroll, focus and collection status", async ({
   page,
 }) => {
@@ -913,7 +959,7 @@ test("collection grid and Library states fit each appearance at normal and 200% 
     if (appearance !== "Playful") {
       await openHomeSettings(page);
       await page.getByRole("button", { name: "Player preferences" }).click();
-      await expandPreferenceFields(page);
+      await openPreferenceSection(page, "Look and feel");
       await page
         .getByRole("dialog")
         .getByText(appearance, { exact: true })
@@ -1092,7 +1138,7 @@ test.describe("collection loading", () => {
       if (appearance !== "Playful") {
         await openHomeSettings(page);
         await page.getByRole("button", { name: "Player preferences" }).click();
-        await expandPreferenceFields(page);
+        await openPreferenceSection(page, "Look and feel");
         await page
           .getByRole("dialog")
           .getByText(appearance, { exact: true })

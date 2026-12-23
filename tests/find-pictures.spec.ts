@@ -1,4 +1,5 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { startJustPlay } from "./seeded-helpers";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
 import pictureLists from "../src/picture-lists";
 
@@ -58,7 +59,7 @@ test("searches local metadata, combines filters, and recovers from no matches", 
   await page.goto("/");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Look and feel");
   await page.getByRole("dialog").getByText("Classic", { exact: true }).click();
   await page.getByRole("button", { name: "Save preferences" }).click();
   await pictures(page).click();
@@ -235,7 +236,7 @@ test("Guest and two named players can find and favourite pictures offline after 
   await createPlayer(page, "Leo");
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Player preferences" }).click();
-  await expandPreferenceFields(page);
+  await openPreferenceSection(page, "Look and feel");
   await page
     .getByRole("dialog")
     .getByText("Adventure", { exact: true })
@@ -288,7 +289,7 @@ test("favouriting on finish updates another tab, with status based on the curren
   context,
 }, info) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   const other = await context.newPage();
   await other.goto("/");
   await pictures(other).click();

@@ -8,7 +8,7 @@ import {
   offlineList,
   offlineTitle,
 } from "./offline-helpers";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import { startJustPlay, placeSeeded, playSetup } from "./seeded-helpers";
 import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import {
@@ -301,7 +301,7 @@ test("closing the size picker reconciles a collection removed in another tab", a
 }, info) => {
   test.skip(info.project.name !== "desktop", "One cross-tab dialog check");
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await manage(page);
   await download(page).click();

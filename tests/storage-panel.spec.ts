@@ -1,3 +1,4 @@
+import { startJustPlay } from "./seeded-helpers";
 import { openHomeSettings } from "./home-settings";
 import { readFile } from "node:fs/promises";
 import { allowCompactLayout, expect, test, type Page } from "./layout-test";
@@ -68,7 +69,7 @@ test("full storage keeps playing and retries two moves with undo after reload", 
 }, info) => {
   await page.clock.install();
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await expect(
     page.getByRole("button", { name: "Top left piece" }),
   ).toBeEnabled();
@@ -172,7 +173,7 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
 }, info) => {
   await page.clock.install();
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   for (let index = 0; index < 4; index++) await place(page, index);
   await expect(page.locator(".finish")).toBeVisible();
   const finishes = async () =>
@@ -228,7 +229,7 @@ test("a stale clear leaves another tab's newer save intact", async ({
   test.skip(info.project.name !== "desktop", "Cross-tab check in Chromium");
   await page.clock.install();
   await page.goto("/");
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await place(page, 0);
   await page.getByRole("button", { name: "Home", exact: true }).last().click();
   const panel = await storagePanel(page, "Storage and backup");

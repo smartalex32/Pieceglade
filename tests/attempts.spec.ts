@@ -1,6 +1,6 @@
-import { expandPreferenceFields, openHomeSettings } from "./home-settings";
+import { openPreferenceSection, openHomeSettings } from "./home-settings";
 import { expect, test, type Page } from "./layout-test";
-import { placeSeeded, playSetup } from "./seeded-helpers";
+import { startJustPlay, placeSeeded, playSetup } from "./seeded-helpers";
 
 const day = 86_400_000;
 const openedAt = Date.parse("2026-12-18T18:00:00Z");
@@ -223,7 +223,7 @@ test("main navigation keeps whole labels at 200 percent text", async ({
   ] as const) {
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await expandPreferenceFields(page);
+    await openPreferenceSection(page, "Look and feel");
     const preferences = page.getByRole("dialog", {
       name: "Player preferences",
     });
@@ -358,6 +358,9 @@ test("Keep Guest moves both attempt pairs atomically and profiles retain separat
   await dialog(page).getByRole("textbox", { name: "Name" }).fill("Robin");
   await dialog(page).getByRole("button", { name: "Create player" }).click();
   await page.getByRole("button", { name: "Play Dino Valley" }).click();
+  await page
+    .getByRole("button", { name: "Play 4 pieces", exact: true })
+    .click();
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   await home(page).click();
   await details(page).click();
@@ -450,7 +453,7 @@ test("stale swaps fail and unknown or damaged archives leave active progress wri
   await dialog(page)
     .getByRole("button", { name: "Clear table", exact: true })
     .click();
-  await page.getByRole("button", { name: "Just play" }).click();
+  await startJustPlay(page);
   await expect(progress(page)).toHaveText("0 of 4 pieces placed");
   expect(await storage(page, { key: "table" })).toMatchObject({
     current: { placed: [] },
@@ -531,7 +534,7 @@ test("Home, Paused and attempt history retain their appearance at large text", a
     await fixture(page, openedAt - 90 * day);
     await openHomeSettings(page);
     await page.getByRole("button", { name: "Player preferences" }).click();
-    await expandPreferenceFields(page);
+    await openPreferenceSection(page, "Look and feel");
     await dialog(page).getByText(appearance, { exact: true }).click();
     await dialog(page)
       .getByRole("button", { name: "Save preferences" })

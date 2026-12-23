@@ -19,6 +19,21 @@ export async function playSetup(page: Page) {
   await page.locator(".puzzle-setup[open] .setup-play").click();
 }
 
+/** Start the four-piece starter puzzle used by legacy board tests. */
+export async function startJustPlay(
+  page: Page,
+  input: "pointer" | "keyboard" = "pointer",
+) {
+  const button = page.getByRole("button", { name: "Just play", exact: true });
+  const play = page.getByRole("button", { name: "Play 4 pieces", exact: true });
+  if (input === "keyboard") await button.press("Enter");
+  else await button.click();
+  await expect(page.locator(".puzzle-setup[open]")).toBeVisible();
+  if (!(await play.isVisible())) await chooseSetupSize(page, 4);
+  if (input === "keyboard") await play.press("Enter");
+  else await play.click();
+}
+
 export async function placeSeeded(
   page: Page,
   piece: number,

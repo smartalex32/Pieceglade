@@ -9,9 +9,7 @@ import {
   type PlayerPreferences,
 } from "./guest-save";
 
-import { gridPresets, suggestedGrid, tableModes } from "./puzzle-grids";
-import { type PlayPermissions, type TableMode } from "./play-rules";
-const sizes = [4, 12, 24, 48, 70, 108, 150] as const;
+import type { PlayPermissions } from "./play-rules";
 
 function suggest(age: PlayerPreferences["age"]) {
   if (!age) return undefined;
@@ -21,13 +19,8 @@ function suggest(age: PlayerPreferences["age"]) {
   const help = {
     ghost: "Faint",
     turning: false,
-    pieces: sizes[index],
   } as const satisfies HelpDefaults;
   return { appearance, help };
-}
-
-function options(values: readonly (number | string)[]) {
-  return values.map((value) => `<option>${value}</option>`).join("");
 }
 
 export function appearanceChoices(selected: Appearance) {
@@ -53,12 +46,11 @@ export function preferencesFields(
   permissions?: PlayPermissions,
   creating = true,
 ) {
-  const cap = permissions?.maxPieces;
   const timer = permissions?.allowTimer !== false;
   const section = (title: string, fields: string) =>
     creating
       ? fields
-      : `<details class="preference-section"><summary>${title}</summary><div class="preference-fields">${fields}</div></details>`;
+      : `<details class="preference-section" name="player-preference-sections"><summary>${title}</summary><div class="preference-fields">${fields}</div></details>`;
   return `
     ${
       named
@@ -81,11 +73,8 @@ export function preferencesFields(
       "Puzzle setup",
       `<fieldset class="play-profile-options help-defaults" ${creating ? "hidden" : ""}>
       <legend>Starting help preferences</legend>
-      <label>Table mode <select name="pinnedMode"><option value="">By puzzle size</option>${options(tableModes)}</select></label>
       <label>Turning <select name="turning" ${permissions?.allowTurning === false ? 'disabled aria-describedby="turning-limit"' : ""}><option>Off</option><option>On</option></select></label>
       ${permissions?.allowTurning === false ? '<small id="turning-limit">Turning is off for new puzzles.</small>' : ""}
-      <label>Start at <select name="pieces" aria-label="Starting piece count" ${cap !== undefined ? 'aria-describedby="piece-default-limit"' : ""}><option value="">4 pieces</option>${gridPresets.map(({ count }) => `<option value="${count}" ${cap !== undefined && count > cap ? "disabled" : ""}>${count}${cap !== undefined && count > cap ? " · above limit" : ""}</option>`).join("")}</select></label>
-      ${cap !== undefined ? `<small id="piece-default-limit">New puzzles can use up to ${cap.toLocaleString("en-US")} pieces.</small>` : ""}
       <label><input type="checkbox" role="switch" name="showTimer" ${timer ? "" : 'disabled aria-describedby="timer-limit"'}> Show timer</label>
       ${timer ? "" : '<small id="timer-limit">Timer display is off for this player.</small>'}
     </fieldset>`,
@@ -116,7 +105,6 @@ export function bindPreferences(
 ) {
   let look = { ...initial.look };
   let help = initial.help;
-  let pinnedMode = initial.pinnedMode;
   let showTimer = initial.showTimer;
   let trackTime = initial.trackTime;
   let performanceAnalytics = initial.performanceAnalytics;
@@ -140,8 +128,6 @@ export function bindPreferences(
     helpFields.hidden = creating && !help;
     field("turning").value =
       help?.turning && !field("turning").disabled ? "On" : "Off";
-    field("pieces").value = suggestedGrid(help?.pieces)?.count.toString() ?? "";
-    field("pinnedMode").value = pinnedMode ?? "";
     const timer = form.querySelector<HTMLInputElement>('[name="showTimer"]')!;
     timer.checked = !timer.disabled && showTimer !== false;
   }
@@ -154,7 +140,7 @@ export function bindPreferences(
       (!creating && initial.help !== undefined && currentAge() === initial.age);
     if (!proposal || suggestion.hidden) return;
     suggestion.querySelector(".age-summary")!.textContent =
-      `Suggested for age ${currentAge()}: ${appearances[proposal.appearance].name}, ${proposal.help.ghost.toLowerCase()} ghost, turning off and ${proposal.help.pieces} pieces.`;
+      `Suggested for age ${currentAge()}: ${appearances[proposal.appearance].name}, ${proposal.help.ghost.toLowerCase()} ghost and turning off.`;
   }
 
   suggestion?.querySelector("button")!.addEventListener("click", () => {
@@ -170,21 +156,9 @@ export function bindPreferences(
 
   form.addEventListener("change", (event) => {
     const input = event.target;
-    if (input instanceof HTMLSelectElement && helpFields?.contains(input)) {
-      if (input.name === "pinnedMode")
-        pinnedMode = (input.value || undefined) as TableMode | undefined;
-      else {
-        helpEdited = true;
-        const value =
-          input.name === "pieces"
-            ? Number(input.value) || undefined
-            : ["turning", "outlines", "hints"].includes(input.name)
-              ? input.value
-                ? input.value === "On"
-                : undefined
-              : input.value || undefined;
-        help = { ...help, [input.name]: value };
-      }
+    if (input instanceof HTMLSelectElement && input.name === "turning") {
+      helpEdited = true;
+      help = { ...help, turning: input.value === "On" };
     }
     if (!(input instanceof HTMLInputElement)) return;
     if (input.name === "showTimer") showTimer = input.checked;
@@ -216,7 +190,7 @@ export function bindPreferences(
     age: currentAge(),
     look,
     help,
-    pinnedMode,
+    pinnedMode: initial.pinnedMode,
     showTimer,
     trackTime,
     performanceAnalytics,

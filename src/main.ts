@@ -1308,6 +1308,39 @@ function pageScroller() {
     : document.scrollingElement!;
 }
 
+// Keys pressed on the heading above the list would otherwise scroll the still page.
+document.addEventListener("keydown", (event) => {
+  const list = app.querySelector(".library") && pageScroller();
+  const target = event.target as Element;
+  if (
+    !list ||
+    list === document.scrollingElement ||
+    event.defaultPrevented ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    !(target === document.body || target.closest(".library-top")) ||
+    target.closest(
+      "a, button, input, select, textarea, summary, .home-panel, dialog",
+    ) ||
+    document.querySelector("dialog[open]")
+  )
+    return;
+  const page = list.clientHeight * 0.875;
+  const by = {
+    PageDown: page,
+    PageUp: -page,
+    " ": event.shiftKey ? -page : page,
+    ArrowDown: 40,
+    ArrowUp: -40,
+    Home: -list.scrollHeight,
+    End: list.scrollHeight,
+  }[event.key];
+  if (by === undefined) return;
+  event.preventDefault();
+  list.scrollBy(0, by);
+});
+
 function currentLibraryPosition(): LibraryPosition {
   return { scroll: pageScroller().scrollTop, focus: libraryFocus };
 }
@@ -1897,7 +1930,8 @@ async function saveBeforeNextMove() {
 async function openPicture(
   art: Artwork,
   fromKeyboard: boolean,
-  entry: "continue" | "library" | "change-size" | "shuffle" = "continue",
+  entry:
+    "continue" | "starter" | "library" | "change-size" | "shuffle" = "continue",
   source?: TableAttempt,
   onCancel?: () => void,
 ) {
@@ -1993,7 +2027,12 @@ async function openPicture(
     }
     if (!navigator.onLine && !(await loadPicture(art, request))) return;
     if (!isCurrent()) return;
-    cut = choice;
+    cut =
+      entry === "starter" &&
+      choice.grid === fixedCut.grid &&
+      !choice.layout?.turning
+        ? fixedCut
+        : choice;
   }
   await start(art, fromKeyboard, cut, openingOrder(cut, randomWords));
 }
@@ -2321,19 +2360,22 @@ function welcome(
         );
       });
     });
+  function openStarter(event: MouseEvent) {
+    if (event.currentTarget instanceof HTMLElement)
+      event.currentTarget.focus({ preventScroll: true });
+    void openPicture(starter, event.detail === 0, "starter");
+  }
   app
     .querySelector<HTMLButtonElement>(".welcome-play")!
     .addEventListener("click", (event) => {
       if (tableSave.saving || tableSave.needsClear) return;
       if (hero) void openSavedBoard(hero, event.detail === 0);
-      else if (settingUp) void openPicture(starter, event.detail === 0);
+      else if (settingUp) openStarter(event);
       else openDestination(1);
     });
   app
     .querySelector<HTMLButtonElement>(".starter-play")
-    ?.addEventListener("click", (event) => {
-      void openPicture(starter, event.detail === 0);
-    });
+    ?.addEventListener("click", openStarter);
   app
     .querySelector<HTMLButtonElement>(".home-history")
     ?.addEventListener("click", (event) => {
