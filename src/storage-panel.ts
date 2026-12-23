@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm-dialog";
 import { confirmProfileDeletion } from "./profile-deletion";
 import { mountBackupRestore } from "./backup-restore";
 import { findArtwork } from "./catalogue";
@@ -146,7 +147,15 @@ export async function openStoragePanel(
   undoRestore.addEventListener("click", async () => {
     const id = undoRestoreId;
     if (busy || restore.busy() || !id || !canRestore()) return;
-    if (!window.confirm("Undo the last backup restore?")) return;
+    const confirmed = await confirmAction(
+      {
+        title: "Undo the last backup restore?",
+        message: "Saved data goes back to how it was before the restore.",
+        action: "Undo restore",
+      },
+      undoRestore,
+    );
+    if (!confirmed || busy || restore.busy() || !canRestore()) return;
     busy = true;
     try {
       await undoBackupMerge(pinRevision, id);
@@ -199,12 +208,18 @@ export async function openStoragePanel(
     item: HTMLElement,
     label: string,
     action: () => Promise<void>,
+    confirm?: (control: HTMLButtonElement) => Promise<boolean>,
   ) {
     const control = document.createElement("button");
     control.type = "button";
     control.className = "secondary";
     control.textContent = label;
-    control.addEventListener("click", () => void run(action));
+    control.addEventListener("click", async () => {
+      // Ask before run() disables the buttons, so cancelling keeps focus here.
+      if (busy || restore.busy()) return;
+      if (confirm && !(await confirm(control))) return;
+      await run(action);
+    });
     item.append(control);
   }
 
@@ -481,15 +496,7 @@ export async function openStoragePanel(
             item,
             action === "clear" ? "Clear board" : "Delete attempt",
             async () => {
-              const description =
-                action === "clear"
-                  ? "Clear this saved board and its recovery copy? Any finish and earned awards will stay."
-                  : "Delete this attempt? Its progress, finish and records will be removed from totals. Earned awards will stay.";
-              if (
-                protects(owner, board) ||
-                !window.confirm(`${name}\n\n${description}`)
-              )
-                return;
+              if (protects(owner, board)) return;
               const offer = await removeStorageAttempt(
                 owner.id,
                 board.id,
@@ -502,6 +509,22 @@ export async function openStoragePanel(
               await changed(owner.id, board.id);
               await retry();
             },
+            async (control) =>
+              !protects(owner, board) &&
+              confirmAction(
+                action === "clear"
+                  ? {
+                      title: "Clear this saved board?",
+                      message: `${name}. The board and its recovery copy are removed. Any finish and earned awards will stay.`,
+                      action: "Clear board",
+                    }
+                  : {
+                      title: "Delete this attempt?",
+                      message: `${name}. Its progress, finish and records will be removed from totals. Earned awards will stay.`,
+                      action: "Delete attempt",
+                    },
+                control,
+              ),
           );
         }
       }
@@ -513,19 +536,29 @@ export async function openStoragePanel(
         journal,
       );
       if (!owner.damaged) {
-        button(timing, "Delete time and activity", async () => {
-          if (!canErase(owner.id)) {
-            status.textContent =
-              "Save the open board before deleting time and activity.";
-            return;
-          }
-          if (
-            window.confirm(
-              `Delete time and activity for ${owner.name}? Finishes, stickers and achievements will stay.`,
-            )
-          )
-            await erase(owner, "timing");
-        });
+        const erasable = () => {
+          if (canErase(owner.id)) return true;
+          status.textContent =
+            "Save the open board before deleting time and activity.";
+          return false;
+        };
+        button(
+          timing,
+          "Delete time and activity",
+          async () => {
+            if (erasable()) await erase(owner, "timing");
+          },
+          async (control) =>
+            erasable() &&
+            confirmAction(
+              {
+                title: `Delete time and activity for ${owner.name}?`,
+                message: "Finishes, stickers and achievements will stay.",
+                action: "Delete time and activity",
+              },
+              control,
+            ),
+        );
         timing.querySelector("button")!.dataset.eraseAction = "timing";
         const control = document.createElement("button");
         control.type = "button";
@@ -570,18 +603,25 @@ export async function openStoragePanel(
     }
     for (const pack of view === "pictures" ? packs : []) {
       const item = row(pack.title, sizeText(pack.bytes));
-      button(item, "Remove cached art", async () => {
-        if (
-          !window.confirm(
-            `Remove the offline artwork for ${pack.title}? Saved puzzles and finishes will stay.`,
-          )
-        )
-          return;
-        if (!(await changeDownload(pack.id, "remove")))
-          throw new Error("Cache removal failed");
-        status.textContent = "Cached artwork removed.";
-        await retry();
-      });
+      button(
+        item,
+        "Remove cached art",
+        async () => {
+          if (!(await changeDownload(pack.id, "remove")))
+            throw new Error("Cache removal failed");
+          status.textContent = "Cached artwork removed.";
+          await retry();
+        },
+        (control) =>
+          confirmAction(
+            {
+              title: `Remove the offline artwork for ${pack.title}?`,
+              message: "Saved puzzles and finishes will stay.",
+              action: "Remove cached art",
+            },
+            control,
+          ),
+      );
       list.append(item);
     }
     if (view === "device") {

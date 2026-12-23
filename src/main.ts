@@ -73,6 +73,7 @@ import { appearanceChoices } from "./appearance-form";
 import { defaultLook, resolveLook } from "./appearance";
 import { navigation, type Destination } from "./appearance-shell";
 import { appearanceSettings } from "./appearance-settings";
+import { confirmAction } from "./confirm-dialog";
 import {
   changeDownload,
   confirmCollectionRemoval,
@@ -908,8 +909,21 @@ function permissionsButton(inSettings = false) {
 // Past choosing a source, Make holds a photo and crop that a re-render would drop.
 const makingPhoto = () =>
   Boolean(app.querySelector('.photo-import[data-make-phase="crop"]'));
-const keepsCrop = () =>
-  makingPhoto() && !window.confirm("Leave this photo? Your crop will be lost.");
+// True when the player stays: the crop is kept, or the page moved on meanwhile.
+async function keepsCrop(opener: HTMLButtonElement) {
+  if (!makingPhoto()) return false;
+  opener.focus({ preventScroll: true });
+  const leave = await confirmAction(
+    {
+      title: "Leave this photo?",
+      message: "Your crop will be lost.",
+      action: "Leave photo",
+      cancel: "Keep editing",
+    },
+    opener,
+  );
+  return !leave || !opener.isConnected;
+}
 
 function bindPreferencesButton(
   onSaved: () => void = () => openDestination(destination),
@@ -1305,7 +1319,7 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     if (dialog) dialog.scrollTop = 0;
     else window.scrollTo(0, 0);
   }
-  panel.addEventListener("click", (event) => {
+  panel.addEventListener("click", async (event) => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>("button");
     if (!button || button.disabled) return;
@@ -1317,11 +1331,16 @@ async function showOfflineCollections(opener: HTMLButtonElement) {
     else if (downloadAction === "download-all") void downloadAllCollections();
     else if (downloadAction === "stop-all") stopDownloadingAll();
     else if (downloadAction && id) {
-      if (
-        button.hasAttribute("data-remove-all") &&
-        !confirmCollectionRemoval(id)
-      )
-        return;
+      if (button.hasAttribute("data-remove-all")) {
+        button.focus({ preventScroll: true });
+        const confirmed = await confirmCollectionRemoval(id, button);
+        // A download update can redraw the button while the question is open.
+        if (!button.isConnected)
+          panel
+            .querySelector<HTMLElement>("[data-remove-all]")
+            ?.focus({ preventScroll: true });
+        if (!confirmed || !panel.isConnected) return;
+      }
       void changeDownload(
         id,
         downloadAction === "download" ? "download" : "remove",
@@ -2258,13 +2277,15 @@ function bindHeaderTools() {
     "[data-open-offline]",
   )!;
   offline.addEventListener("click", () => void showOfflineCollections(offline));
-  settings.querySelector(".keep-guest")?.addEventListener("click", () => {
-    if (!keepsCrop()) void openPlayers(true);
+  const keep = settings.querySelector<HTMLButtonElement>(".keep-guest");
+  keep?.addEventListener("click", async () => {
+    if (!(await keepsCrop(keep))) void openPlayers(true);
   });
   // The board and its undo live on Home, so other pages clear it from there.
+  const clear = settings.querySelector<HTMLButtonElement>(".clear-table");
   if (destination !== 0)
-    settings.querySelector(".clear-table")?.addEventListener("click", () => {
-      if (keepsCrop()) return;
+    clear?.addEventListener("click", async () => {
+      if (await keepsCrop(clear)) return;
       destination = 0;
       welcome(true);
       app.querySelector<HTMLButtonElement>(".clear-table")?.click();
@@ -3633,9 +3654,16 @@ async function saveBeforeSwitch(keepingGuest = false, pinRevision?: number) {
   );
   if (
     decision === "confirm-discard" &&
-    !window.confirm(
-      "This table could not be saved. Leave this player and discard changes made in this tab?",
-    )
+    !(await confirmAction(
+      {
+        title: "Leave without saving?",
+        message:
+          "This table could not be saved. Leaving this player discards changes made in this tab.",
+        action: "Discard and leave",
+        cancel: "Stay here",
+      },
+      document.querySelector("#player-picker"),
+    ))
   )
     throw new Error(
       "Player change cancelled. Your current table is still open.",

@@ -1,3 +1,8 @@
+import {
+  answerConfirmation,
+  captureConfirmation,
+  confirmation,
+} from "./confirm-helpers";
 import { startJustPlay } from "./seeded-helpers";
 import { saveRecords, seedSaveRecord } from "./save-fixtures";
 import { playersKey } from "../src/save-keys";
@@ -588,16 +593,19 @@ test("a player can reopen even when their table record cannot be read", async ({
   await page.getByRole("button", { name: "Home", exact: true }).click();
   await switchButton(page).click();
   const guest = picker(page).getByRole("button", { name: /^Guest\b/ });
-  page.once("dialog", (dialog) => dialog.dismiss());
-  await guest.click();
+  await guest.press("Enter");
+  await captureConfirmation(page, test.info(), "discard-moves");
+  await page.keyboard.press("Escape");
+  await expect(confirmation(page)).toHaveCount(0);
+  await expect(guest).toBeFocused();
   await expect(picker(page).getByRole("status")).toContainText(
     "Player change cancelled",
   );
   await expect(switchButton(page)).toHaveAccessibleName(
     `Switch player, current player ${name}`,
   );
-  page.once("dialog", (dialog) => dialog.accept());
   await guest.click();
+  await answerConfirmation(page, "Discard and leave");
   await expect(switchButton(page)).toHaveAccessibleName(
     "Switch player, current player Guest",
   );
