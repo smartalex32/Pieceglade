@@ -30,7 +30,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
   await page.goto("/");
   await openHomeSettings(page);
   await expect(
-    page.getByRole("heading", { name: "No Guest table saved in this browser" }),
+    page.getByRole("heading", { name: "No Guest table in this browser" }),
   ).toBeVisible();
   await expect(page.getByText(/If you’ve played here before/)).toBeVisible();
   await page.screenshot({ path: info.outputPath("empty.png"), fullPage: true });
@@ -105,9 +105,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
   await expect(
     offline.getByRole("status", { name: "Puzzle progress" }),
   ).toHaveText("1 of 4 pieces placed");
-  await expect(offline.locator(".save-note[data-save-idle]")).toHaveText(
-    "Guest table saved.",
-  );
+  await expect(offline.locator(".save-note[data-save-idle]")).toBeEmpty();
   await offline.close();
 
   const reopened = await context.newPage();
@@ -126,7 +124,7 @@ test("a cached first visit can start, close and resume a Guest table offline", a
   await openHomeSettings(reopened);
   await expect(
     reopened.locator(".home-settings").getByRole("heading", {
-      name: "No Guest table saved in this browser",
+      name: "No Guest table in this browser",
     }),
   ).toBeVisible();
 

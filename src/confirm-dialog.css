@@ -1,0 +1,51 @@
+.confirm-dialog {
+  overflow-wrap: anywhere;
+
+  .confirm-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: #f9ddd2;
+    color: #8a2f14;
+    font-size: 1.5rem;
+    font-weight: 900;
+  }
+
+  h2 {
+    margin: 16px 0 8px;
+    font-family: Fredoka, Nunito, sans-serif;
+    font-size: 1.5rem;
+    line-height: 1.15;
+  }
+
+  p {
+    margin: 0 0 24px;
+  }
+
+  .confirm-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+
+  /* Outranks the shared dialog button spacing whichever sheet loads last. */
+  .confirm-actions button {
+    min-height: 48px;
+    margin: 0;
+    padding: 8px 20px;
+    border-radius: 16px;
+    font-size: 1rem;
+    font-weight: 900;
+  }
+
+  /* Destructive actions are never primary-coloured and sit last. */
+  .confirm-accept {
+    border: 0;
+    background: #b3261e;
+    box-shadow: 0 4px #7d1a15;
+    color: white;
+  }
+}

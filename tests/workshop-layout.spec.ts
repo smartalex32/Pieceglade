@@ -140,8 +140,9 @@ for (const [mode, count] of [
       }
       const pager = tray.getByRole("group", { name: "Tray pages" });
       await expect(
-        pager.getByRole("button", { name: "Next tray page" }),
-      ).toHaveText("→");
+        pager.getByRole("button", { name: "Next tray page" }).locator("svg"),
+      ).toHaveCSS("width", "24px");
+      await tray.screenshot({ path: info.outputPath("tray-pages.png") });
       await pager.getByRole("button", { name: "Next tray page" }).click();
       await expect(pager).toContainText("2 of ");
       await pager.getByRole("button", { name: "Previous tray page" }).click();

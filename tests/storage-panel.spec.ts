@@ -1,3 +1,4 @@
+import { answerConfirmation, captureConfirmation } from "./confirm-helpers";
 import { storagePanel } from "./storage-gate";
 import { startJustPlay } from "./seeded-helpers";
 import { openHomeSettings } from "./home-settings";
@@ -190,18 +191,25 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
     path: inventoryImage,
     contentType: "image/png",
   });
-  page.on("dialog", (dialog) => dialog.accept());
   const clear = panel.getByRole("button", { name: "Clear board" });
   const remove = panel.getByRole("button", { name: "Delete attempt" });
   const undo = panel.getByRole("button", { name: "Undo", exact: true });
   await clear.click();
+  await captureConfirmation(page, info, "clear-board");
+  await answerConfirmation(page, "Cancel");
+  await expect(clear).toBeFocused();
+  await clear.click();
+  await answerConfirmation(page, "Clear board");
   await expect(clear).toBeHidden();
   expect(completionHistory(await finishes(), [])).toHaveLength(1);
   await undo.click();
   await expect(clear).toBeVisible();
   await clear.click();
+  await answerConfirmation(page, "Clear board");
   await expect(clear).toBeHidden();
   await remove.click();
+  await captureConfirmation(page, info, "delete-attempt");
+  await answerConfirmation(page, "Delete attempt");
   await expect(remove).toBeHidden();
   expect(
     completionTotals(completionHistory(await finishes(), []), []),
@@ -213,6 +221,7 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
   await expect(remove).toBeVisible();
   expect(completionHistory(await finishes(), [])).toHaveLength(1);
   await remove.click();
+  await answerConfirmation(page, "Delete attempt");
   await expect(undo).toBeVisible();
   await page.clock.fastForward(10_001);
   await expect(undo).toBeHidden();
@@ -220,6 +229,71 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
   await page.reload();
   await nav.getByRole("button", { name: "Stickers" }).click();
   await expect(page.locator(".album-count")).toContainText("1 of 60 found");
+});
+
+test("a cleared board offers Undo beside the Home action for ten seconds", async ({
+  page,
+}, info) => {
+  await page.clock.install();
+  await page.goto("/");
+  await startJustPlay(page);
+  await place(page, 0);
+  await page.getByRole("button", { name: "Home", exact: true }).last().click();
+  const play = page.locator(".welcome-play");
+  const notice = page.locator(".clear-undo");
+  const undo = page.getByRole("button", { name: "Undo board clear" });
+  async function clearBoard() {
+    await openHomeSettings(page);
+    await page.getByRole("button", { name: "Clear Guest table" }).click();
+    await page
+      .getByRole("button", { name: "Clear table", exact: true })
+      .click();
+    await expect(notice.getByRole("status")).toHaveText("Board cleared");
+  }
+
+  await clearBoard();
+  await undo.click();
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  await clearBoard();
+  // Hold the window open while the layout is measured.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  await expect(play).toHaveText("Just play");
+  await expect(undo).toHaveText("Undo");
+  await expect(undo).toHaveCSS("text-decoration-line", "underline");
+  const action = (await play.boundingBox())!;
+  const beside = (await notice.boundingBox())!;
+  const target = (await undo.boundingBox())!;
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  expect(target.width).toBeGreaterThanOrEqual(44);
+  expect(target.height).toBeLessThanOrEqual(action.height);
+  const sameRow = beside.y < action.y + action.height;
+  // Narrow screens may wrap the pair below the action.
+  if (["desktop", "tablet"].includes(info.project.name))
+    expect(sameRow).toBe(true);
+  if (sameRow) expect(beside.x).toBeGreaterThanOrEqual(action.x + action.width);
+  await page.screenshot({ path: info.outputPath("board-cleared.png") });
+
+  await page.evaluate(() => (document.documentElement.style.fontSize = "150%"));
+  await undo.scrollIntoViewIfNeeded();
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath("board-cleared-150.png") });
+
+  await page.clock.fastForward(5_000);
+  await expect(undo).toBeVisible();
+  await page.clock.fastForward(5_000);
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByText("Board cleared")).toHaveCount(0);
 });
 
 test("a stale clear leaves another tab's newer save intact", async ({
@@ -241,8 +315,8 @@ test("a stale clear leaves another tab's newer save intact", async ({
   await other.getByRole("button", { name: `${second} piece` }).press("Enter");
   await other.getByRole("button", { name: `${second} space` }).press("Enter");
   await expect(progress(other)).toHaveText("2 of 4 pieces placed");
-  page.on("dialog", (dialog) => dialog.accept());
   await panel.getByRole("button", { name: "Clear board" }).click();
+  await answerConfirmation(page, "Clear board");
   await expect(panel.locator(".storage-status")).toContainText(
     "This saved item changed",
   );
@@ -306,11 +380,11 @@ test("deleting the qualifying finish retains its achievement and recalculates re
     completionComparison(finishes[2], finishes, true)?.pictureRecord,
   ).toBeUndefined();
   const panel = await storagePanel(page, "Storage and backup");
-  page.on("dialog", (dialog) => dialog.accept());
   await manageGuest(panel);
   const buttons = panel.getByRole("button", { name: "Delete attempt" });
   await expect(buttons).toHaveCount(3);
   await buttons.first().click();
+  await answerConfirmation(page, "Delete attempt");
   await expect(buttons).toHaveCount(2);
   const stored = await getRecord(page, "completions:table");
   const rows = decodeCompletions(stored);
@@ -440,9 +514,9 @@ for (const source of ["Home", "Storage and backup"]) {
         .getByRole("button", { name: "Clear table", exact: true })
         .click();
     } else {
-      page.on("dialog", (dialog) => dialog.accept());
       await manageGuest(panel as Locator);
       await panel.getByRole("button", { name: "Clear board" }).click();
+      await answerConfirmation(page, "Clear board");
     }
     const undo = panel.getByRole("button", {
       name: home ? "Undo board clear" : "Undo",
@@ -1516,10 +1590,11 @@ test("scoped replacement cancels safely and can be undone after Done and reopen"
     },
   });
   const storage = await storagePanel(page, "Storage and backup");
-  page.once("dialog", (dialog) => dialog.accept());
   await storage
     .getByRole("button", { name: "Undo last backup restore" })
     .click();
+  await captureConfirmation(page, test.info(), "undo-restore");
+  await answerConfirmation(page, "Undo restore");
   await expect(storage).toHaveCount(0);
   expect(await getRecord(page, "table")).toMatchObject({
     current: { id: "replacement-board", placed: [0] },
@@ -1723,8 +1798,8 @@ test("Storage Undo stays bound to the restore displayed in that tab", async ({
   await second.getByRole("button", { name: "Confirm replacement" }).click();
   await expect(second.getByText(/Backup replaced saved data/)).toBeVisible();
   const latest = await getRecord(page, "backup-merge-safety");
-  page.once("dialog", (dialog) => dialog.accept());
   await oldUndo.click();
+  await answerConfirmation(page, "Undo restore");
   await expect(
     oldStorage.getByText(/undo copy expired or saved data changed/),
   ).toBeVisible();
@@ -2220,8 +2295,8 @@ for (const scope of ["timing", "journal"] as const) {
         path: image,
         contentType: "image/png",
       });
-      page.once("dialog", (dialog) => dialog.accept());
       await timing.click();
+      await answerConfirmation(page, "Delete time and activity");
     } else {
       await forAda.getByRole("button", { name: "Delete Journal" }).click();
       const confirm = page.getByRole("dialog", {
@@ -2436,8 +2511,8 @@ test("Journal erasure rolls back together and rejects pre-erasure writes and arc
     .locator("li")
     .filter({ hasText: /Fern Creek/i })
     .getByRole("button", { name: "Clear board" });
-  undoPage.once("dialog", (dialog) => dialog.accept());
   await clear.click();
+  await answerConfirmation(undoPage, "Clear board");
   const undo = undoPanel.getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeVisible();
 
@@ -2468,8 +2543,8 @@ test("Journal erasure rolls back together and rejects pre-erasure writes and arc
   }, checkpointKey);
   await manageGuest(panel);
   const erase = panel.getByRole("button", { name: "Delete time and activity" });
-  page.on("dialog", (dialog) => dialog.accept());
   await erase.click();
+  await answerConfirmation(page, "Delete time and activity");
   await expect(panel.locator(".storage-status")).toContainText(
     "could not be saved",
   );
@@ -2480,6 +2555,7 @@ test("Journal erasure rolls back together and rejects pre-erasure writes and arc
 
   await page.evaluate(() => document.body.removeAttribute("data-fail-erasure"));
   await erase.click();
+  await answerConfirmation(page, "Delete time and activity");
   await expect(panel.locator(".storage-status")).toContainText(
     "deleted for Guest",
   );

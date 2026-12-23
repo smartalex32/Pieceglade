@@ -16,14 +16,35 @@ async function place(page: Page, name: string, count: number) {
 test("a guest resumes the exact table, recovers an earlier save, and clears it", async ({
   page,
   context,
-}) => {
+}, info) => {
+  // Catches messages that only flash while a write is in flight.
+  await context.addInitScript(() => {
+    new MutationObserver((records) => {
+      for (const { addedNodes } of records)
+        for (const node of addedNodes)
+          if (
+            /Saving Guest table|Guest table saved/.test(node.textContent ?? "")
+          )
+            document.documentElement.dataset.saveNoise = node.textContent!;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const quiet = async (current: Page, name: string) => {
+    await expect(
+      current.getByRole("status", { name: "Guest save status" }),
+    ).toBeEmpty();
+    expect(
+      await current.locator("html").getAttribute("data-save-noise"),
+    ).toBeNull();
+    await current.screenshot({
+      path: info.outputPath(`guest-quiet-${name}.png`),
+      scale: "css",
+    });
+  };
   await page.goto("/");
   await startJustPlay(page);
   await place(page, "Top left", 1);
   await place(page, "Bottom right", 2);
-  await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
-    "Guest table saved.",
-  );
+  await quiet(page, "after-move");
   const shelf = page
     .getByRole("group", { name: "Loose pieces" })
     .getByRole("button");
@@ -31,6 +52,11 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
   const labels = await shelf.evaluateAll((buttons) =>
     buttons.map((button) => button.getAttribute("aria-label")),
   );
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  await quiet(page, "home");
   await page.close();
 
   const reopened = await context.newPage();
@@ -47,6 +73,7 @@ test("a guest resumes the exact table, recovers an earlier save, and clears it",
         buttons.map((button) => button.getAttribute("aria-label")),
       ),
   ).toEqual(labels);
+  await quiet(reopened, "resume");
 
   await reopened.getByRole("button", { name: "Home" }).click();
   await reopened
@@ -148,9 +175,7 @@ test("a stale Guest tab cannot overwrite the table saved in another tab", async 
 }) => {
   await page.goto("/");
   await startJustPlay(page);
-  await expect(page.locator(".save-note[data-save-idle]")).toHaveText(
-    "Guest table saved.",
-  );
+  await expect(page.locator(".save-note[data-save-idle]")).toBeEmpty();
 
   const stale = await context.newPage();
   await stale.goto("/");

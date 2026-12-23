@@ -77,7 +77,7 @@ export function addOfflineHelp(home: HTMLElement, empty: boolean) {
     ${
       empty
         ? `<section class="offline-recovery" aria-labelledby="offline-recovery-title">
-      <h2 id="offline-recovery-title">No Guest table saved in this browser</h2>
+      <h2 id="offline-recovery-title">No Guest table in this browser</h2>
       <p>If you’ve played here before, the browser may have cleared its website data. If you have a backup file, open it to recover saved puzzles.</p>
     </section>`
         : ""

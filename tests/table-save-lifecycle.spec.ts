@@ -175,7 +175,7 @@ test("a later save replays queued quota moves before successfully finishing", as
     const saved = await state.persist({ next: finish }, hooks);
     expect(saved).toMatchObject({ attempt: finish, revision: 2 });
     expect(writes).toEqual([[], [move]]);
-    expect(notices).toEqual(["Saving Guest table…", "Saving finish…"]);
+    expect(notices).toEqual(["", "Saving finish…"]);
     expect(state.pendingMove).toBeUndefined();
     expect(state.hasUnsavedChanges).toBe(false);
     expect(state.notice).toBe("");

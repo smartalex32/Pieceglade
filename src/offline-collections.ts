@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm-dialog";
 import { collections, pictureImage, starter, type Artwork } from "./catalogue";
 import "./offline-collections.css";
 
@@ -179,15 +180,17 @@ export function sizeText(bytes: number) {
   return `${new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format(bytes / divisor)} ${unit}`;
 }
 
-export function confirmCollectionRemoval(id: string) {
+export async function confirmCollectionRemoval(id: string, opener: Element) {
   const title = collections.find((collection) => collection.id === id)?.title;
   const bytes = rows?.[id]?.bytes;
-  return Boolean(
-    title &&
-    bytes &&
-    window.confirm(
-      `Remove all downloaded ${title} pictures and free ${sizeText(bytes)}? Saved puzzles and progress will stay.`,
-    ),
+  if (!title || !bytes) return false;
+  return confirmAction(
+    {
+      title: `Remove all downloaded ${title} pictures?`,
+      message: `This frees ${sizeText(bytes)}. Saved puzzles and progress will stay.`,
+      action: "Remove all",
+    },
+    opener,
   );
 }
 

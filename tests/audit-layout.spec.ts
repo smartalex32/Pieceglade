@@ -1,3 +1,4 @@
+import { answerConfirmation } from "./confirm-helpers";
 import { readSaveRecord, seedSaveRecord } from "./save-fixtures";
 import { expect, test, type Locator, type Page } from "./layout-test";
 import type { TestInfo } from "@playwright/test";
@@ -547,9 +548,9 @@ for (const look of ["playful", "adventure", "classic"]) {
     if (look === "playful") await captureLargeText(page, info);
     if (look !== "classic") return;
     // Erasing re-renders the Journal; the player stays on Privacy with focus.
-    page.once("dialog", (confirmation) => void confirmation.accept());
     await button(page, "Delete time and activity").click();
     await readCheck(page);
+    await answerConfirmation(page, "Delete time and activity");
     await expect(page.locator(".storage-panel")).toContainText(
       "Time and activity deleted for Mia.",
     );

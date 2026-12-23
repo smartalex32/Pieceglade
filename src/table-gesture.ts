@@ -3,6 +3,9 @@ const touchLift = 24;
 const edgeExclusion = 24;
 const pickupDelay = 120;
 const pickupDistance = 8;
+// shortcut: uncalibrated on hardware, tune after physical resting-hand sessions (#69).
+const restDelay = 250;
+const restingTapLimit = 500;
 
 export type TablePoint = { x: number; y: number };
 
@@ -77,7 +80,11 @@ type Gesture = {
   partner?: { id: number; last: TablePoint };
   edgeSince?: number;
   edgeFrame?: number;
+  restingSince?: number;
 };
+
+// Where a touch last settled, and when.
+type Contact = { anchor: TablePoint; since: number };
 
 export function bindTableGesture(
   table: HTMLElement,
@@ -118,7 +125,20 @@ export function bindTableGesture(
 ) {
   let gesture: Gesture | undefined;
   const navigation = actions.navigation;
-  const touchContacts = new Set<number>();
+  const touchContacts = new Map<number, Contact>();
+
+  function track(event: PointerEvent) {
+    touchContacts.set(event.pointerId, {
+      anchor: point(event),
+      since: performance.now(),
+    });
+  }
+
+  function othersRestedBy(id: number, time: number) {
+    return [...touchContacts].every(
+      ([other, contact]) => other === id || contact.since <= time,
+    );
+  }
 
   function carriedPoint(current: Gesture) {
     return {
@@ -254,10 +274,26 @@ export function bindTableGesture(
   table.addEventListener("pointerdown", (event) => {
     const target = event.target as Element;
     const touch = event.pointerType === "touch";
+    // Playroom has no pan or pinch, so a still touch that holds no piece must
+    // not stop another finger from selecting, dragging or placing.
+    const besideResting =
+      !navigation &&
+      touch &&
+      touchContacts.size > 0 &&
+      (!gesture ||
+        (gesture.touch &&
+          gesture.id !== event.pointerId &&
+          !gesture.hit &&
+          !gesture.carry)) &&
+      actions.available() &&
+      eligibleContact(event) &&
+      othersRestedBy(event.pointerId, performance.now() - restDelay);
+    // Drop a resting owner so that lifting it later cannot act as a tap.
+    if (besideResting) cancel();
     if (gesture) {
       if (event.pointerId === gesture.id) return;
       if (gesture.touch && touch && eligibleContact(event)) {
-        touchContacts.add(event.pointerId);
+        track(event);
         if (
           !gesture.carry &&
           !gesture.partner &&
@@ -278,7 +314,7 @@ export function bindTableGesture(
     }
     if (
       !eligibleContact(event) ||
-      (touch ? touchContacts.size > 0 : !event.isPrimary) ||
+      (touch ? touchContacts.size > 0 && !besideResting : !event.isPrimary) ||
       !actions.available()
     )
       return;
@@ -295,7 +331,7 @@ export function bindTableGesture(
       event.preventDefault();
     }
     if (!hit && !area && !actions.destination(target)) return;
-    if (touch) touchContacts.add(event.pointerId);
+    if (touch) track(event);
     gesture = {
       id: event.pointerId,
       touch,
@@ -305,6 +341,7 @@ export function bindTableGesture(
       hit,
       area,
       moved: false,
+      restingSince: besideResting ? performance.now() : undefined,
     };
     if (area) navigation?.start?.(area, at);
     actions.changed?.();
@@ -344,6 +381,15 @@ export function bindTableGesture(
   }
 
   table.addEventListener("pointermove", (event) => {
+    const contact = touchContacts.get(event.pointerId);
+    if (contact) {
+      const at = point(event);
+      if (
+        Math.hypot(at.x - contact.anchor.x, at.y - contact.anchor.y) >=
+        pickupDistance
+      )
+        track(event);
+    }
     const current = gesture;
     if (!current) return;
     const partner = current.partner;
@@ -394,8 +440,15 @@ export function bindTableGesture(
       : null;
     cancel(!current.carry);
     const target = document.elementFromPoint(current.last.x, current.last.y);
+    const since = current.restingSince;
+    // A tap beside a resting touch also needs that touch to stay still. One
+    // that places rather than selects must be short.
+    const deliberate =
+      since === undefined ||
+      (othersRestedBy(current.id, since) &&
+        (!!current.hit || performance.now() - since < restingTapLimit));
     if (!current.moved && !current.panOnly) {
-      if (target) {
+      if (target && deliberate) {
         const released = actions.hit(target, current.last);
         if (released?.piece === current.hit?.piece)
           actions.tap(
