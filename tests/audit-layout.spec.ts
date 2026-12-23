@@ -318,6 +318,20 @@ for (const look of ["playful", "adventure", "classic"]) {
     await journal.getByRole("button", { name: "Privacy", exact: true }).click();
     await expect(tracking).not.toBeChecked();
     if (look !== "classic") return;
+    // Erasing re-renders the Journal; the player stays on Privacy with focus.
+    page.once("dialog", (confirmation) => void confirmation.accept());
+    await button(page, "Delete time and activity").click();
+    await readCheck(page);
+    await expect(page.locator(".storage-panel")).toContainText(
+      "Time and activity deleted for Mia.",
+    );
+    await button(page, "Lock and go back").click();
+    const privacyTab = journal.getByRole("button", {
+      name: "Privacy",
+      exact: true,
+    });
+    await expect(privacyTab).toHaveAttribute("aria-current", /.+/);
+    await expect(privacyTab).toBeFocused();
     await button(page, "Delete Journal…").click();
     await readCheck(page);
     await expect(

@@ -178,7 +178,7 @@ export async function openStoragePanel(
       else
         document
           .querySelector<HTMLElement>(
-            ".welcome-play, .table-header button, .finish h1",
+            ".welcome-play, .table-header button, .finish h1, .journal-tabs [aria-current]",
           )
           ?.focus();
     },

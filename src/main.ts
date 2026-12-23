@@ -3678,7 +3678,7 @@ async function refreshErasedJournal(id: string | null) {
     else renderTable();
   } else if (onJournal) {
     app.querySelector<HTMLDialogElement>(".journal dialog[open]")?.close();
-    renderJournal();
+    refreshPage();
   } else if (app.querySelector(".destination")) renderDestination();
   else welcome();
 }
