@@ -1,3 +1,4 @@
+import { answerConfirmation, confirmation } from "./confirm-helpers";
 import { openHomeSettings } from "./home-settings";
 import {
   answerOfflineCheck,
@@ -37,14 +38,11 @@ const remove = (page: Page) =>
   });
 
 async function removeSpace(page: Page, accept = true) {
-  page.once("dialog", async (dialog) => {
-    expect(dialog.message()).toMatch(
-      /Remove all downloaded Space pictures and free [\d.]+ KB/,
-    );
-    if (accept) await dialog.accept();
-    else await dialog.dismiss();
-  });
   await remove(page).click();
+  await expect(confirmation(page)).toContainText(
+    /Remove all downloaded Space pictures\?\s*This frees [\d.]+ KB/,
+  );
+  await answerConfirmation(page, accept ? "Remove all" : "Cancel");
 }
 
 async function captureOffline(page: Page, info: TestInfo, name: string) {
