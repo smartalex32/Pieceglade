@@ -192,6 +192,20 @@
   .appearance-page .saved-home .preview {
     width: min(100%, 21rem);
   }
+
+  /* The earlier-save link must not push the collection names off screen. */
+  .appearance-page .welcome:not(.first-launch) .welcome-copy p {
+    margin-block: 0.25rem 0.5rem;
+  }
+}
+
+/* Taller landscape screens: the picture gives up height so the collections
+   stay on screen. The floor keeps it readable when text is large. */
+@media (orientation: landscape) and (min-width: 60em) and (min-height: 48.01rem) {
+  .appearance-page .welcome .preview {
+    width: min(100%, max(20rem, calc((100dvh - 35rem) * 4 / 3)));
+    justify-self: center;
+  }
 }
 
 .home-save-controls {
