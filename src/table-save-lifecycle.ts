@@ -235,7 +235,10 @@ export class TableSave {
       : savingFinish
         ? "Saving finish…"
         : next || resumeId
-          ? `Saving ${this.label}…`
+          ? // Routine Guest autosave is quiet; named players and recovery speak.
+            this.playerId() !== null || recover
+            ? `Saving ${this.label}…`
+            : ""
           : `Clearing ${this.label}…`;
 
     hooks.begin(pendingMessage);

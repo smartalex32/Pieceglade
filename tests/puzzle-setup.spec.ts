@@ -954,7 +954,8 @@ test("fitted Studio keeps committed Guest saves quiet", async ({
   });
   try {
     await placeSeeded(page, piece, 12, 9);
-    await expect(live).toHaveText("Saving Guest table…");
+    await expect(page.locator("#app")).toHaveAttribute("aria-busy", "true");
+    await expect(live).toBeEmpty();
     await expect(footerNote).toBeHidden();
     expect(await boxes()).toEqual(initial);
     await page.clock.fastForward(3100);
