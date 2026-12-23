@@ -227,7 +227,6 @@
 .journal-select select {
   appearance: none;
   max-width: 100%;
-  padding-inline-end: 34px;
 }
 
 .journal-select::after {
@@ -263,6 +262,11 @@
   border-radius: 999px;
   background-color: white;
   padding-inline: 16px;
+}
+
+/* Outranks the pill padding above, which would put the text under the arrow. */
+.journal .journal-select select {
+  padding-inline-end: 34px;
 }
 
 .journal-filters input[type="search"] {

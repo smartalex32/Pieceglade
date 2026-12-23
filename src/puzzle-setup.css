@@ -310,6 +310,11 @@
   .setup-choices #size-limit {
     margin: 0;
   }
+
+  /* At large text the picture gives up height so its credit stays in view. */
+  .puzzle-setup .setup-preview {
+    max-width: min(78dvh, (100dvh - 15rem) * 4 / 3);
+  }
 }
 
 @media (width > 42em) and (orientation: portrait) {

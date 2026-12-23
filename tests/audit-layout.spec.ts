@@ -1,5 +1,6 @@
 import { seedSaveRecord } from "./save-fixtures";
 import { expect, test, type Locator, type Page } from "./layout-test";
+import type { TestInfo } from "@playwright/test";
 import { startJustPlay } from "./seeded-helpers";
 
 // The whole-app audit states (#208–#222) at the iPad landscape heights.
@@ -124,7 +125,7 @@ async function startJustPlayAsPlayer(page: Page) {
   await expect(page.locator(".home-collection-grid")).toBeVisible();
 }
 
-test("finished puzzles are viewed, not continued", async ({ page }) => {
+test("finished puzzles are viewed, not continued", async ({ page }, info) => {
   await asPlayer(page, "adventure");
   await button(page, "Play Dino Valley").click();
   await button(page, "Play 4 pieces").click();
@@ -132,6 +133,7 @@ test("finished puzzles are viewed, not continued", async ({ page }) => {
   await page.locator(".finish").getByRole("button", { name: "Home" }).click();
   await expect(button(page, "View finished puzzle")).toBeVisible();
   await expect(button(page, /^Continue/)).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("home-finished.png") });
 });
 
 for (const height of [606, 654]) {
@@ -158,6 +160,9 @@ for (const height of [606, 654]) {
           await reachable(choice);
         await reachable(dialog.locator(".setup-more"));
         await reachable(dialog.locator(".setup-play"));
+        await expect(dialog.locator(".setup-art .image-credit")).toBeInViewport(
+          { ratio: 1 },
+        );
       }
     }
   });
@@ -283,6 +288,28 @@ test("turning buttons use toolbar line icons", async ({ page }, info) => {
   }
 });
 
+/** Review evidence at the taller iPad height with large text. */
+async function captureLargeText(page: Page, info: TestInfo) {
+  await page.setViewportSize({ width: 1133, height: 654 });
+  await textSize(page, "150%");
+  for (const tab of ["History", "Privacy"]) {
+    await page
+      .locator(".journal")
+      .getByRole("button", { name: tab, exact: true })
+      .click();
+    await page.screenshot({ path: info.outputPath(`${tab}-654-150.png`) });
+  }
+  await nav(page, "Home").click();
+  await page.locator(".home-settings > summary").click();
+  await button(page, /^Player preferences/).click();
+  await expect(
+    page.getByRole("dialog", { name: "Player preferences" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath("preferences-654-150.png"),
+  });
+}
+
 for (const look of ["playful", "adventure", "classic"]) {
   test(`Journal and awards in ${look}`, async ({ page }, info) => {
     test.slow();
@@ -314,6 +341,11 @@ for (const look of ["playful", "adventure", "classic"]) {
         expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(
           44,
         );
+      // The text stops short of the drawn arrow.
+      for (const select of await journal
+        .locator(".journal-select select")
+        .all())
+        await expect(select).toHaveCSS("padding-right", "34px");
     }
     await journal.getByRole("button", { name: "History", exact: true }).click();
     await button(page, "Gallery").click();
@@ -343,6 +375,7 @@ for (const look of ["playful", "adventure", "classic"]) {
     await nav(page, "Journal").click();
     await journal.getByRole("button", { name: "Privacy", exact: true }).click();
     await expect(tracking).not.toBeChecked();
+    if (look === "playful") await captureLargeText(page, info);
     if (look !== "classic") return;
     // Erasing re-renders the Journal; the player stays on Privacy with focus.
     page.once("dialog", (confirmation) => void confirmation.accept());

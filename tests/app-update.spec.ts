@@ -331,6 +331,7 @@ test("retry resumes an interrupted migration without replacing post-checkpoint s
     page.getByRole("heading", { name: "Saved puzzles couldn’t be opened" }),
   ).toBeFocused();
   await capture(page, info.project.name + "-recovery");
+  await page.screenshot({ path: info.outputPath("recovery.png") });
   expect((await records(page))[updateJournalKey]).toEqual({
     ...journal,
     migration: 0,
