@@ -9,7 +9,7 @@ import {
 import { seedSaveRecord } from "./save-fixtures";
 import type { AttemptHistory } from "../src/attempt-history";
 import type { TableAttempt } from "../src/guest-save";
-import { hashText, seededEngineVersion } from "../src/seeded-cut";
+import { hashText, classicEngineVersion } from "../src/seeded-cut";
 import {
   startJustPlay,
   chooseSetupSize,
@@ -1195,7 +1195,7 @@ test("the sticker album fits, jumps, restores focus and shows distinct art and r
           attemptId,
           artwork,
           artworkVersion: artwork,
-          engineVersion: seededEngineVersion,
+          engineVersion: classicEngineVersion,
           grid: gridFor.get(pieces),
           pieces,
           seed: index + 1,
@@ -1436,7 +1436,7 @@ test("Journal filters legacy Workshop sizes and opens unfinished attempt details
     artworkVersion: initial.artwork,
     seed: 123,
     grid: "40x25",
-    engineVersion: seededEngineVersion,
+    engineVersion: classicEngineVersion,
     order,
     placed: [],
     sound: false,
@@ -1468,7 +1468,7 @@ test("Journal filters legacy Workshop sizes and opens unfinished attempt details
         grid: attempt.grid,
         seed: attempt.seed,
         pieces: 1000,
-        engineVersion: seededEngineVersion,
+        engineVersion: classicEngineVersion,
       },
     },
   });
@@ -1789,7 +1789,7 @@ test("finish shows picture rewards and keeps achievements in the Journal", async
           artwork: otherPictures[index % otherPictures.length],
           grid,
           pieces: columns * rows,
-          engineVersion: seededEngineVersion,
+          engineVersion: classicEngineVersion,
           seed: 1,
           artworkVersion: "v1",
           finishedAt: index,

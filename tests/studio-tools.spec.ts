@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./layout-test";
 import { recordAttemptMove, stepAttemptHistory } from "../src/attempt-history";
 import { findGrid } from "../src/puzzle-grids";
-import { createCut, seededEngineVersion } from "../src/seeded-cut";
+import { createCut, classicEngineVersion } from "../src/seeded-cut";
 import { isEdge } from "../src/studio-tools";
 import { createTableGroups, type SeededAttempt } from "../src/table-groups";
 import { hideMore, showMore } from "./seeded-helpers";
@@ -17,7 +17,7 @@ test("the last edge locks the frame in one undoable move and one unlock releases
     id: "frame",
     artwork: "fern-creek",
     artworkVersion: "fern-creek",
-    engineVersion: seededEngineVersion,
+    engineVersion: classicEngineVersion,
     grid: grid.id,
     seed: 23,
     order,

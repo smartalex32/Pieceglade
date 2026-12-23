@@ -27,7 +27,7 @@ import {
 import { savedGhostLevels, type PlayPreferences } from "./play-rules";
 import { navigatorModes } from "./navigator-state";
 import { findGrid, tableModes } from "./puzzle-grids";
-import { seededEngineVersion } from "./seeded-cut";
+import { engineVersion } from "./puzzle";
 import {
   defaultTableAccessibility,
   type TableAccessibility,
@@ -357,7 +357,7 @@ function entry(raw: unknown, scope: Scope): ImportEntry | undefined {
         (data.photoDeleted === undefined ||
           (data.photoDeleted === true &&
             (isPhotoId(data.artwork) || isOmittedPhotoId(data.artwork)))) &&
-        (data.engineVersion !== seededEngineVersion ||
+        (data.engineVersion === engineVersion ||
           data.artworkVersion === data.artwork) &&
         (data.activity === undefined || readPlayActivity(data.activity)) &&
         (data.mode === undefined || inList(tableModes)(data.mode)) &&

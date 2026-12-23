@@ -4,11 +4,15 @@ import { stripTypeScriptTypes } from "node:module";
 import { findGrid, gridPresets } from "../src/puzzle-grids";
 import * as geometry from "../src/seeded-cut";
 
-function testInputs(grid: string, index: number): geometry.SeededCutInputs {
+function testInputs(
+  grid: string,
+  index: number,
+  engineVersion: geometry.SeededEngineVersion = 2,
+): geometry.SeededCutInputs {
   return {
     grid,
     artworkVersion: "dino-valley-1",
-    engineVersion: 2,
+    engineVersion,
     seed: Math.imul(index, 0x9e3779b1) >>> 0,
   };
 }
@@ -67,7 +71,7 @@ test("20 exact grids × 1,000 seeds tile the board with complementary bounded ed
   }
 });
 
-test("all 20,000 descriptor hashes agree between Node, Chromium and WebKit", async ({
+test("classic and Hand-cut descriptor hashes agree between Node, Chromium and WebKit", async ({
   page,
   browserName,
   baseURL,
@@ -80,12 +84,17 @@ test("all 20,000 descriptor hashes agree between Node, Chromium and WebKit", asy
     "utf8",
   );
   const module = stripTypeScriptTypes(source);
-  const cases = gridPresets.flatMap((grid) =>
-    Array.from(
+  const cases = gridPresets.flatMap((grid) => [
+    ...Array.from(
       { length: 1_000 },
       (_, index) => [grid, testInputs(grid.id, index)] as const,
     ),
-  );
+    // Hand-cut digests walk every edge shape, so sample fewer seeds.
+    ...Array.from(
+      { length: 20 },
+      (_, index) => [grid, testInputs(grid.id, index, 3)] as const,
+    ),
+  ]);
   const expected = cases.map(([grid, inputs]) =>
     geometry.cutDigest(geometry.createCut(grid, inputs)),
   );

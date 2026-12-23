@@ -55,11 +55,7 @@ import {
 import { checkPinRevision } from "./household-pin";
 import { engineVersion } from "./puzzle";
 import { findGrid, tableModes } from "./puzzle-grids";
-import {
-  hashText,
-  seededEngineVersion,
-  type SeededCutInputs,
-} from "./seeded-cut";
+import { hashText, isSeededEngine, type SeededCutInputs } from "./seeded-cut";
 
 import {
   checkNewAttempt,
@@ -190,7 +186,7 @@ function checksum(snapshot: TableAttempt) {
     snapshot.placed,
     snapshot.order,
   ];
-  if (snapshot.engineVersion === seededEngineVersion) {
+  if (snapshot.engineVersion !== engineVersion) {
     payload.push(snapshot.artworkVersion, snapshot.seed);
   }
   if (snapshot.photoColours !== undefined) payload.push(snapshot.photoColours);
@@ -226,7 +222,7 @@ export function validSnapshot(value: unknown): value is Snapshot {
   const validCut =
     snapshot.engineVersion === engineVersion
       ? snapshot.grid === "2x2"
-      : snapshot.engineVersion === seededEngineVersion &&
+      : isSeededEngine(snapshot.engineVersion) &&
         snapshot.artworkVersion === snapshot.artwork &&
         Number.isInteger(snapshot.seed) &&
         snapshot.seed >= 0 &&
@@ -261,7 +257,7 @@ function validBoardHelp(attempt: TableAttempt) {
     typeof help.outlines === "boolean" &&
     typeof help.hints === "boolean" &&
     typeof help.peek === "boolean" &&
-    (attempt.engineVersion === seededEngineVersion
+    (attempt.engineVersion !== engineVersion
       ? help.snap === undefined
       : help.snap !== undefined && snapStrengths.includes(help.snap)),
   );
@@ -270,7 +266,7 @@ function validBoardHelp(attempt: TableAttempt) {
 function validLayout(attempt: TableAttempt) {
   return (
     attempt.layout === undefined ||
-    (attempt.engineVersion === seededEngineVersion &&
+    (attempt.engineVersion !== engineVersion &&
       validAttemptLayout(
         attempt.layout,
         attempt,
@@ -1205,9 +1201,9 @@ function deletePhotoAttempts(
         recordsEnabled,
       } = finish;
       const cut: TableCut =
-        finish.engineVersion === seededEngineVersion
+        finish.engineVersion !== engineVersion
           ? {
-              engineVersion: seededEngineVersion,
+              engineVersion: finish.engineVersion,
               grid,
               seed: finish.seed,
               artworkVersion: finish.artworkVersion,
@@ -2019,7 +2015,7 @@ export function readBackup(
               ...finish,
               artwork,
               photoDeleted: true,
-              ...(finish.engineVersion === seededEngineVersion && {
+              ...(finish.engineVersion !== engineVersion && {
                 artworkVersion: artwork,
               }),
             };
@@ -3710,7 +3706,7 @@ export function planBackupMerge(
                 : {
                     ...finish,
                     artwork: art,
-                    ...(finish.engineVersion === seededEngineVersion && {
+                    ...(finish.engineVersion !== engineVersion && {
                       artworkVersion: art,
                     }),
                   };
@@ -3788,7 +3784,7 @@ export function planBackupMerge(
           completions.set(id, {
             ...finish,
             artwork,
-            ...(finish.engineVersion === seededEngineVersion && {
+            ...(finish.engineVersion !== engineVersion && {
               artworkVersion: artwork,
             }),
           });

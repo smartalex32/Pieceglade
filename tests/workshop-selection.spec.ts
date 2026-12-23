@@ -15,7 +15,7 @@ import {
   createCut,
   hashText,
   pieceEdges,
-  seededEngineVersion,
+  classicEngineVersion,
   units,
 } from "../src/seeded-cut";
 import { workshopShapes } from "../src/workshop-selection";
@@ -134,7 +134,7 @@ async function start(page: Page, detail = false, turning = false) {
     current.id,
     current.artwork,
     grid.id,
-    seededEngineVersion,
+    classicEngineVersion,
     placed,
     order,
     current.artworkVersion,
@@ -164,7 +164,7 @@ async function start(page: Page, detail = false, turning = false) {
     await expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
   }
   return createCut(grid, {
-    engineVersion: seededEngineVersion,
+    engineVersion: classicEngineVersion,
     artworkVersion: current.artworkVersion,
     grid: grid.id,
     seed,

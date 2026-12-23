@@ -30,12 +30,12 @@ import {
   units,
   pieceBounds,
   type SeededCut,
-  type seededEngineVersion,
+  type SeededEngineVersion,
 } from "./seeded-cut";
 
 export type SeededAttempt = Extract<
   TableAttempt,
-  { engineVersion: typeof seededEngineVersion }
+  { engineVersion: SeededEngineVersion }
 >;
 
 export function createTableGroups(

@@ -15,7 +15,7 @@ import {
   boardWidth,
   createCut,
   cutDigest,
-  seededEngineVersion,
+  handCutEngineVersion,
   type SeededCutInputs,
 } from "./seeded-cut";
 import { mountPuzzleOffline } from "./puzzle-offline";
@@ -42,7 +42,7 @@ export function chooseCut(
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   let grid = initialGrid;
   const inputs = (): SeededCutInputs => ({
-    engineVersion: seededEngineVersion,
+    engineVersion: handCutEngineVersion,
     artworkVersion: art.id,
     grid: grid.id,
     seed,

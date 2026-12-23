@@ -18,7 +18,7 @@ import {
 import {
   createCut,
   hashText,
-  seededEngineVersion,
+  type SeededEngineVersion,
   units,
 } from "../src/seeded-cut";
 import { createGroupOperations } from "../src/piece-groups";
@@ -34,7 +34,7 @@ type Snapshot = {
   id: string;
   artwork: string;
   grid: string;
-  engineVersion: typeof seededEngineVersion;
+  engineVersion: SeededEngineVersion;
   placed: number[];
   order: number[];
   artworkVersion: string;
