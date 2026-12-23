@@ -141,7 +141,6 @@ test("leaving an unsaved crop and removing downloads ask first", async ({
   await answerConfirmation(page, "Leave photo");
   await expect(crop).toHaveCount(0);
   const clearDialog = page.getByRole("dialog", { name: "Clear Guest table?" });
-  await answerOfflineCheck(page);
   await expect(clearDialog).toBeVisible();
   await button(clearDialog, "Keep playing").click();
 

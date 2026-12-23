@@ -40,7 +40,7 @@ const remove = (page: Page) =>
 async function removeSpace(page: Page, accept = true) {
   await remove(page).click();
   await expect(confirmation(page)).toContainText(
-    /Remove all downloaded Space pictures\?This frees [\d.]+ KB/,
+    /Remove all downloaded Space pictures\?\s*This frees [\d.]+ KB/,
   );
   await answerConfirmation(page, accept ? "Remove all" : "Cancel");
 }
