@@ -1604,24 +1604,19 @@ export function seededTable(
         const scaled = table.hasAttribute("data-table-scaled");
         if (!scaled && !table.classList.contains("playroom-compact"))
           return void area.style.removeProperty("--small-board-chrome");
-        const bounds = area.getBoundingClientRect();
-        // Own art has no credit, yet the empty items under the board still
-        // each take a grid gap, so measure the last item in the flow.
-        const below = Math.max(
-          ...Array.from(table.children)
-            .filter(
-              (child) =>
-                !["absolute", "fixed"].includes(
-                  getComputedStyle(child).position,
-                ),
-            )
-            .map((child) => child.getBoundingClientRect().bottom),
-        );
+        // Add up the grid's rows and gaps. Children of a display: contents
+        // section take rows but have no box here, and the table's minimum
+        // height adds slack that is not a row.
+        const style = getComputedStyle(table);
+        const rows = style.gridTemplateRows.split(" ").map(parseFloat);
         const chrome = Math.ceil(
-          below -
-            bounds.height +
+          table.getBoundingClientRect().top +
             window.scrollY +
-            parseFloat(getComputedStyle(table).paddingBottom) +
+            parseFloat(style.paddingTop) +
+            parseFloat(style.paddingBottom) +
+            rows.reduce((sum, row) => sum + row, 0) +
+            parseFloat(style.rowGap) * (rows.length - 1) -
+            area.offsetHeight +
             frame.offsetHeight -
             board.offsetHeight,
         );

@@ -86,9 +86,10 @@ const layout = (page: Page) =>
     return [
       `window ${innerWidth}x${innerHeight}, page ${document.documentElement.scrollHeight}`,
       ...Array.from(containers, (node) => {
-        const { rowGap, paddingBottom } = getComputedStyle(node);
+        const { rowGap, paddingBottom, gridTemplateRows } =
+          getComputedStyle(node);
         return [
-          `${box(node)} gap ${rowGap} pad ${paddingBottom}`,
+          `${box(node)} gap ${rowGap} pad ${paddingBottom} rows ${gridTemplateRows}`,
           ...Array.from(node.children, (child) => `  ${box(child)}`),
         ].join("\n");
       }),
