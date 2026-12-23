@@ -1280,7 +1280,7 @@ test("shares only after consent and removes photo bytes across profiles and stal
   const openJournal = async (tab: Page) => {
     await button(tab, "Journal").click();
     await journal(tab)
-      .getByRole("button", { name: "History", exact: true })
+      .getByRole("button", { name: "Finishes", exact: true })
       .click();
     await journal(tab)
       .getByRole("button", { name: "Gallery", exact: true })

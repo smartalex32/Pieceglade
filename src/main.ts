@@ -1112,6 +1112,11 @@ function renderDestination() {
 }
 
 function renderJournal() {
+  // A grown-up check lasts while this player's Journal stays on screen.
+  const player = playerId() ?? "";
+  const checked =
+    app.querySelector<HTMLElement>(".journal")?.dataset.privacy === player;
+  const age = activePlayer?.age;
   shell(
     `<section class="destination journal">
       <header class="page-header destination-header"><h1 tabindex="-1">Puzzle Journal</h1>${headerTools()}</header>
@@ -1123,6 +1128,8 @@ function renderJournal() {
     4,
   );
   bindHeaderTools();
+  const section = app.querySelector<HTMLElement>(".journal")!;
+  if (checked) section.dataset.privacy = player;
   mountJournal(
     app.querySelector<HTMLElement>(".journal-body")!,
     tableSave.completions,
@@ -1152,6 +1159,18 @@ function renderJournal() {
       name: activePlayer?.name ?? "Guest",
       trackTime: owner().preferences?.trackTime !== false,
       analytics: owner().preferences?.performanceAnalytics !== false,
+      unlocked: checked || age === "Teen" || age === "Grown-up",
+      unlock: async () => {
+        const granted = await grownUpGate("privacy");
+        if (
+          granted === undefined ||
+          !section.isConnected ||
+          player !== (playerId() ?? "")
+        )
+          return false;
+        section.dataset.privacy = player;
+        return true;
+      },
       save: saveJournalPreference,
     },
   );

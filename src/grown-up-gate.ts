@@ -33,7 +33,8 @@ export function grownUpGate(
     | "photo"
     | "share-photo"
     | "delete-photo"
-    | "delete-profile",
+    | "delete-profile"
+    | "privacy",
   onPlayerSaved?: (player: Profile, profiles: Profile[]) => void,
 ) {
   const dialog = document.createElement("dialog");
@@ -334,7 +335,7 @@ export function grownUpGate(
     render(
       "Parent PIN",
       `
-      <p>Enter the four-digit PIN to ${purpose === "offline" ? "manage offline collections" : purpose === "add" ? "add a player" : purpose === "clear" ? "clear this saved table" : purpose === "photo" ? "choose a photo for a puzzle" : purpose === "share-photo" ? "share this photo with the family" : purpose === "delete-photo" ? "confirm photo removal" : purpose === "delete-profile" ? "confirm profile deletion" : "open grown-up settings"}.</p>
+      <p>Enter the four-digit PIN to ${purpose === "offline" ? "manage offline collections" : purpose === "add" ? "add a player" : purpose === "clear" ? "clear this saved table" : purpose === "photo" ? "choose a photo for a puzzle" : purpose === "share-photo" ? "share this photo with the family" : purpose === "delete-photo" ? "confirm photo removal" : purpose === "delete-profile" ? "confirm profile deletion" : purpose === "privacy" ? "open Journal privacy" : "open grown-up settings"}.</p>
       <form class="gate-form">
         <label for="parent-pin">Four-digit PIN</label>
         <input id="parent-pin" type="password" inputmode="none" autocomplete="off" maxlength="4" required pattern="[0-9]{4}">
@@ -438,7 +439,8 @@ export function grownUpGate(
           purpose === "offline" ||
           purpose === "photo" ||
           purpose === "share-photo" ||
-          purpose === "delete-photo"
+          purpose === "delete-photo" ||
+          purpose === "privacy"
         )
           hold();
         else close(pin.revision);

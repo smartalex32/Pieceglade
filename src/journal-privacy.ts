@@ -8,6 +8,9 @@ export type JournalPrivacy = {
   name: string;
   trackTime: boolean;
   analytics: boolean;
+  /** Teen and Grown-up profiles, or a grown-up check already passed here. */
+  unlocked: boolean;
+  unlock: () => Promise<boolean>;
   save: (
     key: "trackTime" | "performanceAnalytics",
     on: boolean,
@@ -29,10 +32,7 @@ export function mountJournalPrivacy(
       ${toggle("trackTime", "Time tracking", "Active playtime only. Breaks and background time never count.", privacy.trackTime)}
       ${toggle("performanceAnalytics", "Performance analytics", "Records, pace and comparisons between puzzles of the same size, turning and help.", privacy.analytics)}
       <p class="visually-hidden" role="status"></p>
-      <p class="privacy-note"><strong data-own="’s own statistics, not telemetry."></strong> Everything here is calculated and stored on this device. Pieceglade has no analytics service, crash reporting or account, and no request ever carries activity, photos or profile details.</p>
-      <p class="privacy-note"><strong>Profiles aren’t locked.</strong> Anyone using this device can open this Journal. The grown-up PIN guards settings and deleting, not reading.</p>
     </section>
-    <div>
       <section class="journal-surface">
         <h2 data-own="Stored for "></h2>
         <p>On this device</p>
@@ -46,6 +46,9 @@ export function mountJournalPrivacy(
         <button type="button" class="secondary" data-open-storage data-erase="journal">Delete Journal…</button>
         <p>Finishes, records, stickers and achievements. Puzzles in progress, photos and settings stay.</p>
       </section>
+    <div class="privacy-notes">
+      <p class="privacy-note"><strong data-own="’s own statistics, not telemetry."></strong> Everything here is calculated and stored on this device. Pieceglade has no analytics service, crash reporting or account, and no request ever carries activity, photos or profile details.</p>
+      <p class="privacy-note"><strong>Profiles aren’t locked.</strong> Anyone using this device can open this Journal. The grown-up PIN guards settings and deleting, not reading.</p>
     </div>
   </div>`;
   content.querySelector<HTMLElement>('[data-own^="’s"]')!.textContent =

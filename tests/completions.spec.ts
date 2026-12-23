@@ -1475,7 +1475,7 @@ test("Journal filters legacy Workshop sizes and opens unfinished attempt details
   await page.reload();
   await nav(page, "Journal").click();
   const journal = page.locator(".journal");
-  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await journal.getByRole("button", { name: "Finishes", exact: true }).click();
   await journal.getByLabel("Size", { exact: true }).selectOption("1000");
   await journal.getByRole("button", { name: /Dino Valley/ }).click();
   await expect(dinoDetail(page)).toContainText(
@@ -1589,7 +1589,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
       fullPage: true,
     });
 
-  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await journal.getByRole("button", { name: "Finishes", exact: true }).click();
   await journal.getByLabel("Records only").check();
   await expect(journal.getByRole("row")).toHaveCount(3);
   await journal.getByLabel("Records only").uncheck();
@@ -1745,7 +1745,7 @@ test("Journal derives lifetime totals and keeps gallery replays separate", async
   await expect(
     journal.getByRole("button", { name: "Records", exact: true }),
   ).toHaveCount(0);
-  await journal.getByRole("button", { name: "History", exact: true }).click();
+  await journal.getByRole("button", { name: "Finishes", exact: true }).click();
   await expect(journal.getByLabel("Records only")).toHaveCount(0);
   await expect(
     journal.getByText("Picture record", { exact: false }),

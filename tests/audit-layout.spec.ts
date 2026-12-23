@@ -313,7 +313,7 @@ test("turning buttons use toolbar line icons", async ({ page }, info) => {
 async function captureLargeText(page: Page, info: TestInfo) {
   await page.setViewportSize({ width: 1133, height: 654 });
   await textSize(page, "150%");
-  for (const tab of ["History", "Privacy"]) {
+  for (const tab of ["Finishes", "Privacy"]) {
     await page
       .locator(".journal")
       .getByRole("button", { name: tab, exact: true })
@@ -428,23 +428,27 @@ for (const look of ["playful", "adventure", "classic"]) {
 
     await nav(page, "Journal").click();
     const journal = page.locator(".journal");
-    for (const tab of ["History", "Records"]) {
-      await journal.getByRole("button", { name: tab, exact: true }).click();
-      await page.screenshot({ path: info.outputPath(`${tab}.png`) });
-      for (const control of await journal
-        .locator(".journal-filters :is(input[type=search], select, label)")
-        .all())
-        expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(
-          44,
-        );
-      // The text stops short of the drawn arrow.
-      for (const select of await journal
-        .locator(".journal-select select")
-        .all())
-        await expect(select).toHaveCSS("padding-right", "34px");
+    await page.screenshot({ path: info.outputPath("overview.png") });
+    await journal
+      .getByRole("button", { name: "Finishes", exact: true })
+      .click();
+    await page.screenshot({ path: info.outputPath("Finishes.png") });
+    // One row of filters, each a full touch target.
+    const rows = new Set<number>();
+    for (const control of await journal.locator(".journal-filters > *").all()) {
+      const bounds = (await control.boundingBox())!;
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      rows.add(Math.round(bounds.y + bounds.height / 2));
     }
-    await journal.getByRole("button", { name: "History", exact: true }).click();
+    expect(rows.size).toBe(1);
+    // The text stops short of the drawn arrow.
+    for (const select of await journal.locator(".journal-select select").all())
+      await expect(select).toHaveCSS("padding-right", "34px");
+    await journal.locator(".journal-table .journal-picture").first().click();
+    await page.screenshot({ path: info.outputPath("record.png") });
+    await button(page, "Close").click();
     await button(page, "Gallery").click();
+    await page.screenshot({ path: info.outputPath("gallery.png") });
     await journal.locator("[data-view]").first().click();
     await page.screenshot({ path: info.outputPath("artwork.png") });
     await reachable(button(page, /^Replay at/));
@@ -453,9 +457,16 @@ for (const look of ["playful", "adventure", "classic"]) {
     await page.locator(".journal-size").last().click();
     await reachable(button(page, "Replay at 4,015"));
     await reachable(page.getByRole("link", { name: "Save image" }));
+    await button(page, "Attempt details").click();
+    await expect(
+      page.getByRole("dialog", { name: "Dino Valley" }),
+    ).toBeVisible();
+    await button(page, "Close").click();
     await button(page, "Back to gallery").click();
 
+    // No age chosen, so Privacy needs a grown-up.
     await journal.getByRole("button", { name: "Privacy", exact: true }).click();
+    await readCheck(page);
     await expect(journal.locator(".privacy-stored")).toContainText(
       "Time and activity",
     );
@@ -470,6 +481,7 @@ for (const look of ["playful", "adventure", "classic"]) {
     await page.reload();
     await nav(page, "Journal").click();
     await journal.getByRole("button", { name: "Privacy", exact: true }).click();
+    await readCheck(page);
     await expect(tracking).not.toBeChecked();
     if (look === "playful") await captureLargeText(page, info);
     if (look !== "classic") return;
@@ -494,3 +506,89 @@ for (const look of ["playful", "adventure", "classic"]) {
     ).toBeVisible();
   });
 }
+
+test("Privacy waits for a grown-up under the teen age band", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await asPlayer(page, "playful", { age: "8–12" });
+  await nav(page, "Journal").click();
+  const journal = page.locator(".journal");
+  const privacy = journal.getByRole("button", { name: "Privacy", exact: true });
+  const content = journal.locator(".journal-privacy");
+
+  await privacy.click();
+  const gate = page.locator(".grown-up-dialog");
+  await expect(gate).toBeVisible();
+  await expect(content).toHaveCount(0);
+  await gate.getByRole("button", { name: "Cancel" }).click();
+  await expect(content).toHaveCount(0);
+  await expect(privacy).toBeFocused();
+  await expect(privacy).not.toHaveAttribute("aria-current", /.+/);
+
+  await privacy.click();
+  await readCheck(page);
+  await expect(content).toContainText("Stored for Mia");
+  await expect(privacy).toHaveAttribute("aria-current", "page");
+  // The main controls fit, and a switch redraws without asking again.
+  await reachable(journal.getByRole("switch", { name: /Time tracking/ }));
+  await reachable(journal.getByRole("switch", { name: /Performance/ }));
+  await reachable(button(page, "Delete time and activity"));
+  await reachable(button(page, "Delete Journal…"));
+  await page.screenshot({ path: info.outputPath("privacy-606.png") });
+  await journal.getByRole("switch", { name: /Time tracking/ }).uncheck();
+  await expect(
+    journal.getByRole("switch", { name: /Time tracking/ }),
+  ).toBeFocused();
+  await expect(gate).toHaveCount(0);
+
+  // Leaving the Journal ends the check.
+  await nav(page, "Home").click();
+  await nav(page, "Journal").click();
+  await privacy.click();
+  await expect(gate).toBeVisible();
+  await expect(content).toHaveCount(0);
+});
+
+for (const age of ["Teen", "Grown-up"])
+  test(`${age} opens Privacy directly`, async ({ page }) => {
+    await asPlayer(page, "playful", { age });
+    await nav(page, "Journal").click();
+    await button(page, "Privacy").click();
+    await expect(page.locator(".journal-privacy")).toBeVisible();
+    await expect(page.locator(".grown-up-dialog")).toHaveCount(0);
+  });
+
+test("long player names stay inside the shared header", async ({
+  page,
+}, info) => {
+  const name = "Bartholomew Maximilian Featherstonehaugh";
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await page.goto("/");
+  await expect(button(page, /^Switch player/)).toBeVisible();
+  await seedSaveRecord(page, "players", {
+    schema: 1,
+    active: playerId,
+    profiles: [
+      { id: playerId, name, avatar: "Rabbit", look: { appearance: "playful" } },
+    ],
+  });
+  await page.reload();
+  for (const size of ["100%", "150%"])
+    for (const place of ["Home", "Puzzles", "Make", "Stickers", "Journal"]) {
+      await textSize(page, "100%");
+      await nav(page, place).click();
+      await textSize(page, size);
+      const player = button(page, `Switch player, current player ${name}`);
+      await reachable(player);
+      await reachable(page.locator(".home-settings > summary"));
+      expect(
+        await player
+          .locator(".player-switch-label")
+          .evaluate((label) => label.scrollWidth > label.clientWidth),
+      ).toBe(true);
+      await page.screenshot({
+        path: info.outputPath(`long-name-${place}-${parseInt(size)}.png`),
+      });
+    }
+});

@@ -433,7 +433,7 @@ dialog .secondary {
   align-self: center;
   flex: 0 1 auto;
   min-inline-size: 0;
-  max-inline-size: min(13rem, 60vw);
+  max-inline-size: min(13rem, 42vw);
   margin-inline-start: auto;
 }
 
