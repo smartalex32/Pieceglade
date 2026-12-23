@@ -29,6 +29,7 @@ import {
   isEdge,
   tableViewFields,
   trayZoomButton,
+  trayPageIcon,
   studioTrayFilters,
   studioView,
   type StudioView,
@@ -259,9 +260,9 @@ export function seededTable(
         hasPieceTray || pagedPlayroom
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
         ${hasPieceTray ? trayZoomButton(-25) : ""}
-        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>←</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>${trayPageIcon(-1)}</button>
         <span>${pages ? page + 1 : 0} of ${pages}</span>
-        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>→</button>
+        <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>${trayPageIcon(1)}</button>
         ${hasPieceTray ? trayZoomButton(25) + `<output class="visually-hidden" aria-label="Tray zoom" data-zoom-value="trayZoom">${Math.round(view.trayZoom)}%</output>` : ""}
       </div>`
           : ""
@@ -1373,6 +1374,9 @@ export function seededTable(
       changed: () => refreshHistory(),
       available: () => ready && !pending,
       destination: (target) => board.contains(target),
+      restingTap: playroom
+        ? (target) => selection !== undefined && board.contains(target)
+        : undefined,
       hit(target, at, alt) {
         const extracting = (piece: number) =>
           !!(workshop && alt && (groups.group(piece)?.members.length ?? 0) > 1);

@@ -1431,6 +1431,10 @@
   min-block-size: 60px;
   font-size: 1.35em;
 }
+.tray-pages button svg {
+  display: block;
+  margin: auto;
+}
 .playroom-paged .tray-pages button:disabled {
   opacity: 0.5;
 }

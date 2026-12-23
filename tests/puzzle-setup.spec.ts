@@ -1763,6 +1763,113 @@ for (const browser of ["Safari", "Chrome"]) {
   });
 }
 
+test("Playroom places on a short second-touch tap only beside a resting touch", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "iPad resting hand");
+  await openSetup(page);
+  await page
+    .getByRole("button", { name: "12 pieces, 4 columns by 3 rows" })
+    .click();
+  await playSetup(page);
+  await expect(board(page)).toBeEnabled();
+  // Synthetic contacts cannot be captured, but lift independently of each other.
+  await page.locator(".seeded-table").evaluate((table) => {
+    table.setPointerCapture = () => {};
+  });
+  const clockStart = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: clockStart });
+  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000));
+
+  const send = (
+    type: string,
+    pointerId: number,
+    at: { x: number; y: number },
+  ) =>
+    page.evaluate(
+      ({ type, pointerId, x, y }) => {
+        document.elementFromPoint(x, y)!.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            pointerType: "touch",
+            isPrimary: pointerId === 1,
+            pointerId,
+            clientX: x,
+            clientY: y,
+            width: 10,
+            height: 10,
+          }),
+        );
+      },
+      { type, pointerId, ...at },
+    );
+  const tap = async (at: { x: number; y: number }, held = 40) => {
+    await send("pointerdown", 2, at);
+    await page.clock.runFor(held);
+    await send("pointerup", 2, at);
+  };
+  const pick = async () => {
+    const source = page.locator("[data-piece]:visible").first();
+    const slot = Number(await source.getAttribute("data-piece"));
+    const from = (await source.boundingBox())!;
+    await tap({ x: from.x + from.width / 2, y: from.y + from.height / 2 });
+    await expect(source).toHaveAttribute("aria-pressed", "true");
+    const { x, y, width, height } = (await board(page).boundingBox())!;
+    return {
+      source,
+      home: {
+        x: x + (((slot % 4) + 0.5) * width) / 4,
+        y: y + ((Math.floor(slot / 4) + 0.5) * height) / 3,
+      },
+      palm: { x: x + width / 2, y: y + height - 8 },
+    };
+  };
+
+  const first = await pick();
+  const unplaced = async () => {
+    await expect(progress(page)).toHaveText("0 of 12 pieces placed");
+    await expect(first.source).toHaveAttribute("aria-pressed", "true");
+  };
+  await send("pointerdown", 1, first.palm);
+  // Contacts landing together are not a resting hand.
+  await tap(first.home);
+  await unplaced();
+  await page.clock.runFor(300);
+  // A swipe.
+  await send("pointerdown", 2, first.home);
+  const swiped = { x: first.home.x + 20, y: first.home.y };
+  await send("pointermove", 2, swiped);
+  await send("pointerup", 2, swiped);
+  await unplaced();
+  // A long press.
+  await tap(first.home, 600);
+  await unplaced();
+  // The other contact moves during the tap, as in a pinch.
+  await send("pointerdown", 2, first.home);
+  await page.clock.runFor(10);
+  await send("pointermove", 1, { x: first.palm.x + 20, y: first.palm.y });
+  await send("pointerup", 2, first.home);
+  await unplaced();
+  // A cancelled tap.
+  await page.clock.runFor(300);
+  await send("pointerdown", 2, first.home);
+  await send("pointercancel", 2, first.home);
+  await unplaced();
+  await tap(first.home);
+  await expect(progress(page)).toHaveText("1 of 12 pieces placed");
+  await send("pointerup", 1, first.palm);
+
+  // The resting hand still owns the gesture when the tap lands.
+  const second = await pick();
+  await send("pointerdown", 1, second.palm);
+  await page.clock.runFor(300);
+  await tap(second.home);
+  await expect(progress(page)).toHaveText("2 of 12 pieces placed");
+  await send("pointerup", 1, second.palm);
+  await expect(progress(page)).toHaveText("2 of 12 pieces placed");
+});
+
 test("touch pickup respects the hold, movement, edge, padding and ownership thresholds", async ({
   page,
 }, info) => {
