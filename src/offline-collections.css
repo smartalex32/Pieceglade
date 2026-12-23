@@ -1,7 +1,6 @@
 /* Same frame and header as the other main pages. */
 .offline-heading {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -10,6 +9,8 @@
 }
 
 .offline-heading h1 {
+  flex: 1;
+  min-inline-size: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
