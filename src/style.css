@@ -380,6 +380,22 @@ dialog .secondary {
   margin-top: 16px;
 }
 
+.clear-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-weight: 900;
+}
+
+.clear-undo .secondary {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 14px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+}
+
 .welcome-copy > .current-player {
   margin-block: 0 16px;
 }

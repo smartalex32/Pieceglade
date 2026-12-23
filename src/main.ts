@@ -2545,16 +2545,23 @@ function welcome(
       if (saved && "clearedBoard" in saved && saved.clearedBoard) {
         const cleared = saved.clearedBoard;
         const expires = Date.now() + storageUndoMs;
-        const undo = document.createElement("button");
-        undo.className = "secondary";
-        undo.textContent = "Undo board clear";
-        const message = document.createElement("p");
+        const notice = document.createElement("span");
+        notice.className = "clear-undo";
+        const message = document.createElement("span");
         message.setAttribute("role", "status");
-        message.textContent =
-          "Board cleared. Undo is available for 10 seconds.";
+        message.textContent = "Board cleared";
+        const undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "secondary";
+        undo.textContent = "Undo";
+        undo.setAttribute("aria-label", "Undo board clear");
+        notice.append(message, undo);
         const deadline = window.setTimeout(() => {
-          undo.remove();
-          message.textContent = "Board cleared.";
+          // A restore still running reports its own result.
+          if (undo.disabled) return;
+          if (notice.contains(document.activeElement))
+            app.querySelector<HTMLButtonElement>(".welcome-play")?.focus();
+          notice.remove();
         }, storageUndoMs);
         undo.addEventListener("click", async () => {
           if (
@@ -2574,7 +2581,7 @@ function welcome(
               !undo.isConnected ||
               tableSave.hasUnsavedChanges
             )
-              return;
+              return notice.remove();
             applyTable(loaded.state);
             tableSave.notice = "Board restored.";
             welcome();
@@ -2582,10 +2589,12 @@ function welcome(
           } catch {
             message.textContent =
               "Could not restore this board. Your current saves are still available.";
-            undo.disabled = false;
+            if (Date.now() >= expires) undo.remove();
+            else undo.disabled = false;
           }
         });
-        app.querySelector(".welcome .welcome-copy")?.append(message, undo);
+        // Last in the row, so it follows the Home action it sits beside.
+        app.querySelector(".welcome .welcome-actions")?.append(notice);
       }
     });
   const olderDialog = app.querySelector<HTMLDialogElement>(".earlier-dialog");

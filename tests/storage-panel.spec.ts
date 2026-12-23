@@ -245,6 +245,70 @@ test("clear keeps the finish, deletion keeps the sticker, and undo expires", asy
   await expect(page.locator(".album-count")).toContainText("1 of 60 found");
 });
 
+test("a cleared board offers Undo beside the Home action for ten seconds", async ({
+  page,
+}, info) => {
+  await page.clock.install();
+  await page.goto("/");
+  await startJustPlay(page);
+  await place(page, 0);
+  await page.getByRole("button", { name: "Home", exact: true }).last().click();
+  const play = page.locator(".welcome-play");
+  const notice = page.locator(".clear-undo");
+  const undo = page.getByRole("button", { name: "Undo board clear" });
+  async function clearBoard() {
+    await openHomeSettings(page);
+    await page.getByRole("button", { name: "Clear Guest table" }).click();
+    await page
+      .getByRole("button", { name: "Clear table", exact: true })
+      .click();
+    await expect(notice.getByRole("status")).toHaveText("Board cleared");
+  }
+
+  await clearBoard();
+  await undo.click();
+  await expect(
+    page.getByRole("button", { name: "Continue Guest table" }),
+  ).toBeVisible();
+  await expect(notice).toHaveCount(0);
+
+  await clearBoard();
+  // Hold the window open while the layout is measured.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+  await expect(play).toHaveText("Just play");
+  await expect(undo).toHaveText("Undo");
+  const action = (await play.boundingBox())!;
+  const beside = (await notice.boundingBox())!;
+  const target = (await undo.boundingBox())!;
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  expect(target.width).toBeGreaterThanOrEqual(44);
+  expect(target.height).toBeLessThanOrEqual(action.height);
+  const sameRow = beside.y < action.y + action.height;
+  // Narrow screens may wrap the pair below the action.
+  if (["desktop", "tablet"].includes(info.project.name))
+    expect(sameRow).toBe(true);
+  if (sameRow) expect(beside.x).toBeGreaterThanOrEqual(action.x + action.width);
+  await page.screenshot({ path: info.outputPath("board-cleared.png") });
+
+  await page.evaluate(() => (document.documentElement.style.fontSize = "150%"));
+  await undo.scrollIntoViewIfNeeded();
+  await expect(undo).toBeInViewport({ ratio: 1 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath("board-cleared-150.png") });
+
+  await page.clock.fastForward(5_000);
+  await expect(undo).toBeVisible();
+  await page.clock.fastForward(5_000);
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByText("Board cleared")).toHaveCount(0);
+});
+
 test("a stale clear leaves another tab's newer save intact", async ({
   page,
   context,
