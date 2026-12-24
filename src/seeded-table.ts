@@ -307,6 +307,7 @@ export function seededTable(
         ${fixedBoard || playroom ? "" : `<figure class="board-minimap" aria-label="Zoomed board location" hidden>${pictureImage(art, "picture", false, "")}<span aria-hidden="true"></span></figure>`}
         ${workshop && !fixedBoard ? '<button type="button" class="secondary studio-fit board-fit" hidden>Fit board</button>' : ""}
         </div>
+        ${workshop ? pictureCredit(art) : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
       </div>
       </div>
@@ -328,7 +329,7 @@ export function seededTable(
     <div class="staged-picker" hidden><label for="staged-piece">Piece on board</label> <select id="staged-piece" name="staged-piece"></select></div>
     <p class="visually-hidden" id="board-instructions">${playroom ? "Drag a piece, or select it and tap its space." : "Drag pieces onto the board to arrange or join them. A correctly aligned piece or group snaps into place. Drag a loose piece back to the tray to put it away."} Use Tab or arrows to move between pieces and Enter to pick up or place a piece. Escape cancels a pickup.</p>
     ${liveHelpMarkup(art, attempt, tableViewFields(!fixedBoard && !playroom))}
-    ${pictureCredit(art)}
+    ${workshop ? "" : pictureCredit(art)}
   </section>`;
 
   function bind(

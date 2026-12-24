@@ -306,7 +306,13 @@
   .workshop-table:not([data-table-scaled]) .board-viewport {
     width: min(
       calc(100% - 10px),
-      calc((100svh - 132px - var(--quota-warning-space, 0px)) * 4 / 3)
+      calc(
+        (
+            100svh - 132px - var(--quota-warning-space, 0px) -
+              var(--workshop-credit-room, 0px)
+          ) *
+          4 / 3
+      )
     );
   }
   /* Leave room for the zoom and table colour rows under the Studio board. */
@@ -1254,7 +1260,13 @@
       .board-viewport {
         width: min(
           calc(100% - 10px),
-          calc((var(--fitted-tray-height) - 10px) * 4 / 3)
+          calc(
+            (
+                var(--fitted-tray-height) - 10px -
+                  var(--workshop-credit-room, 0px)
+              ) *
+              4 / 3
+          )
         );
       }
       .seeded-shelf {
@@ -1694,6 +1706,17 @@
   min-height: 0;
   padding: 0;
 }
+.seeded-table:has(.seeded-held-piece) :is(.board-fit, #board-reference) {
+  opacity: 0;
+  pointer-events: none;
+}
+.workshop-table:has(.seeded-board-frame > .image-credit) {
+  --workshop-credit-room: 2em;
+}
+.workshop-table .seeded-board-frame > .image-credit {
+  margin: 8px 8px 0;
+  text-align: center;
+}
 .board-fit > span {
   display: none;
 }
@@ -1834,7 +1857,13 @@
     .board-viewport {
       width: min(
         calc(100% - 12px),
-        calc((var(--desktop-play-height) - 12px) * 4 / 3)
+        calc(
+          (
+              var(--desktop-play-height) - 12px -
+                var(--workshop-credit-room, 0px)
+            ) *
+            4 / 3
+        )
       );
     }
 

@@ -16,14 +16,16 @@ const idle = (page: Page) =>
   expect(page.locator("#app")).not.toHaveAttribute("aria-busy", "true");
 const board = (page: Page) => button(page, "Puzzle board");
 
-async function start(page: Page, count = 750) {
+async function start(page: Page, count = 750, picture = "Dino Valley") {
   await page.goto("/");
   await button(page, "See all 12 collections").click();
   await page
     .getByRole("navigation", { name: "Collections" })
-    .getByRole("button", { name: /^Dinosaurs/ })
+    .getByRole("button", {
+      name: picture === "Cosmic Cliffs" ? /^Space/ : /^Dinosaurs/,
+    })
     .click();
-  await button(page, "Play Dino Valley").click();
+  await button(page, `Play ${picture}`).click();
   const size = count.toLocaleString("en-US");
   const option = page.getByRole("button", {
     name: new RegExp(`^${size} pieces,`),
@@ -549,6 +551,26 @@ test("a Workshop piece stays at board scale and snaps during a zoomed touch drag
   const logicalWidth =
     1200 / columns + 2 * Math.ceil(tabPadding(findGrid("30x25-tabs")!, 3) + 2);
   expect(bitmapWidth).toBeGreaterThan(logicalWidth);
+  const fit = button(page, "Fit board");
+  await button(page, "Reference picture").click();
+  const reference = page.locator("#board-reference");
+  await expect(reference).toBeVisible();
+  // Put Fit board over the exact snap point for this shuffled piece.
+  await fit.evaluate(
+    (node, position) => {
+      const frame = node.parentElement!.getBoundingClientRect();
+      Object.assign(node.style, {
+        inset: "auto",
+        left: `${position.x - frame.left - 12}px`,
+        top: `${position.y - frame.top - 12}px`,
+        zIndex: "4",
+      });
+    },
+    {
+      x: zoomed.x + zoomed.width * fraction.x,
+      y: zoomed.y + zoomed.height * fraction.y,
+    },
+  );
   const tray = (await source.boundingBox())!;
   const target = {
     x: zoomed.x + zoomed.width * fraction.x,
@@ -578,6 +600,10 @@ test("a Workshop piece stays at board scale and snaps during a zoomed touch drag
     (zoomed.width * logicalWidth) / 1200,
     1,
   );
+  for (const overlay of [fit, reference]) {
+    await expect(overlay).toHaveCSS("opacity", "0");
+    await expect(overlay).toHaveCSS("pointer-events", "none");
+  }
   await capture(page, info, "workshop-zoomed-drag");
   await table.dispatchEvent("pointerup", {
     ...pointer,
@@ -588,7 +614,31 @@ test("a Workshop piece stays at board scale and snaps during a zoomed touch drag
   await expect(page.locator(".table-progress")).toHaveText(
     "1 of 750 pieces placed",
   );
+  for (const overlay of [fit, reference])
+    await expect(overlay).toHaveCSS("opacity", "1");
   await capture(page, info, "workshop-zoomed-snap");
+});
+
+test("Workshop keeps linked picture credits below the board in view", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "Uses the fitted iPad layout");
+  await page.setViewportSize({ width: 1133, height: 606 });
+  await start(page, 750, "Cosmic Cliffs");
+  const credit = page.locator(".seeded-board-frame > .image-credit");
+  const source = credit.getByRole("link", { name: /NASA/ });
+  await expect(source).toHaveAttribute(
+    "href",
+    "https://esawebb.org/images/weic2205a/",
+  );
+  await expect(source).toBeInViewport({ ratio: 1 });
+  expect((await credit.boundingBox())!.y).toBeGreaterThan(
+    await board(page).evaluate((node) => node.getBoundingClientRect().bottom),
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight),
+  ).toBeLessThanOrEqual(607);
+  await capture(page, info, "workshop-picture-credit");
 });
 
 test("Workshop starts with a faint ghost and keeps pans inside the board", async ({
