@@ -1777,10 +1777,10 @@
 }
 .piece-tray-table .studio-tray-card .tray-pages {
   display: grid;
-  grid-template-columns: repeat(2, minmax(44px, 1fr)) max-content repeat(
-      2,
-      minmax(44px, 1fr)
-    );
+  grid-template-columns: var(
+    --pager-columns,
+    repeat(2, minmax(44px, 1fr)) max-content repeat(2, minmax(44px, 1fr))
+  );
   inline-size: 100%;
   gap: 4px;
 }
@@ -1790,6 +1790,8 @@
   place-items: center;
 }
 .piece-tray-table .studio-tray-card .tray-pages span {
+  grid-column: var(--pager-count-column, auto);
+  grid-row: var(--pager-count-row, auto);
   min-inline-size: 0;
 }
 
@@ -1809,12 +1811,17 @@
   min-inline-size: min-content;
   overflow-wrap: normal;
 }
-.piece-tray-table[data-table-scaled] .studio-tray-card .tray-pages {
-  grid-template-columns: repeat(4, minmax(44px, 1fr));
+.piece-tray-table[data-table-scaled] .tray-pages {
+  --pager-columns: repeat(4, minmax(44px, 1fr));
+  --pager-count-column: 1 / -1;
+  --pager-count-row: 1;
 }
-.piece-tray-table[data-table-scaled] .studio-tray-card .tray-pages span {
-  grid-column: 1 / -1;
-  grid-row: 1;
+@container seeded-table (max-width: 32rem) {
+  .studio-tray-card .tray-pages {
+    --pager-columns: repeat(4, minmax(44px, 1fr));
+    --pager-count-column: 1 / -1;
+    --pager-count-row: 1;
+  }
 }
 
 @media (pointer: fine) and (orientation: landscape) and (min-width: 1100px) and (min-height: 600px) {
