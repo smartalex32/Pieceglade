@@ -771,6 +771,40 @@ test("4,015-piece Workshop keeps its tools available in a fitted iPad view", asy
   await expect(minimap).toBeHidden();
 });
 
+test("the narrowest Workshop tray keeps the full page count between the arrows", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "tablet", "Uses the fitted iPad layout");
+  await page.setViewportSize({ width: 1024, height: 606 });
+  await start(page, 4015);
+  const grip = page.getByRole("separator", { name: "Resize tray" });
+  const handle = (await grip.boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const y = handle.y + handle.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 160, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(grip).toHaveAttribute("aria-valuenow", "24");
+  const pager = page.getByRole("group", { name: "Tray pages" });
+  const previous = button(pager, "Previous tray page");
+  const next = button(pager, "Next tray page");
+  await next.click();
+  const label = pager.locator(":scope > span");
+  await expect(label).toHaveText(/^2 of \d{3,4}$/);
+  const [left, count, right] = await Promise.all([
+    previous.boundingBox(),
+    label.boundingBox(),
+    next.boundingBox(),
+  ]);
+  expect(left!.x + left!.width).toBeLessThan(count!.x);
+  expect(count!.x + count!.width).toBeLessThan(right!.x);
+  expect(
+    await pager.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await capture(page, info, "workshop-4015-minimum-tray");
+});
+
 for (const count of [48, 750, 4015]) {
   test(`desktop ${count} fits the board and tray to the window`, async ({
     page,

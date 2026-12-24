@@ -867,7 +867,10 @@
 }
 @container seeded-table (min-width: 52rem) {
   .piece-tray-table .seeded-play-area {
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--tray-width, 28%));
+    grid-template-columns: minmax(0, 1fr) minmax(
+        min-content,
+        var(--tray-width, 28%)
+      );
   }
 }
 @container seeded-table (max-width: 51.99rem) {
@@ -1773,7 +1776,7 @@
 }
 .piece-tray-table .studio-tray-card .tray-pages {
   display: grid;
-  grid-template-columns: repeat(2, minmax(44px, 1fr)) auto repeat(
+  grid-template-columns: repeat(2, minmax(44px, 1fr)) max-content repeat(
       2,
       minmax(44px, 1fr)
     );
@@ -1842,8 +1845,9 @@
         100svh - 116px - var(--desktop-status-height, 0px) -
           var(--quota-warning-space, 0px) - var(--studio-header-extra, 0px)
       );
-      grid-template-columns: minmax(0, 1fr) calc(
-          min(100cqw, 74rem) * var(--tray-fraction, 0.28)
+      grid-template-columns: minmax(0, 1fr) minmax(
+          min-content,
+          calc(min(100cqw, 74rem) * var(--tray-fraction, 0.28))
         );
       align-items: center;
       gap: 20px;
