@@ -226,6 +226,9 @@ export function seededTable(
               (view.filter === "Edges")),
       );
 
+  // One piece per page is the upper bound, even after changing tray zoom.
+  const widestPageNumber = "9".repeat(String(grid.count).length);
+
   function shelfMarkup() {
     const loose = trayPieces();
     const pages = Math.ceil(loose.length / capacity);
@@ -261,7 +264,7 @@ export function seededTable(
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
         ${hasPieceTray ? trayZoomButton(-25) : ""}
         <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>${trayPageIcon(-1)}</button>
-        <span>${pages ? page + 1 : 0} of ${pages}</span>
+        <span${hasPieceTray ? ` data-page-width="${widestPageNumber} of ${widestPageNumber}"` : ""}>${pages ? page + 1 : 0} of ${pages}</span>
         <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>${trayPageIcon(1)}</button>
         ${hasPieceTray ? trayZoomButton(25) + `<output class="visually-hidden" aria-label="Tray zoom" data-zoom-value="trayZoom">${Math.round(view.trayZoom)}%</output>` : ""}
       </div>`
@@ -307,6 +310,7 @@ export function seededTable(
         ${fixedBoard || playroom ? "" : `<figure class="board-minimap" aria-label="Zoomed board location" hidden>${pictureImage(art, "picture", false, "")}<span aria-hidden="true"></span></figure>`}
         ${workshop && !fixedBoard ? '<button type="button" class="secondary studio-fit board-fit" hidden>Fit board</button>' : ""}
         </div>
+        ${workshop ? pictureCredit(art) : ""}
         <p id="board-position" class="visually-hidden" role="status"></p>
       </div>
       </div>
@@ -328,7 +332,7 @@ export function seededTable(
     <div class="staged-picker" hidden><label for="staged-piece">Piece on board</label> <select id="staged-piece" name="staged-piece"></select></div>
     <p class="visually-hidden" id="board-instructions">${playroom ? "Drag a piece, or select it and tap its space." : "Drag pieces onto the board to arrange or join them. A correctly aligned piece or group snaps into place. Drag a loose piece back to the tray to put it away."} Use Tab or arrows to move between pieces and Enter to pick up or place a piece. Escape cancels a pickup.</p>
     ${liveHelpMarkup(art, attempt, tableViewFields(!fixedBoard && !playroom))}
-    ${pictureCredit(art)}
+    ${workshop ? "" : pictureCredit(art)}
   </section>`;
 
   function bind(

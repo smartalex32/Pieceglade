@@ -306,7 +306,13 @@
   .workshop-table:not([data-table-scaled]) .board-viewport {
     width: min(
       calc(100% - 10px),
-      calc((100svh - 132px - var(--quota-warning-space, 0px)) * 4 / 3)
+      calc(
+        (
+            100svh - 132px - var(--quota-warning-space, 0px) -
+              var(--workshop-credit-room, 0px)
+          ) *
+          4 / 3
+      )
     );
   }
   /* Leave room for the zoom and table colour rows under the Studio board. */
@@ -861,7 +867,10 @@
 }
 @container seeded-table (min-width: 52rem) {
   .piece-tray-table .seeded-play-area {
-    grid-template-columns: minmax(0, 1fr) minmax(0, var(--tray-width, 28%));
+    grid-template-columns: minmax(0, 1fr) minmax(
+        min-content,
+        var(--tray-width, 28%)
+      );
   }
 }
 @container seeded-table (max-width: 51.99rem) {
@@ -1254,7 +1263,13 @@
       .board-viewport {
         width: min(
           calc(100% - 10px),
-          calc((var(--fitted-tray-height) - 10px) * 4 / 3)
+          calc(
+            (
+                var(--fitted-tray-height) - 10px -
+                  var(--workshop-credit-room, 0px)
+              ) *
+              4 / 3
+          )
         );
       }
       .seeded-shelf {
@@ -1694,6 +1709,18 @@
   min-height: 0;
   padding: 0;
 }
+.seeded-table:has(.seeded-held-piece)
+  :is(.board-fit, .board-minimap, #board-reference) {
+  opacity: 0;
+  pointer-events: none;
+}
+.workshop-table:has(.seeded-board-frame > .image-credit) {
+  --workshop-credit-room: 2em;
+}
+.workshop-table .seeded-board-frame > .image-credit {
+  margin: 8px 8px 0;
+  text-align: center;
+}
 .board-fit > span {
   display: none;
 }
@@ -1750,10 +1777,10 @@
 }
 .piece-tray-table .studio-tray-card .tray-pages {
   display: grid;
-  grid-template-columns: repeat(2, minmax(44px, 1fr)) auto repeat(
-      2,
-      minmax(44px, 1fr)
-    );
+  grid-template-columns: var(
+    --pager-columns,
+    repeat(2, minmax(44px, 1fr)) max-content repeat(2, minmax(44px, 1fr))
+  );
   inline-size: 100%;
   gap: 4px;
 }
@@ -1763,7 +1790,17 @@
   place-items: center;
 }
 .piece-tray-table .studio-tray-card .tray-pages span {
+  grid-column: var(--pager-count-column, auto);
+  grid-row: var(--pager-count-row, auto);
   min-inline-size: 0;
+}
+
+/* Keep the tray width independent of page count and capacity. */
+.tray-pages [data-page-width]::after {
+  content: attr(data-page-width);
+  display: block;
+  block-size: 0;
+  visibility: hidden;
 }
 
 .piece-tray-table[data-table-scaled] .studio-filters {
@@ -1774,12 +1811,17 @@
   min-inline-size: min-content;
   overflow-wrap: normal;
 }
-.piece-tray-table[data-table-scaled] .studio-tray-card .tray-pages {
-  grid-template-columns: repeat(4, minmax(44px, 1fr));
+.piece-tray-table[data-table-scaled] .tray-pages {
+  --pager-columns: repeat(4, minmax(44px, 1fr));
+  --pager-count-column: 1 / -1;
+  --pager-count-row: 1;
 }
-.piece-tray-table[data-table-scaled] .studio-tray-card .tray-pages span {
-  grid-column: 1 / -1;
-  grid-row: 1;
+@container seeded-table (max-width: 32rem) {
+  .studio-tray-card .tray-pages {
+    --pager-columns: repeat(4, minmax(44px, 1fr));
+    --pager-count-column: 1 / -1;
+    --pager-count-row: 1;
+  }
 }
 
 @media (pointer: fine) and (orientation: landscape) and (min-width: 1100px) and (min-height: 600px) {
@@ -1819,8 +1861,9 @@
         100svh - 116px - var(--desktop-status-height, 0px) -
           var(--quota-warning-space, 0px) - var(--studio-header-extra, 0px)
       );
-      grid-template-columns: minmax(0, 1fr) calc(
-          min(100cqw, 74rem) * var(--tray-fraction, 0.28)
+      grid-template-columns: minmax(0, 1fr) minmax(
+          min-content,
+          calc(min(100cqw, 74rem) * var(--tray-fraction, 0.28))
         );
       align-items: center;
       gap: 20px;
@@ -1834,7 +1877,13 @@
     .board-viewport {
       width: min(
         calc(100% - 12px),
-        calc((var(--desktop-play-height) - 12px) * 4 / 3)
+        calc(
+          (
+              var(--desktop-play-height) - 12px -
+                var(--workshop-credit-room, 0px)
+            ) *
+            4 / 3
+        )
       );
     }
 
