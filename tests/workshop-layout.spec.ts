@@ -554,7 +554,9 @@ test("a Workshop piece stays at board scale and snaps during a zoomed touch drag
   const fit = button(page, "Fit board");
   await button(page, "Reference picture").click();
   const reference = page.locator("#board-reference");
+  const minimap = page.locator(".board-minimap");
   await expect(reference).toBeVisible();
+  await expect(minimap).toBeVisible();
   // Put Fit board over the exact snap point for this shuffled piece.
   await fit.evaluate(
     (node, position) => {
@@ -600,7 +602,7 @@ test("a Workshop piece stays at board scale and snaps during a zoomed touch drag
     (zoomed.width * logicalWidth) / 1200,
     1,
   );
-  for (const overlay of [fit, reference]) {
+  for (const overlay of [fit, minimap, reference]) {
     await expect(overlay).toHaveCSS("opacity", "0");
     await expect(overlay).toHaveCSS("pointer-events", "none");
   }
@@ -614,8 +616,12 @@ test("a Workshop piece stays at board scale and snaps during a zoomed touch drag
   await expect(page.locator(".table-progress")).toHaveText(
     "1 of 750 pieces placed",
   );
-  for (const overlay of [fit, reference])
+  for (const overlay of [fit, minimap, reference])
     await expect(overlay).toHaveCSS("opacity", "1");
+  await fit.evaluate((node) => {
+    for (const property of ["inset", "left", "top", "z-index"])
+      node.style.removeProperty(property);
+  });
   await capture(page, info, "workshop-zoomed-snap");
 });
 
