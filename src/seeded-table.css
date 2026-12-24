@@ -1793,6 +1793,14 @@
   min-inline-size: 0;
 }
 
+/* Keep the tray width independent of page count and capacity. */
+.tray-pages [data-page-width]::after {
+  content: attr(data-page-width);
+  display: block;
+  block-size: 0;
+  visibility: hidden;
+}
+
 .piece-tray-table[data-table-scaled] .studio-filters {
   flex-wrap: wrap;
 }

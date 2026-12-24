@@ -226,6 +226,9 @@ export function seededTable(
               (view.filter === "Edges")),
       );
 
+  // One piece per page is the upper bound, even after changing tray zoom.
+  const widestPageNumber = "9".repeat(String(grid.count).length);
+
   function shelfMarkup() {
     const loose = trayPieces();
     const pages = Math.ceil(loose.length / capacity);
@@ -261,7 +264,7 @@ export function seededTable(
           ? `<div class="tray-pages" role="group" aria-label="Tray pages">
         ${hasPieceTray ? trayZoomButton(-25) : ""}
         <button type="button" class="secondary" data-studio-view data-tray-page="${page - 1}" aria-label="Previous tray page" ${page === 0 ? "disabled" : ""}>${trayPageIcon(-1)}</button>
-        <span>${pages ? page + 1 : 0} of ${pages}</span>
+        <span${hasPieceTray ? ` data-page-width="${widestPageNumber} of ${widestPageNumber}"` : ""}>${pages ? page + 1 : 0} of ${pages}</span>
         <button type="button" class="secondary" data-studio-view data-tray-page="${page + 1}" aria-label="Next tray page" ${page + 1 >= pages ? "disabled" : ""}>${trayPageIcon(1)}</button>
         ${hasPieceTray ? trayZoomButton(25) + `<output class="visually-hidden" aria-label="Tray zoom" data-zoom-value="trayZoom">${Math.round(view.trayZoom)}%</output>` : ""}
       </div>`

@@ -780,8 +780,12 @@ test("4,015-piece Workshop keeps its tools available in a fitted iPad view", asy
 test("the narrowest Workshop tray keeps the full page count between the arrows", async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== "tablet", "Uses the fitted iPad layout");
-  await page.setViewportSize({ width: 1024, height: 606 });
+  test.skip(!["tablet", "desktop"].includes(info.project.name));
+  await page.setViewportSize(
+    info.project.name === "tablet"
+      ? { width: 1180, height: 746 }
+      : { width: 1440, height: 900 },
+  );
   await start(page, 4015);
   const grip = page.getByRole("separator", { name: "Resize tray" });
   const handle = (await grip.boundingBox())!;
@@ -795,9 +799,16 @@ test("the narrowest Workshop tray keeps the full page count between the arrows",
   const pager = page.getByRole("group", { name: "Tray pages" });
   const previous = button(pager, "Previous tray page");
   const next = button(pager, "Next tray page");
-  await next.click();
   const label = pager.locator(":scope > span");
-  await expect(label).toHaveText(/^2 of \d{3,4}$/);
+  const total = (await label.innerText()).split(" of ")[1];
+  const initialWidth = (await pager.boundingBox())!.width;
+  const initialArrow = (await next.boundingBox())!.x;
+  for (let current = 2; current <= 11; current++) {
+    await next.click();
+    await expect(label).toHaveText(`${current} of ${total}`);
+    expect((await pager.boundingBox())!.width).toBeCloseTo(initialWidth, 0);
+    expect((await next.boundingBox())!.x).toBeCloseTo(initialArrow, 0);
+  }
   const [left, count, right] = await Promise.all([
     previous.boundingBox(),
     label.boundingBox(),
