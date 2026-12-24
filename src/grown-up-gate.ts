@@ -21,25 +21,41 @@ const pinPurpose =
 
 export const profilePrivacy = privacy;
 
+/** Finishes "A grown-up is needed to …" in every state of the check. */
+const reasons = {
+  offline: "manage offline downloads",
+  storage: "manage storage and backups",
+  restore: "restore a backup",
+  settings: "open grown-up settings",
+  add: "add a player",
+  clear: "clear this saved table",
+  permissions: "change a player’s age or permissions",
+  photo: "choose a photo for a puzzle",
+  "share-photo": "share this photo with the family",
+  "delete-photo": "remove this photo",
+  "delete-profile": "delete this player",
+  privacy: "open Journal privacy",
+};
+
+const icon = (paths: string) =>
+  `<svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
+const lockIcon = icon(
+  '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+);
+const eraseIcon = icon(
+  '<path d="M8 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-6-7zM11 9.5l5 5m0-5-5 5"/>',
+);
+const holdRing =
+  '<svg class="gate-ring" aria-hidden="true" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle class="gate-ring-track" cx="24" cy="24" r="20"/><circle class="gate-ring-fill" cx="24" cy="24" r="20" pathLength="100"/><circle class="gate-ring-dot" cx="24" cy="24" r="4"/><path class="gate-ring-done" d="m16 25 6 6 11-13"/></svg>';
+
 export function grownUpGate(
-  purpose:
-    | "offline"
-    | "storage"
-    | "restore"
-    | "settings"
-    | "add"
-    | "clear"
-    | "permissions"
-    | "photo"
-    | "share-photo"
-    | "delete-photo"
-    | "delete-profile"
-    | "privacy",
+  purpose: keyof typeof reasons,
   onPlayerSaved?: (player: Profile, profiles: Profile[]) => void,
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "grown-up-dialog";
   dialog.setAttribute("aria-labelledby", "grown-up-title");
+  dialog.setAttribute("aria-describedby", "gate-reason");
   let stopHold: (() => void) | undefined;
   let revisionGranted: number | undefined;
   let committing = false;
@@ -53,33 +69,51 @@ export function grownUpGate(
 
   function render(title: string, body: string, closeLabel = "Cancel") {
     stopHold?.();
+    dialog.classList.remove("gate-check");
     dialog.innerHTML = `
       <h2 id="grown-up-title">${title}</h2>
       ${body}
       <p class="gate-feedback" role="status"></p>
-      <button class="secondary gate-close" type="button">${closeLabel}</button>`;
+      <div class="gate-footer">
+        <button class="secondary gate-close" type="button">${closeLabel}</button>
+      </div>`;
     dialog
       .querySelector(".gate-close")!
       .addEventListener("click", () => close());
     dialog.scrollTop = 0;
   }
 
+  /** A state shown before access: what it is for, one next step, and Cancel. */
+  function renderCheck(title: string, body: string, reset = false, other = "") {
+    render(
+      title,
+      `<p id="gate-reason">${reset ? "Pass this check to choose a new PIN." : `A grown-up is needed to ${reasons[purpose]}.`}</p>
+      ${body}`,
+    );
+    dialog.classList.add("gate-check");
+    dialog.querySelector("h2")!.insertAdjacentHTML("afterbegin", lockIcon);
+    button(".gate-close").insertAdjacentHTML("beforebegin", other);
+  }
+
   function button(selector: string) {
     return dialog.querySelector<HTMLButtonElement>(selector)!;
   }
 
-  function feedback(message: string) {
-    dialog.querySelector(".gate-feedback")!.textContent = message;
+  function feedback(message: string, problem = false) {
+    const status = dialog.querySelector(".gate-feedback")!;
+    status.textContent = message;
+    status.classList.toggle("gate-problem", problem);
   }
 
   function hold(reset = false, message = "") {
-    render(
+    renderCheck(
       reset ? "Reset Parent PIN" : "Grown-ups",
       `
-      <p>Hold for two seconds, release, then answer a reading question.</p>
-      <button type="button" class="secondary gate-hold">Hold for two seconds</button>
-      <p>Or start a two-second wait if holding is difficult.</p>
-      <button type="button" class="secondary gate-wait">Start two-second wait</button>`,
+      <p class="gate-step"><strong>Step 1 of 2.</strong> Hold the button until the ring is full, then let go.</p>
+      <button type="button" class="primary gate-hold">${holdRing}Hold for two seconds</button>
+      <p class="gate-note">If holding is difficult, start a two-second wait instead.</p>`,
+      reset,
+      '<button type="button" class="secondary gate-wait">Start wait</button>',
     );
     const control = button(".gate-hold");
     const stopHolding = bindHold(control, () => reading(reset));
@@ -93,7 +127,7 @@ export function grownUpGate(
         feedback("Wait two seconds before continuing.");
         timer = window.setTimeout(() => {
           wait.removeAttribute("aria-disabled");
-          wait.textContent = "Continue to reading check";
+          wait.textContent = "Continue";
           feedback("The reading check is ready.");
         }, holdDuration);
       } else if (performance.now() - waitStarted >= holdDuration) {
@@ -104,8 +138,11 @@ export function grownUpGate(
       stopHolding();
       window.clearTimeout(timer);
     };
+    const status = dialog.querySelector(".gate-feedback")!;
+    dialog.querySelector(".gate-note")!.before(status);
     control.focus();
-    feedback(message);
+    feedback(message, Boolean(message));
+    if (message) status.scrollIntoView({ block: "nearest" });
   }
 
   function reading(reset: boolean) {
@@ -118,13 +155,16 @@ export function grownUpGate(
       const other = random[i] % (i + 1);
       [choices[i], choices[other]] = [choices[other], choices[i]];
     }
-    render(
+    renderCheck(
       "Reading check",
       `
+      <p class="gate-step"><strong>Step 2 of 2.</strong> Read the word, then tap its number.</p>
       <p id="gate-question" tabindex="-1">Tap the number <strong>${words[index]}</strong>.</p>
       <div class="gate-choices">${choices.map((digit) => `<button class="secondary" type="button" value="${digit}">${digit}</button>`).join("")}</div>`,
+      reset,
     );
     dialog.querySelector<HTMLElement>("#gate-question")!.focus();
+    dialog.querySelector(".gate-choices")!.scrollIntoView({ block: "nearest" });
     dialog
       .querySelectorAll<HTMLButtonElement>(".gate-choices button")
       .forEach((choice) => {
@@ -332,20 +372,25 @@ export function grownUpGate(
   }
 
   function unlock() {
-    render(
+    renderCheck(
       "Parent PIN",
       `
-      <p>Enter the four-digit PIN to ${purpose === "offline" ? "manage offline collections" : purpose === "add" ? "add a player" : purpose === "clear" ? "clear this saved table" : purpose === "photo" ? "choose a photo for a puzzle" : purpose === "share-photo" ? "share this photo with the family" : purpose === "delete-photo" ? "confirm photo removal" : purpose === "delete-profile" ? "confirm profile deletion" : purpose === "privacy" ? "open Journal privacy" : "open grown-up settings"}.</p>
-      <form class="gate-form">
+      <form class="gate-form gate-pin-form">
         <label for="parent-pin">Four-digit PIN</label>
-        <input id="parent-pin" type="password" inputmode="none" autocomplete="off" maxlength="4" required pattern="[0-9]{4}">
+        <div class="gate-pin">
+          <input id="parent-pin" type="password" inputmode="none" autocomplete="off" maxlength="4" required pattern="[0-9]{4}">
+          <span class="gate-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        </div>
         <div class="gate-keypad">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((digit) => `<button class="secondary" type="button" value="${digit}">${digit}</button>`).join("")}
-          <button class="secondary" type="button" value="erase" aria-label="Delete last digit">⌫</button>
+          <button class="secondary" type="button" value="erase" aria-label="Delete last digit">${eraseIcon}</button>
         </div>
         <button class="primary unlock-pin" type="submit">Continue</button>
-      </form>
-      ${purpose === "settings" ? '<button class="secondary forgot-pin" type="button">Forgot PIN?</button>' : ""}`,
+      </form>`,
+      false,
+      purpose === "settings"
+        ? '<button class="secondary forgot-pin" type="button">Forgot PIN?</button>'
+        : "",
     );
     const form = dialog.querySelector("form")!;
     const field = form.querySelector("input")!;
@@ -354,6 +399,21 @@ export function grownUpGate(
         "input, button",
       ),
     );
+    // The message sits beside the digits it is about.
+    form
+      .querySelector(".gate-keypad")!
+      .before(dialog.querySelector(".gate-feedback")!);
+    const dots = form.querySelectorAll(".gate-dots i");
+    function showDigits() {
+      field.removeAttribute("aria-invalid");
+      dots.forEach((dot, index) =>
+        dot.classList.toggle("entered", index < field.value.length),
+      );
+    }
+    field.addEventListener("input", () => {
+      showDigits();
+      feedback("");
+    });
     field.focus();
     dialog
       .querySelector(".forgot-pin")
@@ -366,6 +426,7 @@ export function grownUpGate(
             key.value === "erase"
               ? field.value.slice(0, -1)
               : (field.value + key.value).slice(0, 4);
+          showDigits();
           feedback(`${field.value.length} of 4 digits entered.`);
         });
       });
@@ -374,6 +435,7 @@ export function grownUpGate(
       if (field.disabled) return;
       const entered = field.value;
       field.value = "";
+      showDigits();
       controls.forEach((control) => (control.disabled = true));
       try {
         const correct = await matchesPin(entered, pin.hash!);
@@ -387,13 +449,15 @@ export function grownUpGate(
           else close(pin.revision);
           return;
         }
-        feedback("That PIN didn’t match. Try again.");
+        field.setAttribute("aria-invalid", "true");
+        feedback("That PIN didn’t match. Try again.", true);
       } catch (error) {
         if (!dialog.open || !form.isConnected) return;
         feedback(
           error instanceof PinChanged
             ? error.message
             : "The PIN could not be checked. Try again.",
+          true,
         );
       }
       controls.forEach((control) => (control.disabled = false));
@@ -414,7 +478,7 @@ export function grownUpGate(
     dialog.addEventListener("cancel", (event) => {
       if (committing) event.preventDefault();
     });
-    render("Grown-ups", "<p>Opening grown-up controls…</p>");
+    renderCheck("Grown-ups", "<p>Opening grown-up controls…</p>");
     document.body.append(dialog);
     dialog.showModal();
     void Promise.all([
@@ -447,7 +511,7 @@ export function grownUpGate(
       },
       () => {
         if (dialog.open)
-          feedback("The household PIN settings could not be read.");
+          feedback("The household PIN settings could not be read.", true);
       },
     );
   });

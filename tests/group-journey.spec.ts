@@ -637,8 +637,8 @@ test("Studio and Workshop keep normal snap and placed pieces across reload", asy
 async function openPlayPermissions(page: Page) {
   await openHomeSettings(page);
   await button(page, "Play permissions").click();
-  await button(page, "Start two-second wait").click();
-  await button(page, "Continue to reading check").click();
+  await button(page, "Start wait").click();
+  await button(page, "Continue").click();
   const word = await page.locator("#gate-question strong").textContent();
   const digits: { [word: string]: string } = {
     two: "2",

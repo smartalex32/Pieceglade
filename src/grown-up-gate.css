@@ -9,7 +9,8 @@
 .grown-up-dialog h2,
 .grown-up-dialog h3 {
   margin: 0;
-  font-weight: 900;
+  font-family: Fredoka, Nunito, sans-serif;
+  font-weight: 600;
 }
 
 #gate-question:focus {
@@ -47,40 +48,150 @@
   margin: 0;
 }
 
-.gate-hold {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
+/* Before access: hold, reading check and PIN share one layout. */
+.gate-check.grown-up-dialog {
+  --gate-edge: clamp(12px, 3.5svh, 28px);
+  width: min(calc(100% - 24px), 32rem);
+  padding: var(--gate-edge) clamp(16px, 4vw, 28px);
+  overflow-wrap: anywhere;
+  /* Room for the pinned footer when focus scrolls a control into view. */
+  scroll-padding-bottom: calc(64px + var(--gate-edge));
+}
+
+.gate-check[open] {
+  display: grid;
+  gap: clamp(8px, 2svh, 16px);
+}
+
+.gate-check p {
+  margin: 0;
+}
+
+.gate-check h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.625rem;
+  line-height: 1.2;
+}
+
+.gate-check h2 svg {
+  flex: none;
+}
+
+#gate-reason,
+.gate-check .gate-note {
+  color: #545a73;
+}
+
+.gate-check .gate-hold {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: clamp(56px, 13svh, 88px);
+  padding-inline: 12px;
+  font-size: 1.25rem;
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
 
-.gate-hold::before {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  content: "";
-  background: #cde8d8;
-  transform: scaleX(0);
-  transform-origin: left;
+.gate-ring {
+  flex: none;
+  width: clamp(40px, 9svh, 56px);
 }
 
-.gate-hold.holding::before {
-  transform: scaleX(1);
-  transition: transform 2s linear;
+.gate-ring-track {
+  stroke: #fff;
+  stroke-opacity: 0.6;
+}
+
+.gate-ring-fill {
+  stroke-dasharray: 100 200;
+  stroke-dashoffset: 101;
+  /* A round cap would show a dot before the hold starts. */
+  stroke-linecap: butt;
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.gate-ring-dot {
+  fill: currentColor;
+  stroke: none;
+}
+
+.gate-ring-done {
+  opacity: 0;
+}
+
+.holding .gate-ring-fill {
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 2s linear;
+}
+
+/* The tick replaces the dot once it is time to let go. */
+.holding .gate-ring-dot {
+  opacity: 0;
+  transition: opacity 0s 2s;
+}
+
+.holding .gate-ring-done {
+  opacity: 1;
+  transition: opacity 0s 2s;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gate-hold.holding::before {
+  .holding .gate-ring-fill {
     transition-timing-function: steps(1, end);
   }
+}
+
+#gate-question {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+.gate-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Cancel stays in reach when large text makes the check scroll. */
+.gate-check .gate-footer {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * var(--gate-edge));
+  /* Reaches the dialog edge, so scrolled content never shows below it. */
+  margin-block: -4px calc(-1 * var(--gate-edge));
+  padding-block: 8px var(--gate-edge);
+  background: var(--paper);
+}
+
+.gate-check .gate-close {
+  margin-inline-start: auto;
+}
+
+.gate-check .gate-footer .secondary {
+  padding-inline: 16px;
+  font-size: 1rem;
+}
+
+.gate-check .gate-wait {
+  flex: 1 1 0;
+}
+
+.gate-check :is(.gate-wait, .forgot-pin) {
+  border: 0;
+  background: #f1ebdc;
 }
 
 .gate-choices,
 .gate-keypad {
   display: grid;
-  gap: 8px;
+  gap: 12px;
 }
 
 .gate-choices {
@@ -95,6 +206,11 @@
   grid-column: 2;
 }
 
+.gate-keypad svg {
+  display: block;
+  margin: auto;
+}
+
 .gate-keypad button,
 .gate-choices button {
   min-width: 44px;
@@ -102,6 +218,7 @@
   border: 0;
   border-radius: 14px;
   background: #f1ebdc;
+  font-size: 1.375rem;
 }
 
 .gate-form {
@@ -127,9 +244,76 @@
   font-weight: 700;
 }
 
-.gate-feedback:empty,
-.grown-up-dialog .forgot-pin {
+.gate-feedback:empty {
   margin-top: 12px;
+}
+
+/* Holds its space, so a message never moves a button under a finger. */
+.gate-check .gate-feedback {
+  align-self: start;
+  margin: 0;
+  min-height: calc(1.5rem + 12px);
+  padding: 6px 12px;
+  border-radius: 12px;
+  text-wrap: balance;
+}
+
+/* The reading check reports a wrong number on the hold screen. */
+.gate-check:has(.gate-choices) .gate-feedback {
+  display: none;
+}
+
+.gate-check .gate-problem {
+  background: #fadbd0;
+}
+
+.gate-pin {
+  position: relative;
+}
+
+.gate-pin input {
+  width: 100%;
+  min-height: 52px;
+  background: white;
+  /* The dots below stand in for the browser's own password marks. */
+  color: transparent;
+  caret-color: transparent;
+}
+
+.gate-pin input::selection {
+  background: transparent;
+  color: transparent;
+}
+
+.gate-pin input:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.gate-pin input[aria-invalid] {
+  border: 2px solid #b3261e;
+}
+
+.gate-dots {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  pointer-events: none;
+}
+
+.gate-dots i {
+  width: 20px;
+  height: 20px;
+  border: 2px solid;
+  border-radius: 50%;
+}
+
+/* A border rather than a background, so it survives forced colours. */
+.gate-dots .entered {
+  border-width: 10px;
 }
 
 .grown-ups-entry {
@@ -141,64 +325,98 @@
   padding-block: 8px;
 }
 
-.grown-up-dialog .gate-keypad button {
-  min-height: 44px;
+.grown-up-dialog :is(.gate-keypad, .gate-choices) button {
+  min-height: clamp(44px, 9svh, 60px);
 }
 
-@media (max-height: 420px) and (min-width: 460px) {
-  .grown-up-dialog:has(.gate-keypad) {
-    width: min(calc(100% - 24px), 528px);
-    padding: 12px 16px;
-  }
+.gate-pin-form .unlock-pin {
+  align-self: end;
+  justify-self: stretch;
+}
 
-  .grown-up-dialog:has(.gate-keypad) > p {
-    margin-block: 4px 8px;
-  }
-
-  .gate-form:has(.gate-keypad) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-    align-items: center;
+@media (max-width: 499px) {
+  .grown-up-dialog .gate-keypad button {
+    min-height: clamp(44px, 7svh, 60px);
   }
 
   .gate-keypad {
-    grid-area: 1 / 2 / span 3;
-    grid-template-columns: repeat(4, 1fr);
+    row-gap: 8px;
   }
 
-  .gate-keypad [value="0"] {
+  /* Large text stacks the two footer buttons. */
+  .gate-check.grown-up-dialog {
+    scroll-padding-bottom: calc(124px + var(--gate-edge));
+  }
+
+  /* One line, growing to two once larger text would wrap it. */
+  .gate-check .gate-feedback {
+    min-height: clamp(
+      1.5rem + 12px,
+      1.5rem + 12px + (1rem - 16px) * 9,
+      3rem + 12px
+    );
+  }
+}
+
+/* The keypad sits beside the PIN, so every control and the wrong-PIN message
+   stay on screen under a tablet's browser toolbar. */
+@media (min-width: 500px) {
+  .gate-check:has(.gate-keypad) {
+    width: min(calc(100% - 24px), 40rem);
+  }
+
+  .gate-pin-form {
+    grid-template: auto auto 1fr auto / minmax(0, 1fr) minmax(0, 1.1fr);
+    column-gap: 24px;
+  }
+
+  /* The narrower column can wrap the wrong-PIN message onto two lines. */
+  .gate-pin-form .gate-feedback {
+    min-height: calc(3rem + 12px);
+  }
+
+  .gate-pin-form .gate-keypad {
+    grid-area: 1 / 2 / span 4;
+  }
+}
+
+@media (min-width: 500px) and (max-height: 420px) {
+  .gate-check[open],
+  .gate-pin-form {
+    row-gap: 6px;
+  }
+
+  .gate-check h2 {
+    font-size: 1.375rem;
+  }
+
+  .gate-check p {
+    line-height: 1.3;
+  }
+
+  .gate-pin-form .gate-keypad {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .gate-pin-form .gate-keypad [value="0"] {
     grid-column: auto;
   }
 
-  .grown-up-dialog .forgot-pin {
-    margin: 0 8px 0 0;
-  }
-}
-
-/* A tablet with its browser toolbar: the keypad sits beside the PIN field so
-   every control, and the error message, stays on screen. */
-@media (min-height: 421px) and (max-height: 700px) and (min-width: 560px) {
-  .grown-up-dialog:has(.gate-keypad) {
-    width: min(calc(100% - 24px), 600px);
-    padding-block: 16px;
+  /* The title already names the PIN, so its label is for screen readers. */
+  .gate-pin-form label {
+    position: absolute;
+    clip-path: inset(50%);
   }
 
-  .grown-up-dialog:has(.gate-keypad) > p {
-    margin-block: 8px;
+  .gate-pin input {
+    min-height: 44px;
   }
 
-  .gate-form:has(.gate-keypad) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-    align-content: start;
-    align-items: center;
-    column-gap: 16px;
-  }
-
-  .gate-keypad {
-    grid-area: 1 / 2 / span 3;
-  }
-
-  .grown-up-dialog .forgot-pin {
-    margin: 0 8px 0 0;
+  .gate-pin-form .gate-feedback {
+    min-height: calc(2.275rem + 8px);
+    padding-block: 4px;
+    font-size: 0.875rem;
   }
 }
 

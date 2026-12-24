@@ -36,8 +36,8 @@ async function openPicker(page: Page, source: string) {
 }
 
 async function readingCheck(page: Page) {
-  await button(page, "Start two-second wait").click();
-  await button(page, "Continue to reading check").click();
+  await button(page, "Start wait").click();
+  await button(page, "Continue").click();
   const word = await page.locator("#gate-question strong").textContent();
   const digits = { two: "2", four: "4", seven: "7", nine: "9" };
   await button(page, digits[word as keyof typeof digits]).press("Enter");

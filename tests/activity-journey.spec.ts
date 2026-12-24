@@ -282,12 +282,10 @@ test("a grown-up break reminder saves first and the break adds no activity", asy
   ).toBeVisible();
   await openHomeSettings(page);
   await page.getByRole("button", { name: "Play permissions" }).press("Enter");
-  await page
-    .getByRole("button", { name: "Start two-second wait" })
-    .press("Enter");
+  await page.getByRole("button", { name: "Start wait" }).press("Enter");
   await page.clock.runFor(2100);
   await page
-    .getByRole("button", { name: "Continue to reading check" })
+    .getByRole("button", { name: "Continue", exact: true })
     .press("Enter");
   const word = await page.locator("#gate-question strong").textContent();
   const digits: Record<string, string> = {
